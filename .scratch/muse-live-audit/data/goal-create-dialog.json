@@ -1,0 +1,86 @@
+{
+ "panel": {
+  "rect": [
+   510,
+   250,
+   420,
+   210
+  ],
+  "bg": "rgb(252, 252, 252)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "fw": "400",
+  "br": "39.8138px",
+  "pad": "0px",
+  "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.16) 0px 6px 16px 0px, rgba(17, 17, 18, 0.12) 0px 8px 32px 0px"
+ },
+ "title": {
+  "tag": "H2",
+  "rect": [
+   534,
+   267,
+   344,
+   26
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "18px",
+  "fw": "600",
+  "br": "0px",
+  "pad": "0px",
+  "shadow": "none"
+ },
+ "desc": {
+  "tag": "P",
+  "rect": [
+   534,
+   310,
+   372,
+   66
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgba(0, 4, 9, 0.59)",
+  "fs": "16px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "shadow": "none"
+ },
+ "btn": [
+  {
+   "text": "",
+   "aria": "关闭",
+   "rect": [
+    886,
+    266,
+    28,
+    28
+   ],
+   "bg": "rgba(255, 255, 255, 0.76)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.08) 0px 2px 8px 0px, rgba(17, 17, 18, 0.04) 0px 2px 16px 0px"
+  },
+  {
+   "text": "立即开始",
+   "aria": null,
+   "rect": [
+    534,
+    392,
+    372,
+    44
+   ],
+   "bg": "color(srgb 0 0.352941 0.748235)",
+   "color": "rgb(255, 255, 255)",
+   "fs": "14px",
+   "fw": "600",
+   "br": "1.67772e+07px",
+   "pad": "0px 12px 0px 8px",
+   "shadow": "none"
+  }
+ ],
+ "h": 210
+}

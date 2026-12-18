@@ -152,6 +152,7 @@ export interface ThreadDto {
   kind: ThreadKind;
   title: string | null;
   pinned: boolean;
+  titleManuallySet: boolean;
   archived: boolean;
   createdAt: string;
   updatedAt: string;

@@ -1,0 +1,515 @@
+{
+ "panel": {
+  "rect": [
+   320,
+   55,
+   800,
+   600
+  ],
+  "bg": "rgb(252, 252, 252)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "39.8138px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.16) 0px 6px 16px 0px, rgba(17, 17, 18, 0.12) 0px 8px 32px 0px",
+  "cls": "squircle-32 shadow-blur-elevation-03 skeleton-surface-elevated group-data-[state=open]/dialog-content:animate-in group-data-[state=closed]/d"
+ },
+ "title": {
+  "rect": [
+   344,
+   72,
+   36,
+   26
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "18px",
+  "lh": "26px",
+  "fw": "600",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-title-3-emphasized flex flex-col justify-center"
+ },
+ "nav": [
+  {
+   "text": "通用",
+   "rect": [
+    336,
+    115,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "500",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "浏览器",
+   "rect": [
+    336,
+    151,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "连接器",
+   "rect": [
+    336,
+    187,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "钱包",
+   "rect": [
+    336,
+    223,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "安全存储",
+   "rect": [
+    336,
+    259,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "权限",
+   "rect": [
+    336,
+    295,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "消息渠道",
+   "rect": [
+    336,
+    331,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "设备",
+   "rect": [
+    336,
+    367,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "数据控制",
+   "rect": [
+    336,
+    403,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "帮助与支持",
+   "rect": [
+    336,
+    439,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "法律信息",
+   "rect": [
+    336,
+    475,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center shrink-0\" style=\"width: 20p"
+  },
+  {
+   "text": "退出",
+   "rect": [
+    336,
+    607,
+    192,
+    32
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px 8px",
+   "gap": "10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary-elevated active:bg-fill-secondary-elevated rounded-12 data-[active=true]:bg-fill-secondary-elevated text-subheadline",
+   "html": "<span class=\"inline-flex items-center justify-center rtl:-scale-x-100 shrink-0\" "
+  }
+ ],
+ "navCount": 12,
+ "headings": [
+  {
+   "tag": "H2",
+   "text": "设置",
+   "rect": [
+    344,
+    72,
+    36,
+    26
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "18px",
+   "lh": "26px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-title-3-emphasized flex flex-col justify-center"
+  },
+  {
+   "tag": "H2",
+   "text": "通用",
+   "rect": [
+    569,
+    72,
+    36,
+    26
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "18px",
+   "lh": "26px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-title-3-emphasized text-text-primary"
+  },
+  {
+   "tag": "H2",
+   "text": "使用情况",
+   "rect": [
+    569,
+    205,
+    527,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline-emphasized text-text-secondary mb-1.5"
+  },
+  {
+   "tag": "H2",
+   "text": "外观",
+   "rect": [
+    569,
+    544,
+    527,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline-emphasized text-text-secondary mb-1.5"
+  }
+ ],
+ "sectionLabels": [
+  {
+   "tag": "H2",
+   "text": "使用情况",
+   "rect": [
+    569,
+    205,
+    527,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline-emphasized text-text-secondary mb-1.5"
+  },
+  {
+   "tag": "H2",
+   "text": "外观",
+   "rect": [
+    569,
+    544,
+    527,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "600",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline-emphasized text-text-secondary mb-1.5"
+  }
+ ],
+ "cards": [
+  {
+   "rect": [
+    569,
+    115,
+    527,
+    66
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "16px",
+   "pad": "6px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "bg-fill-secondary-elevated rounded-16 p-1.5",
+   "tag": "DIV",
+   "text": "Meta 账户 | 密码、安全、个人详情"
+  },
+  {
+   "rect": [
+    569,
+    464,
+    527,
+    56
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "16px",
+   "pad": "6px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "bg-fill-secondary-elevated rounded-16 p-1.5",
+   "tag": "DIV",
+   "text": "语言"
+  },
+  {
+   "rect": [
+    569,
+    570,
+    527,
+    117
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "16px",
+   "pad": "6px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "bg-fill-secondary-elevated rounded-16 p-1.5",
+   "tag": "DIV",
+   "text": "模式 | 主题颜色"
+  }
+ ],
+ "close": [
+  {
+   "aria": "关闭",
+   "rect": [
+    1076,
+    71,
+    28,
+    28
+   ],
+   "bg": "rgb(255, 255, 255)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.08) 0px 2px 8px 0px, rgba(17, 17, 18, 0.04) 0px 2px 16px 0px",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform durat"
+  }
+ ],
+ "swatches": [],
+ "modeBtns": [],
+ "html": "<div data-slot=\"dialog-surface\" class=\"squircle-32 shadow-blur-elevation-03 skeleton-surface-elevated group-data-[state=open]/dialog-content:animate-in group-data-[state=closed]/dialog-content:animate-out group-data-[state=closed]/dialog-content:zoom-out-95 group-data-[state=open]/dialog-content:zoom-in-95 relative flex min-h-0 flex-1 flex-col overflow-hidden duration-150 group-data-[state=closed]"
+}

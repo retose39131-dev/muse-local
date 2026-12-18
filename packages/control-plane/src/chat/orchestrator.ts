@@ -26,6 +26,7 @@ import {
   type RunDetailResponse,
   type RunDto,
   type RunStepDetailDto,
+  type ApprovalRevokeResponse,
   type RunStatus,
   type RunStepDto,
   type RunStepKind,
@@ -35,6 +36,7 @@ import {
   type SubagentDetailDto,
   type SubagentDto,
   type SubagentStatus,
+  type SystemFileName,
   type ThreadArchiveFilter,
   type ThreadDto,
   type ThreadKind,
@@ -154,6 +156,7 @@ export interface ChatOrchestratorOptions {
   approvalTimeoutMs?: number;
   approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
+  systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
 }
 
 function toThreadDto(row: ThreadRow): ThreadDto {
@@ -162,6 +165,7 @@ function toThreadDto(row: ThreadRow): ThreadDto {
     kind: row.kind === "side" ? "side" : "main",
     title: row.title,
     pinned: row.pinned,
+    titleManuallySet: row.titleManuallySet ?? false,
     archived: row.archived,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
@@ -327,6 +331,145 @@ function toolStepDetail(
   return `${toolName} ${summarizeToolInput(params)}`;
 }
 
+interface PersistedModelToolCall {
+  name: string;
+  argumentsSummary: string;
+}
+
+interface PersistedModelStepDetail {
+  reasoning: string | null;
+  textPreview: string | null;
+  toolCalls: PersistedModelToolCall[];
+  hasVisibleContent: boolean;
+}
+
+function buildModelStepDetail(
+  reasoning: string,
+  content: string,
+  toolCalls: LlmToolCall[],
+): string {
+  const trimmedReasoning = reasoning.trim();
+  const preview = summarizeRunText(content, 500);
+  const detail: PersistedModelStepDetail = {
+    reasoning: trimmedReasoning.length > 0 ? trimmedReasoning : null,
+    textPreview: preview.length > 0 ? preview : null,
+    toolCalls: toolCalls.map((call) => ({
+      name: call.name,
+      argumentsSummary: summarizeToolInput(call.arguments),
+    })),
+    hasVisibleContent: content.trim().length > 0,
+  };
+  return JSON.stringify(detail);
+}
+
+function parseModelStepDetail(
+  raw: string | null | undefined,
+): PersistedModelStepDetail | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const record = parsed as Record<string, unknown>;
+    const reasoning =
+      typeof record.reasoning === "string" && record.reasoning.trim().length > 0
+        ? record.reasoning
+        : null;
+    const textPreview =
+      typeof record.textPreview === "string" &&
+      record.textPreview.trim().length > 0
+        ? record.textPreview
+        : null;
+    const toolCalls: PersistedModelToolCall[] = [];
+    if (Array.isArray(record.toolCalls)) {
+      for (const item of record.toolCalls) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.name !== "string") continue;
+        toolCalls.push({
+          name: entry.name,
+          argumentsSummary:
+            typeof entry.argumentsSummary === "string"
+              ? entry.argumentsSummary
+              : "",
+        });
+      }
+    }
+    return {
+      reasoning,
+      textPreview,
+      toolCalls,
+      hasVisibleContent: record.hasVisibleContent === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const SYSTEM_PROMPT_FILE_LABELS: Array<{
+  name: SystemFileName;
+  label: (content: string) => string;
+}> = [
+  {
+    name: "SOUL.md",
+    label: (content) =>
+      `The Owner has defined your SOUL (persona, tone and boundaries). Follow it in every response:\n${content}`,
+  },
+  { name: "IDENTITY.md", label: (content) => `IDENTITY (who you are):\n${content}` },
+  { name: "USER.md", label: (content) => `USER (about the Owner):\n${content}` },
+  {
+    name: "PROACTIVE_PREFERENCES.md",
+    label: (content) => `PROACTIVE PREFERENCES:\n${content}`,
+  },
+  {
+    name: "AGENTS.md",
+    label: (content) => `AGENTS (operating conventions):\n${content}`,
+  },
+  { name: "TOOLS.md", label: (content) => `TOOLS (available capabilities):\n${content}` },
+];
+
+const DEFAULT_LOCALIZED_SIDE_TITLES = new Set([
+  DEFAULT_SIDE_THREAD_TITLE,
+  "新侧边对话",
+]);
+
+function isDefaultSideTitle(title: string | null): boolean {
+  if (title === null || title.trim().length === 0) return true;
+  return DEFAULT_LOCALIZED_SIDE_TITLES.has(title.trim());
+}
+
+function cleanProvisionalSideTitle(input: string): string {
+  const stripped = input
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#>*_`~]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const source = stripped || input.replace(/\s+/g, " ").trim();
+  return Array.from(source).slice(0, 16).join("");
+}
+
+function sanitizeGeneratedSideTitle(raw: string): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  const fenced = text.match(/```(?:\w+)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) text = fenced[1].trim();
+  const firstLine =
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? "";
+  text = firstLine.replace(/^[-*#>\d.\s]+/, "").trim();
+  text = text.replace(/^["'“”‘’`《》]+|["'“”‘’`《》]+$/g, "").trim();
+  text = text.replace(/[。.!！?？,，;；:：]+$/g, "").trim();
+  text = text.replace(/\s+/g, "");
+  if (!text) return null;
+  const chars = Array.from(text);
+  if (chars.length < 4 || chars.length > 12) return null;
+  if (!/[\u4e00-\u9fff]/.test(text)) return null;
+  return chars.join("");
+}
+
 function approvalToAction(approval: ApprovalDto): SentinelAction {
   const params = approval.editedParams ?? approval.params;
   if (
@@ -363,6 +506,10 @@ export class ChatOrchestrator {
   private readonly notifications?: NotificationService;
   private readonly artifacts?: ArtifactService;
   private readonly soulProvider?: () => string;
+  private readonly systemFilesProvider?: () => Partial<
+    Record<SystemFileName, string>
+  >;
+  private readonly pendingTitleRefinements = new Set<Promise<void>>();
   private readonly takeoverWaiters = new Map<string, () => void>();
   private readonly pendingTakeoverSync = new Map<
     string,
@@ -395,6 +542,7 @@ export class ChatOrchestrator {
     this.notifications = options.notifications;
     this.artifacts = options.artifacts;
     this.soulProvider = options.soulProvider;
+    this.systemFilesProvider = options.systemFilesProvider;
     this.approvalTimeoutMs =
       options.approvalTimeoutMs ?? 24 * 60 * 60 * 1000;
     const sweepMs = options.approvalSweepIntervalMs ?? 5_000;
@@ -462,6 +610,7 @@ export class ChatOrchestrator {
         kind: "main",
         title: "Main Chat",
         pinned: false,
+        titleManuallySet: false,
         archived: false,
         createdAt: now,
         updatedAt: now,
@@ -585,6 +734,7 @@ export class ChatOrchestrator {
         kind: "side",
         title: normalized || DEFAULT_SIDE_THREAD_TITLE,
         pinned: false,
+        titleManuallySet: Boolean(normalized),
         archived: false,
         createdAt: now,
         updatedAt: now,
@@ -633,6 +783,8 @@ export class ChatOrchestrator {
       .set({
         title,
         pinned: request.pinned ?? row.pinned,
+        titleManuallySet:
+          request.title !== undefined ? true : (row.titleManuallySet ?? false),
         archived: request.archived ?? row.archived,
         updatedAt: this.nowMs(),
       })
@@ -944,10 +1096,36 @@ export class ChatOrchestrator {
         const artifact = artifactById.get(artifactId);
         if (artifact) matchedArtifacts.push(artifact);
       }
+      const isModelStep = base.kind === "model";
+      const modelDetail = isModelStep
+        ? parseModelStepDetail(step.detail)
+        : null;
+      const reasoning = modelDetail?.reasoning ?? null;
+      const summaryText = modelDetail?.textPreview ?? null;
+      const toolCalls = modelDetail?.toolCalls ?? [];
+      const toolCallSummary =
+        toolCalls.length > 0
+          ? toolCalls
+              .map((call) =>
+                call.argumentsSummary
+                  ? `${call.name} ${call.argumentsSummary}`
+                  : call.name,
+              )
+              .join("\n")
+          : null;
+      const hasVisibleContent = modelDetail?.hasVisibleContent ?? false;
+      const isEmptyModelTurn =
+        isModelStep && !reasoning && !hasVisibleContent;
       return {
         ...base,
         artifacts: matchedArtifacts,
         browserSnapshot: parseBrowserSnapshot(step.output),
+        reasoning,
+        summaryText,
+        toolCallSummary,
+        toolCalls,
+        hasVisibleContent,
+        isEmptyModelTurn,
       };
     };
     const mainSteps = stepRows
@@ -999,6 +1177,120 @@ export class ChatOrchestrator {
     };
   }
 
+  private countOwnerMessages(threadId: string): number {
+    return this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(eq(messages.threadId, threadId), eq(messages.role, "owner")),
+      )
+      .all().length;
+  }
+
+  private scheduleSideTitleRefinement(input: {
+    threadId: string;
+    content: string;
+    provisionalTitle: string;
+    runId: string;
+  }): void {
+    const promise = this.refineSideTitle(input)
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingTitleRefinements.delete(promise);
+      });
+    this.pendingTitleRefinements.add(promise);
+  }
+
+  private async refineSideTitle(input: {
+    threadId: string;
+    content: string;
+    provisionalTitle: string;
+    runId: string;
+  }): Promise<void> {
+    if (this.closed) return;
+    let route: ReturnType<ModelSettingsService["resolveRoute"]>;
+    try {
+      const memoryRoute = this.models.getRoute("memory");
+      route = memoryRoute.configured
+        ? this.models.resolveRoute("memory")
+        : this.models.resolveRoute("reasoning");
+    } catch {
+      return;
+    }
+    let raw = "";
+    try {
+      for await (const event of this.gateway.stream({
+        role: route.role,
+        provider: route.provider,
+        model: route.model,
+        threadId: input.threadId,
+        runId: input.runId,
+        step: 0,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You create a concise Chinese title (4 to 12 Chinese characters) for a side chat from the Owner's first message. Return ONLY the title, without quotes, markdown, punctuation or explanation.",
+          },
+          { role: "user", content: input.content.slice(0, 1_200) },
+        ],
+      })) {
+        if (this.closed) return;
+        if (event.type === "text-delta") {
+          raw += event.text;
+        } else if (event.type === "done") {
+          this.usage.record({
+            provider: route.provider,
+            model: route.model,
+            role: route.role,
+            threadId: input.threadId,
+            runId: input.runId,
+            routineId: null,
+            inputTokens: event.usage.inputTokens,
+            outputTokens: event.usage.outputTokens,
+          });
+        }
+      }
+    } catch {
+      return;
+    }
+    const title = sanitizeGeneratedSideTitle(raw);
+    if (!title) return;
+    const fresh = this.getThreadRow(input.threadId);
+    if (
+      !fresh ||
+      fresh.kind !== "side" ||
+      fresh.titleManuallySet ||
+      fresh.title !== input.provisionalTitle
+    ) {
+      return;
+    }
+    const now = this.nowMs();
+    this.db
+      .update(threads)
+      .set({ title, updatedAt: now })
+      .where(eq(threads.id, input.threadId))
+      .run();
+    const updated = this.getThreadRow(input.threadId);
+    if (updated) {
+      this.realtime.broadcast({
+        type: "thread.updated",
+        thread: toThreadDto(updated),
+      });
+    }
+  }
+
+  async waitForTitleRefinements(): Promise<void> {
+    while (this.pendingTitleRefinements.size > 0) {
+      await Promise.all([...this.pendingTitleRefinements]);
+    }
+  }
+
+  hasActiveRun(threadId: string): boolean {
+    this.ensureMainThread();
+    return this.getActiveRunRow(threadId) !== undefined;
+  }
+
   sendOwnerMessage(
     threadId: string,
     content: string,
@@ -1028,6 +1320,32 @@ export class ChatOrchestrator {
       );
     }
     const linkIds = attachmentsToLink.map((attachment) => attachment.id);
+
+    let provisionalSideTitle: string | null = null;
+    const shouldAutoTitle =
+      thread.kind === "side" &&
+      !(thread.titleManuallySet ?? false) &&
+      isDefaultSideTitle(thread.title) &&
+      this.countOwnerMessages(threadId) === 0;
+    if (shouldAutoTitle) {
+      const candidate = cleanProvisionalSideTitle(content);
+      if (candidate) {
+        provisionalSideTitle = candidate;
+        const titleNow = this.nowMs();
+        this.db
+          .update(threads)
+          .set({ title: candidate, updatedAt: titleNow })
+          .where(eq(threads.id, threadId))
+          .run();
+        const titleRow = this.getThreadRow(threadId);
+        if (titleRow) {
+          this.realtime.broadcast({
+            type: "thread.updated",
+            thread: toThreadDto(titleRow),
+          });
+        }
+      }
+    }
 
     const activeRun = this.getActiveRunRow(threadId);
     if (activeRun) {
@@ -1139,6 +1457,15 @@ export class ChatOrchestrator {
       run,
     });
 
+    if (provisionalSideTitle) {
+      this.scheduleSideTitleRefinement({
+        threadId,
+        content,
+        provisionalTitle: provisionalSideTitle,
+        runId,
+      });
+    }
+
     queueMicrotask(() => {
       void this.processRun(runId);
     });
@@ -1216,6 +1543,69 @@ export class ChatOrchestrator {
     this.realtime.broadcast({
       type: "run.updated",
       threadId: input.threadId,
+      run,
+    });
+    queueMicrotask(() => {
+      void this.processRun(runId);
+    });
+    return run;
+  }
+
+  startHeartbeatRun(input: {
+    instruction: string;
+    content: string;
+  }): RunDto {
+    this.ensureMainThread();
+    this.models.resolveRoute("reasoning");
+    const now = this.nowMs();
+    const runId = randomUUID();
+    const content = `[Heartbeat]\n${input.instruction.trim()}\n\n${input.content.trim()}`;
+    const inserted = this.db
+      .insert(messages)
+      .values({
+        threadId: MAIN_THREAD_ID,
+        role: "owner",
+        content,
+        status: "complete",
+        runId,
+        toolCallId: null,
+        toolName: null,
+        toolCalls: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+    this.db
+      .insert(runs)
+      .values({
+        id: runId,
+        threadId: MAIN_THREAD_ID,
+        status: "queued",
+        title: "Heartbeat",
+        summary: null,
+        triggerMessageId: inserted.id,
+        routineId: null,
+        error: null,
+        inputTokens: 0,
+        outputTokens: 0,
+        createdAt: now,
+        startedAt: null,
+        completedAt: null,
+      })
+      .run();
+    this.broadcastThreadUpdated(MAIN_THREAD_ID, now);
+    const message = toMessageDto(inserted);
+    const run = this.getRunDto(runId);
+    this.realtime.broadcast({
+      type: "thread.message.created",
+      threadId: MAIN_THREAD_ID,
+      runId,
+      message,
+    });
+    this.realtime.broadcast({
+      type: "run.updated",
+      threadId: MAIN_THREAD_ID,
       run,
     });
     queueMicrotask(() => {
@@ -1859,6 +2249,66 @@ export class ChatOrchestrator {
       approval,
     });
     this.resolveApprovalWaiter(approval.id, approval);
+  }
+
+  /**
+   * Revokes the persistent always-allow Policy created by an Approval and
+   * records the revocation in the Sentinel audit log.
+   */
+  revokeApprovalPolicy(approvalId: string): ApprovalRevokeResponse {
+    const approval = this.sentinel.approvals.get(approvalId);
+    if (!approval) {
+      throw new AppError(
+        404,
+        "APPROVAL_NOT_FOUND",
+        `Approval ${approvalId} was not found`,
+      );
+    }
+    if (!approval.policyId) {
+      throw new AppError(
+        409,
+        "NO_REVOCABLE_POLICY",
+        `Approval ${approvalId} did not create a persistent Policy`,
+      );
+    }
+    const policy = this.sentinel.policies.get(approval.policyId);
+    let revoked = false;
+    if (policy) {
+      this.sentinel.policies.delete(approval.policyId);
+      revoked = true;
+    }
+    const now = this.nowMs();
+    const action = approvalToAction(approval);
+    this.sentinel.audit.append(
+      action,
+      {
+        effect: "deny",
+        source: "rule",
+        policyId: approval.policyId,
+        policyName: policy?.name ?? "Revoked Policy",
+        reason: `Owner revoked persistent allow Policy ${approval.policyId} created by Approval ${approval.id}`,
+      },
+      {
+        threadId: approval.threadId,
+        runId: approval.runId,
+        toolCallId: approval.toolCallId,
+        toolName: approval.toolName,
+        approvalId: approval.id,
+        createdAt: now,
+      },
+    );
+    const refreshed = this.sentinel.approvals.get(approvalId) ?? approval;
+    this.realtime.broadcast({
+      type: "approval.updated",
+      threadId: refreshed.threadId,
+      runId: refreshed.runId,
+      approval: refreshed,
+    });
+    return {
+      approval: refreshed,
+      policyId: approval.policyId,
+      revoked,
+    };
   }
 
   /**
@@ -2892,6 +3342,7 @@ export class ChatOrchestrator {
       this.emitRunStep(stepRow);
 
       let content = "";
+      let reasoning = "";
       let stepInputTokens = 0;
       let stepOutputTokens = 0;
       const toolCalls: LlmToolCall[] = [];
@@ -2926,7 +3377,9 @@ export class ChatOrchestrator {
             if (input.controller.signal.aborted) {
               throw createAbortError();
             }
-            if (event.type === "text-delta") {
+            if (event.type === "reasoning-delta") {
+              reasoning += event.text;
+            } else if (event.type === "text-delta") {
               content += event.text;
             } else if (event.type === "tool-call") {
               if ("toolCall" in event) {
@@ -3021,6 +3474,7 @@ export class ChatOrchestrator {
       });
       const completedStep = this.updateRunStep(stepRow.id, {
         status: "completed",
+        detail: buildModelStepDetail(reasoning, content, toolCalls),
         inputTokens: stepInputTokens,
         outputTokens: stepOutputTokens,
         completedAt,
@@ -3245,11 +3699,16 @@ export class ChatOrchestrator {
         }
         const baseConversation = this.buildConversation(threadId);
         const systemMessages: LlmConversationMessage[] = [];
-        const soulMarkdown = this.soulProvider?.().trim() ?? "";
-        if (soulMarkdown) {
+        const injectedFiles = this.systemFilesProvider?.() ?? {};
+        for (const entry of SYSTEM_PROMPT_FILE_LABELS) {
+          const rawContent =
+            entry.name === "SOUL.md"
+              ? (injectedFiles[entry.name] ?? this.soulProvider?.() ?? "").trim()
+              : (injectedFiles[entry.name] ?? "").trim();
+          if (!rawContent) continue;
           systemMessages.push({
             role: "system",
-            content: `The Owner has defined your SOUL (persona, tone and boundaries). Follow it in every response:\n${soulMarkdown}`,
+            content: entry.label(rawContent),
           });
         }
         if (memoryContext) {
@@ -3274,6 +3733,7 @@ export class ChatOrchestrator {
         this.emitRunStep(stepRow);
 
         let content = "";
+        let reasoning = "";
         let assistantRowId: number | null = null;
         let inputTokens = 0;
         let outputTokens = 0;
@@ -3307,7 +3767,9 @@ export class ChatOrchestrator {
               if (controller.signal.aborted) {
                 throw createAbortError();
               }
-              if (event.type === "text-delta") {
+              if (event.type === "reasoning-delta") {
+                reasoning += event.text;
+              } else if (event.type === "text-delta") {
                 content += event.text;
                 const updatedAt = this.nowMs();
                 if (assistantRowId === null) {
@@ -3457,6 +3919,7 @@ export class ChatOrchestrator {
             .update(runSteps)
             .set({
               status: "completed",
+              detail: buildModelStepDetail(reasoning, content, toolCalls),
               inputTokens,
               outputTokens,
               completedAt,

@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowUp,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   FileSpreadsheet,
   FileText,
   Gauge,
+  Globe,
   Inbox,
-  Mic,
   Monitor,
+  MoreHorizontal,
   Paperclip,
   Pause,
-  Plus,
+  Reply,
   ShieldCheck,
+  Smile,
   Square,
   Terminal,
   Wrench,
@@ -23,12 +25,13 @@ import {
 } from "lucide-react";
 import type {
   ArtifactDto,
-  AttachmentDto,
   ChatMessageDto,
   RunDto,
   RunStepDto,
 } from "@muse/shared";
-import { api } from "../../lib/api";
+import { artifactsByMessage } from "../../lib/chat-artifacts";
+import { useAttachmentUpload } from "../../hooks/use-attachments";
+import { deriveBrowserPillState } from "../../lib/browser-activity";
 import { translateError, useI18n } from "../../lib/i18n";
 import { useThreadChat } from "../../lib/use-thread-chat";
 import { cn } from "../../lib/utils";
@@ -38,12 +41,20 @@ import {
 } from "../artifact-preview";
 import { ApprovalCard } from "../approval-card";
 import { RichMessageContent } from "../rich-cards";
+import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
+import { FloatingPill } from "../ui/floating-pill";
+import { ChatBubble, type BubbleGroupPosition } from "../common/chat-bubble";
+import { ChatComposer } from "../common/chat-composer";
+import { MessageActions } from "../common/message-actions";
+import { QuickOptionList } from "../common/quick-option-list";
 import { LiveBrowserPanel } from "./live-browser-panel";
 
 interface MainChatViewProps {
   ownerName?: string;
   threadId?: string;
+  assistantOpen?: boolean;
+  browserOpenNonce?: number;
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
 }
@@ -218,7 +229,7 @@ function RunStepRow({ step }: { step: RunStepDto }) {
     >
       <span
         className={cn(
-          "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full",
+          "mt-1.5 size-1.5 shrink-0 rounded-full",
           step.status === "completed"
             ? "bg-emerald-500"
             : step.status === "running"
@@ -231,9 +242,9 @@ function RunStepRow({ step }: { step: RunStepDto }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-zinc-600 dark:text-zinc-300">
           {isTool ? (
-            <Wrench className="h-3 w-3 shrink-0 text-zinc-400" />
+            <Wrench className="size-3 shrink-0 text-zinc-400" />
           ) : isSteering ? null : (
-            <Terminal className="h-3 w-3 shrink-0 text-zinc-400" />
+            <Terminal className="size-3 shrink-0 text-zinc-400" />
           )}
           <span
             className={cn(
@@ -363,14 +374,14 @@ function RunStepsPanel({ run, isBusy }: { run: RunDto; isBusy: boolean }) {
         </span>
         {isBusy ? (
           <span className="ml-auto inline-flex items-center gap-1 text-[10.5px] font-normal text-sky-600">
-            <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-sky-500" />
+            <span className="size-1.5 animate-pulse-soft rounded-full bg-sky-500" />
             {t("live")}
           </span>
         ) : null}
         {open ? (
-          <ChevronDown className={cn("h-3.5 w-3.5", !isBusy && "ml-auto")} />
+          <ChevronDown className={cn("size-3.5", !isBusy && "ml-auto")} />
         ) : (
-          <ChevronRight className={cn("h-3.5 w-3.5", !isBusy && "ml-auto")} />
+          <ChevronRight className={cn("size-3.5", !isBusy && "ml-auto")} />
         )}
       </button>
       {open ? (
@@ -422,7 +433,7 @@ function RunStatusCard({
     <section
       data-testid="run-status"
       data-status={run.status}
-      className="animate-fade-up mt-4 rounded-2xl border border-[#eceef1] bg-[#fafafa]/80 p-3 text-[#111827] transition-colors dark:border-white/[0.08] dark:bg-white/[0.03]"
+      className="animate-fade-up mt-4 rounded-2xl border border-[var(--fill-divider)] bg-[#fafafa]/80 p-3 text-[var(--text-primary)] transition-colors dark:border-white/[0.08] dark:bg-white/[0.03]"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
@@ -431,7 +442,7 @@ function RunStatusCard({
             styles.badge,
           )}
         >
-          <span className={cn("h-1.5 w-1.5 rounded-full", styles.dot)} />
+          <span className={cn("size-1.5 rounded-full", styles.dot)} />
           {t(styles.label)}
         </span>
         <span className="text-[11px] text-zinc-500">
@@ -455,9 +466,9 @@ function RunStatusCard({
               data-testid="pause-run"
               disabled={actionPending !== null}
               onClick={onPause}
-              className="h-7 rounded-lg border-[#e5e7eb] bg-white px-2.5 text-[11px]"
+              className="h-7 rounded-lg border-[var(--fill-divider)] bg-white px-2.5 text-[11px]"
             >
-              <Pause className="h-3.5 w-3.5" />
+              <Pause className="size-3.5" />
               {t("Pause")}
             </Button>
             <Button
@@ -468,9 +479,9 @@ function RunStatusCard({
               data-testid="cancel-run"
               disabled={actionPending !== null}
               onClick={onCancel}
-              className="h-7 rounded-lg border-[#e5e7eb] bg-white px-2.5 text-[11px]"
+              className="h-7 rounded-lg border-[var(--fill-divider)] bg-white px-2.5 text-[11px]"
             >
-              <Square className="h-3 w-3" />
+              <Square className="size-3" />
               {t("Cancel")}
             </Button>
           </div>
@@ -490,7 +501,7 @@ function RunStatusCard({
               : "border-zinc-200/80 bg-white text-zinc-600",
           )}
         >
-          <Gauge className="h-3 w-3 shrink-0" />
+          <Gauge className="size-3 shrink-0" />
           <span className="truncate">
             {t("Goal {percent}%", { percent: progress })}
           </span>
@@ -504,7 +515,7 @@ function RunStatusCard({
               : "border-zinc-200/80 bg-white text-zinc-600",
           )}
         >
-          <Terminal className="h-3 w-3 shrink-0" />
+          <Terminal className="size-3 shrink-0" />
           <span className="truncate">
             {run.steps.length} {t(run.steps.length === 1 ? "action" : "actions")}
           </span>
@@ -521,7 +532,7 @@ function RunStatusCard({
               : "border-zinc-200/80 bg-white text-zinc-600 hover:bg-zinc-50",
           )}
         >
-          <Monitor className="h-3 w-3 shrink-0" />
+          <Monitor className="size-3 shrink-0" />
           <span className="truncate">
             {t(browserLive ? "Browser live" : "Browser standby")}
           </span>
@@ -584,7 +595,7 @@ function RunStatusCard({
           role="alert"
           className="mt-2 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] leading-5 text-red-700"
         >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span>{translateError(run.error)}</span>
         </p>
       ) : null}
@@ -603,12 +614,12 @@ function RunStatusCard({
             data-testid="relax-budget"
             disabled={actionPending !== null}
             onClick={onRelax}
-            className="h-7 rounded-lg bg-[#111827] px-2.5 text-[11px] text-white hover:bg-black"
+            className="h-7 rounded-lg bg-[var(--text-primary)] px-2.5 text-[11px] text-white hover:bg-black"
           >
             {actionPending === "relax" ? (
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
             ) : (
-              <Gauge className="h-3.5 w-3.5" />
+              <Gauge className="size-3.5" />
             )}
             {t("Temporarily raise limits & continue")}
           </Button>
@@ -624,12 +635,24 @@ function RunStatusCard({
 
 function MessageBubble({
   message,
+  groupPosition,
   sending,
+  selectedOption,
   onQuickOption,
+  artifacts = [],
+  onOpenArtifact,
+  onDeleteArtifact,
+  onReply,
 }: {
   message: ChatMessageDto;
+  groupPosition: BubbleGroupPosition;
   sending: boolean;
+  selectedOption: string | null;
   onQuickOption: (sendText: string) => void;
+  artifacts?: ArtifactDto[];
+  onOpenArtifact?: (artifact: ArtifactDto) => void;
+  onDeleteArtifact?: (artifact: ArtifactDto) => void;
+  onReply: (content: string) => void;
 }) {
   const { t } = useI18n();
   const isOwner = message.role === "owner";
@@ -638,97 +661,128 @@ function MessageBubble({
   }
   const attachments = message.attachments ?? [];
   const options = message.options ?? [];
+  const copyContent = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(message.content).catch(() => undefined);
+    }
+  };
+  const actions = (
+    <MessageActions
+      visible={false}
+      items={
+        isOwner
+          ? [
+              { id: "more", label: t("More options"), icon: MoreHorizontal, onClick: copyContent },
+              { id: "copy", label: t("Copy"), icon: Copy, onClick: copyContent },
+              { id: "reply", label: t("Reply"), icon: Reply, onClick: () => onReply(message.content) },
+            ]
+          : [
+              { id: "mood", label: t("Leave a reaction"), icon: Smile, onClick: () => undefined },
+              { id: "reply", label: t("Reply"), icon: Reply, onClick: () => onReply(message.content) },
+              { id: "more", label: t("More options"), icon: MoreHorizontal, onClick: copyContent },
+            ]
+      }
+      className="mt-0.5 shrink-0"
+    />
+  );
   return (
     <div
       data-testid="chat-message"
       data-role={message.role}
       data-status={message.status}
       className={cn(
-        "animate-fade-up flex flex-col",
-        isOwner ? "items-end" : "items-start",
+        "group animate-fade-up flex gap-1",
+        isOwner ? "flex-row items-start justify-end" : "items-start justify-start",
       )}
     >
-      {message.content ? (
-        <div
-          className={cn(
-            isOwner
-              ? "max-w-[82%] rounded-[20px] bg-[var(--accent)] px-4 py-2.5 text-[14px] leading-6 text-white shadow-[0_8px_20px_-12px_var(--accent)]"
-              : "w-full max-w-[720px] rounded-2xl bg-[#F3F4F6] px-4 py-3 text-[14.5px] leading-7 text-[#111827] dark:bg-[#222325] dark:text-zinc-100",
-          )}
-        >
-          <RichMessageContent
-            content={message.content}
-            streaming={message.status === "streaming"}
-          />
-          {attachments.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {attachments.map((attachment) => (
-                <span
-                  key={attachment.id}
-                  data-testid="message-attachment"
-                  data-workspace-path={attachment.workspacePath}
-                  className={cn(
-                    "inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium ring-1",
-                    isOwner
-                      ? "bg-white/15 text-white ring-white/20"
-                      : "bg-white/70 text-zinc-600 ring-black/5 dark:bg-white/[0.06] dark:text-zinc-300",
-                  )}
-                >
-                  <FileText className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{attachment.name}</span>
-                  <span className="shrink-0 opacity-60">
-                    {formatBytes(attachment.size)}
+      {isOwner ? actions : null}
+      <div
+        className={cn(
+          "flex min-w-0 flex-col",
+          isOwner ? "items-end" : "w-full items-start",
+        )}
+      >
+        {message.content ? (
+          <ChatBubble role={isOwner ? "owner" : "assistant"} groupPosition={groupPosition}>
+            <RichMessageContent
+              content={message.content}
+              streaming={message.status === "streaming"}
+            />
+            {attachments.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {attachments.map((attachment) => (
+                  <span
+                    key={attachment.id}
+                    data-testid="message-attachment"
+                    data-workspace-path={attachment.workspacePath}
+                    className={cn(
+                      "inline-flex max-w-full items-center gap-1.5 rounded-10 px-2 py-1 text-caption-1 font-medium ring-1",
+                      isOwner
+                        ? "bg-fill-primary/60 text-text-primary ring-black/5"
+                        : "bg-fill-primary/70 text-text-secondary ring-black/5",
+                    )}
+                  >
+                    <FileText className="size-3 shrink-0" />
+                    <span className="truncate">{attachment.name}</span>
+                    <span className="shrink-0 opacity-60">
+                      {formatBytes(attachment.size)}
+                    </span>
                   </span>
-                </span>
-              ))}
-            </div>
-          ) : null}
-          {!isOwner && message.status === "failed" && message.content ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-red-600">
-              <AlertCircle className="h-3 w-3" />
-              {t("Response interrupted")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+                ))}
+              </div>
+            ) : null}
+            {!isOwner && message.status === "failed" && message.content ? (
+              <p className="mt-1.5 flex items-center gap-1.5 text-caption-1 text-text-destructive">
+                <AlertCircle className="size-3" />
+                {t("Response interrupted")}
+              </p>
+            ) : null}
+          </ChatBubble>
+        ) : null}
 
-      {!isOwner ? (
-        <div
-          data-testid="message-token-stats"
-          data-input={message.inputTokens}
-          data-output={message.outputTokens}
-          className="mt-1.5 select-none font-mono text-[10.5px] tracking-tight text-zinc-400/90"
-        >
-          {formatTokenCount(message.inputTokens)} in /{" "}
-          {formatTokenCount(message.outputTokens)} out
-        </div>
-      ) : null}
+        {!isOwner ? (
+          <div
+            data-testid="message-token-stats"
+            data-input={message.inputTokens}
+            data-output={message.outputTokens}
+            className="mt-1 select-none font-mono text-caption-2 tracking-tight text-text-tertiary"
+          >
+            {formatTokenCount(message.inputTokens)} in /{" "}
+            {formatTokenCount(message.outputTokens)} out
+          </div>
+        ) : null}
 
-      {!isOwner && options.length > 0 ? (
-        <div
-          data-testid="quick-options"
-          className="mt-3 flex w-full max-w-[720px] flex-col gap-2"
-        >
-          {options.map((option, index) => (
-            <button
-              key={`${option.label}-${index}`}
-              type="button"
-              data-testid="quick-option"
-              data-send-text={option.sendText}
+        {!isOwner && artifacts.length > 0 ? (
+          <div
+            data-testid="message-artifacts"
+            className="mt-2 flex w-full max-w-[720px] flex-col gap-2"
+          >
+            {artifacts.map((artifact) => (
+              <ArtifactCard
+                key={artifact.id}
+                artifact={artifact}
+                testId="chat-artifact-card"
+                onOpen={() => onOpenArtifact?.(artifact)}
+                onDelete={
+                  onDeleteArtifact ? () => onDeleteArtifact(artifact) : undefined
+                }
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {!isOwner && options.length > 0 ? (
+          <div className="mt-3 w-full max-w-[720px]">
+            <QuickOptionList
+              options={options}
+              selectedValue={selectedOption}
+              onSelect={onQuickOption}
               disabled={sending}
-              onClick={() => onQuickOption(option.sendText)}
-              className="w-full rounded-xl border border-dashed border-[#d4d7dc] bg-white px-4 py-3 text-left text-[13px] leading-5 font-medium text-zinc-700 transition hover:border-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_6%,white)] active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/20 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
-            >
-              <span className="block">{option.label}</span>
-              {option.subtitle ? (
-                <span className="mt-0.5 block text-[11.5px] font-normal text-zinc-400">
-                  {option.subtitle}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+            />
+          </div>
+        ) : null}
+      </div>
+      {!isOwner ? actions : null}
     </div>
   );
 }
@@ -736,6 +790,8 @@ function MessageBubble({
 export function MainChatView({
   ownerName,
   threadId = "main",
+  assistantOpen = false,
+  browserOpenNonce = 0,
   pendingSend = null,
   onPendingSendConsumed,
 }: MainChatViewProps) {
@@ -743,15 +799,17 @@ export function MainChatView({
   const chat = useThreadChat(threadId);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [draft, setDraft] = useState("");
-  const [pendingAttachments, setPendingAttachments] = useState<AttachmentDto[]>(
-    [],
-  );
-  const [uploading, setUploading] = useState(false);
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Record<number, string>>({});
+  const {
+    pendingAttachments,
+    setPendingAttachments,
+    uploading,
+    attachmentError,
+    setAttachmentError,
+    uploadFiles,
+  } = useAttachmentUpload(threadId);
   const [dragActive, setDragActive] = useState(false);
-  const [browserOpen, setBrowserOpen] = useState(false);
-  const [browserModal, setBrowserModal] = useState(false);
-  const [browserDismissed, setBrowserDismissed] = useState(false);
+  const [browserModalOpen, setBrowserModalOpen] = useState(false);
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(
     null,
   );
@@ -772,22 +830,13 @@ export function MainChatView({
   const lastMessage = messages[messages.length - 1];
   const isRunning = activeRun !== null;
   const browser = chat.browser;
-  const browserRelevant =
-    browser !== null &&
-    (browser.available ||
-      browser.tabs.length > 0 ||
-      browser.takeoverLocked ||
-      browser.activeThreadId === threadId ||
-      browser.takeoverThreadId === threadId);
-  const browserBelongsToThread =
-    browser !== null &&
-    (browser.activeThreadId === threadId ||
-      browser.takeoverThreadId === threadId ||
-      browser.activeThreadId === null ||
-      browser.tabs.some((tab) => tab.threadId === threadId));
-  const showBrowserPanel =
-    !browserDismissed &&
-    (browserOpen || (browserRelevant && browserBelongsToThread));
+  const browserPill = deriveBrowserPillState({
+    browser,
+    run: activeRun ?? latestRun,
+    threadId,
+    assistantOpen,
+  });
+  const artifactsForMessages = artifactsByMessage(messages, artifacts);
   const displayGoal = displayRun
     ? (messages.find((message) => message.id === displayRun.triggerMessageId)
         ?.content ?? null)
@@ -860,43 +909,22 @@ export function MainChatView({
 
   useEffect(() => {
     const openBrowser = () => {
-      setBrowserDismissed(false);
-      setBrowserOpen(true);
+      setBrowserModalOpen(true);
     };
     window.addEventListener("muse-open-browser", openBrowser);
     return () => window.removeEventListener("muse-open-browser", openBrowser);
   }, []);
 
-  const uploadFiles = async (files: File[]) => {
-    if (files.length === 0) return;
-    setUploading(true);
-    setAttachmentError(null);
-    try {
-      for (const file of files) {
-        const response = await api.uploadAttachment(threadId, file);
-        setPendingAttachments((current) => [
-          ...current,
-          response.attachment,
-        ]);
-      }
-    } catch (caught) {
-      setAttachmentError(
-        caught instanceof Error
-          ? translateError(caught.message)
-          : t("Unable to upload attachment"),
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
+  useEffect(() => {
+    if (browserOpenNonce > 0) setBrowserModalOpen(true);
+  }, [browserOpenNonce]);
 
   const handleSuggestion = (prompt: string) => {
     setDraft(prompt);
     textareaRef.current?.focus();
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     if (!draft.trim() || chat.sending || uploading) return;
     const content = draft;
     const attachmentsToSend = pendingAttachments;
@@ -918,6 +946,15 @@ export function MainChatView({
     void chat.sendMessage(sendText);
   };
 
+  const handleReply = (content: string) => {
+    setDraft((current) =>
+      current.trim()
+        ? `${current}\n${content.slice(0, 120)}`
+        : `> ${content.slice(0, 160)}\n`,
+    );
+    textareaRef.current?.focus();
+  };
+
   const connectionLabel =
     chat.connection === "online"
       ? "Live"
@@ -926,9 +963,40 @@ export function MainChatView({
         : "Reconnecting…";
 
   return (
-    <div className="relative flex min-h-full bg-white dark:bg-[#0b0b0c]">
+    <div className="relative flex min-h-full bg-bg-primary">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="mx-auto flex w-full max-w-[820px] flex-1 flex-col px-6 pb-4 pt-20 sm:px-10 sm:pt-24">
+        {browserPill.visible ? (
+          <div
+            className={cn(
+              "pointer-events-none sticky z-30 flex h-0 justify-center px-4 transition-all duration-300",
+              assistantOpen ? "top-4" : "top-[92px]",
+            )}
+          >
+            <div className="pointer-events-auto">
+              <FloatingPill
+                testId="browser-floating-pill"
+                icon={Globe}
+                thumbnail={
+                  <span className="flex size-full flex-col gap-1 bg-gradient-to-br from-sky-100 via-white to-indigo-50 p-1.5">
+                    <span className="h-1 w-4 rounded bg-sky-400/80" />
+                    <span className="h-1 w-6 rounded bg-slate-300" />
+                    <span className="h-1 w-5 rounded bg-slate-200" />
+                  </span>
+                }
+                title={t(browserPill.title)}
+                subtitle={browserPill.actionTitle}
+                actionLabel={browserPill.runId ? t("停止任务") : undefined}
+                onOpen={() => setBrowserModalOpen(true)}
+                onAction={
+                  browserPill.runId
+                    ? () => void chat.stopRun(browserPill.runId!, "cancel")
+                    : undefined
+                }
+              />
+            </div>
+          </div>
+        ) : null}
+        <div className="mx-auto flex w-full max-w-[816px] flex-1 flex-col px-6 pb-4 pt-20 sm:pt-24">
           <span
             data-testid="connection-status"
             data-state={chat.connection}
@@ -947,7 +1015,7 @@ export function MainChatView({
                 <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-zinc-400">
                   {t(isSideChat ? "Side Chat" : "Main Chat")}
                 </p>
-                <h1 className="mt-2 text-[30px] font-semibold leading-[1.15] tracking-[-0.035em] text-[#111827] sm:text-[38px] dark:text-white">
+                <h1 className="mt-2 text-[30px] font-semibold leading-[1.15] tracking-[-0.035em] text-[var(--text-primary)] sm:text-[38px] dark:text-white">
                   {t(greetingForNow())}，{displayOwner}
                 </h1>
                 <p className="mt-4 max-w-2xl text-[14.5px] leading-7 text-zinc-500 dark:text-zinc-400">
@@ -971,12 +1039,12 @@ export function MainChatView({
                       type="button"
                       onClick={() => handleSuggestion(t(suggestion.prompt))}
                       style={{ animationDelay: `${90 + index * 70}ms` }}
-                      className="animate-fade-up group rounded-2xl border border-transparent bg-[#F3F4F6] p-4 text-left transition hover:-translate-y-0.5 hover:bg-[#EEF0F3] dark:bg-white/[0.06] dark:hover:bg-white/[0.09]"
+                      className="animate-fade-up group rounded-2xl border border-transparent bg-[var(--fill-secondary)] p-4 text-left transition hover:-translate-y-0.5 hover:bg-[var(--fill-secondary)] dark:bg-white/[0.06] dark:hover:bg-white/[0.09]"
                     >
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-zinc-600 transition group-hover:bg-[#111827] group-hover:text-white dark:bg-white/[0.1] dark:text-zinc-200">
-                        <Icon className="h-4 w-4" />
+                      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-white text-zinc-600 transition group-hover:bg-[var(--text-primary)] group-hover:text-white dark:bg-white/[0.1] dark:text-zinc-200">
+                        <Icon className="size-4" />
                       </span>
-                      <span className="mt-3 block text-[13px] font-semibold text-[#111827] dark:text-zinc-100">
+                      <span className="mt-3 block text-[13px] font-semibold text-[var(--text-primary)] dark:text-zinc-100">
                         {t(suggestion.title)}
                       </span>
                       <span className="mt-1 block text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
@@ -991,7 +1059,7 @@ export function MainChatView({
 
           {chat.loading && messages.length === 0 ? (
             <div className="mt-10 flex items-center gap-2 text-sm text-zinc-400">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
+              <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
               {t(
                 isSideChat
                   ? "Restoring your Side Chat…"
@@ -1005,15 +1073,12 @@ export function MainChatView({
               run={displayRun}
               goal={displayGoal}
               active={activeRun !== null}
-              browserLive={showBrowserPanel}
+              browserLive={browserPill.visible || (browser?.takeoverLocked ?? false)}
               actionPending={chat.actionPending}
               onPause={() => void chat.stopRun(displayRun.id, "pause")}
               onCancel={() => void chat.stopRun(displayRun.id, "cancel")}
               onRelax={() => void chat.relaxRunBudget(displayRun.id)}
-              onOpenBrowser={() => {
-                setBrowserDismissed(false);
-                setBrowserOpen(true);
-              }}
+              onOpenBrowser={() => setBrowserModalOpen(true)}
             />
           ) : null}
 
@@ -1022,34 +1087,47 @@ export function MainChatView({
               data-testid="chat-messages"
               className="mt-7 flex flex-col gap-5 pb-4"
             >
-              {messages.map((message) => (
-                <MessageBubble
-                  key={message.id}
-                  message={message}
-                  sending={chat.sending}
-                  onQuickOption={handleQuickOption}
-                />
-              ))}
-              {artifacts.length > 0 ? (
-                <div
-                  data-testid="chat-artifacts"
-                  className="flex flex-col gap-2"
-                >
-                  {artifacts.map((artifact) => (
-                    <ArtifactCard
-                      key={artifact.id}
-                      artifact={artifact}
-                      testId="chat-artifact-card"
-                      onOpen={() => setPreviewArtifact(artifact)}
-                    />
-                  ))}
-                </div>
-              ) : null}
+              {messages.map((message, index) => {
+                const prev = messages[index - 1];
+                const next = messages[index + 1];
+                const samePrev = prev?.role === message.role;
+                const sameNext = next?.role === message.role;
+                const groupPosition: BubbleGroupPosition =
+                  samePrev && sameNext
+                    ? "middle"
+                    : samePrev
+                      ? "last"
+                      : sameNext
+                        ? "first"
+                        : "single";
+                return (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    groupPosition={groupPosition}
+                    sending={chat.sending}
+                    selectedOption={selectedOptions[message.id] ?? null}
+                    onQuickOption={(sendText) => {
+                      setSelectedOptions((current) => ({
+                        ...current,
+                        [message.id]: sendText,
+                      }));
+                      handleQuickOption(sendText);
+                    }}
+                    onReply={handleReply}
+                    artifacts={artifactsForMessages.get(message.id)}
+                    onOpenArtifact={(artifact) => setPreviewArtifact(artifact)}
+                    onDeleteArtifact={(artifact) => {
+                      void chat.deleteArtifact(artifact.id);
+                    }}
+                  />
+                );
+              })}
               {isRunning &&
               (lastMessage?.role !== "assistant" ||
                 lastMessage.status !== "streaming") ? (
                 <div className="flex items-center gap-2 text-xs text-zinc-400">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
+                  <span className="size-3.5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
                   {t("Muse is thinking…")}
                 </div>
               ) : null}
@@ -1073,7 +1151,7 @@ export function MainChatView({
             </div>
           ) : null}
 
-          <div className="sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-white via-white/95 to-transparent pb-3 pt-6 dark:from-[#121212] dark:via-[#121212]/95">
+          <div className="sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-bg-primary via-bg-primary/95 to-transparent pb-3 pt-6">
             {showScrollDown ? (
               <button
                 type="button"
@@ -1082,16 +1160,35 @@ export function MainChatView({
                   bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
                   setShowScrollDown(false);
                 }}
-                className="absolute -top-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[11.5px] font-medium text-[var(--accent)] shadow-[0_8px_24px_-12px_rgba(17,24,39,0.35)] ring-1 ring-black/[0.06] dark:bg-zinc-900"
+                className="absolute -top-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-fill-blur-thick px-3.5 py-1.5 text-caption-1 font-medium text-accent shadow-elevation-1 backdrop-blur-[36px]"
               >
                 {t("View more")}
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="size-3.5" />
               </button>
             ) : null}
-            <form
-              onSubmit={handleSubmit}
-              data-testid="chat-composer-form"
-              data-dragging={dragActive ? "true" : "false"}
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void handleSubmit()}
+              placeholder={
+                isRunning
+                  ? t("Send a message to steer the running Run…")
+                  : t("Message")
+              }
+              disabled={chat.sending}
+              sending={chat.sending}
+              uploading={uploading}
+              inputId={`thread-composer-${threadId}`}
+              inputTestId="chat-composer"
+              formTestId="chat-composer-form"
+              inputRef={textareaRef}
+              attachLabel={t("Attach files")}
+              attachTestId="attach-files"
+              onAttach={() => fileInputRef.current?.click()}
+              sendLabel={t("Send message")}
+              sendTestId="send-message"
+              micLabel={t("Send message")}
+              dragging={dragActive}
               onDragEnter={(event) => {
                 event.preventDefault();
                 setDragActive(true);
@@ -1117,194 +1214,134 @@ export function MainChatView({
                 const files = Array.from(event.dataTransfer?.files ?? []);
                 void uploadFiles(files);
               }}
-              className={cn(
-                "rounded-[28px] border border-transparent bg-[#f3f4f6] p-1.5 transition focus-within:border-[#dfe2e6] focus-within:bg-white focus-within:shadow-[0_12px_34px_-20px_rgba(17,24,39,0.28)] dark:bg-white/[0.06] dark:focus-within:bg-zinc-900",
-                dragActive &&
-                  "border-[#111827]/40 bg-white ring-4 ring-zinc-900/5",
-              )}
-            >
-              <input
-                ref={fileInputRef}
-                data-testid="attachment-input"
-                type="file"
-                multiple
-                className="sr-only"
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  void uploadFiles(files);
-                }}
-              />
-              {pendingAttachments.length > 0 || uploading ? (
-                <div
-                  data-testid="pending-attachments"
-                  className="flex flex-wrap items-center gap-1.5 px-3 pb-1 pt-1.5"
-                >
-                  {pendingAttachments.map((attachment) => (
-                    <span
-                      key={attachment.id}
-                      data-testid="pending-attachment"
-                      data-attachment-id={attachment.id}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#e5e7eb] bg-white px-2.5 py-1 text-[11.5px] text-zinc-600 shadow-sm"
+              onFocus={() =>
+                window.dispatchEvent(
+                  new CustomEvent("muse-composer-focus", {
+                    detail: { focused: true },
+                  }),
+                )
+              }
+              onBlur={() =>
+                window.dispatchEvent(
+                  new CustomEvent("muse-composer-focus", {
+                    detail: { focused: false },
+                  }),
+                )
+              }
+              topSlot={
+                <>
+                  <input
+                    ref={fileInputRef}
+                    data-testid="attachment-input"
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? []);
+                      event.target.value = "";
+                      void uploadFiles(files);
+                    }}
+                  />
+                  {pendingAttachments.length > 0 || uploading ? (
+                    <div
+                      data-testid="pending-attachments"
+                      className="flex flex-wrap items-center gap-1.5 px-3 pb-1 pt-1.5"
                     >
-                      <Paperclip className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{attachment.name}</span>
-                      <span className="shrink-0 opacity-60">
-                        {formatBytes(attachment.size)}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="remove-attachment"
-                        aria-label={t("Remove {name}", { name: attachment.name })}
-                        onClick={() =>
-                          setPendingAttachments((current) =>
-                            current.filter((item) => item.id !== attachment.id),
-                          )
-                        }
-                        className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-200 hover:text-zinc-700"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                  {uploading ? (
-                    <span
-                      data-testid="attachment-uploading"
-                      className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400"
-                    >
-                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
-                      {t("Uploading…")}
-                    </span>
+                      {pendingAttachments.map((attachment) => (
+                        <span
+                          key={attachment.id}
+                          data-testid="pending-attachment"
+                          data-attachment-id={attachment.id}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-fill-secondary-elevated px-2.5 py-1 text-caption-1 text-text-secondary"
+                        >
+                          <Paperclip className="size-3 shrink-0" />
+                          <span className="truncate">{attachment.name}</span>
+                          <span className="shrink-0 opacity-60">
+                            {formatBytes(attachment.size)}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid="remove-attachment"
+                            aria-label={t("Remove {name}", { name: attachment.name })}
+                            onClick={() =>
+                              setPendingAttachments((current) =>
+                                current.filter((item) => item.id !== attachment.id),
+                              )
+                            }
+                            className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full text-text-tertiary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                      {uploading ? (
+                        <span
+                          data-testid="attachment-uploading"
+                          className="inline-flex items-center gap-1.5 text-caption-1 text-text-tertiary"
+                        >
+                          <span className="size-3 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+                          {t("Uploading…")}
+                        </span>
+                      ) : null}
+                    </div>
                   ) : null}
-                </div>
-              ) : null}
-              <div className="flex items-end gap-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("Attach files")}
-                  title={t("Attach files")}
-                  data-testid="attach-files"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
-                  className="h-9 w-9 shrink-0 rounded-full text-zinc-500 hover:bg-white hover:text-zinc-900 dark:hover:bg-white/10"
-                >
-                  <Plus className="h-[18px] w-[18px]" strokeWidth={2} />
-                </Button>
-                <label htmlFor={`thread-composer-${threadId}`} className="sr-only">
-                  {t("Message Muse")}
-                </label>
-                <textarea
-                  id={`thread-composer-${threadId}`}
-                  data-testid="chat-composer"
-                  ref={textareaRef}
-                  rows={1}
-                  value={draft}
-                  disabled={chat.sending}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  placeholder={
-                    isRunning
-                      ? t("Send a message to steer the running Run…")
-                      : t("Message")
-                  }
-                  onFocus={() =>
-                    window.dispatchEvent(
-                      new CustomEvent("muse-composer-focus", {
-                        detail: { focused: true },
-                      }),
-                    )
-                  }
-                  onBlur={() =>
-                    window.dispatchEvent(
-                      new CustomEvent("muse-composer-focus", {
-                        detail: { focused: false },
-                      }),
-                    )
-                  }
-                  className="muse-scrollbar block max-h-32 min-h-[36px] w-full flex-1 resize-none bg-transparent px-1 py-2 text-[14px] leading-5 text-[#111827] outline-none placeholder:text-zinc-400 disabled:opacity-70 dark:text-zinc-100"
-                />
-                <Button
-                  type="submit"
-                  size="icon"
-                  aria-label={t("Send message")}
-                  data-testid="send-message"
-                  disabled={!draft.trim() || chat.sending || uploading}
-                  className="h-9 w-9 shrink-0 rounded-full bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:bg-[#d8dbe0] disabled:text-white dark:disabled:bg-white/15"
-                >
-                  {chat.sending ? (
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  ) : draft.trim() ? (
-                    <ArrowUp className="h-4 w-4" />
+                </>
+              }
+              footer={
+                <>
+                  {attachmentError ? (
+                    <AlertBanner
+                      tone="error"
+                      testId="attachment-error"
+                      className="mx-2 mb-1 mt-2"
+                    >
+                      {attachmentError}
+                    </AlertBanner>
+                  ) : null}
+                  {chat.error ? (
+                    <AlertBanner
+                      tone="error"
+                      testId="chat-error"
+                      className="mx-2 mb-1 mt-2"
+                    >
+                      {translateError(chat.error)}
+                    </AlertBanner>
                   ) : (
-                    <Mic className="h-4 w-4" />
+                    <div className="mt-1.5 flex items-center justify-between gap-3 px-2 text-caption-2 text-text-tertiary">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                        <ShieldCheck className="size-3 shrink-0 text-text-success" />
+                        <span className="truncate">
+                          {isRunning
+                            ? t("Running — new messages steer the next reasoning step")
+                            : dragActive
+                              ? t("Drop files to upload into the Sandbox workspace")
+                              : t("Sandboxed execution · Sentinel governed")}
+                        </span>
+                      </span>
+                      {messages.length === 0 ? (
+                        <span className="hidden items-center gap-1 truncate sm:inline-flex">
+                          <CheckCircle2 className="size-3 shrink-0 text-text-success" />
+                          {t("History and Run state restore after reload.")}
+                        </span>
+                      ) : null}
+                    </div>
                   )}
-                </Button>
-              </div>
-            </form>
+                </>
+              }
+            />
 
-            {attachmentError ? (
-              <p
-                role="alert"
-                data-testid="attachment-error"
-                className="mt-2.5 flex items-start justify-center gap-2 rounded-xl border border-red-200/80 bg-red-50/90 px-3.5 py-2 text-center text-xs text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                {attachmentError}
-              </p>
-            ) : null}
-
-            {chat.error ? (
-              <p
-                role="alert"
-                data-testid="chat-error"
-                className="mt-2.5 flex items-start justify-center gap-2 rounded-xl border border-red-200/80 bg-red-50/90 px-3.5 py-2 text-center text-xs text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                {translateError(chat.error)}
-              </p>
-            ) : (
-              <div className="mt-2 flex items-center justify-between gap-3 px-2 text-[10.5px] text-zinc-400">
-                <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                  <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-500" />
-                  <span className="truncate">
-                    {isRunning
-                      ? t("Running — new messages steer the next reasoning step")
-                      : dragActive
-                        ? t("Drop files to upload into the Sandbox workspace")
-                        : t("Sandboxed execution · Sentinel governed")}
-                  </span>
-                </span>
-                {messages.length === 0 ? (
-                  <span className="hidden items-center gap-1 truncate sm:inline-flex">
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" />
-                    {t("History and Run state restore after reload.")}
-                  </span>
-                ) : null}
-              </div>
-            )}
           </div>
         </div>
       </div>
 
-      {showBrowserPanel ? (
+      {browserModalOpen ? (
         <LiveBrowserPanel
           browser={browser}
-          modal={browserModal}
+          modal={true}
           actionPending={chat.browserActionPending}
           error={chat.error}
-          onToggleModal={() => setBrowserModal((value) => !value)}
-          onClose={() => {
-            setBrowserOpen(false);
-            setBrowserModal(false);
-            setBrowserDismissed(true);
-          }}
+          onToggleModal={() => setBrowserModalOpen(false)}
+          onClose={() => setBrowserModalOpen(false)}
           onTakeover={chat.takeoverBrowser}
           onRelease={chat.releaseBrowser}
         />

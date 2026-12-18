@@ -174,12 +174,18 @@ export function createSandboxRuntime(
         case "fs.read":
           result = await workspace.readFile(parsed.data.path);
           break;
+        case "fs.readRaw":
+          result = await workspace.readFileRaw(parsed.data.path);
+          break;
         case "fs.write":
           result = await workspace.writeFile(
             parsed.data.path,
             parsed.data.content,
             parsed.data.encoding ? { encoding: parsed.data.encoding } : {},
           );
+          break;
+        case "fs.delete":
+          result = await workspace.deleteFile(parsed.data.path);
           break;
         case "fs.list":
           result = await workspace.listDirectory(parsed.data.path);

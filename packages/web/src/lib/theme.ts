@@ -21,9 +21,9 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   {
     id: "blue",
     label: "Meta 蓝",
-    main: "#0081FB",
-    hover: "#0070DD",
-    soft: "#E6F2FF",
+    main: "#0064d4",
+    hover: "#004eab",
+    soft: "rgba(0, 100, 212, 0.06)",
   },
   {
     id: "indigo",
@@ -107,7 +107,7 @@ export function applyTheme(theme: Theme): ResolvedTheme {
   document.documentElement.dataset.themeMode = theme;
   document.documentElement.style.colorScheme = resolved;
   const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute("content", resolved === "dark" ? "#121212" : "#ffffff");
+  meta?.setAttribute("content", resolved === "dark" ? "#111112" : "#fcfcfc");
   return resolved;
 }
 

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AlertBanner } from "../ui/alert-banner";
+import { Select } from "../ui/select";
 import {
-  AlertCircle,
   AlertTriangle,
-  Check,
   ExternalLink,
   KeyRound,
   Plug,
@@ -12,23 +11,15 @@ import {
 } from "lucide-react";
 import type {
   ConnectorAccess,
-  ConnectorListResponse,
-  ConnectorPermissionsUpdateRequest,
   ConnectorServiceId,
   PolicyEffect,
 } from "@muse/shared";
-import { ApiError, api } from "../../lib/api";
-import {  translateError, useI18n, localeCode  } from "../../lib/i18n";
+import { useConnectors } from "../../hooks/use-connectors";
+import { translateError, useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { McpConnectorPanel } from "../connectors/mcp-connector-panel";
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
 
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "—";
@@ -82,148 +73,29 @@ const EFFECT_OPTIONS: PolicyEffect[] = ["allow", "ask", "deny"];
 
 export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
-  const [data, setData] = useState<ConnectorListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
-  const [redirectUri, setRedirectUri] = useState("");
-  const [busy, setBusy] = useState<"credentials" | "disconnect" | "permissions" | null>(
-    null,
-  );
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const next = await api.connectors();
-      setData(next);
-      setRedirectUri(next.connectors[0]?.redirectUri ?? "");
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get("google");
-    if (result === "connected") {
-      setNotice({
-        kind: "ok",
-        text: t("Google Workspace connected. Tokens are encrypted in the Vault."),
-      });
-    } else if (result === "error") {
-      setNotice({
-        kind: "error",
-        text: translateError(
-          params.get("message") ??
-            "Google authorization failed. Try connecting again.",
-        ),
-      });
-    }
-    if (result) {
-      params.delete("google");
-      params.delete("message");
-      if (params.get("view") === "connectors") params.delete("view");
-      const query = params.toString();
-      const next = `${window.location.pathname}${query ? `?${query}` : ""}`;
-      window.history.replaceState({}, "", next);
-    }
-    void load();
-  }, [load]);
-
+  const {
+    data,
+    loading,
+    clientId,
+    setClientId,
+    clientSecret,
+    setClientSecret,
+    redirectUri,
+    setRedirectUri,
+    busy,
+    notice,
+    load,
+    handleSaveCredentials,
+    handleDisconnect,
+    handlePermissionChange,
+  } = useConnectors();
   const connector = data?.connectors[0] ?? null;
   const permissions = data?.permissions ?? null;
-
-  const handleSaveCredentials = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    if (!clientId.trim() || !clientSecret.trim()) {
-      setNotice({
-        kind: "error",
-        text: t("Enter both your Google OAuth Client ID and Client Secret."),
-      });
-      return;
-    }
-    setBusy("credentials");
-    setNotice(null);
-    try {
-      const result = await api.saveGoogleCredentials({
-        clientId: clientId.trim(),
-        clientSecret: clientSecret.trim(),
-        redirectUri: redirectUri.trim(),
-      });
-      setData({ connectors: [result.connector], permissions: result.permissions });
-      setRedirectUri(result.connector.redirectUri);
-      setClientId("");
-      setClientSecret("");
-      setNotice({
-        kind: "ok",
-        text: t("Google OAuth client credentials encrypted into the Vault."),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    if (busy) return;
-    setBusy("disconnect");
-    setNotice(null);
-    try {
-      const result = await api.disconnectGoogle();
-      setData({ connectors: [result.connector], permissions: result.permissions });
-      setNotice({
-        kind: "ok",
-        text: t("Google Workspace disconnected and stored tokens revoked."),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handlePermissionChange = async (
-    service: ConnectorServiceId,
-    access: ConnectorAccess,
-    effect: PolicyEffect,
-  ) => {
-    if (busy) return;
-    setBusy("permissions");
-    setNotice(null);
-    try {
-      const patch: ConnectorPermissionsUpdateRequest = {
-        [service]: { [access]: effect },
-      };
-      const result = await api.updateConnectorPermissions(patch);
-      setData((current) =>
-        current ? { ...current, permissions: result.permissions } : current,
-      );
-      setNotice({
-        kind: "ok",
-        text: t("{service} {access} actions now use {effect}.", {
-          service: t(SERVICE_LABELS[service].title),
-          access: t(access),
-          effect: t(EFFECT_LABELS[effect]),
-        }),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
 
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-zinc-500 sm:px-8 dark:text-zinc-400">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
+        <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
         {t("Loading connectors…")}
       </div>
     );
@@ -247,8 +119,8 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
         {!embedded ? (
           <>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
-            <Plug className="h-5 w-5" strokeWidth={1.9} />
+          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+            <Plug className="size-5" strokeWidth={1.9} />
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
@@ -267,7 +139,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
             onClick={() => void load()}
             className="ml-auto h-9 rounded-xl"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="size-3.5" />
             {t("Refresh")}
           </Button>
         </div>
@@ -279,24 +151,10 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
         ) : null}
 
         {notice ? (
-          <p
-            role={notice.kind === "error" ? "alert" : "status"}
-            data-testid="connector-notice"
-            className={cn(
-              "mt-4 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]",
-              notice.kind === "ok"
-                ? "border-emerald-200/80 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200/80 bg-red-50/80 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
-          >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            )}
-            {t(notice.text)}
-          </p>
-        ) : null}
+        <AlertBanner tone={notice.kind} testId="connector-notice">
+          {t(notice.text)}
+        </AlertBanner>
+      ) : null}
 
         {connector ? (
           <section
@@ -319,7 +177,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                   >
                     <span
                       className={cn(
-                        "h-1.5 w-1.5 rounded-full",
+                        "size-1.5 rounded-full",
                         connector.status === "connected"
                           ? "bg-emerald-500"
                           : connector.status === "needs_reauth"
@@ -338,7 +196,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                 {connector.configured ? (
                   <Button asChild size="sm" className="h-9 rounded-xl">
                     <a data-testid="google-connect" href="/api/connectors/google/authorize">
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <ExternalLink className="size-3.5" />
                       {t(
                         connector.connected
                           ? "Reconnect Google"
@@ -363,7 +221,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                     onClick={() => void handleDisconnect()}
                     className="h-9 rounded-xl text-zinc-600 dark:text-zinc-300"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" />
                     {t("Disconnect & revoke")}
                   </Button>
                 ) : null}
@@ -376,7 +234,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                 data-testid="google-needs-reauth"
                 className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-3 text-[12.5px] leading-5 text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200"
               >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <p className="font-semibold">
                     {t("Google Workspace needs reauthorization")}
@@ -437,15 +295,15 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
           className="mt-6 rounded-3xl border border-zinc-200/80 bg-white/75 p-5 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <KeyRound className="h-4 w-4 text-zinc-400" />
+            <KeyRound className="size-4 text-zinc-400" />
             <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
               {t("Bring your own Google Cloud OAuth client")}
             </h2>
           </div>
 
-          <ol className="mt-3 space-y-2.5 text-[12.5px] leading-5 text-zinc-600 dark:text-zinc-300">
+          <ol className="mt-3 flex flex-col gap-2.5 text-[12.5px] leading-5 text-zinc-600 dark:text-zinc-300">
             <li className="flex gap-2.5">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
                 1
               </span>
               <span>
@@ -455,7 +313,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
               </span>
             </li>
             <li className="flex gap-2.5">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
                 2
               </span>
               <span>
@@ -466,7 +324,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
               </span>
             </li>
             <li className="flex gap-2.5">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
                 3
               </span>
               <span>
@@ -480,7 +338,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
               </span>
             </li>
             <li className="flex gap-2.5">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[10.5px] font-semibold text-white dark:bg-white dark:text-zinc-950">
                 4
               </span>
               <span>
@@ -495,7 +353,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
             data-testid="google-testing-mode-warning"
             className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-3 text-[12px] leading-5 text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <p>
               <strong>{t("Testing-mode refresh token notice:")}</strong>{" "}
               {t("Google Cloud OAuth apps still in")} <em>{t("Testing")}</em>{" "}
@@ -574,9 +432,9 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                 className="h-9 rounded-xl"
               >
                 {busy === "credentials" ? (
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 ) : (
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <ShieldCheck className="size-3.5" />
                 )}
                 {t("Save credentials to Vault")}
               </Button>
@@ -593,7 +451,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
             className="mt-6 rounded-3xl border border-zinc-200/80 bg-white/75 p-5 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-zinc-400" />
+              <ShieldCheck className="size-4 text-zinc-400" />
               <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
                 {t("Read / write Sentinel policies")}
               </h2>
@@ -625,7 +483,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                           >
                             {service} {t(access)}
                           </label>
-                          <select
+                          <Select
                             id={`connector-permission-${service}-${access}`}
                             data-testid={`connector-permission-${service}-${access}`}
                             value={permissions[service][access]}
@@ -644,7 +502,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                                 {t(EFFECT_LABELS[effect])}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </div>
                       ))}
                     </div>

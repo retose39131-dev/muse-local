@@ -1,0 +1,15 @@
+调研完成，结果已写入 `/Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/01-product-and-pages.md`。
+
+**核心结论摘要：**
+
+1. **域名变迁**：2018 年起运营的旧「muse.ai」视频托管平台已于 2026-03-03 更名为 **Skiv** 并迁至 `skiv.com`（公告与迁移指南为一手来源）；现有 `muse.ai` 是 Meta 的个人 AI Agent **Muse** 官网，Meta 官方博客首发文章日期为 2026-09-08。第三方报道称 Meta 在 Skiv 迁出后取得该域名（此点非官方声明，笔记中已明确标注）。
+
+2. **公开路由**：sitemap 共 11 个页面，包括 `/`（个人版）、`/business`（小微企业版）、`/security-and-privacy`、`/support`、`/blog` 及 4 篇博客文章、`/privacy`、`/terms`。笔记中区分了个人版、企业版、博客、支持与法律条款，并列出了导航结构。
+
+3. **首页区块**：Hero 标题 “Muse, AI that gets it done for you” 及轮播任务短语、生活全场景价值主张、**Muse Secure VM**（持久隔离 Linux + 完整浏览器）、多端入口（手机/桌面 App、WhatsApp、文字与语音）、操作前审批与完整审计轨迹、安全信任主张、主动性/记忆/想法建议、应用连接器与 Agent 自建工具、产品导览视频、博客延伸阅读、底部 CTA 与法律页脚。
+
+4. **Muse for Business**：面向小微企业的免费起步 AI Agent，强调 24/7 定时监听客户与系统、后台目标推进与人工审批；包含 3 个案例、5 个示例 prompt、4 条上手路径、连接器清单（Instagram/Facebook/Meta 广告账户及 Adobe、HubSpot、Hootsuite、Xero、QuickBooks、Shopify、Slack、Stripe 等）、新功能 Image generation / Voice / Spaces，以及 18+ 与地区（US、Canada、Singapore、Japan、Mexico、UK）等 FAQ 信息。
+
+5. **设计博客要点**：提出「把时间还给所爱之人」及系统提示词第一行 “Your purpose is to make your user's life better.”；核心交互范式包括单一持续长对话（可打断、多任务并发）、side chats、持久记忆、克制的主动性及聊天泡泡；支持自建 Avatar 与命名（作者示例 Veda）；强调后台工作透明度（Avatar 下方状态摘要、活动日志、可读可编辑 Memory 文件）、Goals tab、确定性审批卡片与凭据安全存储、Artifacts 富交互产出，以及用 onboard tips / Ideas tab 解决「不知道从哪开始」。
+
+6. **支持页**：仅提供 `Contact support` 在线表单，字段为 Name、Email、Topic（5 个预设选项：登录问题、无法进入 Muse/waitlist/年龄校验、Agent 断开、账号被入侵、其他）、How can we help?，说明团队会通过**邮件**回复；页面未列出电话、在线聊天或帮助中心链接。

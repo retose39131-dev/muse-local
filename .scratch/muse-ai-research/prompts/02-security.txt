@@ -1,0 +1,18 @@
+你是并行调研子代理 2（安全、隐私与架构深度调研员）。
+你的任务是深入调研 muse.ai 的安全架构、虚拟机隔离、权限控制、隐私策略与服务条款。
+
+请重点使用 fetch_content / get_search_content / web_search 深入读取以下一手页面：
+1. https://muse.ai/security-and-privacy
+2. https://muse.ai/blog/security-and-safety-for-ai-agents-our-approach-with-muse
+3. https://muse.ai/blog/securing-muse
+4. https://muse.ai/privacy
+5. https://muse.ai/terms
+
+需要整理并输出到文件 /Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/02-security-and-architecture.md（使用中文，严禁编造，每项核心事实都附上一手 URL 来源）：
+- Muse 安全与隐私总览页（/security-and-privacy）的核心承诺与架构分层
+- Muse Secure VM 的技术特性（持久化独立 Linux 虚拟机、完整浏览器、人机协作接管、网络/凭证隔离等）
+- 权限审批（Human-in-the-loop / Action Approval）与完整审计日志机制
+- 《Securing Muse》和《Security and safety for AI agents》中的纵深防御细节（如 Prompt Injection 防护、出站控制、敏感操作拦截、凭证保护、红队/安全测试等）
+- 隐私政策（/privacy）与服务条款（/terms）的关键要点（数据收集、是否用于模型训练、第三方连接器数据权限、用户控制权、年龄/地区限制等）
+
+完成后直接用 write 工具写入 /Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/02-security-and-architecture.md 并给出简短总结。

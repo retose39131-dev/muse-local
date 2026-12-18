@@ -1,0 +1,127 @@
+{
+ "panel": {
+  "rect": [
+   464,
+   134,
+   512,
+   442
+  ],
+  "bg": "rgb(252, 252, 252)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "fw": "400",
+  "br": "39.8138px",
+  "pad": "0px",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.16) 0px 6px 16px 0px, rgba(17, 17, 18, 0.12) 0px 8px 32px 0px",
+  "cls": "squircle-32 shadow-blur-elevation-03 skeleton-surface-elevated group-data-[state=open]/dialog-content:animate-in group-d"
+ },
+ "title": {
+  "rect": [
+   488,
+   150,
+   436,
+   26
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "18px",
+  "fw": "600",
+  "br": "0px",
+  "pad": "0px",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-title-3-emphasized flex flex-col justify-center"
+ },
+ "desc": {
+  "rect": [
+   488,
+   180,
+   436,
+   44
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgba(0, 4, 9, 0.59)",
+  "fs": "16px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-body text-text-secondary"
+ },
+ "textarea": {
+  "rect": [
+   488,
+   240,
+   464,
+   260
+  ],
+  "bg": "rgb(243, 244, 245)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "14px",
+  "fw": "400",
+  "br": "16px",
+  "pad": "10px 12px",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "placeholder:text-text-secondary bg-bg-secondary w-full min-w-0 text-text-primary focus-visible:outline -outline-offset-1",
+  "value": "为我打造一个关于我兴趣的动态版块。保持内容简洁直接。确保可快速浏览。尽量避免点击诱饵。"
+ },
+ "buttons": [
+  {
+   "text": "",
+   "rect": [
+    932,
+    150,
+    28,
+    28
+   ],
+   "bg": "rgba(255, 255, 255, 0.76)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.08) 0px 2px 8px 0px, rgba(17, 17, 18, 0.04) 0px 2px 16px 0px",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transi"
+  },
+  {
+   "text": "取消",
+   "rect": [
+    488,
+    516,
+    226,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "500",
+   "br": "1.67772e+07px",
+   "pad": "0px 14px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "inline-flex cursor-pointer select-none items-center justify-center gap-0.5 focus:not-focus-visible:outline-none disabled"
+  },
+  {
+   "text": "保存",
+   "rect": [
+    726,
+    516,
+    226,
+    36
+   ],
+   "bg": "color(srgb 0 0.352941 0.748235)",
+   "color": "rgb(255, 255, 255)",
+   "fs": "14px",
+   "fw": "500",
+   "br": "1.67772e+07px",
+   "pad": "0px 14px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "inline-flex cursor-pointer select-none items-center justify-center gap-0.5 focus:not-focus-visible:outline-none disabled"
+  }
+ ]
+}

@@ -1,45 +1,21 @@
-import { useState } from "react";
-import { AlertCircle, Check, RotateCcw, Server } from "lucide-react";
-import { ApiError, api } from "../../lib/api";
-import { translateError, useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
+import {
+  RotateCcw,
+  Server,
+} from "lucide-react";
+import { useSandboxReset } from "../../hooks/use-sandbox-reset";
+import { AlertBanner } from "../ui/alert-banner";
+import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return "Something went wrong";
-}
 
 export function SandboxResetPanel() {
   const { t } = useI18n();
-  const [clearBrowserProfile, setClearBrowserProfile] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-
-  const handleReset = async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.resetSandbox({ clearBrowserProfile });
-      setNotice({
-        kind: "ok",
-        text: t(
-          result.browserProfileCleared
-            ? "Sandbox temporary workspace and browser login state cleared. Published Artifacts remain in the Library."
-            : "Sandbox temporary workspace cleared and leftover processes stopped. Published Artifacts and browser login state were preserved.",
-        ),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const {
+    clearBrowserProfile,
+    setClearBrowserProfile,
+    busy,
+    notice,
+    handleReset,
+  } = useSandboxReset();
 
   return (
     <section
@@ -48,7 +24,7 @@ export function SandboxResetPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Server className="h-4 w-4 text-zinc-400" />
+        <Server className="size-4 text-zinc-400" />
         <h2
           id="sandbox-reset-heading"
           className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
@@ -72,7 +48,7 @@ export function SandboxResetPanel() {
             checked={clearBrowserProfile}
             disabled={busy}
             onChange={(event) => setClearBrowserProfile(event.target.checked)}
-            className="h-3.5 w-3.5 accent-violet-600"
+            className="size-3.5 accent-violet-600"
           />
           {t("Also clear browser login state (persistent browser profile)")}
         </label>
@@ -87,9 +63,9 @@ export function SandboxResetPanel() {
             className="h-9 rounded-xl px-3.5"
           >
             {busy ? (
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
             ) : (
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="size-3.5" />
             )}
             {t("Reset Sandbox workspace")}
           </Button>
@@ -103,23 +79,13 @@ export function SandboxResetPanel() {
         </div>
 
         {notice ? (
-          <p
-            role={notice.kind === "error" ? "alert" : "status"}
-            data-testid="sandbox-reset-notice"
-            className={cn(
-              "mt-3 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]",
-              notice.kind === "ok"
-                ? "border-emerald-200/80 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200/80 bg-red-50/80 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
+          <AlertBanner
+            tone={notice.kind}
+            testId="sandbox-reset-notice"
+            className="mt-3"
           >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            )}
             {t(notice.text)}
-          </p>
+          </AlertBanner>
         ) : null}
       </div>
     </section>

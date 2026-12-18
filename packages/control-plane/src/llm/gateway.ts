@@ -80,6 +80,7 @@ export interface LlmEmbedResult {
 
 export type LlmStreamEvent =
   | { type: "text-delta"; text: string }
+  | { type: "reasoning-delta"; text: string }
   | {
       type: "tool-call";
       toolCallId: string;
@@ -173,6 +174,57 @@ function toToolSet(descriptors: LlmToolDescriptor[] | undefined): ToolSet {
     });
   }
   return tools;
+}
+
+function extractRawReasoningText(rawValue: unknown): string | null {
+  if (!rawValue || typeof rawValue !== "object") return null;
+  const record = rawValue as Record<string, unknown>;
+  const stringFrom = (value: unknown): string | null => {
+    if (typeof value === "string" && value.length > 0) return value;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const nested = value as Record<string, unknown>;
+      for (const key of ["text", "content", "thinking"]) {
+        if (typeof nested[key] === "string" && (nested[key] as string).length > 0) {
+          return nested[key] as string;
+        }
+      }
+    }
+    return null;
+  };
+  for (const key of ["reasoning_content", "reasoning"]) {
+    const value = stringFrom(record[key]);
+    if (value) return value;
+  }
+  const choices = Array.isArray(record.choices) ? record.choices : null;
+  if (choices) {
+    for (const choice of choices) {
+      if (!choice || typeof choice !== "object") continue;
+      const choiceRecord = choice as Record<string, unknown>;
+      for (const containerKey of ["delta", "message"]) {
+        const container = choiceRecord[containerKey];
+        if (!container || typeof container !== "object") continue;
+        const containerRecord = container as Record<string, unknown>;
+        for (const key of ["reasoning_content", "reasoning", "thinking"]) {
+          const value = stringFrom(containerRecord[key]);
+          if (value) return value;
+        }
+      }
+    }
+  }
+  // Anthropic-style raw content_block_delta chunks are also accepted as a
+  // fallback for compatible endpoints that emit thinking_delta events.
+  const delta = record.delta;
+  if (delta && typeof delta === "object" && !Array.isArray(delta)) {
+    const deltaRecord = delta as Record<string, unknown>;
+    if (
+      deltaRecord.type === "thinking_delta" ||
+      deltaRecord.type === "reasoning_delta"
+    ) {
+      const value = stringFrom(deltaRecord.thinking ?? deltaRecord.reasoning);
+      if (value) return value;
+    }
+  }
+  return null;
 }
 
 export class CloudLlmGateway implements LlmGateway {
@@ -286,14 +338,33 @@ export class CloudLlmGateway implements LlmGateway {
       model,
       messages,
       abortSignal: request.signal,
+      includeRawChunks: true,
       ...(hasTools ? { tools } : {}),
     });
+    const protocol = config.protocol;
+    const extractsRawReasoning =
+      protocol === "openai" || protocol === "openai-compatible";
 
     for await (const part of result.fullStream) {
       if (request.signal?.aborted) {
         throw createAbortError();
       }
-      if (part.type === "text-delta") {
+      if (part.type === "reasoning-delta") {
+        const text =
+          typeof part.text === "string"
+            ? part.text
+            : (part as { delta?: unknown }).delta;
+        if (typeof text === "string" && text.length > 0) {
+          yield { type: "reasoning-delta", text };
+        }
+      } else if (part.type === "raw") {
+        if (extractsRawReasoning) {
+          const text = extractRawReasoningText(part.rawValue);
+          if (text) {
+            yield { type: "reasoning-delta", text };
+          }
+        }
+      } else if (part.type === "text-delta") {
         if (part.text.length > 0) {
           yield { type: "text-delta", text: part.text };
         }

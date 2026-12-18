@@ -1,0 +1,367 @@
+{
+ "h1": {
+  "rect": [
+   376,
+   42,
+   768,
+   40
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "34px",
+  "lh": "40px",
+  "fw": "600",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-lg-title-3-emphasized text-text-primary hidden @library-wide/library-shell:block"
+ },
+ "sectionHeaders": [
+  {
+   "rect": [
+    84,
+    60,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "500",
+   "br": "0px",
+   "pad": "0px 10px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "flex h-9 min-w-0 flex-1 items-center px-2.5 text-subheadline-medium text-text-secondary truncate"
+  },
+  {
+   "rect": [
+    84,
+    212,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "500",
+   "br": "0px",
+   "pad": "0px 10px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "flex h-9 min-w-0 flex-1 items-center px-2.5 text-subheadline-medium text-text-secondary truncate"
+  }
+ ],
+ "navItems": [
+  {
+   "tag": "A",
+   "text": "空间",
+   "href": "/library/artifacts?view=web",
+   "rect": [
+    84,
+    96,
+    215,
+    36
+   ],
+   "bg": "oklab(0 0 0 / 0.0254902)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  },
+  {
+   "tag": "A",
+   "text": "文档",
+   "href": "/library/artifacts?view=documents",
+   "rect": [
+    84,
+    133,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  },
+  {
+   "tag": "A",
+   "text": "图片",
+   "href": "/library/media?view=images",
+   "rect": [
+    84,
+    248,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  },
+  {
+   "tag": "A",
+   "text": "视频",
+   "href": "/library/media?view=video",
+   "rect": [
+    84,
+    285,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  },
+  {
+   "tag": "A",
+   "text": "播客",
+   "href": "/library/podcasts",
+   "rect": [
+    84,
+    322,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  },
+  {
+   "tag": "A",
+   "text": "系统文件",
+   "href": "/library/files",
+   "rect": [
+    84,
+    656,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:outline-none cursor-"
+  }
+ ],
+ "search": {
+  "rect": [
+   125,
+   20,
+   157,
+   20
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "14px",
+  "lh": "20px",
+  "fw": "500",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-subheadline-medium text-text-primary placeholder:text-text-secondary min-w-0 flex-1 bg-transparent outline-none"
+ },
+ "searchPill": {
+  "rect": [
+   84,
+   12,
+   215,
+   36
+  ],
+  "bg": "rgba(255, 255, 255, 0.76)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "1.67772e+07px",
+  "pad": "0px 16px 0px 10px",
+  "gap": "6px",
+  "border": "1px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "bg-fill-blur-thick shadow-blur-elevation-050 border-separator flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-full border py-0 ps-2.5 p"
+ },
+ "headerButtons": [
+  {
+   "aria": null,
+   "text": "选择",
+   "rect": [
+    1156,
+    44,
+    56,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "500",
+   "br": "1.67772e+07px",
+   "pad": "0px 14px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-0.5 focus:not-focus-visible:outline-none disabled:cursor-not",
+   "html": "<span class=\"truncate\">选择</span>"
+  },
+  {
+   "aria": "对空间进行排序",
+   "text": "",
+   "rect": [
+    1224,
+    44,
+    36,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform durat",
+   "html": "<span class=\"inline-flex shrink-0 items-center justify-center m-0.5\" style=\"width: 28px; height: 28px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" w"
+  },
+  {
+   "aria": null,
+   "text": "创建空间",
+   "rect": [
+    1272,
+    44,
+    104,
+    36
+   ],
+   "bg": "color(srgb 0 0.352941 0.748235)",
+   "color": "rgb(255, 255, 255)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "500",
+   "br": "1.67772e+07px",
+   "pad": "0px 14px 0px 8px",
+   "gap": "2px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-0.5 focus:not-focus-visible:outline-none disabled:cursor-not",
+   "html": "<span class=\"inline-flex shrink-0 items-center justify-center m-0.5\" style=\"width: 20px; height: 20px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" w"
+  }
+ ],
+ "emptyTitle": {
+  "rect": [
+   839,
+   407,
+   75,
+   20
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "15px",
+  "lh": "20px",
+  "fw": "500",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "mx-0 outline-none break-words text-subheadline-medium text-text-primary"
+ },
+ "sidebar": null,
+ "sidebarCands": [
+  {
+   "rect": [
+    72,
+    0,
+    280,
+    710
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "border": "",
+   "shadow": "none",
+   "cls": "scrollbar-hide border-separator flex h-full w-[280px] flex-col overflow-hidden border-s"
+  },
+  {
+   "rect": [
+    73,
+    0,
+    279,
+    710
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "16px",
+   "gap": "normal",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "scrollbar-hide flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-4"
+  }
+ ],
+ "mainLeft": [
+  376,
+  42,
+  768,
+  40
+ ]
+}

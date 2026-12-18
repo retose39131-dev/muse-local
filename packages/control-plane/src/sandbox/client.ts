@@ -12,8 +12,10 @@ import {
   type SandboxBrowserStateResult,
   type SandboxBrowserTakeoverLockResult,
   type SandboxBrowserTakeoverReleaseResult,
+  type SandboxDeleteFileResult,
   type SandboxHealthResponse,
   type SandboxListDirectoryResult,
+  type SandboxReadFileRawResult,
   type SandboxReadFileResult,
   type SandboxRpcRequest,
   type SandboxShellExecResult,
@@ -65,6 +67,11 @@ export interface SandboxClientLike {
     filePath: string,
     options?: SandboxOperationOptions,
   ): Promise<SandboxReadFileResult>;
+  /** Optional byte-accurate read used for binary detection and image previews. */
+  readFileRaw?(
+    filePath: string,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxReadFileRawResult>;
   writeFile(
     filePath: string,
     content: string,
@@ -80,6 +87,10 @@ export interface SandboxClientLike {
     bytes: Uint8Array,
     options?: SandboxOperationOptions,
   ): Promise<SandboxWriteFileResult>;
+  deleteFile?(
+    filePath: string,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxDeleteFileResult>;
   listDirectory(
     dirPath?: string,
     options?: SandboxOperationOptions,
@@ -419,6 +430,26 @@ export class SandboxClient implements SandboxClientLike {
   ): Promise<SandboxWriteFileResult> {
     return this.rpc<SandboxWriteFileResult>(
       { method: "fs.write", path: filePath, content },
+      { signal: options.signal },
+    );
+  }
+
+  readFileRaw(
+    filePath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxReadFileRawResult> {
+    return this.rpc<SandboxReadFileRawResult>(
+      { method: "fs.readRaw", path: filePath },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
+    );
+  }
+
+  deleteFile(
+    filePath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxDeleteFileResult> {
+    return this.rpc<SandboxDeleteFileResult>(
+      { method: "fs.delete", path: filePath },
       { signal: options.signal },
     );
   }

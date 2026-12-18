@@ -22,8 +22,8 @@ function ComparisonTableView({ card }: { card: ComparisonTableCard }) {
     >
       {card.title ? (
         <h4 className="mb-2.5 flex items-center gap-2 text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
-            <Check className="h-3 w-3" />
+          <span className="inline-flex size-5 items-center justify-center rounded-md bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+            <Check className="size-3" />
           </span>
           {card.title}
         </h4>
@@ -65,9 +65,9 @@ function ComparisonTableView({ card }: { card: ComparisonTableCard }) {
 
 function ChecklistItemRow({ item, index }: { item: ChecklistCard["items"][number]; index: number }) {
   const statusIcon = item.done ? (
-    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+    <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
   ) : (
-    <Circle className="h-4 w-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
+    <Circle className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
   );
 
   if (!item.detail) {
@@ -114,7 +114,7 @@ function ChecklistItemRow({ item, index }: { item: ChecklistCard["items"][number
           >
             {index + 1}. {item.label}
           </span>
-          <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400 transition group-open:rotate-180" />
+          <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-zinc-400 transition group-open:rotate-180" />
         </summary>
         <p className="mb-2 ml-6 whitespace-pre-wrap break-words text-[12px] leading-5 text-zinc-500 dark:text-zinc-400">
           {item.detail}
@@ -133,8 +133,8 @@ function ChecklistView({ card }: { card: ChecklistCard }) {
     >
       {card.title ? (
         <h4 className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
-            <CheckCircle2 className="h-3 w-3" />
+          <span className="inline-flex size-5 items-center justify-center rounded-md bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+            <CheckCircle2 className="size-3" />
           </span>
           {card.title}
         </h4>
@@ -217,7 +217,7 @@ export function RichMessageContent({
   ) : null;
 
   return (
-    <div className="space-y-2.5">
+    <div className="flex flex-col gap-2.5">
       {segments.map((segment, index) => {
         if (segment.kind === "card") {
           return <RichCardView key={`card-${index}`} card={segment.card} />;

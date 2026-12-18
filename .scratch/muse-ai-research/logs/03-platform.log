@@ -1,0 +1,11 @@
+已完成，并写入 `/Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/03-platform-poppy-ecosystem.md`（约 49.5KB，中文，每项核心事实附一手 URL）。
+
+**简要总结：**
+
+1. **Muse Platform（platform.muse.ai）**：定位为企业/开发者 Connector 平台，首页三步为 **Describe your product → Submit for review → Appear in the directory**（不是 Publish 按钮），编辑另行决定 featured；已与 Stripe 合作通过 Link 收款。官方 Connector Guidelines 详细规定了提交材料（overview、企业验证、数据处理问卷、集成凭据与工具文档、测试账号/演示、工具标注即将上线）、三阶段审核（风险/工具分类/端到端 QA）、工具分级（Read / Write / Sensitive write）与 HITL 审批规则、目录发现与推荐标准，以及 2026-12-01 生效的 Connector Terms / Policies（非排他、可随时下架、未使用权限 28 天可能被移除等）。
+
+2. **Poppy（Personal Agent Protocol）**：由 Meta 与 Sierra 共同发起并联合一批行业伙伴开发的开放协议，1.0 于 2026-11-13 发布（spec 自述仍为 draft，0.4 + 实现者修复；1.1 在草案中）。核心机制包括 `/.well-known/poppy.json` 发现、标准 OAuth 登录（Direct/Device Sign-In）、`Poppy-Session` JWT 头与短期 delegated key、跨公司不可关联的 pairwise User ID、统一 Session 贯穿 API/MCP/网页/公司 Agent 对话、浏览器一次性 code + cookie 的 browser join、以及 Operations / Links / Disclosures / Browser Control / Mediated Sign-In / UCP（Shopify 联合撰写）等扩展。Muse 是首个支持 Poppy 的代理，且现在访问每个站点时先查找 Poppy；Shopify 全平台商户默认开启；Mercury、Synchrony、Turkish Airlines 等已上线，design partners 100+（名单 ≠ 上线集成）。
+
+3. **模型与开发者工具链关系**：Muse 个人代理当前由 **Muse Spark 1.3** 驱动（官方 eval report），运行在用户专属 Secure VM；**Muse Wonder**（frontier，preview）目前通过 Meta Model API 与 Muse Code 提供，官方称未来将进入 Muse 并优先面向订阅用户；**Muse Ember** 定位高频执行/子代理；**Meta Model API**（`https://api.meta.ai/v1`，兼容 Responses / Chat Completions / Anthropic Messages）售卖底层模型，**Muse Code** 是终端/CI 编码 Agent，与 Model API 同模型同认证；Muse 个人代理本身未发现官方公共 API。
+
+4. **自建工具 vs Connector 生态边界**：可区分四层——Meta 内置 Connectors（含与第三方合作集成 + 配套 SKILL）、platform.muse.ai 审核的平台 Connectors（进入目录、受分类/HITL/政策约束）、用户让 Muse 自建的 **Custom Connectors**（凭据存 Secure Credentials Store，但 **Meta 明确不审核**）、Meta 内置 **Skills**。官方明确 Muse 已能浏览网页，Connector 必须比浏览器体验更有价值；Poppy 属于“协议层开放自助”，而 platform.muse.ai 属于“平台层审核分发”，两者并行。另记录了 9 项待核实信息缺口（门户内部流程、Poppy 与平台 Connector 是否互通、Muse 公共 API、Wonder 进入 Muse 时间等）。

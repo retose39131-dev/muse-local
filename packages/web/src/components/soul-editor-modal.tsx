@@ -1,161 +1,149 @@
-import { useCallback, useEffect, useState } from "react";
-import { Check, Heart, Loader2, X } from "lucide-react";
-import { ApiError, api } from "../lib/api";
-import { translateError, useI18n, localeCode } from "../lib/i18n";
+import { useRef } from "react";
+import { Check, PanelLeft, Save, X } from "lucide-react";
+import { useSoulEditor } from "../hooks/use-soul-editor";
+import { useI18n, localeCode } from "../lib/i18n";
+import { AlertBanner } from "./ui/alert-banner";
+import { EditorToolbar } from "./common/editor-toolbar";
+import { Spinner } from "./ui/spinner";
 
+/**
+ * Full-pane SOUL.md editor matching the live 60px document header and 720px
+ * reading column while keeping the plain Markdown textarea used by the hook.
+ */
 export function SoulEditorModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
-  const [markdown, setMarkdown] = useState("");
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const editor = useSoulEditor();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const result = await api.assistantSoul();
-      setMarkdown(result.soulMarkdown);
-      setUpdatedAt(result.updatedAt);
-    } catch (error) {
-      setNotice({
-        kind: "error",
-        text:
-          error instanceof ApiError
-            ? translateError(error.message)
-            : error instanceof Error
-              ? translateError(error.message)
-              : t("Unable to load SOUL"),
-      });
-    } finally {
-      setLoading(false);
+  const wrapSelection = (command: string, argument?: string) => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    const selected = editor.markdown.slice(start, end);
+    let next = editor.markdown;
+    if (command === "bold") {
+      next = `${editor.markdown.slice(0, start)}**${selected || "文本"}**${editor.markdown.slice(end)}`;
+    } else if (command === "italic") {
+      next = `${editor.markdown.slice(0, start)}*${selected || "文本"}*${editor.markdown.slice(end)}`;
+    } else if (command === "formatBlock" && argument) {
+      const prefix = argument === "h1" ? "# " : argument === "h2" ? "## " : "### ";
+      next = `${editor.markdown.slice(0, start)}${prefix}${selected || "标题"}${editor.markdown.slice(end)}`;
+    } else if (command === "insertUnorderedList") {
+      next = `${editor.markdown.slice(0, start)}- ${selected || "列表项"}${editor.markdown.slice(end)}`;
+    } else if (command === "insertOrderedList") {
+      next = `${editor.markdown.slice(0, start)}1. ${selected || "列表项"}${editor.markdown.slice(end)}`;
     }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  const save = async () => {
-    if (saving) return;
-    setSaving(true);
-    setNotice(null);
-    try {
-      const result = await api.updateAssistantSoul({ soulMarkdown: markdown });
-      setMarkdown(result.soulMarkdown);
-      setUpdatedAt(result.updatedAt);
-      setNotice({ kind: "ok", text: t("SOUL saved. It will be injected into every reasoning step.") });
-    } catch (error) {
-      setNotice({
-        kind: "error",
-        text:
-          error instanceof ApiError
-            ? translateError(error.message)
-            : error instanceof Error
-              ? translateError(error.message)
-              : t("Something went wrong"),
-      });
-    } finally {
-      setSaving(false);
-    }
+    editor.setMarkdown(next);
+    window.setTimeout(() => {
+      el.focus();
+    }, 0);
   };
+
+  const headerButton =
+    "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors duration-150 hover:bg-fill-secondary disabled:opacity-40";
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("SOUL")}
       data-testid="soul-editor"
-      className="fixed inset-0 z-[65] flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px]"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      className="fixed inset-0 z-[80] flex flex-col bg-bg-primary text-text-primary"
     >
-      <section className="muse-modal-card flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-white/10 dark:bg-[#18181B]">
-        <header className="flex shrink-0 items-center gap-3 border-b border-[#E5E7EB] px-5 py-4 dark:border-white/10">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FB7185] to-[#B91C1C] text-white shadow-sm">
-            <Heart className="h-4 w-4 fill-current" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-semibold text-[#111827] dark:text-zinc-100">
-              {t("SOUL.md")}
-            </h2>
-            <p className="text-[11.5px] text-[#6B7280] dark:text-zinc-400">
-              {t("Persona, tone and boundaries injected into every reasoning step.")}
-              {updatedAt ? ` · ${t("Updated")} ${new Date(updatedAt).toLocaleString(localeCode())}` : ""}
-            </p>
-          </div>
+      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-fill-divider bg-bg-primary px-2.5">
+        <button
+          type="button"
+          data-testid="soul-editor-close"
+          aria-label={t("Close")}
+          onClick={onClose}
+          className={headerButton}
+        >
+          <PanelLeft className="size-[21px]" strokeWidth={1.7} />
+        </button>
+        <h1 className="min-w-0 max-w-72 truncate text-body-emphasized text-text-primary">
+          {t("SOUL.md")}
+        </h1>
+        <div className="mx-auto hidden sm:block">
+          <EditorToolbar
+            testIdPrefix="soul-editor-toolbar"
+            onCommand={wrapSelection}
+            disabled={editor.saving}
+            boldLabel={t("粗体")}
+            italicLabel={t("斜体")}
+            ulLabel={t("无序列表")}
+            olLabel={t("有序列表")}
+          />
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          {editor.updatedAt ? (
+            <span className="hidden text-caption-1 text-text-secondary lg:inline">
+              {t("Updated")} {new Date(editor.updatedAt).toLocaleString(localeCode())}
+            </span>
+          ) : null}
           <button
             type="button"
-            data-testid="soul-editor-close"
+            data-testid="soul-editor-save"
+            aria-label={t("Save SOUL")}
+            disabled={editor.saving || editor.loading}
+            onClick={() => void editor.save()}
+            className={headerButton}
+          >
+            {editor.saving ? (
+              <Spinner className="size-[18px]" />
+            ) : (
+              <Check className="size-[18px]" />
+            )}
+          </button>
+          <button
+            type="button"
             aria-label={t("Close")}
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] dark:bg-white/10"
+            className={headerButton}
           >
-            <X className="h-4 w-4" />
+            <X className="size-[21px]" strokeWidth={1.7} />
           </button>
-        </header>
-        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {loading ? (
-            <div className="flex items-center gap-2 py-10 text-sm text-[#6B7280]">
-              <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      </header>
+
+      <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-6 pb-24 pt-10">
+          <aside className="border-l-[3px] border-fill-divider pl-4 text-[16px] italic leading-6 text-text-primary">
+            <span className="font-semibold">
+              {t("关于此文件")}。{" "}
+              {t(
+                "Persona, tone and boundaries injected into every reasoning step.",
+              )}
+            </span>
+          </aside>
+          {editor.loading ? (
+            <div className="flex items-center gap-2 py-10 text-footnote text-text-secondary">
+              <Spinner />
               {t("Loading SOUL…")}
             </div>
           ) : (
             <>
               <textarea
+                ref={textareaRef}
                 data-testid="soul-editor-textarea"
-                value={markdown}
-                disabled={saving}
-                onChange={(event) => setMarkdown(event.target.value)}
-                rows={18}
-                placeholder={t("Write your assistant's persona, tone and boundaries in Markdown…")}
-                className="muse-scrollbar w-full resize-y rounded-2xl border border-transparent bg-[#F3F4F6] p-4 font-mono text-[12.5px] leading-6 text-[#111827] outline-none focus:border-[var(--accent)] dark:bg-white/[0.05] dark:text-zinc-100"
+                value={editor.markdown}
+                disabled={editor.saving}
+                onChange={(event) => editor.setMarkdown(event.target.value)}
+                rows={20}
+                placeholder={t(
+                  "Write your assistant's persona, tone and boundaries in Markdown…",
+                )}
+                className="muse-doc-content muse-scrollbar min-h-[50vh] w-full resize-none border-0 bg-transparent p-0 font-sans text-[16px] leading-[26px] text-text-primary outline-none placeholder:text-text-tertiary disabled:opacity-60"
               />
-              {notice ? (
-                <p
-                  role={notice.kind === "error" ? "alert" : "status"}
-                  data-testid="soul-editor-notice"
-                  className={
-                    notice.kind === "ok"
-                      ? "mt-3 flex items-center gap-1.5 text-[12px] text-emerald-600"
-                      : "mt-3 rounded-xl bg-red-50 px-3 py-2 text-[12px] text-red-700"
-                  }
+              {editor.notice ? (
+                <AlertBanner
+                  tone={editor.notice.kind}
+                  testId="soul-editor-notice"
                 >
-                  {notice.kind === "ok" ? <Check className="h-3.5 w-3.5" /> : null}
-                  {notice.text}
-                </p>
+                  {editor.notice.text}
+                </AlertBanner>
               ) : null}
             </>
           )}
         </div>
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3 dark:border-white/10">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 rounded-full px-4 text-[12.5px] font-medium text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/10"
-          >
-            {t("Cancel")}
-          </button>
-          <button
-            type="button"
-            data-testid="soul-editor-save"
-            disabled={saving || loading}
-            onClick={() => void save()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-            {t("Save SOUL")}
-          </button>
-        </footer>
-      </section>
+      </div>
     </div>
   );
 }

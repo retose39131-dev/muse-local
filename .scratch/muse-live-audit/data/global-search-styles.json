@@ -1,0 +1,234 @@
+{
+ "panel": {
+  "rect": [
+   464,
+   178,
+   512,
+   355
+  ],
+  "bg": "rgb(252, 252, 252)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "24px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.16) 0px 6px 16px 0px, rgba(17, 17, 18, 0.12) 0px 8px 32px 0px",
+  "cls": "backdrop-blur-elevation-03 shadow-blur-elevation-03 rounded-32 z-50 outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed"
+ },
+ "panelTag": "DIV",
+ "input": {
+  "rect": [
+   522,
+   202,
+   436,
+   22
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "17px",
+  "lh": "22px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(17, 17, 18) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+  "cls": "shadow-blur-elevation-01 backdrop-blur-elevation-01 rounded-16 flex outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-text-seconda",
+  "placeholder": "搜索"
+ },
+ "inputWrap": {
+  "rect": [
+   464,
+   178,
+   512,
+   64
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "24px 18px 18px",
+  "gap": "4px",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "relative flex h-16 items-center gap-1 px-4.5 pt-6 pb-4.5"
+ },
+ "heading": {
+  "rect": [
+   476,
+   254,
+   488,
+   23
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgba(0, 4, 9, 0.59)",
+  "fs": "13px",
+  "lh": "18px",
+  "fw": "500",
+  "br": "0px",
+  "pad": "1px 8px 4px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "text-footnote-medium text-text-secondary block px-2 pt-px pb-1"
+ },
+ "rows": [
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    277,
+    488,
+    48
+   ],
+   "bg": "rgb(243, 244, 245)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "用 wechat-ilink-muse-bridge 接入微信\n提醒一下：你上次在微信给机器人发消息是昨天中午 11:58，到现在约 19.5 小时。按昨天推算",
+   "dataSelected": "true"
+  },
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    326,
+    488,
+    48
+   ],
+   "bg": "rgb(243, 244, 245)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "主聊天\n好，这事就关了，不再提醒。\n·\n1天前",
+   "dataSelected": "false"
+  },
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    375,
+    488,
+    48
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "Hirender S3 免费替代调研\n查证日期：2026-12-16。先说结论： 没有真正免费、成熟的 Hirender S3 复刻版，也没有一个免费单品能等价",
+   "dataSelected": "false"
+  },
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    424,
+    488,
+    48
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "视频实现与 Computer Use 对比\n不高，属于中等偏易，它本质是职业技能等级认定，不是选拔性考试。 形式：理论知识 + 技能实操两科，各 60 分及格，",
+   "dataSelected": "false"
+  },
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    473,
+    488,
+    48
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "Claude 与 Gemini 网页保活\n好，已停。没有登录任何账号，也没有建保活任务。以后你想走自己的网络出口（Chrome 扩展或手机）或自备代理时，在这个",
+   "dataSelected": "false"
+  },
+  {
+   "tag": "DIV",
+   "rect": [
+    476,
+    522,
+    488,
+    48
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "lh": "20px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "6px",
+   "gap": "8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "cls": "text-subheadline rounded-12 relative flex cursor-pointer outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 fir",
+   "text": "微信看门狗改纯脚本\n改完了，两个看门狗现在都是纯脚本检查： 新机制：wechat-ilink-watchdog-check（你的）和 wechat-ilink2",
+   "dataSelected": "false"
+  }
+ ],
+ "root": {
+  "rect": [
+   464,
+   178,
+   512,
+   404
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "border": "0px solid rgba(0, 0, 0, 0.1)",
+  "shadow": "none",
+  "cls": "relative flex h-full w-full flex-col overflow-hidden"
+ },
+ "html": "<h2 class=\"sr-only\">搜索Muse</h2><div class=\"flex min-h-0 flex-col gap-0\"><div tabindex=\"-1\" data-slot=\"command\" class=\"relative flex h-full w-full flex-col overflow-hidden\" cmdk-root=\"\"><label cmdk-label=\"\" for=\"radix-_r_5b_\" id=\"radix-_r_5a_\" style=\"position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;\"></label><div class=\"relative flex h-16 items-center gap-1 px-4.5 pt-6 pb-4.5\"><span aria-hidden=\"true\" class=\"flex size-9 shrink-0 items-center justify-center rounded-full\"><span class=\"inline-flex shrink-0 items-center justify-center text-text-secondary\" style=\"width: 16px; height: 16px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" width=\"16\" height=\"16\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M10 1.13C14.9 1.13 18.88 5.1 18.88 10C18.88 12.14 18.12 14.09 16.86 15.63L21.62 20.38C21.96 20.72 21.96 21.28 21.62 21.62C21.28 21.96 20.72 21.96 20.38 21.62L15.63 16.86C14.09 18.12 12.14 18.88 10 18.88C5.1 18.88 1.13 14.9 1.13 10C1.13 5.1 5.1 1.13 10 1.13ZM10 2.88C6.06 2.88 2.88 6.06 2.88 10C2.88 13.94 6.06 17.13 10 17.13C13.94 17.13 17.13 13.94 17.13 10C17.13 6.06 13.94 2.88 10 2.88Z\"></path></svg></span></span><input data-slot=\"command-input\" data-testid=\"command-palette-search-input\" class=\"shadow-blur-elevation-01 backdrop-blur-elevation-01 rounded-16 flex outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-text-secondary text-text-prima"
+}

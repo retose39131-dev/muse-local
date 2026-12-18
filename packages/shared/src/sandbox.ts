@@ -2,7 +2,9 @@ import { z } from "zod";
 
 export const SANDBOX_RPC_METHODS = [
   "fs.read",
+  "fs.readRaw",
   "fs.write",
+  "fs.delete",
   "fs.list",
   "shell.exec",
   "browser.navigate",
@@ -25,6 +27,7 @@ export type SandboxRpcMethod = (typeof SANDBOX_RPC_METHODS)[number];
 export const SANDBOX_MAX_PATH_LENGTH = 4_096;
 export const SANDBOX_MAX_COMMAND_LENGTH = 20_000;
 export const SANDBOX_MAX_READ_BYTES = 256 * 1024;
+export const SANDBOX_MAX_RAW_READ_BYTES = 25 * 1024 * 1024;
 export const SANDBOX_MAX_WRITE_BYTES = 1024 * 1024;
 export const SANDBOX_MAX_COMMAND_OUTPUT_BYTES = 64 * 1024;
 export const SANDBOX_DEFAULT_COMMAND_TIMEOUT_MS = 10_000;
@@ -53,11 +56,21 @@ export const sandboxFsReadRequestSchema = z.object({
   path: pathSchema,
 });
 
+export const sandboxFsReadRawRequestSchema = z.object({
+  method: z.literal("fs.readRaw"),
+  path: pathSchema,
+});
+
 export const sandboxFsWriteRequestSchema = z.object({
   method: z.literal("fs.write"),
   path: pathSchema,
   content: z.string(),
   encoding: z.enum(["utf8", "base64"]).optional(),
+});
+
+export const sandboxFsDeleteRequestSchema = z.object({
+  method: z.literal("fs.delete"),
+  path: pathSchema,
 });
 
 export const sandboxFsListRequestSchema = z.object({
@@ -186,7 +199,9 @@ export const sandboxWorkspaceResetRequestSchema = z.object({
 
 export const sandboxRpcRequestSchema = z.discriminatedUnion("method", [
   sandboxFsReadRequestSchema,
+  sandboxFsReadRawRequestSchema,
   sandboxFsWriteRequestSchema,
+  sandboxFsDeleteRequestSchema,
   sandboxFsListRequestSchema,
   sandboxShellExecRequestSchema,
   sandboxBrowserNavigateRequestSchema,
@@ -213,9 +228,21 @@ export interface SandboxReadFileResult {
   truncated: boolean;
 }
 
+export interface SandboxReadFileRawResult {
+  path: string;
+  contentBase64: string;
+  size: number;
+  truncated: boolean;
+}
+
 export interface SandboxWriteFileResult {
   path: string;
   bytesWritten: number;
+}
+
+export interface SandboxDeleteFileResult {
+  path: string;
+  deleted: boolean;
 }
 
 export type SandboxEntryKind = "file" | "directory" | "symlink" | "other";
@@ -313,7 +340,9 @@ export interface SandboxWorkspaceResetResult {
 
 export type SandboxRpcResult =
   | SandboxReadFileResult
+  | SandboxReadFileRawResult
   | SandboxWriteFileResult
+  | SandboxDeleteFileResult
   | SandboxListDirectoryResult
   | SandboxShellExecResult
   | SandboxBrowserSnapshotResult
@@ -326,6 +355,24 @@ export type SandboxRpcResult =
   | SandboxArtifactReadResult
   | SandboxArtifactDeleteResult
   | SandboxWorkspaceResetResult;
+
+export const sandboxFileWriteRequestSchema = z.object({
+  path: pathSchema,
+  content: z.string().max(SANDBOX_MAX_WRITE_BYTES * 4),
+});
+
+export type SandboxFileWriteRequest = z.infer<
+  typeof sandboxFileWriteRequestSchema
+>;
+
+export interface SandboxFileContentResponse {
+  path: string;
+  isBinary: boolean;
+  mimeType: string;
+  size: number;
+  truncated: boolean;
+  content?: string;
+}
 
 export const sandboxResetRequestSchema = z.object({
   clearBrowserProfile: z.boolean().optional(),

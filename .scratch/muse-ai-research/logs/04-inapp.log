@@ -1,0 +1,11 @@
+调研完成，结果已写入 `.scratch/muse-ai-research/notes/04-in-app-features-and-pricing.md`。
+
+**简短总结：**
+
+- **客户端形态（官方确认）**：iOS/iPadOS App、Android App（`com.facebook.aura`）、Web（muse.ai）、macOS/Windows 桌面端、WhatsApp（消息+语音）、Chrome 扩展（侧边栏，用你本人 Chrome 的登录态）、Muse Charm 专用 AI 硬件、AI 眼镜（Beta，仅美国除 IL/TX，18+，英语）。
+- **登录后导航**：Chat 标签（主聊 + 侧边聊天，非回合制）+ Library（Artifacts/System Files）+ Goals + Ideas；顶部 Assistant 图标打开 Activity log、Upcoming、Identity（Identity.md / MEMORY.md / Soul.md）；Settings 下含 Connectors、Permissions、Data controls、Usage/Upgrade、Voice/Avatar，桌面端另有 Computer use。
+- **核心能力**：每人一台隔离的云 Linux VM（Muse Secure VM）和云端浏览器；可点 Open browser / Take control / Stop the task 接管；内置 Skills（播客、图像、研究、文档、仪表盘、浏览网页）；Artifacts 支持 PDF/DOCX/XLSX/CSV/图片/代码/交互网页；提醒与循环任务；美国电话代打（AI 助手开场表明身份，逐次审批，转录入 Activity log）；Stripe Link 一次性卡支付；Connectors 含 Meta 系自动连接（Facebook/Instagram/Threads）以及邮箱、日历、Apple Health、Android SMS 等，支持自定义连接器，但 Meta 不审核自定义连接器。
+- **审批与安全**：read/write 动作分离，审批弹层在 App UI 而非聊天内，选项为 Allow once / for this task / for this site / Always allow / Deny；权限检查多数在模型之外执行；Activity log 全量审计；训练开关默认开，可关闭且追溯既往。
+- **定价（官方帮助页，美元）**：Free（有周用量上限，具体数值未公布）+ **Power $20/月**（500M tokens/周、10 通电话/天）+ **Maximum $100/月**（3B tokens/周、20 通电话/天）；按月自动续订；可一次性购买不过期、不可退的附加 token 包（订阅内周额度不滚存）；订阅需在支持地区、18+、Meta 账号。电话仅美国，免费电话仅 early access。
+- **与社区资料的区分**：everything-muse 的多数说法能与官方帮助对应，但其完整 Connectors 目录、可用国家清单（如「50 国+香港」）、Plaid/Spotify 合作、Chrome 快捷键等属于社区/媒体观察，已在文档中单独标注。
+- **信息空白**：Free 档具体额度、附加 token 价格档位、Connectors 实时全列表、WhatsApp 专项帮助文章、Muse Charm 售价、Windows Computer Use 等价性，均需登录 App 或后续补充检索验证。

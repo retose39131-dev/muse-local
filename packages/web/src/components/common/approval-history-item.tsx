@@ -1,0 +1,155 @@
+import { useState, type ComponentType } from "react";
+import {
+  CalendarDays,
+  ChevronDown,
+  Globe,
+  Mail,
+  Plug,
+  Terminal,
+  Wrench,
+} from "lucide-react";
+import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
+import { useI18n } from "../../lib/i18n";
+import { formatRelativeZh } from "../../lib/time";
+import { cn } from "../../lib/utils";
+import { CodeBlock } from "../ui/code-block";
+
+function iconForApproval(
+  kind: ApprovalIconKind,
+): ComponentType<{ className?: string }> {
+  switch (kind) {
+    case "gmail":
+      return Mail;
+    case "calendar":
+      return CalendarDays;
+    case "mcp":
+      return Plug;
+    case "shell":
+      return Terminal;
+    case "tool":
+      return Wrench;
+    default:
+      return Globe;
+  }
+}
+
+function decisionLabel(approval: ApprovalDto): string {
+  switch (approval.decisionKind) {
+    case "approved_once":
+      return "已允许一次";
+    case "approved_task":
+      return "已允许本任务";
+    case "approved_always":
+      return "始终允许网站";
+    case "denied":
+      return "已拒绝";
+    case "expired":
+      return "已过期";
+    case "cancelled":
+      return "已取消";
+    default:
+      return "待审批";
+  }
+}
+
+interface ApprovalHistoryItemProps {
+  approval: ApprovalDto;
+  now?: Date;
+  onRevoke?: (approvalId: string) => void;
+  revoking?: boolean;
+}
+
+export function ApprovalHistoryItem({
+  approval,
+  now,
+  onRevoke,
+  revoking = false,
+}: ApprovalHistoryItemProps) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const Icon = iconForApproval(approval.iconKind);
+  const timestamp = approval.decidedAt ?? approval.createdAt;
+  const relative = formatRelativeZh(timestamp, now);
+  const canRevoke =
+    approval.decisionKind === "approved_always" &&
+    Boolean(approval.policyId) &&
+    !approval.policyRevoked;
+  const details =
+    approval.status === "edited" && approval.editedParams
+      ? approval.editedParams
+      : approval.params;
+  const detailText = `${approval.actionKind}:${approval.method}${approval.path ?? ""} ${approval.target}\n${JSON.stringify(details, null, 2)}`;
+
+  return (
+    <article
+      data-testid="approval-history-item"
+      data-approval-id={approval.id}
+      data-decision={approval.decisionKind}
+      className="-mx-2 flex flex-col rounded-10 text-text-primary transition-colors duration-150"
+    >
+      <button
+        type="button"
+        data-testid="approval-history-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+        className="flex w-full items-start gap-2.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
+      >
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-8 bg-fill-secondary text-text-primary">
+          <Icon className="size-[18px]" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-subheadline-medium leading-5 text-text-primary">
+            {approval.humanTitle}
+          </span>
+          <span className="mt-0.5 line-clamp-2 block text-subheadline leading-5 text-text-secondary">
+            {approval.humanDescription}
+          </span>
+          <span className="mt-1 block text-footnote text-text-secondary">
+            {t(decisionLabel(approval))}
+            {approval.policyRevoked ? ` · ${t("已撤销")}` : ""}
+            {relative ? ` · ${relative}` : ""}
+          </span>
+        </span>
+        <ChevronDown
+          className={cn(
+            "mt-1 size-4 shrink-0 text-text-secondary transition-transform duration-150",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
+      {expanded ? (
+        <div className="flex flex-col gap-1.5 px-2 pb-2 pl-[42px]">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={expanded ? t("Collapse details") : t("Expand details")}
+              onClick={() => setExpanded((value) => !value)}
+              className="text-footnote-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+            >
+              {t("隐藏批准详情")}
+            </button>
+            {canRevoke ? (
+              <button
+                type="button"
+                data-testid="approval-history-revoke"
+                disabled={revoking}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRevoke?.(approval.id);
+                }}
+                className="inline-flex h-6 items-center rounded-full bg-fill-secondary-elevated px-2.5 text-caption-1 font-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated-hover disabled:opacity-50"
+              >
+                {t("撤销")}
+              </button>
+            ) : null}
+          </div>
+          <CodeBlock
+            code={detailText}
+            testId="approval-history-details"
+            className="max-h-44"
+          />
+        </div>
+      ) : null}
+    </article>
+  );
+}

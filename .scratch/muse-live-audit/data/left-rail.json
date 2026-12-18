@@ -1,0 +1,110 @@
+{
+ "rail": {
+  "rect": [
+   0,
+   0,
+   72,
+   710
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "cls": "relative flex h-full shrink-0 flex-col"
+ },
+ "items": [
+  {
+   "tag": "A",
+   "aria": "聊天",
+   "href": "/",
+   "rect": [
+    0,
+    125,
+    72,
+    56
+   ],
+   "cls": "group relative flex w-full shrink-0 cursor-pointer items-center justify-center",
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "svg": {
+    "viewBox": "0 0 320 320",
+    "w": "32",
+    "h": "32",
+    "path": " M59.75,-65.75 C26.176000595092773,-87.94599914550781 -16.73200035095215,-87.50399780273438 -46.904998779296875,-72.9980"
+   }
+  },
+  {
+   "tag": "BUTTON",
+   "aria": "搜索",
+   "rect": [
+    0,
+    181,
+    72,
+    56
+   ],
+   "cls": "group relative flex w-full shrink-0 cursor-pointer items-center justify-center",
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "svg": {
+    "viewBox": "0 0 320 320",
+    "w": "32",
+    "h": "32",
+    "path": " M-30.986299514770508,-30.986299514770508 C-30.986299514770508,-30.986299514770508 30.986299514770508,30.986299514770508"
+   }
+  },
+  {
+   "tag": "BUTTON",
+   "aria": "创建空间",
+   "rect": [
+    0,
+    477,
+    72,
+    56
+   ],
+   "cls": "group relative flex w-full shrink-0 cursor-pointer items-center justify-center",
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "svg": {
+    "viewBox": "0 0 24 24",
+    "w": "24",
+    "h": "24",
+    "path": "M15.1 1.63C16.21 1.63 17.09 1.62 17.8 1.68C18.52 1.74 19.14 1.87 19.71 2.16C20.63 2.62 21.38 3.37 21.84 4.29C22.13 4.86 "
+   }
+  },
+  {
+   "tag": "BUTTON",
+   "aria": "下载Muse应用",
+   "rect": [
+    0,
+    594,
+    72,
+    56
+   ],
+   "cls": "group relative flex w-full shrink-0 cursor-pointer items-center justify-center",
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "svg": {
+    "viewBox": "0 0 24 24",
+    "w": "24",
+    "h": "24",
+    "path": "M8.5 6.88H7.8C6.95 6.88 6.36 6.88 5.9 6.91C5.45 6.95 5.21 7.02 5.04 7.11C4.64 7.31 4.31 7.64 4.11 8.04C4.02 8.21 3.95 8."
+   }
+  },
+  {
+   "tag": "BUTTON",
+   "aria": "设置",
+   "rect": [
+    0,
+    650,
+    72,
+    56
+   ],
+   "cls": "hatch-dock-reveal-item group relative flex w-full shrink-0 cursor-pointer items-center justify-center",
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "svg": {
+    "viewBox": "0 0 32 32",
+    "w": "32",
+    "h": "32",
+    "path": "M25.5 19.125a.875.875 0 0 1 0 1.75h-19a.875.875 0 0 1 0-1.75h19zm0-8a.875.875 0 0 1 0 1.75h-19a.875.875 0 0 1 0-1.75h19z"
+   }
+  }
+ ]
+}

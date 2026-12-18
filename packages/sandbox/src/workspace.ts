@@ -19,13 +19,16 @@ import {
   SANDBOX_MAX_COMMAND_OUTPUT_BYTES,
   SANDBOX_MAX_COMMAND_TIMEOUT_MS,
   SANDBOX_MAX_ARTIFACT_BYTES,
+  SANDBOX_MAX_RAW_READ_BYTES,
   SANDBOX_MAX_READ_BYTES,
   SANDBOX_MAX_WRITE_BYTES,
   type SandboxArtifactDeleteResult,
   type SandboxArtifactPublishResult,
   type SandboxArtifactReadResult,
+  type SandboxDeleteFileResult,
   type SandboxDirectoryEntry,
   type SandboxListDirectoryResult,
+  type SandboxReadFileRawResult,
   type SandboxReadFileResult,
   type SandboxShellExecResult,
   type SandboxWorkspaceResetResult,
@@ -49,6 +52,7 @@ export interface SandboxWorkspaceOptions {
   artifactsRoot?: string;
   browserProfileRoot?: string;
   maxReadBytes?: number;
+  maxRawReadBytes?: number;
   maxWriteBytes?: number;
   maxOutputBytes?: number;
   maxArtifactBytes?: number;
@@ -111,6 +115,7 @@ export class SandboxWorkspace {
   private readonly artifactsRoot: string;
   private readonly browserProfileRoot: string;
   private readonly maxReadBytes: number;
+  private readonly maxRawReadBytes: number;
   private readonly maxWriteBytes: number;
   private readonly maxOutputBytes: number;
   private readonly maxArtifactBytes: number;
@@ -127,6 +132,10 @@ export class SandboxWorkspace {
       options.browserProfileRoot ?? path.join(this.root, "..", "browser-profile"),
     );
     this.maxReadBytes = Math.max(1, options.maxReadBytes ?? SANDBOX_MAX_READ_BYTES);
+    this.maxRawReadBytes = Math.max(
+      1,
+      options.maxRawReadBytes ?? SANDBOX_MAX_RAW_READ_BYTES,
+    );
     this.maxWriteBytes = Math.max(
       1,
       options.maxWriteBytes ?? SANDBOX_MAX_WRITE_BYTES,
@@ -354,6 +363,124 @@ export class SandboxWorkspace {
       size: info.size,
       truncated: info.size > this.maxReadBytes,
     };
+  }
+
+  async readFileRaw(
+    inputPath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxReadFileRawResult> {
+    if (options.signal?.aborted) throw createAbortError();
+    const { absolute, relative } = await this.resolveSafePath(inputPath);
+    if (relative === ".") {
+      throw new SandboxWorkspaceError(
+        "IS_DIRECTORY",
+        "Cannot read the workspace root as a file",
+        400,
+      );
+    }
+
+    let info;
+    try {
+      info = await stat(absolute);
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new SandboxWorkspaceError(
+          "NOT_FOUND",
+          `File "${relative}" was not found`,
+          404,
+        );
+      }
+      throw error;
+    }
+    if (!info.isFile()) {
+      throw new SandboxWorkspaceError(
+        "NOT_A_FILE",
+        `Path "${relative}" is not a regular file`,
+        400,
+      );
+    }
+
+    const length = Math.min(info.size, this.maxRawReadBytes);
+    const handle = await open(absolute, fsConstants.O_RDONLY);
+    const buffer = Buffer.alloc(length);
+    try {
+      let offset = 0;
+      while (offset < length) {
+        if (options.signal?.aborted) throw createAbortError();
+        const { bytesRead } = await handle.read(
+          buffer,
+          offset,
+          length - offset,
+          offset,
+        );
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+    } finally {
+      await handle.close();
+    }
+
+    return {
+      path: relative,
+      contentBase64: buffer.toString("base64"),
+      size: info.size,
+      truncated: info.size > this.maxRawReadBytes,
+    };
+  }
+
+  async deleteFile(
+    inputPath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxDeleteFileResult> {
+    if (options.signal?.aborted) throw createAbortError();
+    const { absolute, relative } = await this.resolveSafePath(inputPath);
+    if (relative === ".") {
+      throw new SandboxWorkspaceError(
+        "INVALID_PATH",
+        "Cannot delete the workspace root",
+        400,
+      );
+    }
+    let info;
+    try {
+      info = await lstat(absolute);
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new SandboxWorkspaceError(
+          "NOT_FOUND",
+          `File "${relative}" was not found`,
+          404,
+        );
+      }
+      throw error;
+    }
+    if (info.isDirectory()) {
+      throw new SandboxWorkspaceError(
+        "IS_DIRECTORY",
+        `Cannot delete "${relative}" because it is a directory`,
+        400,
+      );
+    }
+    try {
+      await unlink(absolute);
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new SandboxWorkspaceError(
+          "NOT_FOUND",
+          `File "${relative}" was not found`,
+          404,
+        );
+      }
+      if (isDirectoryError(error)) {
+        throw new SandboxWorkspaceError(
+          "IS_DIRECTORY",
+          `Cannot delete "${relative}" because it is a directory`,
+          400,
+        );
+      }
+      throw error;
+    }
+    return { path: relative, deleted: true };
   }
 
   async listDirectory(

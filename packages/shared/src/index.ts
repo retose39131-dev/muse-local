@@ -7,6 +7,7 @@ export * from "./assistant.js";
 export * from "./chat.js";
 export * from "./realtime.js";
 export * from "./sandbox.js";
+export * from "./system-files.js";
 export * from "./sentinel.js";
 export * from "./memory.js";
 export * from "./rich-cards.js";

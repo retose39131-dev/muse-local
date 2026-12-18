@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AlertBanner } from "../ui/alert-banner";
+import { EmptyState } from "../ui/empty-state";
+import { Select } from "../ui/select";
 import {
-  AlertCircle,
   ArrowDown,
   ArrowUp,
-  Check,
   Filter,
   Pencil,
   Plus,
@@ -12,48 +12,15 @@ import {
   Trash2,
 } from "lucide-react";
 import type {
-  ApprovalDecisionRequest,
-  ApprovalDto,
-  AuditLogListResponse,
   PolicyDto,
   PolicyEffect,
 } from "@muse/shared";
-import { ApiError, api } from "../../lib/api";
-import {  translateError, useI18n, localeCode  } from "../../lib/i18n";
+import { policyToForm, useSentinel } from "../../hooks/use-sentinel";
+import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { ApprovalCard } from "../approval-card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-
-interface PolicyFormState {
-  name: string;
-  effect: PolicyEffect;
-  connector: string;
-  action: string;
-  host: string;
-  method: string;
-  path: string;
-  description: string;
-  enabled: boolean;
-}
-
-const EMPTY_FORM: PolicyFormState = {
-  name: "",
-  effect: "ask",
-  connector: "",
-  action: "",
-  host: "",
-  method: "",
-  path: "",
-  description: "",
-  enabled: true,
-};
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
 
 function effectBadge(effect: PolicyEffect): string {
   switch (effect) {
@@ -87,229 +54,33 @@ function policyMatchSummary(policy: PolicyDto): string {
   return parts.join(" · ");
 }
 
-function toForm(policy: PolicyDto): PolicyFormState {
-  return {
-    name: policy.name,
-    effect: policy.effect,
-    connector: policy.connector ?? "",
-    action: policy.action ?? "",
-    host: policy.host ?? "",
-    method: policy.method ?? "",
-    path: policy.path ?? "",
-    description: policy.description ?? "",
-    enabled: policy.enabled,
-  };
-}
-
 export function SentinelView() {
   const { t } = useI18n();
-  const [policies, setPolicies] = useState<PolicyDto[]>([]);
-  const [audit, setAudit] = useState<AuditLogListResponse | null>(null);
-  const [pendingApprovals, setPendingApprovals] = useState<ApprovalDto[]>([]);
-  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [form, setForm] = useState<PolicyFormState>(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [filters, setFilters] = useState({
-    decision: "",
-    target: "",
-    runId: "",
-    from: "",
-    to: "",
-  });
-
-  const loadAudit = useCallback(async (nextFilters = filters) => {
-    try {
-      const result = await api.sentinelAudit({
-        decision: nextFilters.decision,
-        target: nextFilters.target.trim(),
-        runId: nextFilters.runId.trim(),
-        from: nextFilters.from.trim(),
-        to: nextFilters.to.trim(),
-      });
-      setAudit(result);
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    }
-  }, [filters]);
-
-  const loadPolicies = useCallback(async () => {
-    try {
-      const result = await api.sentinelPolicies();
-      setPolicies(result.policies);
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const [policyResult, auditResult, approvalResult] = await Promise.all([
-          api.sentinelPolicies(),
-          api.sentinelAudit(),
-          api.approvals({ status: "pending" }),
-        ]);
-        if (cancelled) return;
-        setPolicies(policyResult.policies);
-        setAudit(auditResult);
-        setPendingApprovals(approvalResult.approvals);
-      } catch (error) {
-        if (cancelled) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const resetForm = () => {
-    setForm(EMPTY_FORM);
-    setEditingId(null);
-  };
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    const payload = {
-      name: form.name.trim(),
-      effect: form.effect,
-      connector: form.connector.trim() || null,
-      action: form.action.trim() || null,
-      host: form.host.trim() || null,
-      method: form.method.trim() || null,
-      path: form.path.trim() || null,
-      description: form.description.trim() || null,
-      enabled: form.enabled,
-    };
-    try {
-      if (editingId) {
-        const result = await api.updatePolicy(editingId, payload);
-        setPolicies((current) =>
-          current.map((policy) =>
-            policy.id === editingId ? result.policy : policy,
-          ),
-        );
-        setNotice({ kind: "ok", text: t("Policy \"{name}\" updated.", { name: result.policy.name }) });
-      } else {
-        const result = await api.createPolicy(payload);
-        setPolicies((current) => [...current, result.policy]);
-        setNotice({ kind: "ok", text: t("Policy \"{name}\" created.", { name: result.policy.name }) });
-      }
-      resetForm();
-      await loadPolicies();
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDelete = async (policy: PolicyDto) => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await api.deletePolicy(policy.id);
-      setPolicies((current) => current.filter((item) => item.id !== policy.id));
-      if (editingId === policy.id) resetForm();
-      setNotice({ kind: "ok", text: t("Policy \"{name}\" deleted.", { name: policy.name }) });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleMove = async (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= policies.length || busy) return;
-    const next = [...policies];
-    const moved = next[index];
-    const swapped = next[target];
-    if (!moved || !swapped) return;
-    next[index] = swapped;
-    next[target] = moved;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.reorderPolicies(next.map((policy) => policy.id));
-      setPolicies(result.policies);
-      setNotice({ kind: "ok", text: t("Policy order updated.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleToggleEnabled = async (policy: PolicyDto) => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.updatePolicy(policy.id, {
-        enabled: !policy.enabled,
-      });
-      setPolicies((current) =>
-        current.map((item) =>
-          item.id === policy.id ? result.policy : item,
-        ),
-      );
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleApplyFilters = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    await loadAudit(filters);
-  };
-
-  const handleDecideApproval = async (
-    approvalId: string,
-    request: ApprovalDecisionRequest,
-  ): Promise<boolean> => {
-    if (approvalPendingId) return false;
-    setApprovalPendingId(approvalId);
-    setNotice(null);
-    try {
-      const result = await api.decideApproval(approvalId, request);
-      setPendingApprovals((current) =>
-        current.filter((approval) => approval.id !== approvalId),
-      );
-      setNotice({
-        kind: "ok",
-        text: t("Approval {status} for {target}.", {
-          status: t(result.approval.status),
-          target: result.approval.target,
-        }),
-      });
-      await loadAudit();
-      return true;
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-      return false;
-    } finally {
-      setApprovalPendingId(null);
-    }
-  };
+  const {
+    policies,
+    audit,
+    pendingApprovals,
+    approvalPendingId,
+    loading,
+    notice,
+    setNotice,
+    form,
+    setForm,
+    editingId,
+    setEditingId,
+    busy,
+    filters,
+    setFilters,
+    loadAudit,
+    loadPolicies,
+    resetForm,
+    handleSubmit,
+    handleDelete,
+    handleMove,
+    handleToggleEnabled,
+    handleApplyFilters,
+    handleDecideApproval,
+  } = useSentinel();
 
   return (
     <div className="relative min-h-full">
@@ -322,8 +93,8 @@ export function SentinelView() {
 
       <div className="animate-fade-up relative mx-auto w-full max-w-5xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
-            <ShieldCheck className="h-5 w-5" strokeWidth={1.9} />
+          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+            <ShieldCheck className="size-5" strokeWidth={1.9} />
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
@@ -343,7 +114,7 @@ export function SentinelView() {
               void loadAudit();
             }}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="size-3.5" />
             {t("Refresh")}
           </Button>
         </div>
@@ -352,24 +123,10 @@ export function SentinelView() {
         </p>
 
         {notice ? (
-          <p
-            role="status"
-            data-testid="sentinel-notice"
-            className={cn(
-              "mt-4 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]",
-              notice.kind === "ok"
-                ? "border-emerald-200/80 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200/80 bg-red-50/80 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
-          >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            )}
-            {t(notice.text)}
-          </p>
-        ) : null}
+        <AlertBanner tone={notice.kind} testId="sentinel-notice">
+          {t(notice.text)}
+        </AlertBanner>
+      ) : null}
 
         {pendingApprovals.length > 0 ? (
           <section
@@ -411,7 +168,7 @@ export function SentinelView() {
               className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
             >
               <div className="flex items-center gap-2">
-                <Plus className="h-3.5 w-3.5 text-zinc-400" />
+                <Plus className="size-3.5 text-zinc-400" />
                 <h3 className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
                   {t(editingId ? "Edit policy" : "New policy")}
                 </h3>
@@ -439,7 +196,7 @@ export function SentinelView() {
                   <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                     {t("Effect")}
                   </span>
-                  <select
+                  <Select
                     data-testid="policy-effect-select"
                     aria-label={t("Policy effect")}
                     value={form.effect}
@@ -454,7 +211,7 @@ export function SentinelView() {
                     <option value="allow">{t("Allow")}</option>
                     <option value="ask">{t("Ask")}</option>
                     <option value="deny">{t("Deny")}</option>
-                  </select>
+                  </Select>
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
@@ -563,7 +320,7 @@ export function SentinelView() {
                         enabled: event.target.checked,
                       }))
                     }
-                    className="h-3.5 w-3.5 accent-violet-600"
+                    className="size-3.5 accent-violet-600"
                   />
                   {t("Enabled")}
                 </label>
@@ -597,9 +354,11 @@ export function SentinelView() {
               {loading ? (
                 <p className="text-xs text-zinc-400">{t("Loading policies…")}</p>
               ) : policies.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-5 text-[12.5px] text-zinc-400 dark:border-white/10 dark:text-zinc-500">
-                  {t("No explicit policies yet. Layered defaults apply until you add one.")}
-                </div>
+                <EmptyState
+                  description={t(
+                    "No explicit policies yet. Layered defaults apply until you add one.",
+                  )}
+                />
               ) : (
                 policies.map((policy, index) => (
                   <div
@@ -638,9 +397,9 @@ export function SentinelView() {
                           data-testid="policy-move-up"
                           disabled={busy || index === 0}
                           onClick={() => void handleMove(index, -1)}
-                          className="h-7 w-7"
+                          className="size-7"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
+                          <ArrowUp className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -650,9 +409,9 @@ export function SentinelView() {
                           data-testid="policy-move-down"
                           disabled={busy || index === policies.length - 1}
                           onClick={() => void handleMove(index, 1)}
-                          className="h-7 w-7"
+                          className="size-7"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <ArrowDown className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -663,12 +422,12 @@ export function SentinelView() {
                           disabled={busy}
                           onClick={() => {
                             setEditingId(policy.id);
-                            setForm(toForm(policy));
+                            setForm(policyToForm(policy));
                             setNotice(null);
                           }}
-                          className="h-7 w-7"
+                          className="size-7"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -678,9 +437,9 @@ export function SentinelView() {
                           data-testid="policy-delete"
                           disabled={busy}
                           onClick={() => void handleDelete(policy)}
-                          className="h-7 w-7 text-red-500"
+                          className="size-7 text-red-500"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="size-3.5" />
                         </Button>
                       </div>
                     </div>
@@ -715,7 +474,7 @@ export function SentinelView() {
               className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
             >
               <div className="flex items-center gap-2 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
-                <Filter className="h-3.5 w-3.5 text-zinc-400" />
+                <Filter className="size-3.5 text-zinc-400" />
                 {t("Filters")}
               </div>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -723,7 +482,7 @@ export function SentinelView() {
                   <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                     {t("Decision")}
                   </span>
-                  <select
+                  <Select
                     data-testid="audit-filter-decision"
                     aria-label={t("Audit decision filter")}
                     value={filters.decision}
@@ -739,7 +498,7 @@ export function SentinelView() {
                     <option value="allow">{t("Allow")}</option>
                     <option value="ask">{t("Ask")}</option>
                     <option value="deny">{t("Deny")}</option>
-                  </select>
+                  </Select>
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">

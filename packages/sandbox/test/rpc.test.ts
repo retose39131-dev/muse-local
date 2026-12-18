@@ -149,6 +149,49 @@ describe("Sandbox workspace RPC", () => {
       );
   });
 
+  it("reads binary files byte-accurately and deletes files via RPC", async () => {
+    harness = await createHarness(root);
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
+    await writeFileOnDisk(path.join(harness.root, "image.png"), bytes);
+
+    const readRaw = await rpc(harness.url, {
+      method: "fs.readRaw",
+      path: "image.png",
+    });
+    expect(readRaw.status).toBe(200);
+    const rawResult = (
+      readRaw.body as {
+        ok: true;
+        result: { path: string; contentBase64: string; size: number; truncated: boolean };
+      }
+    ).result;
+    expect(rawResult.path).toBe("image.png");
+    expect(rawResult.size).toBe(bytes.byteLength);
+    expect(rawResult.truncated).toBe(false);
+    expect(Buffer.from(rawResult.contentBase64, "base64")).toEqual(bytes);
+
+    const deleted = await rpc(harness.url, {
+      method: "fs.delete",
+      path: "image.png",
+    });
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toMatchObject({
+      ok: true,
+      result: { path: "image.png", deleted: true },
+    });
+    expect(existsSync(path.join(harness.root, "image.png"))).toBe(false);
+
+    const escape = await rpc(harness.url, {
+      method: "fs.delete",
+      path: "../outside/secret.txt",
+    });
+    expect(escape.status).toBe(403);
+    expect(escape.body).toMatchObject({
+      ok: false,
+      error: { code: "PATH_ESCAPE" },
+    });
+  });
+
   it("truncates large file reads with an explicit flag", async () => {
     harness = await createHarness(root, { maxReadBytes: 10 });
     const write = await rpc(harness.url, {

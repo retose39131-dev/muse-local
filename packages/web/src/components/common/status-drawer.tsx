@@ -1,0 +1,121 @@
+import type { ComponentType, ReactNode } from "react";
+import { X } from "lucide-react";
+import { cn } from "../../lib/utils";
+
+export interface StatusDrawerTab {
+  id: number;
+  label: string;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  testId: string;
+  badge?: boolean;
+  badgeTestId?: string;
+}
+
+export interface StatusDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  ariaLabel: string;
+  testId?: string;
+  dataTab?: number;
+  header: ReactNode;
+  tabs?: StatusDrawerTab[];
+  activeTab?: number;
+  onTabChange?: (tab: number) => void;
+  closeLabel: string;
+  children: ReactNode;
+}
+
+/**
+ * Live Muse 360px right status drawer. Desktop renders it as a flex sibling
+ * column that reflows the chat stage instead of overlaying it.
+ */
+export function StatusDrawer({
+  open,
+  onClose,
+  ariaLabel,
+  testId = "assistant-drawer",
+  dataTab,
+  header,
+  tabs,
+  activeTab = 0,
+  onTabChange,
+  closeLabel,
+  children,
+}: StatusDrawerProps) {
+  return (
+    <aside
+      data-testid={testId}
+      data-open={open ? "true" : "false"}
+      data-tab={dataTab}
+      aria-label={ariaLabel}
+      aria-hidden={!open}
+      className={cn(
+        "muse-drawer fixed inset-y-0 right-0 z-40 flex h-dvh w-[min(360px,94vw)] flex-col overflow-hidden border-l border-fill-divider bg-bg-primary text-text-primary md:static md:z-auto md:h-dvh md:shrink-0",
+        open
+          ? "pointer-events-auto translate-x-0 opacity-100 md:w-[360px]"
+          : "pointer-events-none translate-x-full opacity-0 md:w-0 md:border-l-0",
+      )}
+    >
+      <div
+        data-testid={`${testId}-inner`}
+        className="relative flex h-full min-w-0 flex-1 flex-col md:w-[360px] md:min-w-[360px]"
+      >
+        <button
+          type="button"
+          data-testid={`${testId}-close`}
+          aria-label={closeLabel}
+          onClick={onClose}
+          className="absolute right-3 top-3 z-10 inline-flex size-9 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
+        >
+          <X className="size-[21px]" />
+        </button>
+
+        {header}
+
+        {tabs && tabs.length > 0 ? (
+          <div className="shrink-0 px-4">
+            <div
+              role="tablist"
+              aria-label={ariaLabel}
+              className="flex h-9 items-center rounded-full bg-fill-secondary p-1"
+            >
+              {tabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = tab.id === activeTab;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={tab.label}
+                    data-testid={tab.testId}
+                    onClick={() => onTabChange?.(tab.id)}
+                    className={cn(
+                      "relative inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
+                      active
+                        ? "bg-fill-primary text-text-primary shadow-elevation-1"
+                        : "text-text-secondary hover:text-text-primary",
+                    )}
+                  >
+                    <Icon className="size-[15px]" strokeWidth={1.8} />
+                    {tab.badge ? (
+                      <span
+                        data-testid={tab.badgeTestId}
+                        className="absolute right-2 top-0.5 size-2 rounded-full bg-status-error ring-2 ring-fill-primary"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          {children}
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,1315 @@
+{
+ "h1": {
+  "rect": [
+   372,
+   42,
+   756,
+   40
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "34px",
+  "lh": "40px",
+  "fw": "600",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "shadow": "none",
+  "cls": "text-lg-title-3-emphasized text-text-primary truncate"
+ },
+ "subtitle": {
+  "rect": [
+   372,
+   92,
+   768,
+   26
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "18px",
+  "lh": "26px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "shadow": "none",
+  "cls": "hatch-route-header-description text-title-3 text-text-primary will-change-[opacity]"
+ },
+ "itemDesc": {
+  "rect": [
+   428,
+   186,
+   676,
+   60
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgba(0, 4, 9, 0.59)",
+  "fs": "14px",
+  "lh": "20px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px",
+  "gap": "normal",
+  "shadow": "none",
+  "cls": "text-text-secondary text-subheadline line-clamp-4 text-pretty"
+ },
+ "sectionHeader": {
+  "rect": [
+   372,
+   574,
+   768,
+   34
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "0px 0px 8px",
+  "gap": "normal",
+  "shadow": "none",
+  "cls": "min-w-0 overflow-hidden pb-2"
+ },
+ "buttons": [
+  {
+   "aria": "我可以算清青流机构补贴再缴费的更多选项",
+   "rect": [
+    1116,
+    162,
+    24,
+    24
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea",
+   "html": "<span class=\"inline-flex shrink-0 items-center justify-center m-0.5\" style=\"width: 20px; height: 20px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" w"
+  },
+  {
+   "aria": "告诉我用途，我可以算清 Stripe 路线成本的更多选项",
+   "rect": [
+    1116,
+    270,
+    24,
+    24
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea",
+   "html": "<span class=\"inline-flex shrink-0 items-center justify-center m-0.5\" style=\"width: 20px; height: 20px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" w"
+  },
+  {
+   "aria": "先定清 AgentHansa 的授权边界的更多选项",
+   "rect": [
+    1116,
+    358,
+    24,
+    24
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea",
+   "html": "<span class=\"inline-flex shrink-0 items-center justify-center m-0.5\" style=\"width: 20px; height: 20px;\"><svg viewBox=\"0 0 24 24\" fill=\"currentColor\" w"
+  }
+ ],
+ "top": [
+  {
+   "aria": "邀请",
+   "rect": [
+    434,
+    12,
+    36,
+    36
+   ],
+   "bg": "rgba(255, 255, 255, 0.76)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(17, 17, 18, 0.08) 0px 2px 8px 0px, rgba(17, 17, 18, 0.04) 0px 2px 16px 0px",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    419,
+    -817,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    349,
+    -259,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    223,
+    -199,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    117,
+    -128,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    341,
+    -69,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "更多选项",
+   "rect": [
+    419,
+    13,
+    27,
+    27
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "打开并排聊天",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ease-in-out"
+  },
+  {
+   "aria": "编辑动态版块指示",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0.05)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "全屏查看图片",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "block h-full w-full cursor-pointer -outline-offset-2"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "动态单元选项",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ea"
+  },
+  {
+   "aria": "大爱",
+   "rect": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "8px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "hover:bg-fill-secondary flex cursor-pointer items-center justify-center rounded-full p-2 -ms-2 text-text-primary"
+  },
+  {
+   "aria": "打开并排聊天",
+   "rect": [
+    92,
+    14,
+    36,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgba(0, 4, 9, 0.59)",
+   "fs": "16px",
+   "lh": "24px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px",
+   "gap": "normal",
+   "shadow": "none",
+   "cls": "inline-flex cursor-pointer items-center justify-center rounded-full focus:not-focus-visible:outline-none transition-transform duration-150 ease-in-out"
+  }
+ ],
+ "main": {
+  "rect": [
+   372,
+   142,
+   768,
+   2654
+  ],
+  "bg": "rgba(0, 0, 0, 0)",
+  "color": "rgb(17, 17, 18)",
+  "fs": "16px",
+  "lh": "24px",
+  "fw": "400",
+  "br": "0px",
+  "pad": "8px 0px 0px",
+  "gap": "32px",
+  "shadow": "none",
+  "cls": "@container/ideas mx-auto flex w-full max-w-[768px] flex-col gap-8 pt-2"
+ }
+}

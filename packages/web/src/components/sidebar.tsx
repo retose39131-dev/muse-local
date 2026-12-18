@@ -1,23 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
 import {
   Activity,
   Archive,
-  Check,
-  ChevronDown,
   FileText,
   Film,
   FolderOpen,
   Globe,
   Image as ImageIcon,
   LayoutGrid,
-  MessageSquare,
   Mic,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
-  Search,
   Trash2,
-  X,
 } from "lucide-react";
 import type {
   ActiveRunSummary,
@@ -26,7 +22,12 @@ import type {
 } from "@muse/shared";
 import { useI18n } from "../lib/i18n";
 import type { ViewId } from "../lib/navigation";
+import { formatRelativeShort } from "../lib/time";
 import { cn } from "../lib/utils";
+import { useContextMenu } from "../hooks/use-context-menu";
+import { FloatingMenu, type FloatingMenuItem } from "./ui/floating-menu";
+import { ChatListItem } from "./common/chat-list-item";
+import { ContextPanel } from "./common/context-panel";
 import type { LibraryFilter } from "./views/library-view";
 
 interface SidebarProps {
@@ -86,6 +87,9 @@ export function Sidebar({
   const [showArchived, setShowArchived] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [optionsPosition, setOptionsPosition] = useState<{ x: number; y: number } | null>(null);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
+  const threadMenu = useContextMenu<ThreadDto>();
 
   const activeRunByThread = new Map(
     activeRuns.map((run) => [run.threadId, run] as const),
@@ -119,132 +123,35 @@ export function Sidebar({
   };
 
   const actionClass =
-    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#9CA3AF] transition hover:bg-white hover:text-[#111827] dark:hover:bg-white/10 dark:hover:text-zinc-100";
+    "inline-flex h-8 shrink-0 items-center rounded-full px-2.5 text-footnote-medium text-accent transition-colors duration-150 hover:bg-fill-secondary-elevated";
 
   const renderItem = (thread: ThreadDto) => {
     const active = activeView === "main" && activeThreadId === thread.id;
     const activeRunStatus = activeRunByThread.get(thread.id)?.status ?? null;
-    const renaming = renamingId === thread.id;
     return (
-      <div
+      <ChatListItem
         key={thread.id}
-        data-testid="side-chat-item"
-        data-thread-id={thread.id}
-        data-pinned={thread.pinned ? "true" : "false"}
-        data-archived={thread.archived ? "true" : "false"}
-        data-active-run={activeRunStatus ? "true" : "false"}
-        className={cn(
-          "group flex items-center gap-0.5 rounded-xl px-1 py-0.5 text-sm transition",
-          active
-            ? "bg-white text-[#111827] shadow-[0_1px_2px_rgba(17,24,39,0.05)] dark:bg-white/[0.09] dark:text-white"
-            : "text-[#4B5563] hover:bg-white/70 hover:text-[#111827] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white",
-        )}
-      >
-        {renaming ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              commitRename(thread);
-            }}
-            className="flex min-w-0 flex-1 items-center gap-1"
-          >
-            <input
-              data-testid="side-chat-rename-input"
-              autoFocus
-              aria-label={t("Side chat title")}
-              value={renameDraft}
-              maxLength={120}
-              onChange={(event) => setRenameDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setRenamingId(null);
-              }}
-              className="min-w-0 flex-1 rounded-md border border-[#D1D5DB] bg-white px-1.5 py-1 text-[12.5px] text-zinc-900 outline-none focus:ring-2 focus:ring-zinc-900/10"
-            />
-            <button
-              type="submit"
-              data-testid="side-chat-rename-save"
-              aria-label={t("Save side chat title")}
-              className={actionClass}
-            >
-              <Check className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              data-testid="side-chat-rename-cancel"
-              aria-label={t("Cancel side chat rename")}
-              onClick={() => setRenamingId(null)}
-              className={actionClass}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        ) : (
-          <>
-            <button
-              type="button"
-              data-testid="side-chat-select"
-              onClick={() => onSelectThread(thread.id)}
-              aria-current={active ? "page" : undefined}
-              title={displayTitle(thread, t)}
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-medium"
-            >
-              <span className="truncate">{displayTitle(thread, t)}</span>
-              {activeRunStatus ? (
-                <span
-                  data-testid="side-chat-active-run"
-                  data-run-status={activeRunStatus}
-                  title={`${t("Activity")} · ${activeRunLabel(activeRunStatus, t)}`}
-                  className="ml-auto inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-sky-600"
-                >
-                  <Activity className="h-3.5 w-3.5 animate-pulse-soft" />
-                </span>
-              ) : null}
-            </button>
-            <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
-              <button
-                type="button"
-                data-testid="side-chat-pin"
-                aria-label={thread.pinned ? t("Unpin side chat") : t("Pin side chat")}
-                title={thread.pinned ? t("Unpin side chat") : t("Pin side chat")}
-                onClick={() => onTogglePinThread(thread.id, !thread.pinned)}
-                className={actionClass}
-              >
-                <Pin className={cn("h-3.5 w-3.5", thread.pinned && "fill-current")} />
-              </button>
-              <button
-                type="button"
-                data-testid="side-chat-rename"
-                aria-label={t("Rename side chat")}
-                title={t("Rename side chat")}
-                onClick={() => startRename(thread)}
-                className={actionClass}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                data-testid={thread.archived ? "side-chat-unarchive" : "side-chat-archive"}
-                aria-label={thread.archived ? t("Unarchive side chat") : t("Archive side chat")}
-                title={thread.archived ? t("Unarchive side chat") : t("Archive side chat")}
-                onClick={() => onArchiveThread(thread.id, !thread.archived)}
-                className={actionClass}
-              >
-                <Archive className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                data-testid="side-chat-delete"
-                aria-label={t("Delete side chat")}
-                title={t("Delete side chat")}
-                onClick={() => onDeleteThread(thread.id)}
-                className={cn(actionClass, "hover:text-red-600")}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+        threadId={thread.id}
+        title={displayTitle(thread, t)}
+        active={active}
+        pinned={thread.pinned}
+        archived={thread.archived}
+        activeRunStatus={activeRunStatus}
+        relativeTime={formatRelativeShort(thread.updatedAt)}
+        activityLabel={t("Activity")}
+        renaming={renamingId === thread.id}
+        renameDraft={renameDraft}
+        renameLabel={t("Side chat title")}
+        saveLabel={t("Save side chat title")}
+        cancelLabel={t("Cancel side chat rename")}
+        moreLabel={t("More actions")}
+        onSelect={() => onSelectThread(thread.id)}
+        onMore={(event) => threadMenu.openFromElement(event.currentTarget, thread)}
+        onContextMenu={(event) => threadMenu.openAt(event, thread)}
+        onRenameDraftChange={setRenameDraft}
+        onRenameSubmit={() => commitRename(thread)}
+        onRenameCancel={() => setRenamingId(null)}
+      />
     );
   };
 
@@ -258,110 +165,121 @@ export function Sidebar({
     const active = libraryFilter === id;
     return (
       <button
-        key={id}
+        key={testId}
         type="button"
         data-testid={testId}
         onClick={() => onLibraryFilterChange(id)}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12.5px] font-medium transition",
+          "flex h-9 w-full items-center gap-2 rounded-12 px-2 text-left text-body-muse transition-colors duration-150",
           active
-            ? "bg-[#EEF0F3] text-[#111827] dark:bg-white/[0.09] dark:text-white"
-            : "text-[#4B5563] hover:bg-white/70 hover:text-[#111827] dark:text-zinc-400 dark:hover:bg-white/[0.04]",
+            ? "bg-fill-secondary-elevated text-text-primary"
+            : "text-text-primary hover:bg-fill-secondary",
         )}
       >
-        <Icon className="h-4 w-4 shrink-0 opacity-75" strokeWidth={1.8} />
+        <Icon className="size-5 shrink-0" strokeWidth={1.7} />
         <span className="truncate">{t(label)}</span>
       </button>
     );
   };
 
+  const isLibrary = activeView === "library";
+
   return (
     <>
-      <aside
-        aria-label={t("Side Chats")}
-        data-testid="sidebar"
-        data-collapsed={collapsed ? "true" : "false"}
-        className={cn(
-          "muse-context-sidebar fixed inset-y-0 left-0 z-50 flex w-[264px] max-w-[86vw] flex-col border-r border-[#E5E7EB] bg-[#F9FAFB] text-[#111827] shadow-[18px_0_50px_-30px_rgba(17,24,39,0.25)] transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:border-white/10 dark:bg-[#161617] dark:text-zinc-50 md:static md:z-auto md:max-w-none md:shadow-none",
-          collapsed
-            ? "max-md:pointer-events-none max-md:-translate-x-full max-md:opacity-0 md:w-0 md:overflow-hidden md:border-r-0 md:opacity-0 md:pointer-events-none"
-            : "max-md:translate-x-0 max-md:opacity-100 md:w-[240px] md:opacity-100",
-        )}
+      <ContextPanel
+        variant={isLibrary ? "library" : "chat"}
+        collapsed={collapsed}
+        ariaLabel={isLibrary ? t("Library") : t("Side Chats")}
+        searchValue={isLibrary ? librarySearch : search}
+        onSearchChange={isLibrary ? setLibrarySearch : setSearch}
+        searchPlaceholder={t("Search")}
+        searchTestId={isLibrary ? "library-sidebar-search" : "side-chat-search"}
+        searchAriaLabel={isLibrary ? t("Search") : t("Search side chats")}
+        closeLabel={t("Collapse sidebar")}
+        onClose={onClose}
+        headerAction={
+          <div className="flex shrink-0 items-center gap-0.5">
+            {!isLibrary ? (
+              <button
+                ref={optionsButtonRef}
+                type="button"
+                data-testid="side-chat-options"
+                aria-label={t("Side chat options")}
+                title={t("Side chat options")}
+                onClick={() => {
+                  const rect = optionsButtonRef.current?.getBoundingClientRect();
+                  if (!rect) return;
+                  setOptionsPosition(
+                    optionsPosition
+                      ? null
+                      : { x: rect.left - 180, y: rect.bottom + 4 },
+                  );
+                }}
+                className="inline-flex size-7 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              data-testid="sidebar-close"
+              aria-label={t("Collapse sidebar")}
+              title={t("Collapse sidebar")}
+              onClick={onClose}
+              className="inline-flex size-7 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          </div>
+        }
       >
-        <div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-3">
-          {activeView === "library" ? (
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
-                data-testid="library-sidebar-search"
-                value={librarySearch}
-                onChange={(event) => setLibrarySearch(event.target.value)}
-                placeholder={t("Search")}
-                className="h-8 w-full rounded-full border-transparent bg-[#EEF0F3] pl-8 pr-3 text-[12px] text-[#111827] outline-none placeholder:text-[#9CA3AF] focus:bg-white dark:bg-white/[0.07] dark:text-zinc-100"
-              />
+        {isLibrary ? (
+          <>
+            <div className="flex flex-col gap-0.5 pt-1">
+              <p className="px-2 py-1.5 text-subheadline-medium text-text-secondary">
+                {t("Files")}
+              </p>
+              {libraryItem("web", "Spaces", Globe, "library-filter-web")}
+              {libraryItem("documents", "Documents", FileText, "library-filter-documents")}
+              {libraryItem("all", "All artifacts", LayoutGrid, "library-filter-all")}
             </div>
-          ) : (
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
-                data-testid="side-chat-search"
-                aria-label={t("Search side chats")}
-                type="search"
-                value={search}
-                placeholder={t("Search")}
-                onChange={(event) => setSearch(event.target.value)}
-                className="h-8 w-full rounded-full border-transparent bg-[#EEF0F3] pl-8 pr-3 text-[12px] text-[#111827] outline-none placeholder:text-[#9CA3AF] focus:bg-white dark:bg-white/[0.07] dark:text-zinc-100"
-              />
+            <div className="mt-4 flex flex-col gap-0.5">
+              <p className="px-2 py-1.5 text-subheadline-medium text-text-secondary">
+                {t("Media")}
+              </p>
+              {libraryItem("images", "Images", ImageIcon, "library-filter-images")}
+              {libraryItem("videos", "Videos", Film, "library-filter-videos")}
+              {libraryItem("podcasts", "Podcasts", Mic, "library-filter-podcasts")}
             </div>
-          )}
-          <button
-            type="button"
-            data-testid="sidebar-close"
-            aria-label={t("Collapse sidebar")}
-            title={t("Collapse sidebar")}
-            onClick={onClose}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6B7280] transition hover:bg-white hover:text-[#111827] dark:hover:bg-white/10 dark:hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="muse-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-3">
-          {activeView === "library" ? (
-            <>
-              <div className="mt-1 space-y-0.5">
-                <p className="px-3 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#9CA3AF]">
-                  {t("Artifacts")}
-                </p>
-                {libraryItem("all", "All artifacts", LayoutGrid, "library-filter-all")}
-                {libraryItem("documents", "Documents", FileText, "library-filter-documents")}
-                {libraryItem("web", "Web artifacts", Globe, "library-filter-web")}
-              </div>
-              <div className="mt-4 space-y-0.5">
-                <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#9CA3AF]">
-                  {t("Media")}
-                </p>
-                {libraryItem("images", "Images", ImageIcon, "library-filter-images")}
-                {libraryItem("videos", "Videos", Film, "library-filter-videos")}
-                {libraryItem("podcasts", "Podcasts", Mic, "library-filter-podcasts")}
-              </div>
+            <div className="mt-auto pt-3">
               <button
                 type="button"
                 data-testid="library-system-files"
                 onClick={() => onLibraryFilterChange("system")}
                 className={cn(
-                  "mt-auto flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12.5px] font-medium transition",
+                  "flex h-9 w-full items-center gap-2 rounded-12 px-2 text-left text-body-muse transition-colors duration-150",
                   libraryFilter === "system"
-                    ? "bg-[#EEF0F3] text-[#111827] dark:bg-white/[0.09] dark:text-white"
-                    : "text-[#4B5563] hover:bg-white/70 hover:text-[#111827] dark:text-zinc-400 dark:hover:bg-white/[0.04]",
+                    ? "bg-fill-secondary-elevated text-text-primary"
+                    : "text-text-primary hover:bg-fill-secondary",
                 )}
               >
-                <FolderOpen className="h-4 w-4 shrink-0 opacity-75" strokeWidth={1.8} />
+                <FolderOpen className="size-5 shrink-0" strokeWidth={1.7} />
                 {t("System files")}
               </button>
-            </>
-          ) : (
-            <>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 flex flex-col gap-0.5">
               <button
                 type="button"
                 data-testid="nav-main"
@@ -370,103 +288,174 @@ export function Sidebar({
                   onSelect("main");
                   onSelectThread("main");
                 }}
-                aria-current={activeView === "main" && activeThreadId === "main" ? "page" : undefined}
-                className={cn(
-                  "mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition",
+                aria-current={
                   activeView === "main" && activeThreadId === "main"
-                    ? "bg-[#EEF0F3] text-[#111827] dark:bg-white/[0.09] dark:text-white"
-                    : "text-[#4B5563] hover:bg-white/70 hover:text-[#111827] dark:text-zinc-400 dark:hover:bg-white/[0.05]",
+                    ? "page"
+                    : undefined
+                }
+                className={cn(
+                  "flex h-9 w-full items-center gap-2 rounded-12 px-2 text-left text-subheadline-medium transition-colors duration-150",
+                  activeView === "main" && activeThreadId === "main"
+                    ? "bg-fill-secondary-elevated text-text-primary"
+                    : "text-text-primary hover:bg-fill-secondary",
                 )}
               >
-                <MessageSquare className="h-[16px] w-[16px] shrink-0" strokeWidth={1.9} />
                 <span className="truncate">{t("Main chat")}</span>
                 {mainRun ? (
                   <span
                     data-testid="main-active-run"
                     data-run-status={mainRun.status}
                     title={`${t("Activity")} · ${activeRunLabel(mainRun.status, t)}`}
-                    className="ml-auto inline-flex h-4 w-4 items-center justify-center rounded-full"
+                    className="ml-auto inline-flex size-4 items-center justify-center rounded-full"
                   >
-                    <Activity className="h-3.5 w-3.5 animate-pulse-soft" />
+                    <Activity className="size-3.5 animate-pulse-soft" />
                   </span>
                 ) : null}
               </button>
+            </div>
 
-              <div className="mt-3">
-                <div className="flex items-center justify-between px-3 py-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowArchived(false)}
-                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6B7280] dark:text-zinc-400"
-                  >
-                    {t("Side chats")}
-                    <ChevronDown className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="new-side-chat"
-                    aria-label={t("New side chat")}
-                    title={t("New side chat")}
-                    onClick={onCreateSideThread}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#6B7280] transition hover:bg-white hover:text-[#111827] dark:hover:bg-white/10"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {threadsError ? (
-                  <p className="mt-2 px-3 text-[11px] leading-4 text-red-600">
-                    {threadsError}
-                  </p>
-                ) : null}
-
-                <div data-testid="side-chat-list" className="mt-1 space-y-0.5">
-                  {activeSideThreads.length > 0 ? (
-                    activeSideThreads.map(renderItem)
-                  ) : (
-                    <p className="px-3 py-2 text-[11.5px] leading-5 text-[#9CA3AF]">
-                      {needle
-                        ? t("No Side Chats match your search.")
-                        : t("Start a side chat")}
-                    </p>
-                  )}
-                </div>
-
-                {archivedSideThreads.length > 0 ? (
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      data-testid="toggle-archived-chats"
-                      aria-expanded={showArchived}
-                      onClick={() => setShowArchived((value) => !value)}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#9CA3AF] transition hover:bg-white/70 hover:text-[#4B5563]"
-                    >
-                      <span>
-                        {t("Archived")} ({archivedSideThreads.length})
-                      </span>
-                      <span>{showArchived ? t("Hide") : t("Show")}</span>
-                    </button>
-                    {showArchived ? (
-                      <div
-                        data-testid="archived-side-chat-list"
-                        className="mt-1 space-y-0.5"
-                      >
-                        {archivedSideThreads.map(renderItem)}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
+            <div className="mt-2">
+              <div className="flex h-9 items-center justify-between px-2">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived(false)}
+                  className="text-left text-subheadline text-text-secondary"
+                >
+                  {t("Side chats")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-side-chat"
+                  aria-label={t("New side chat")}
+                  title={t("New side chat")}
+                  onClick={onCreateSideThread}
+                  className="inline-flex size-6 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
+                >
+                  <Plus className="size-4" />
+                </button>
               </div>
-            </>
-          )}
-        </div>
-      </aside>
+
+              {threadsError ? (
+                <p className="mt-2 px-2 text-caption-1 leading-4 text-text-destructive">
+                  {threadsError}
+                </p>
+              ) : null}
+
+              <div data-testid="side-chat-list" className="flex flex-col gap-0.5">
+                {activeSideThreads.length > 0 ? (
+                  activeSideThreads.map(renderItem)
+                ) : (
+                  <p className="px-2 py-2 text-footnote leading-5 text-text-tertiary">
+                    {needle
+                      ? t("No Side Chats match your search.")
+                      : t("Start a side chat")}
+                  </p>
+                )}
+              </div>
+
+              {archivedSideThreads.length > 0 ? (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    data-testid="toggle-archived-chats"
+                    aria-expanded={showArchived}
+                    onClick={() => setShowArchived((value) => !value)}
+                    className="flex h-8 w-full items-center justify-between rounded-10 px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary"
+                  >
+                    <span>
+                      {t("Archived")} ({archivedSideThreads.length})
+                    </span>
+                    <span>{showArchived ? t("Hide") : t("Show")}</span>
+                  </button>
+                  {showArchived ? (
+                    <div
+                      data-testid="archived-side-chat-list"
+                      className="mt-1 flex flex-col gap-0.5"
+                    >
+                      {archivedSideThreads.map(renderItem)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </>
+        )}
+      </ContextPanel>
+
+      <FloatingMenu
+        position={optionsPosition}
+        testId="side-chat-options-menu"
+        onClose={() => setOptionsPosition(null)}
+        items={[
+          {
+            id: "keep-panel",
+            label: t("保持显示聊天面板"),
+            testId: "side-chat-options-keep",
+          },
+          {
+            id: "show-archived",
+            label: showArchived
+              ? t("隐藏已归档的聊天")
+              : t("显示已归档的聊天"),
+            testId: "side-chat-options-archived",
+          },
+        ]}
+        onSelect={(id) => {
+          setOptionsPosition(null);
+          if (id === "show-archived") setShowArchived((value) => !value);
+        }}
+      />
+
+      <FloatingMenu
+        position={threadMenu.menu?.position ?? null}
+        items={(() => {
+          const thread = threadMenu.menu?.payload;
+          if (!thread) return [] as FloatingMenuItem[];
+          return [
+            {
+              id: "pin",
+              label: thread.pinned ? t("取消置顶") : t("置顶"),
+              icon: Pin,
+              testId: "side-chat-menu-pin",
+            },
+            {
+              id: "rename",
+              label: t("重命名"),
+              icon: Pencil,
+              testId: "side-chat-menu-rename",
+            },
+            {
+              id: "archive",
+              label: thread.archived ? t("取消归档") : t("归档"),
+              icon: Archive,
+              testId: "side-chat-menu-archive",
+            },
+            {
+              id: "delete",
+              label: t("删除"),
+              icon: Trash2,
+              danger: true,
+              testId: "side-chat-menu-delete",
+            },
+          ];
+        })()}
+        onClose={threadMenu.close}
+        onSelect={(id) => {
+          const thread = threadMenu.menu?.payload;
+          threadMenu.close();
+          if (!thread) return;
+          if (id === "pin") onTogglePinThread(thread.id, !thread.pinned);
+          else if (id === "rename") startRename(thread);
+          else if (id === "archive") onArchiveThread(thread.id, !thread.archived);
+          else if (id === "delete") onDeleteThread(thread.id);
+        }}
+      />
       {!collapsed && (
         <button
           type="button"
           aria-label={t("Close navigation")}
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-zinc-950/15 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-black/15 backdrop-blur-[1px] md:hidden"
         />
       )}
     </>

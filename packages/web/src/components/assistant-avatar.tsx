@@ -38,7 +38,7 @@ function PresetAvatar({ preset }: { preset: AssistantAvatarPreset }) {
       viewBox="0 0 96 96"
       role="img"
       aria-label={preset}
-      className="h-full w-full"
+      className="size-full"
     >
       <rect width="96" height="96" rx="48" fill={colors.shell} />
       <path
@@ -96,7 +96,7 @@ export function AssistantAvatar({
         <img
           src={avatar.url}
           alt="Assistant avatar"
-          className="h-full w-full object-cover"
+          className="size-full object-cover"
         />
       ) : (
         <PresetAvatar preset={avatar?.preset ?? "phoenix"} />

@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type {
+  ApprovalDecisionRequest,
+  ApprovalDto,
+  AuditLogListResponse,
+  PolicyDto,
+  PolicyEffect,
+} from "@muse/shared";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/errors";
+import { useI18n } from "../lib/i18n";
+
+export interface PolicyFormState {
+  name: string;
+  effect: PolicyEffect;
+  connector: string;
+  action: string;
+  host: string;
+  method: string;
+  path: string;
+  description: string;
+  enabled: boolean;
+}
+
+export const EMPTY_POLICY_FORM: PolicyFormState = {
+  name: "",
+  effect: "ask",
+  connector: "",
+  action: "",
+  host: "",
+  method: "",
+  path: "",
+  description: "",
+  enabled: true,
+};
+
+export function policyToForm(policy: PolicyDto): PolicyFormState {
+  return {
+    name: policy.name,
+    effect: policy.effect,
+    connector: policy.connector ?? "",
+    action: policy.action ?? "",
+    host: policy.host ?? "",
+    method: policy.method ?? "",
+    path: policy.path ?? "",
+    description: policy.description ?? "",
+    enabled: policy.enabled,
+  };
+}
+
+export function useSentinel() {
+  const { t } = useI18n();
+  const [policies, setPolicies] = useState<PolicyDto[]>([]);
+  const [audit, setAudit] = useState<AuditLogListResponse | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<ApprovalDto[]>([]);
+  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const [form, setForm] = useState<PolicyFormState>(EMPTY_POLICY_FORM);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [filters, setFilters] = useState({
+    decision: "",
+    target: "",
+    runId: "",
+    from: "",
+    to: "",
+  });
+
+  const loadAudit = useCallback(
+    async (nextFilters = filters) => {
+      try {
+        const result = await api.sentinelAudit({
+          decision: nextFilters.decision,
+          target: nextFilters.target.trim(),
+          runId: nextFilters.runId.trim(),
+          from: nextFilters.from.trim(),
+          to: nextFilters.to.trim(),
+        });
+        setAudit(result);
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
+    },
+    [filters],
+  );
+
+  const loadPolicies = useCallback(async () => {
+    try {
+      const result = await api.sentinelPolicies();
+      setPolicies(result.policies);
+    } catch (error) {
+      setNotice({ kind: "error", text: errorMessage(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [policyResult, auditResult, approvalResult] = await Promise.all([
+          api.sentinelPolicies(),
+          api.sentinelAudit(),
+          api.approvals({ status: "pending" }),
+        ]);
+        if (cancelled) return;
+        setPolicies(policyResult.policies);
+        setAudit(auditResult);
+        setPendingApprovals(approvalResult.approvals);
+      } catch (error) {
+        if (cancelled) return;
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const resetForm = useCallback(() => {
+    setForm(EMPTY_POLICY_FORM);
+    setEditingId(null);
+  }, []);
+
+  const handleSubmit = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      setNotice(null);
+      const payload = {
+        name: form.name.trim(),
+        effect: form.effect,
+        connector: form.connector.trim() || null,
+        action: form.action.trim() || null,
+        host: form.host.trim() || null,
+        method: form.method.trim() || null,
+        path: form.path.trim() || null,
+        description: form.description.trim() || null,
+        enabled: form.enabled,
+      };
+      try {
+        if (editingId) {
+          const result = await api.updatePolicy(editingId, payload);
+          setPolicies((current) =>
+            current.map((policy) =>
+              policy.id === editingId ? result.policy : policy,
+            ),
+          );
+          setNotice({
+            kind: "ok",
+            text: t('Policy "{name}" updated.', { name: result.policy.name }),
+          });
+        } else {
+          const result = await api.createPolicy(payload);
+          setPolicies((current) => [...current, result.policy]);
+          setNotice({
+            kind: "ok",
+            text: t('Policy "{name}" created.', { name: result.policy.name }),
+          });
+        }
+        resetForm();
+        await loadPolicies();
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, editingId, form, loadPolicies, resetForm, t],
+  );
+
+  const handleDelete = useCallback(
+    async (policy: PolicyDto) => {
+      if (busy) return;
+      setBusy(true);
+      setNotice(null);
+      try {
+        await api.deletePolicy(policy.id);
+        setPolicies((current) =>
+          current.filter((item) => item.id !== policy.id),
+        );
+        if (editingId === policy.id) resetForm();
+        setNotice({
+          kind: "ok",
+          text: t('Policy "{name}" deleted.', { name: policy.name }),
+        });
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, editingId, resetForm, t],
+  );
+
+  const handleMove = useCallback(
+    async (index: number, direction: -1 | 1) => {
+      const target = index + direction;
+      if (target < 0 || target >= policies.length || busy) return;
+      const next = [...policies];
+      const moved = next[index];
+      const swapped = next[target];
+      if (!moved || !swapped) return;
+      next[index] = swapped;
+      next[target] = moved;
+      setBusy(true);
+      setNotice(null);
+      try {
+        const result = await api.reorderPolicies(next.map((policy) => policy.id));
+        setPolicies(result.policies);
+        setNotice({ kind: "ok", text: t("Policy order updated.") });
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, policies, t],
+  );
+
+  const handleToggleEnabled = useCallback(
+    async (policy: PolicyDto) => {
+      if (busy) return;
+      setBusy(true);
+      setNotice(null);
+      try {
+        const result = await api.updatePolicy(policy.id, {
+          enabled: !policy.enabled,
+        });
+        setPolicies((current) =>
+          current.map((item) =>
+            item.id === policy.id ? result.policy : item,
+          ),
+        );
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy],
+  );
+
+  const handleApplyFilters = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      await loadAudit(filters);
+    },
+    [filters, loadAudit],
+  );
+
+  const handleDecideApproval = useCallback(
+    async (
+      approvalId: string,
+      request: ApprovalDecisionRequest,
+    ): Promise<boolean> => {
+      if (approvalPendingId) return false;
+      setApprovalPendingId(approvalId);
+      setNotice(null);
+      try {
+        const result = await api.decideApproval(approvalId, request);
+        setPendingApprovals((current) =>
+          current.filter((approval) => approval.id !== approvalId),
+        );
+        setNotice({
+          kind: "ok",
+          text: t("Approval {status} for {target}.", {
+            status: t(result.approval.status),
+            target: result.approval.target,
+          }),
+        });
+        await loadAudit();
+        return true;
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+        return false;
+      } finally {
+        setApprovalPendingId(null);
+      }
+    },
+    [approvalPendingId, loadAudit, t],
+  );
+
+  return {
+    policies,
+    audit,
+    pendingApprovals,
+    approvalPendingId,
+    loading,
+    notice,
+    setNotice,
+    form,
+    setForm,
+    editingId,
+    setEditingId,
+    busy,
+    filters,
+    setFilters,
+    loadAudit,
+    loadPolicies,
+    resetForm,
+    handleSubmit,
+    handleDelete,
+    handleMove,
+    handleToggleEnabled,
+    handleApplyFilters,
+    handleDecideApproval,
+  };
+}

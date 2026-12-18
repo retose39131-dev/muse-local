@@ -1,0 +1,651 @@
+{
+ "panelCands": [
+  {
+   "rect": [
+    72,
+    0,
+    240,
+    710
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "absolute inset-y-0 start-0",
+   "tag": "DIV"
+  },
+  {
+   "rect": [
+    73,
+    0,
+    239,
+    710
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "flex h-full w-full flex-col",
+   "tag": "DIV"
+  },
+  {
+   "rect": [
+    73,
+    60,
+    239,
+    650
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 12px 12px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/scroller flex flex-col overflow-hidden relative z-0 scrollbar-hide hatch-scrollbar-overlay overflow-y-auto overscr",
+   "tag": "DIV"
+  }
+ ],
+ "items": [
+  {
+   "tag": "DIV",
+   "text": "主聊天",
+   "rect": [
+    85,
+    60,
+    215,
+    36
+   ],
+   "bg": "oklab(0 0 0 / 0.0254902)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 4px 0px 8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:"
+  },
+  {
+   "tag": "DIV",
+   "text": "主聊天",
+   "rect": [
+    93,
+    68,
+    203,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "主聊天",
+   "rect": [
+    97,
+    68,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline"
+  },
+  {
+   "tag": "SPAN",
+   "text": "主聊天",
+   "rect": [
+    97,
+    68,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"主聊天\">主聊天</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "旁聊",
+   "rect": [
+    85,
+    96,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-section flex w-full items-center"
+  },
+  {
+   "tag": "H3",
+   "text": "旁聊",
+   "rect": [
+    85,
+    96,
+    187,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "flex min-w-0 flex-1"
+  },
+  {
+   "tag": "BUTTON",
+   "text": "旁聊",
+   "rect": [
+    85,
+    96,
+    187,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "1.67772e+07px",
+   "pad": "0px 10px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-full px-2.5 text-start focus:not-focus-visible:outline"
+  },
+  {
+   "tag": "DIV",
+   "text": "用 wechat-ilink-muse-bridge 接入微信 | 未读更新",
+   "rect": [
+    93,
+    140,
+    177,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "用 wechat-ilink-muse-bridge 接入微信 | 未读更新",
+   "rect": [
+    97,
+    140,
+    169,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "500",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline-medium"
+  },
+  {
+   "tag": "SPAN",
+   "text": "用 wechat-ilink-muse-bridge 接入微信",
+   "rect": [
+    97,
+    140,
+    169,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "500",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"用 wechat-ilink-muse-bridge 接入微信\">用 wechat-ilink-muse-bridge 接入微信</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "Hirender S3 免费替代调研",
+   "rect": [
+    85,
+    169,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 4px 0px 8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:"
+  },
+  {
+   "tag": "DIV",
+   "text": "Hirender S3 免费替代调研",
+   "rect": [
+    93,
+    177,
+    203,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "Hirender S3 免费替代调研",
+   "rect": [
+    97,
+    177,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline"
+  },
+  {
+   "tag": "SPAN",
+   "text": "Hirender S3 免费替代调研",
+   "rect": [
+    97,
+    177,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"Hirender S3 免费替代调研\">Hirender S3 免费替代调研</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "视频实现与 Computer Use 对比",
+   "rect": [
+    85,
+    206,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 4px 0px 8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:"
+  },
+  {
+   "tag": "DIV",
+   "text": "视频实现与 Computer Use 对比",
+   "rect": [
+    93,
+    214,
+    203,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "视频实现与 Computer Use 对比",
+   "rect": [
+    97,
+    214,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline"
+  },
+  {
+   "tag": "SPAN",
+   "text": "视频实现与 Computer Use 对比",
+   "rect": [
+    97,
+    214,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"视频实现与 Computer Use 对比\">视频实现与 Computer Use 对比</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "Claude 与 Gemini 网页保活",
+   "rect": [
+    85,
+    243,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 4px 0px 8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:"
+  },
+  {
+   "tag": "DIV",
+   "text": "Claude 与 Gemini 网页保活",
+   "rect": [
+    93,
+    251,
+    203,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "Claude 与 Gemini 网页保活",
+   "rect": [
+    97,
+    251,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline"
+  },
+  {
+   "tag": "SPAN",
+   "text": "Claude 与 Gemini 网页保活",
+   "rect": [
+    97,
+    251,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"Claude 与 Gemini 网页保活\">Claude 与 Gemini 网页保活</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "微信看门狗改纯脚本",
+   "rect": [
+    85,
+    280,
+    215,
+    36
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "12px",
+   "pad": "0px 4px 0px 8px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "group/nav-row relative flex h-9 w-full shrink-0 items-center gap-0.5 rounded-12 px-2 text-start focus:not-focus-visible:"
+  },
+  {
+   "tag": "DIV",
+   "text": "微信看门狗改纯脚本",
+   "rect": [
+    93,
+    288,
+    203,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 4px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 px-1"
+  },
+  {
+   "tag": "P",
+   "text": "微信看门狗改纯脚本",
+   "rect": [
+    97,
+    288,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-text-primary flex items-center gap-1 truncate text-subheadline"
+  },
+  {
+   "tag": "SPAN",
+   "text": "微信看门狗改纯脚本",
+   "rect": [
+    97,
+    288,
+    195,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "min-w-0 flex-1 truncate",
+   "html": "<span class=\"min-w-0 flex-1 truncate\" title=\"微信看门狗改纯脚本\">微信看门狗改纯脚本</span>"
+  },
+  {
+   "tag": "DIV",
+   "text": "消息",
+   "rect": [
+    312,
+    636,
+    1128,
+    58
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px 16px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "pointer-events-none fixed z-[20] flex flex-col items-center overflow-visible transition-opacity duration-150 px-4 pb-[en"
+  }
+ ],
+ "search": [
+  {
+   "rect": [
+    126,
+    20,
+    121,
+    20
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "14px",
+   "fw": "500",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "text-subheadline-medium text-text-primary placeholder:text-text-secondary min-w-0 flex-1 bg-transparent outline-none [&:",
+   "placeholder": "搜索",
+   "type": "search"
+  },
+  {
+   "rect": [
+    544,
+    665,
+    1,
+    1
+   ],
+   "bg": "rgba(0, 0, 0, 0)",
+   "color": "rgb(17, 17, 18)",
+   "fs": "16px",
+   "fw": "400",
+   "br": "0px",
+   "pad": "0px",
+   "border": "0px solid rgba(0, 0, 0, 0.1)",
+   "shadow": "none",
+   "backdrop": "none",
+   "cls": "sr-only",
+   "placeholder": "",
+   "type": "file"
+  }
+ ]
+}

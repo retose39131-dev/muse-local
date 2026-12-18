@@ -1,0 +1,11 @@
+调研结果已写入：`/Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/02-security-and-architecture.md`
+
+简短总结：
+
+- **来源**：我完整抓取了 5 个指定页面，并补充了 5 个 Meta 官方帮助中心页面作为一手佐证（审批/权限、隐私安全、Confidential VM、Connectors、数据管理）。所有事实均标注了来源 URL。
+- **一处来源偏差**：`https://muse.ai/blog/securing-muse` 实际返回的文章标题是《Muse's Bug Bounty Program Has Paid Over $1 Million》。我已用 curl 核实过，因此没有把它当作独立的“Securing Muse”文章来引用，而是把其内容归入漏洞赏金与历史修复案例。
+- **核心架构**：每名用户拥有独立的云 Linux VM（`systemd-nspawn` 运行时单元）：单元内的 root 被映射为宿主机上的非特权用户；系统调用、内核能力与网络均受到限制；所有 IPC 都通过 Unix socket 并配合 `SO_PEERCRED` 与 ACL；宿主机侧另有 `hatch-safety`、`privsep`、`hatch-authd`、Sentinel 和 Postgres 等服务。
+- **权限与审计**：Sentinel 负责连接器动作与网络出站的唯一权限裁决；支持一次性、任务级、站点级、连接器级和永久授权；审批使用独立于聊天对话的确定性 UI。审计通过 Activity log、Upcoming、System Files、`MEMORY.md` 和可下载数据实现。条款 §10 还保留了 Meta 访问并保留动作日志的权利。
+- **纵深防御**：模型训练、harness 为不可信输入加标注、多路 prompt injection 分类器与 HITL 审批共同构成四层防护；网络出站控制包括 L4/L7 检查与 SSRF 防护；tainted egress 通过 eBPF 跟踪污点，减少不必要的审批打扰；Just-in-time 凭证替换使 agent 看不到真实 token；浏览器通过 CDP broker 与页面 accessibility tree 隔离；购买通过一次性虚拟卡完成；邮件对 OTP 和重置链接进行过滤；另有 agentic red teaming 与最高 $300,000 的赏金计划。
+- **隐私与条款**：训练开关默认开启，但可以关闭，关闭决定也适用于既往数据；训练前会去除 PII 并将数据与账号解除关联；广告明确不共享；Confidential VM 下不用于训练；用户可删除、忘记或导出数据；条款规定 18 岁及以上年龄限制，列出 33 项使用禁止行为，其中包括禁止 prompt injection、绕过安全系统和抓取等；还规定用户负有有意义的人类监督义务，并将责任上限设为 $250；美加居民适用仲裁条款。
+- 文末列出了已记录在案的一手页面措辞差异，以及尚未明确的事项：日志保存期限、Confidential VM 状态描述的时间差等。

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AlertBanner } from "../ui/alert-banner";
+import { Textarea } from "../ui/textarea";
+import { Select } from "../ui/select";
 import {
-  AlertCircle,
   Brain,
-  Check,
   Download,
   Pencil,
   Pin,
@@ -18,11 +18,9 @@ import {
   MEMORY_CATEGORIES,
   MEMORY_CATEGORY_LABELS,
   type MemoryCategory,
-  type MemoryDto,
-  type MemorySettingsResponse,
 } from "@muse/shared";
-import { ApiError, api } from "../../lib/api";
-import {  translateError, useI18n, localeCode  } from "../../lib/i18n";
+import { useMemory } from "../../hooks/use-memory";
+import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -37,12 +35,6 @@ const CATEGORY_STYLES: Record<MemoryCategory, string> = {
   rule: "border-rose-200/80 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300",
 };
 
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
-
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(localeCode());
@@ -50,236 +42,46 @@ function formatTimestamp(iso: string): string {
 
 export function MemoryView() {
   const { t } = useI18n();
-  const [memories, setMemories] = useState<MemoryDto[]>([]);
-  const [settings, setSettings] = useState<MemorySettingsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"" | MemoryCategory>("");
-  const [createContent, setCreateContent] = useState("");
-  const [createCategory, setCreateCategory] = useState<MemoryCategory>("fact");
-  const [createPinned, setCreatePinned] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editContent, setEditContent] = useState("");
-  const [editCategory, setEditCategory] = useState<MemoryCategory>("fact");
-  const [editPinned, setEditPinned] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const [listResult, settingsResult] = await Promise.all([
-        api.memories(),
-        api.memorySettings(),
-      ]);
-      setMemories(listResult.memories);
-      setSettings(settingsResult);
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const visible = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return memories.filter((memory) => {
-      if (categoryFilter && memory.category !== categoryFilter) return false;
-      if (needle && !memory.content.toLowerCase().includes(needle)) {
-        return false;
-      }
-      return true;
-    });
-  }, [memories, search, categoryFilter]);
-
-  const resetCreate = () => {
-    setCreateContent("");
-    setCreateCategory("fact");
-    setCreatePinned(false);
-  };
-
-  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    const content = createContent.trim();
-    if (!content) {
-      setNotice({ kind: "error", text: t("Enter memory content first.") });
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.createMemory({
-        content,
-        category: createCategory,
-        pinned: createPinned,
-        sourceThreadId: null,
-      });
-      setMemories((current) => [result.memory, ...current]);
-      resetCreate();
-      setNotice({ kind: "ok", text: t("Memory added.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const beginEdit = (memory: MemoryDto) => {
-    setEditingId(memory.id);
-    setEditContent(memory.content);
-    setEditCategory(memory.category);
-    setEditPinned(memory.pinned);
-    setNotice(null);
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditContent("");
-  };
-
-  const handleSaveEdit = async (memoryId: number) => {
-    if (busy) return;
-    const content = editContent.trim();
-    if (!content) {
-      setNotice({ kind: "error", text: t("Memory content cannot be empty.") });
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.updateMemory(memoryId, {
-        content,
-        category: editCategory,
-        pinned: editPinned,
-      });
-      setMemories((current) =>
-        current.map((memory) =>
-          memory.id === memoryId ? result.memory : memory,
-        ),
-      );
-      cancelEdit();
-      setNotice({ kind: "ok", text: t("Memory updated.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleTogglePin = async (memory: MemoryDto) => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.updateMemory(memory.id, {
-        pinned: !memory.pinned,
-      });
-      setMemories((current) =>
-        current.map((item) =>
-          item.id === memory.id ? result.memory : item,
-        ),
-      );
-      setNotice({
-        kind: "ok",
-        text: t(
-          result.memory.pinned
-            ? "Memory pinned to the core profile."
-            : "Memory unpinned.",
-        ),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDelete = async (memory: MemoryDto) => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await api.deleteMemory(memory.id);
-      setMemories((current) =>
-        current.filter((item) => item.id !== memory.id),
-      );
-      if (editingId === memory.id) cancelEdit();
-      setNotice({ kind: "ok", text: t("Memory permanently forgotten.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleExport = async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const markdown = await api.exportMemoryMarkdown();
-      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "muse-memory.md";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setNotice({ kind: "ok", text: t("Memory library exported as Markdown.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const importMarkdown = async (markdown: string) => {
-    if (!markdown.trim()) {
-      setNotice({ kind: "error", text: t("Paste Markdown to import.") });
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.importMemoryMarkdown({ markdown });
-      await load();
-      setImportText("");
-      setImportOpen(false);
-      setNotice({
-        kind: "ok",
-        text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
-          imported: result.imported,
-          skipped: result.skipped,
-        }),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleImportFile = async (file: File | null) => {
-    if (!file) return;
-    try {
-      const text = await file.text();
-      await importMarkdown(text);
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    }
-  };
+  const {
+    memories,
+    settings,
+    loading,
+    busy,
+    notice,
+    search,
+    setSearch,
+    categoryFilter,
+    setCategoryFilter,
+    createContent,
+    setCreateContent,
+    createCategory,
+    setCreateCategory,
+    createPinned,
+    setCreatePinned,
+    editingId,
+    editContent,
+    setEditContent,
+    editCategory,
+    setEditCategory,
+    editPinned,
+    setEditPinned,
+    importOpen,
+    setImportOpen,
+    importText,
+    setImportText,
+    fileInputRef,
+    visible,
+    load,
+    handleCreate,
+    beginEdit,
+    cancelEdit,
+    handleSaveEdit,
+    handleTogglePin,
+    handleDelete,
+    handleExport,
+    importMarkdown,
+    handleImportFile,
+  } = useMemory();
 
   return (
     <div className="relative min-h-full">
@@ -292,8 +94,8 @@ export function MemoryView() {
 
       <div className="animate-fade-up relative mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
-            <Brain className="h-5 w-5" strokeWidth={1.9} />
+          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+            <Brain className="size-5" strokeWidth={1.9} />
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
@@ -313,7 +115,7 @@ export function MemoryView() {
               onClick={() => void handleExport()}
               className="h-9 rounded-xl"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="size-3.5" />
               {t("Export Markdown")}
             </Button>
             <Button
@@ -325,7 +127,7 @@ export function MemoryView() {
               onClick={() => setImportOpen((value) => !value)}
               className="h-9 rounded-xl"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="size-3.5" />
               {t("Import Markdown")}
             </Button>
             <Button
@@ -337,7 +139,7 @@ export function MemoryView() {
               onClick={() => void load()}
               className="h-9 rounded-xl"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="size-3.5" />
             </Button>
           </div>
         </div>
@@ -375,24 +177,10 @@ export function MemoryView() {
         </p>
 
         {notice ? (
-          <p
-            role={notice.kind === "error" ? "alert" : "status"}
-            data-testid="memory-notice"
-            className={cn(
-              "mt-4 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]",
-              notice.kind === "ok"
-                ? "border-emerald-200/80 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200/80 bg-red-50/80 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
-          >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            )}
-            {t(notice.text)}
-          </p>
-        ) : null}
+        <AlertBanner tone={notice.kind} testId="memory-notice">
+          {t(notice.text)}
+        </AlertBanner>
+      ) : null}
 
         {importOpen ? (
           <section
@@ -400,7 +188,7 @@ export function MemoryView() {
             className="mt-4 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
           >
             <div className="flex items-center gap-2">
-              <Upload className="h-3.5 w-3.5 text-zinc-400" />
+              <Upload className="size-3.5 text-zinc-400" />
               <h2 className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
                 {t("Import Markdown")}
               </h2>
@@ -408,12 +196,12 @@ export function MemoryView() {
                 type="button"
                 aria-label={t("Close import panel")}
                 onClick={() => setImportOpen(false)}
-                className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10"
+                className="ml-auto inline-flex size-6 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="size-3.5" />
               </button>
             </div>
-            <textarea
+            <Textarea
               data-testid="memory-import-input"
               aria-label={t("Markdown memory backup")}
               rows={5}
@@ -463,7 +251,7 @@ export function MemoryView() {
         <div className="mt-7 grid gap-3 sm:grid-cols-[1fr_180px]">
           <label className="relative block">
             <span className="sr-only">{t("Search memories")}</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
             <Input
               data-testid="memory-search"
               aria-label={t("Search memories")}
@@ -475,7 +263,7 @@ export function MemoryView() {
           </label>
           <label className="block">
             <span className="sr-only">{t("Filter by category")}</span>
-            <select
+            <Select
               data-testid="memory-category-filter"
               aria-label={t("Filter by category")}
               value={categoryFilter}
@@ -490,7 +278,7 @@ export function MemoryView() {
                   {t(MEMORY_CATEGORY_LABELS[category])}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
 
@@ -500,14 +288,14 @@ export function MemoryView() {
           className="mt-4 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
         >
           <div className="flex items-center gap-2">
-            <Plus className="h-3.5 w-3.5 text-zinc-400" />
+            <Plus className="size-3.5 text-zinc-400" />
             <h2 className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
               {t("Add a memory")}
             </h2>
           </div>
           <label className="mt-3 block">
             <span className="sr-only">{t("New memory content")}</span>
-            <textarea
+            <Textarea
               data-testid="memory-create-content"
               aria-label={t("New memory content")}
               rows={2}
@@ -518,7 +306,7 @@ export function MemoryView() {
             />
           </label>
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <select
+            <Select
               data-testid="memory-create-category"
               aria-label={t("New memory category")}
               value={createCategory}
@@ -532,14 +320,14 @@ export function MemoryView() {
                   {t(MEMORY_CATEGORY_LABELS[category])}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className="inline-flex items-center gap-1.5 text-[12px] text-zinc-500 dark:text-zinc-400">
               <input
                 type="checkbox"
                 data-testid="memory-create-pinned"
                 checked={createPinned}
                 onChange={(event) => setCreatePinned(event.target.checked)}
-                className="h-3.5 w-3.5 accent-violet-600"
+                className="size-3.5 accent-violet-600"
               />
               {t("Pin to core profile")}
             </label>
@@ -585,7 +373,7 @@ export function MemoryView() {
                 >
                   {editing ? (
                     <div data-testid="memory-edit-form">
-                      <textarea
+                      <Textarea
                         data-testid="memory-edit-content"
                         aria-label={t("Edit memory content")}
                         rows={2}
@@ -594,7 +382,7 @@ export function MemoryView() {
                         className="muse-scrollbar block w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[13.5px] leading-6 text-zinc-900 outline-none focus:border-violet-400 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                       />
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <select
+                        <Select
                           data-testid="memory-edit-category"
                           aria-label={t("Edit memory category")}
                           value={editCategory}
@@ -608,7 +396,7 @@ export function MemoryView() {
                               {t(MEMORY_CATEGORY_LABELS[category])}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                         <label className="inline-flex items-center gap-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
                           <input
                             type="checkbox"
@@ -617,7 +405,7 @@ export function MemoryView() {
                             onChange={(event) =>
                               setEditPinned(event.target.checked)
                             }
-                            className="h-3.5 w-3.5 accent-violet-600"
+                            className="size-3.5 accent-violet-600"
                           />
                           {t("Pinned")}
                         </label>
@@ -657,7 +445,7 @@ export function MemoryView() {
                         </span>
                         {memory.pinned ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-violet-200/80 bg-violet-50 px-2 py-0.5 text-[10.5px] font-medium text-violet-700 dark:border-violet-500/20 dark:bg-violet-500/10 dark:text-violet-300">
-                            <Pin className="h-2.5 w-2.5" />
+                            <Pin className="size-2.5" />
                             {t("Core profile")}
                           </span>
                         ) : null}
@@ -675,12 +463,12 @@ export function MemoryView() {
                             }
                             disabled={busy}
                             onClick={() => void handleTogglePin(memory)}
-                            className="h-7 w-7"
+                            className="size-7"
                           >
                             {memory.pinned ? (
-                              <PinOff className="h-3.5 w-3.5" />
+                              <PinOff className="size-3.5" />
                             ) : (
-                              <Pin className="h-3.5 w-3.5" />
+                              <Pin className="size-3.5" />
                             )}
                           </Button>
                           <Button
@@ -691,9 +479,9 @@ export function MemoryView() {
                             aria-label={t("Edit memory")}
                             disabled={busy}
                             onClick={() => beginEdit(memory)}
-                            className="h-7 w-7"
+                            className="size-7"
                           >
-                            <Pencil className="h-3.5 w-3.5" />
+                            <Pencil className="size-3.5" />
                           </Button>
                           <Button
                             type="button"
@@ -704,9 +492,9 @@ export function MemoryView() {
                             title={t("Forget memory permanently")}
                             disabled={busy}
                             onClick={() => void handleDelete(memory)}
-                            className="h-7 w-7 text-red-500"
+                            className="size-7 text-red-500"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="size-3.5" />
                           </Button>
                         </div>
                       </div>

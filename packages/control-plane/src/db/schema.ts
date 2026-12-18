@@ -129,7 +129,17 @@ export const threads = sqliteTable("threads", {
   kind: text("kind").notNull(),
   title: text("title"),
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+  titleManuallySet: integer("title_manually_set", { mode: "boolean" })
+    .notNull()
+    .default(false),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const systemFiles = sqliteTable("system_files", {
+  path: text("path").primaryKey(),
+  content: text("content").notNull().default(""),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

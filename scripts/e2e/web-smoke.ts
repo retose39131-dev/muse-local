@@ -27,6 +27,10 @@ const TEST_MASTER_KEY_B64 = Buffer.from(
   "utf8",
 ).toString("base64");
 const OWNER_PASSWORD = "correct-horse-battery-staple";
+const E2E_PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nS8AAAAASUVORK5CYII=",
+  "base64",
+);
 
 function log(message: string): void {
   console.log(`[e2e] ${message}`);
@@ -711,7 +715,7 @@ async function main(): Promise<void> {
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
     context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
+      viewport: { width: 1440, height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900) },
       colorScheme: "light",
     });
     const page = await context.newPage();
@@ -731,6 +735,8 @@ async function main(): Promise<void> {
 
     const verifyDir = "/tmp/muse-v12-verify";
     mkdirSync(verifyDir, { recursive: true });
+    const verifyDirV13 = "/tmp/muse-v13-verify";
+    mkdirSync(verifyDirV13, { recursive: true });
     const isMobileViewport = async () =>
       page.evaluate(() => window.matchMedia("(max-width: 767px)").matches);
     const openSidebar = async () => {
@@ -863,8 +869,8 @@ async function main(): Promise<void> {
     );
     assert.equal(
       await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-      "rgb(255, 255, 255)",
-      "default canvas must be pure white light mode",
+      "rgb(252, 252, 252)",
+      "default canvas must be the live Meta Muse #fcfcfc light mode",
     );
     const setupText = await page.locator("body").innerText();
     assert.ok(!/invite code|upgrade your plan|billing portal/i.test(setupText));
@@ -890,7 +896,7 @@ async function main(): Promise<void> {
     assert.equal(
       await page.getByTestId("sidebar").getAttribute("data-collapsed"),
       "false",
-      "context sidebar starts expanded next to the 52px icon rail on desktop",
+      "context sidebar starts expanded next to the 72px icon rail on desktop",
     );
     await page.getByTestId("floating-assistant-avatar").waitFor();
     const avatarPillText = await page.getByTestId("floating-assistant-avatar").innerText();
@@ -910,6 +916,39 @@ async function main(): Promise<void> {
       return form !== null;
     });
     await page.waitForTimeout(750);
+    const avatarGeometry = await page.evaluate(() => {
+      const avatar = document.querySelector('[data-testid="floating-assistant-avatar"]');
+      const scroller = document.querySelector('[data-testid="main-scroll"]');
+      const avatarRect = avatar?.getBoundingClientRect();
+      const scrollerRect = scroller?.getBoundingClientRect();
+      const drawer = document.querySelector('[data-testid="assistant-drawer"]')?.getBoundingClientRect();
+      return {
+        avatarCenter: avatarRect ? avatarRect.left + avatarRect.width / 2 : null,
+        stageCenter: scrollerRect ? scrollerRect.left + scrollerRect.width / 2 : null,
+        top: avatarRect?.top ?? null,
+        drawerWidth: drawer?.width ?? null,
+      };
+    });
+    assert.ok(
+      Math.abs((avatarGeometry.drawerWidth ?? 999) - 0) <= 1,
+      `closed status drawer should collapse to width 0 in the desktop flex row, got ${avatarGeometry.drawerWidth}`,
+    );
+    assert.ok(avatarGeometry.avatarCenter !== null && avatarGeometry.stageCenter !== null);
+    assert.ok(
+      Math.abs(avatarGeometry.avatarCenter - avatarGeometry.stageCenter) <= 4,
+      `floating Phoenix avatar should be centered at the top of the chat stage, got ${JSON.stringify(avatarGeometry)}`,
+    );
+    assert.ok((avatarGeometry.top ?? 999) < 30, "floating avatar sits near the top edge");
+    assert.equal(await page.getByTestId("chat-top-fade").count(), 1);
+    const pointerCursor = await page.evaluate(() => {
+      const button = document.querySelector('[data-testid="floating-assistant-avatar"]');
+      return button ? getComputedStyle(button).cursor : null;
+    });
+    assert.equal(pointerCursor, "pointer", "Tailwind v4 buttons must show a pointer cursor");
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-avatar-closed.png"),
+      fullPage: false,
+    });
     await page.screenshot({
       path: path.join(screenshotsDir, "shell-light.png"),
       fullPage: true,
@@ -966,6 +1005,31 @@ async function main(): Promise<void> {
       openedTranslate === "none" || openedTranslate.startsWith("0"),
       `drawer should slide to its resting position, got translate=${openedTranslate}`,
     );
+    const reflow = await page.evaluate(() => {
+      const drawer = document.querySelector('[data-testid="assistant-drawer"]')?.getBoundingClientRect();
+      const scroller = document.querySelector('[data-testid="main-scroll"]')?.getBoundingClientRect();
+      const avatarLayer = document.querySelector('[data-testid="floating-avatar-layer"]');
+      return {
+        drawerWidth: drawer?.width ?? 0,
+        drawerLeft: drawer?.left ?? 0,
+        scrollerRight: scroller?.right ?? 0,
+        scrollerWidth: scroller?.width ?? 0,
+        avatarOpacity: avatarLayer ? getComputedStyle(avatarLayer).opacity : null,
+      };
+    });
+    assert.equal(reflow.avatarOpacity, "0", "floating Phoenix avatar fades out when the drawer opens");
+    assert.ok(
+      Math.abs(reflow.drawerWidth - 360) <= 2,
+      `right status drawer should take a 360px flex column, got ${reflow.drawerWidth}`,
+    );
+    assert.ok(
+      reflow.scrollerRight <= reflow.drawerLeft + 1,
+      `status drawer must reflow the chat as a flex sibling instead of overlaying it (${JSON.stringify(reflow)})`,
+    );
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-drawer-open-reflow.png"),
+      fullPage: false,
+    });
     const drawerText = await page.getByTestId("assistant-drawer").innerText();
     assert.match(drawerText, /Phoenix/);
     assert.match(drawerText, /已连接|正在预热|正在工作/);
@@ -1304,7 +1368,9 @@ async function main(): Promise<void> {
     const temporarySideChat = page.locator(
       `[data-testid="side-chat-item"][data-thread-id="${chineseThreadId}"]`,
     );
-    await temporarySideChat.getByTestId("side-chat-delete").click();
+    await temporarySideChat.hover();
+    await temporarySideChat.getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-delete").click();
     await page.waitForFunction(
       (id) =>
         !document.querySelector(
@@ -1999,7 +2065,9 @@ async function main(): Promise<void> {
       () => document.querySelector('[data-testid="view-title"]')?.textContent === "New side chat",
     );
 
-    await sideItem.getByTestId("side-chat-rename").click();
+    await sideItem.hover();
+    await sideItem.getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-rename").click();
     await page.getByTestId("side-chat-rename-input").fill("Tokyo trip");
     await page.getByTestId("side-chat-rename-save").click();
     await page.waitForFunction(
@@ -2030,13 +2098,31 @@ async function main(): Promise<void> {
 
     const sideItemById = (id: string) =>
       page.locator(`[data-testid="side-chat-item"][data-thread-id="${id}"]`);
-    await sideItemById(sideThreadId!).getByTestId("side-chat-pin").click();
+    await sideItemById(sideThreadId!).click({ button: "right" });
+    await page.getByTestId("floating-menu").waitFor();
+    assert.match(await page.getByTestId("floating-menu").innerText(), /置顶/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /重命名/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /归档/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /删除/);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("floating-menu").waitFor({ state: "detached" });
+    await sideItemById(sideThreadId!).hover();
+    await sideItemById(sideThreadId!).getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-pin").click();
     await page.waitForFunction(
       (id) =>
         document
           .querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`)
           ?.getAttribute("data-pinned") === "true",
       sideThreadId,
+    );
+    assert.equal(
+      await sideItemById(sideThreadId!).getByTestId("side-chat-pinned-icon").count(),
+      1,
+    );
+    assert.match(
+      await sideItemById(sideThreadId!).getByTestId("side-chat-relative-time").innerText(),
+      /\d+[mhd]/,
     );
 
     await page.getByTestId("sidebar-close").click();
@@ -2211,7 +2297,7 @@ async function main(): Promise<void> {
       path: path.join(screenshotsDir, "rich-cards-mobile.png"),
       fullPage: false,
     });
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1440, height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900) });
     await page.waitForTimeout(100);
     await page.screenshot({
       path: path.join(screenshotsDir, "rich-cards.png"),
@@ -2220,7 +2306,9 @@ async function main(): Promise<void> {
     log("assistant rich cards render comparison tables, expandable checklists and progress cards responsively");
 
     await openSidebar();
-    await sideItemById(sideThreadId!).getByTestId("side-chat-archive").click();
+    await sideItemById(sideThreadId!).hover();
+    await sideItemById(sideThreadId!).getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-archive").click();
     await page.waitForFunction(
       (id) =>
         !document.querySelector(
@@ -2237,7 +2325,18 @@ async function main(): Promise<void> {
         `[data-testid="archived-side-chat-list"] [data-testid="side-chat-item"][data-thread-id="${sideThreadId}"]`,
       )
       .waitFor();
-    await sideItemById(sideThreadId!).getByTestId("side-chat-unarchive").click();
+    await page
+      .locator(
+        `[data-testid="archived-side-chat-list"] [data-testid="side-chat-item"][data-thread-id="${sideThreadId}"]`,
+      )
+      .hover();
+    await page
+      .locator(
+        `[data-testid="archived-side-chat-list"] [data-testid="side-chat-item"][data-thread-id="${sideThreadId}"]`,
+      )
+      .getByTestId("side-chat-more")
+      .click();
+    await page.getByTestId("side-chat-menu-archive").click();
     await page.waitForFunction(
       (id) =>
         document
@@ -2247,7 +2346,9 @@ async function main(): Promise<void> {
           ?.getAttribute("data-archived") === "false",
       sideThreadId,
     );
-    await sideItemById(sideThreadId!).getByTestId("side-chat-delete").click();
+    await sideItemById(sideThreadId!).hover();
+    await sideItemById(sideThreadId!).getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-delete").click();
     await page.waitForFunction(
       (id) =>
         !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
@@ -2481,11 +2582,44 @@ async function main(): Promise<void> {
         ?.textContent?.includes("Budget thresholds saved"),
     );
 
-    // --- Ticket 07: Live Browser panel, Takeover mutex and hand back ---
+    // --- Ticket 07 + 21: floating browser pill, modal Live Browser, Takeover mutex and hand back ---
     await navTo("nav-main");
-    await page.getByTestId("chat-composer").fill("browse the live page");
+    await page.getByTestId("chat-composer").fill("提交抽奖搜索");
     await page.getByTestId("send-message").click();
+    await page.getByTestId("browser-floating-pill").waitFor({ timeout: 20_000 });
+    assert.equal(
+      await page.getByTestId("browser-panel").count(),
+      0,
+      "the Live Browser must not stay docked in the chat while idle/running",
+    );
+    const pillText = await page.getByTestId("browser-floating-pill").innerText();
+    assert.match(pillText, /浏览器/);
+    assert.match(pillText, /提交抽奖搜索/);
+    assert.match(pillText, /停止任务/);
+    await page.getByTestId("browser-floating-pill-thumbnail").waitFor();
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-browser-pill.png"),
+      fullPage: false,
+    });
+    await page.getByTestId("floating-assistant-avatar").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="assistant-drawer"]')
+          ?.getAttribute("data-open") === "true",
+    );
+    await page.getByTestId("assistant-live-task").waitFor();
+    assert.match(
+      await page.getByTestId("assistant-live-task").innerText(),
+      /提交抽奖搜索/,
+    );
+    await closeAssistant();
+    await page.getByTestId("browser-floating-pill").waitFor();
+
+    await page.getByTestId("browser-floating-pill-open").click();
     await page.getByTestId("browser-panel").waitFor({ timeout: 20_000 });
+    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "modal");
     await page.waitForFunction(
       () =>
         document
@@ -2499,10 +2633,9 @@ async function main(): Promise<void> {
       /Target Live Page/,
     );
     assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
-    assert.equal(
-      await page.getByTestId("browser-panel").getAttribute("data-mode"),
-      "docked",
-    );
+    await page.getByTestId("browser-panel-close").click();
+    await page.getByTestId("browser-panel").waitFor({ state: "detached" });
+
     await Promise.race([
       browserTarget.slowRequested,
       new Promise((_, reject) =>
@@ -2517,6 +2650,8 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 10_000 },
     );
+    await page.getByTestId("browser-floating-pill-open").click();
+    await page.getByTestId("browser-panel").waitFor({ timeout: 10_000 });
     await page.getByTestId("browser-takeover").click();
     await page.waitForFunction(
       () =>
@@ -2531,14 +2666,9 @@ async function main(): Promise<void> {
       /Takeover active/,
     );
     await page.getByTestId("browser-ime-input").waitFor();
-    await page.getByTestId("browser-toggle-modal").click();
-    assert.equal(
-      await page.getByTestId("browser-panel").getAttribute("data-mode"),
-      "modal",
-    );
     await page.screenshot({
       path: path.join(screenshotsDir, "live-browser-takeover.png"),
-      fullPage: true,
+      fullPage: false,
     });
     browserTarget.releaseSlow();
     await page.getByTestId("browser-release").click();
@@ -2564,20 +2694,18 @@ async function main(): Promise<void> {
       "Slow Page",
     );
     assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
-    await page.getByTestId("browser-toggle-modal").click();
-    assert.equal(
-      await page.getByTestId("browser-panel").getAttribute("data-mode"),
-      "docked",
+    await page.getByTestId("browser-panel-close").click();
+    await page.getByTestId("browser-panel").waitFor({ state: "detached" });
+    await page.waitForFunction(
+      () => !document.querySelector('[data-testid="browser-floating-pill"]'),
+      undefined,
+      { timeout: 10_000 },
     );
     assert.ok(
       browserTarget.requests.includes("/page") &&
         browserTarget.requests.includes("/slow"),
     );
-    await page.screenshot({
-      path: path.join(screenshotsDir, "live-browser.png"),
-      fullPage: true,
-    });
-    log("Live Browser panel streams page state, locks Takeover mutex and syncs after hand back");
+    log("Floating browser pill opens the modal Live Browser, locks Takeover and disappears when the Run completes");
 
     // --- Ticket 14: Generic MCP Connector, tool policy matrix and stdio lifecycle ---
     const stdioPidFile = path.join(tempDir, "e2e-mcp-stdio.pid");
@@ -3356,7 +3484,7 @@ async function main(): Promise<void> {
     await assertNoOverflow("mobile Memory");
     await closeSettingsIfOpen();
     await page.getByTestId("mobile-bottom-nav").waitFor();
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1440, height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900) });
     log("mobile viewport bottom capsule navigation, settings and core views stay responsive without horizontal overflow");
 
     await navTo("nav-settings");
@@ -3466,7 +3594,7 @@ async function main(): Promise<void> {
     await closeSettingsIfOpen();
     log("Ticket 19 settings modal exposes all eight sections, 3-state theme, six accents and the 5-item browser matrix");
 
-    await openAssistantTab(3);
+    await openAssistantTab(2);
     await page.getByTestId("identity-soul-card").waitFor();
     await page.getByTestId("identity-memory-card").waitFor();
     assert.match(
@@ -3581,6 +3709,493 @@ async function main(): Promise<void> {
     });
     await page.getByTestId("rail-chat").click();
     await page.getByTestId("chat-messages").waitFor();
+
+    // --- Ticket 21: top-center avatar, flex drawer, approval history, System Files editor, context menus, inline artifacts, reasoning detail ---
+    await openSettings("general");
+    await page.getByTestId("settings-language-zh").click();
+    await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+    await closeSettingsIfOpen();
+    await page.keyboard.press("Control+j");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主对话",
+    );
+    await page.getByTestId("chat-messages").waitFor();
+
+    // Approval history in the Shield tab of the right Status Drawer
+    await openAssistantTab(1);
+    await page.getByTestId("approval-history-item").first().waitFor({ timeout: 15_000 });
+    assert.match(
+      await page.getByTestId("assistant-sentinel-panel").innerText(),
+      /批准记录/,
+    );
+    const alwaysApproval = page.locator(
+      '[data-testid="approval-history-item"][data-decision="approved_always"]',
+    );
+    await alwaysApproval.first().waitFor();
+    const alwaysApprovalId = await alwaysApproval.first().getAttribute("data-approval-id");
+    assert.ok(alwaysApprovalId, "always-allow history item exposes its approval id");
+    const historyText = await alwaysApproval.first().innerText();
+    assert.match(historyText, /始终允许网站/);
+    assert.match(historyText, /(\d+(分钟前|小时前|天前)|刚刚)/);
+    await alwaysApproval.first().getByTestId("approval-history-toggle").click();
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector(`[data-testid="approval-history-item"][data-approval-id="${id}"] [data-testid="approval-history-details"]`)
+          ?.textContent?.includes("send_email") ?? false,
+      alwaysApprovalId,
+    );
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-approvals-history.png"),
+      fullPage: false,
+    });
+    await alwaysApproval.first().getByTestId("approval-history-revoke").click();
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector(`[data-testid="approval-history-item"][data-approval-id="${id}"]`)
+          ?.textContent?.includes("已撤销") ?? false,
+      alwaysApprovalId,
+      { timeout: 10_000 },
+    );
+    const approvalsAfterRevoke = await page.request.get(
+      `${baseUrl}/api/approvals?status=approved_always`,
+    );
+    const revokedPayload = (await approvalsAfterRevoke.json()) as {
+      approvals: Array<{ id: string; policyRevoked: boolean }>;
+    };
+    const revokedItem = revokedPayload.approvals.find(
+      (item) => item.id === alwaysApprovalId,
+    );
+    assert.equal(revokedItem?.policyRevoked, true, "Revoke removes the persistent allow Policy");
+    log("Shield drawer lists 批准记录 history with expandable details and one-click 撤销");
+    await closeAssistant();
+
+    // Side Chat auto-title, relative time, right-click and hover ... context menus
+    await openSidebar();
+    const existingThreadIds = await page
+      .locator('[data-testid="side-chat-item"]')
+      .evaluateAll((items) =>
+        items.map((item) => item.getAttribute("data-thread-id") ?? ""),
+      );
+    await page.getByTestId("new-side-chat").click();
+    await page.waitForFunction(
+      (ids) =>
+        [...document.querySelectorAll('[data-testid="side-chat-item"]')].some(
+          (item) => !ids.includes(item.getAttribute("data-thread-id") ?? ""),
+        ),
+      existingThreadIds,
+    );
+    const autoTitleThreadId = await page.evaluate((ids) => {
+      const item = [...document.querySelectorAll('[data-testid="side-chat-item"]')].find(
+        (candidate) => !ids.includes(candidate.getAttribute("data-thread-id") ?? ""),
+      );
+      return item?.getAttribute("data-thread-id") ?? null;
+    }, existingThreadIds);
+    assert.ok(autoTitleThreadId, "new Side Chat exposes its id");
+    await page.getByTestId("chat-composer").fill("东京五日游行程怎么安排");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="run-status"]')
+          ?.getAttribute("data-status") === "completed" &&
+        document.body.innerText.includes("Echo: 东京五日游行程怎么安排"),
+      undefined,
+      { timeout: 15_000 },
+    );
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`)
+          ?.textContent?.includes("东京行程") ?? false,
+      autoTitleThreadId,
+      { timeout: 15_000 },
+    );
+    const autoTitleItem = page.locator(
+      `[data-testid="side-chat-item"][data-thread-id="${autoTitleThreadId}"]`,
+    );
+    assert.match(
+      await autoTitleItem.getByTestId("side-chat-relative-time").innerText(),
+      /\d+[mhd]/,
+    );
+    await autoTitleItem.click({ button: "right" });
+    await page.getByTestId("floating-menu").waitFor();
+    assert.match(await page.getByTestId("floating-menu").innerText(), /置顶/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /重命名/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /归档/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /删除/);
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-sidechat-context-menu.png"),
+      fullPage: false,
+    });
+    await page.getByTestId("side-chat-menu-pin").click();
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`)
+          ?.getAttribute("data-pinned") === "true",
+      autoTitleThreadId,
+    );
+    assert.equal(
+      await autoTitleItem.getByTestId("side-chat-pinned-icon").count(),
+      1,
+    );
+    await autoTitleItem.hover();
+    await autoTitleItem.getByTestId("side-chat-more").click();
+    await page.getByTestId("side-chat-menu-delete").click();
+    await page.waitForFunction(
+      (id) =>
+        !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
+      autoTitleThreadId,
+    );
+    // Leave one readable Side Chat in the sidebar for the final visual captures
+    await page.getByTestId("new-side-chat").click();
+    await page.waitForFunction(
+      (ids) =>
+        [...document.querySelectorAll('[data-testid="side-chat-item"]')].some(
+          (item) => !ids.includes(item.getAttribute("data-thread-id") ?? ""),
+        ),
+      [...existingThreadIds, autoTitleThreadId],
+    );
+    const persistentSideId = await page.evaluate(
+      (ids) => {
+        const item = [...document.querySelectorAll('[data-testid="side-chat-item"]')].find(
+          (candidate) =>
+            !ids.includes(candidate.getAttribute("data-thread-id") ?? ""),
+        );
+        return item?.getAttribute("data-thread-id") ?? null;
+      },
+      [...existingThreadIds, autoTitleThreadId],
+    );
+    assert.ok(persistentSideId);
+    const persistentSideItem = page.locator(
+      `[data-testid="side-chat-item"][data-thread-id="${persistentSideId}"]`,
+    );
+    await persistentSideItem.click({ button: "right" });
+    await page.getByTestId("side-chat-menu-rename").click();
+    await page.getByTestId("side-chat-rename-input").fill("NodeSeek 每日签到");
+    await page.getByTestId("side-chat-rename-save").click();
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`)
+          ?.textContent?.includes("NodeSeek 每日签到") ?? false,
+      persistentSideId,
+    );
+    log("Side Chats auto-name from the first message, show relative time and expose right-click / hover context menus");
+    await page.keyboard.press("Control+j");
+    await page.waitForTimeout(200);
+
+    // System Files full-width table, inline Markdown editor, images and binaries
+    for (const dir of [
+      "config",
+      "data",
+      "docs",
+      "dreams",
+      "hooks",
+      "memory",
+      "subscriptions",
+      "user",
+      "workspace",
+    ]) {
+      mkdirSync(path.join(sandboxWorkspace, dir), { recursive: true });
+    }
+    writeFileSync(path.join(sandboxWorkspace, "baidu_home.png"), E2E_PNG_BYTES);
+    writeFileSync(
+      path.join(sandboxWorkspace, "archive.bin"),
+      Buffer.from([0, 0, 1, 2, 3, 255, 254, 0, 64]),
+    );
+    const seedHeartbeat = await page.request.put(
+      `${baseUrl}/api/system-files/content`,
+      {
+        data: {
+          path: "HEARTBEAT.md",
+          content:
+            "# HEARTBEAT.md\n\nRecurring checks for your heartbeat worker. Add one per line, and the next tick picks them up.\n",
+        },
+      },
+    );
+    assert.equal(seedHeartbeat.status(), 200);
+    await page.getByTestId("rail-library").click();
+    await page.getByTestId("library-view").waitFor();
+    await openSidebar();
+    await page.getByTestId("library-system-files").click();
+    await page.getByTestId("system-files-browser").waitFor();
+    await page
+      .locator('[data-testid="system-file-row"][data-path="HEARTBEAT.md"]')
+      .waitFor({ timeout: 15_000 });
+    await page
+      .locator('[data-testid="system-file-row"][data-path="baidu_home.png"]')
+      .waitFor();
+    assert.equal(
+      await page.locator('[data-testid="system-file-row"][data-kind="directory"]').count() >= 5,
+      true,
+      "System Files table lists workspace folders",
+    );
+    assert.equal(
+      await page
+        .locator('[data-testid="system-file-row"]')
+        .first()
+        .getAttribute("data-kind"),
+      "directory",
+      "folders sort before files in the System Files table",
+    );
+    const systemFilesText = await page.getByTestId("system-files-browser").innerText();
+    assert.match(systemFilesText, /AGENTS\.md/);
+    assert.match(systemFilesText, /HEARTBEAT\.md/);
+    assert.match(systemFilesText, /文件夹/);
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-system-files-table.png"),
+      fullPage: false,
+    });
+
+    // Context menu on a System File row (Delete disabled for core files)
+    await page
+      .locator('[data-testid="system-file-row"][data-path="AGENTS.md"]')
+      .click({ button: "right" });
+    await page.getByTestId("floating-menu").waitFor();
+    assert.equal(
+      await page.getByTestId("system-file-menu-delete").isDisabled(),
+      true,
+      "core System Files cannot be deleted from the row menu",
+    );
+    await page.keyboard.press("Escape");
+    await page.getByTestId("floating-menu").waitFor({ state: "detached" });
+
+    await page.getByTestId("sidebar-close").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="sidebar"]')
+          ?.getAttribute("data-collapsed") === "true",
+    );
+    await page
+      .locator('[data-testid="system-file-row"][data-path="HEARTBEAT.md"]')
+      .click();
+    await page.getByTestId("document-editor").waitFor();
+    await page.getByTestId("document-editor-content").waitFor();
+    const editorText = await page.getByTestId("document-editor").innerText();
+    assert.match(editorText, /关于此文件/);
+    assert.match(editorText, /HEARTBEAT\.md/);
+    for (const toolbar of [
+      "document-toolbar-bold",
+      "document-toolbar-italic",
+      "document-toolbar-h1",
+      "document-toolbar-h2",
+      "document-toolbar-h3",
+      "document-toolbar-ul",
+      "document-toolbar-ol",
+    ]) {
+      await page.getByTestId(toolbar).waitFor({ state: "attached" });
+    }
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-system-file-editor.png"),
+      fullPage: false,
+    });
+    const editorContent = page.getByTestId("document-editor-content");
+    await editorContent.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("E2E updated heartbeat checklist");
+    await page.waitForFunction(() =>
+      document
+        .querySelector('[data-testid="document-save-status"]')
+        ?.textContent?.includes("未保存"),
+    );
+    await page.keyboard.press("Control+s");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="document-save-status"]')
+          ?.textContent?.includes("已保存"),
+      undefined,
+      { timeout: 10_000 },
+    );
+    const savedHeartbeat = await page.request.get(
+      `${baseUrl}/api/system-files/content?path=HEARTBEAT.md`,
+    );
+    assert.match(await savedHeartbeat.text(), /E2E updated heartbeat checklist/);
+    await page.getByTestId("document-back").click();
+    await page.getByTestId("system-files-browser").waitFor();
+
+    await page
+      .locator('[data-testid="system-file-row"][data-path="baidu_home.png"]')
+      .click();
+    await page.getByTestId("system-file-image").waitFor();
+    const imageInfo = await page.getByTestId("system-file-image").evaluate((img) => {
+      const element = img as HTMLImageElement;
+      return {
+        src: element.getAttribute("src") ?? "",
+        complete: element.complete,
+        naturalWidth: element.naturalWidth,
+      };
+    });
+    assert.match(imageInfo.src, /\/api\/sandbox\/files\/raw/);
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('[data-testid="system-file-image"]') as HTMLImageElement | null;
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      },
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.getByTestId("system-file-binary-back").click();
+    await page.getByTestId("system-files-browser").waitFor();
+
+    await page
+      .locator('[data-testid="system-file-row"][data-path="archive.bin"]')
+      .click();
+    await page.getByTestId("system-file-binary").waitFor();
+    const binaryText = await page.getByTestId("system-file-binary").innerText();
+    assert.match(binaryText, /application\/octet-stream/);
+    assert.ok(!binaryText.includes("\uFFFD"), "binary preview must not render garbled UTF-8");
+    await page.getByTestId("system-file-binary-download").waitFor();
+    await page.getByTestId("system-file-binary-back").click();
+    await page.getByTestId("system-files-browser").waitFor();
+    log("Library System Files shows a full-width table, inline Markdown editor with ⌘S save, crisp raw images and binary metadata");
+    await page.keyboard.press("Control+j");
+    await page.waitForTimeout(250);
+
+    // Artifacts render inline under the owning assistant message with context menus
+    await page.getByTestId("chat-messages").waitFor();
+    const artifactsBefore = await page.locator('[data-testid="chat-artifact-card"]').count();
+    await page.getByTestId("chat-composer").fill("Publish a Library demo artifact");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      (before) =>
+        document.querySelectorAll('[data-testid="chat-artifact-card"]').length > before,
+      artifactsBefore,
+      { timeout: 20_000 },
+    );
+    assert.equal(await page.getByTestId("chat-artifacts").count(), 0, "artifacts are no longer pinned at the bottom");
+    assert.ok(
+      (await page.locator('[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]').count()) >= 1,
+      "Artifact cards render inline beneath their owning assistant message",
+    );
+    const inlineArtifact = page
+      .locator('[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]')
+      .last();
+    await inlineArtifact.click({ button: "right" });
+    await page.getByTestId("floating-menu").waitFor();
+    assert.match(await page.getByTestId("floating-menu").innerText(), /预览/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /下载/);
+    assert.match(await page.getByTestId("floating-menu").innerText(), /删除/);
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-artifact-inline.png"),
+      fullPage: false,
+    });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("floating-menu").waitFor({ state: "detached" });
+    log("Artifacts are grouped by runId beneath the producing assistant message with preview/download/delete context menus");
+
+    // Task Detail modal shows real reasoning / decision output and hides empty model turns by default
+    await page.getByTestId("chat-composer").fill("reasoning detail check");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="run-status"]')
+          ?.getAttribute("data-status") === "completed" &&
+        document.body.innerText.includes("已核对：等待开奖结果。"),
+      undefined,
+      { timeout: 15_000 },
+    );
+    await openAssistantTab(0);
+    await page.getByTestId("activity-card").filter({ hasText: "reasoning detail check" }).first().click();
+    await page.getByTestId("task-detail-modal").waitFor({ timeout: 15_000 });
+    await page.getByTestId("task-timeline-step").first().click();
+    await page.getByTestId("task-step-reasoning").waitFor({ timeout: 10_000 });
+    assert.match(
+      await page.getByTestId("task-step-reasoning").innerText(),
+      /先核对 Nodeseek 签到状态/,
+    );
+    assert.match(await page.getByTestId("task-step-summary").innerText(), /已核对：等待开奖结果/);
+    assert.ok(
+      !(await page.getByTestId("task-detail-pane").innerText()).includes("此步骤暂无输出。"),
+      "model steps show real reasoning instead of an empty output placeholder",
+    );
+    await page.getByTestId("task-toggle-model-turns").waitFor();
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-reasoning-detail.png"),
+      fullPage: false,
+    });
+    await page.getByTestId("task-modal-close").click();
+    await page.getByTestId("task-detail-modal").waitFor({ state: "detached" });
+    await closeAssistant();
+
+    await page.getByTestId("chat-composer").fill("empty model turn");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="chat-message"][data-role="owner"]')].some(
+          (message) => message.textContent?.includes("empty model turn"),
+        ) &&
+        document
+          .querySelector('[data-testid="run-status"]')
+          ?.getAttribute("data-status") === "completed",
+      undefined,
+      { timeout: 15_000 },
+    );
+    await openAssistantTab(0);
+    await page.getByTestId("activity-card").filter({ hasText: "empty model turn" }).first().click();
+    await page.getByTestId("task-detail-modal").waitFor({ timeout: 15_000 });
+    await page.getByTestId("task-toggle-model-turns").waitFor();
+    assert.equal(
+      await page.getByTestId("task-timeline-step").count(),
+      0,
+      "empty internal model turns are hidden by default",
+    );
+    await page.getByTestId("task-toggle-model-turns").click();
+    await page.getByTestId("task-timeline-step").first().waitFor();
+    await page.getByTestId("task-timeline-step").first().click();
+    await page.getByTestId("task-step-empty").waitFor();
+    assert.match(
+      await page.getByTestId("task-step-empty").innerText(),
+      /该轮为内部调度，无可见输出/,
+    );
+    await page.getByTestId("task-modal-close").click();
+    await page.getByTestId("task-detail-modal").waitFor({ state: "detached" });
+    await closeAssistant();
+    log("Task Detail modal renders reasoning and decision output, hiding empty internal model turns behind a toggle");
+
+    // Final ticket 21 visual captures with populated chat, drawer closed/open reflow
+    await page.keyboard.press("Control+j");
+    await openSidebar();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") === "online",
+    );
+    await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="main-scroll"]');
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-08-avatar-closed.png"),
+      fullPage: false,
+    });
+    await openAssistantTab(0);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="main-scroll"]');
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-09-drawer-open.png"),
+      fullPage: false,
+    });
+    await closeAssistant();
+
+    await openSettings("general");
+    await page.getByTestId("settings-language-en").click();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await closeSettingsIfOpen();
 
     await page.keyboard.press("Control+k");
     await page.getByTestId("command-palette").waitFor();

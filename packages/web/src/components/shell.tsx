@@ -4,7 +4,6 @@ import {
   CheckSquare,
   CircleHelp,
   Download,
-  FileText,
   Keyboard,
   LayoutGrid,
   Lightbulb,
@@ -19,11 +18,10 @@ import {
 } from "lucide-react";
 import type {
   AssistantProfileDto,
-  AssistantStatusResponse,
   SessionResponse,
-  SystemOverviewResponse,
 } from "@muse/shared";
-import { api } from "../lib/api";
+import { useShellStatus } from "../hooks/use-shell-status";
+import { ModalDialog } from "./ui/modal-dialog";
 import { useI18n } from "../lib/i18n";
 import { useThreads } from "../lib/use-threads";
 import type { ViewId } from "../lib/navigation";
@@ -41,6 +39,8 @@ import { useApprovalAlerts } from "../lib/use-approval-alerts";
 import { parseDeepLink } from "../lib/deep-link";
 import { cn } from "../lib/utils";
 import { AssistantAvatar } from "./assistant-avatar";
+import { AppRail } from "./common/app-rail";
+import { FloatingAssistantAvatar } from "./common/floating-assistant-avatar";
 import { AssistantDrawer } from "./assistant-drawer";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsModal } from "./shortcuts-modal";
@@ -144,9 +144,8 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [assistantStatus, setAssistantStatus] =
-    useState<AssistantStatusResponse | null>(null);
-  const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
+  const { assistantStatus, setAssistantStatus, overview } =
+    useShellStatus(locale);
   const [settingsOpen, setSettingsOpen] = useState(initial.settingsTab !== null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(
     initial.settingsTab ?? "general",
@@ -158,6 +157,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
   const [pendingSend, setPendingSend] = useState<PendingSend | null>(null);
+  const [browserOpenNonce, setBrowserOpenNonce] = useState(0);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const threads = useThreads();
@@ -235,6 +235,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
       setActiveView("main");
       setSettingsOpen(false);
       setMobileSidebarOpen(false);
+      setBrowserOpenNonce((value) => value + 1);
     };
     const onComposerFocus = (event: Event) => {
       const detail = (event as CustomEvent<{ focused?: boolean }>).detail;
@@ -251,43 +252,6 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
       window.removeEventListener("muse-composer-focus", onComposerFocus);
     };
   }, [applyDeepLink]);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .systemOverview()
-      .then((result) => {
-        if (!cancelled) setOverview(result);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .assistantProfile()
-      .then((result) => {
-        if (cancelled) return;
-        setAssistantStatus((current) =>
-          current
-            ? { ...current, profile: result.profile }
-            : {
-                status: "connected",
-                profile: result.profile,
-                activeRunCount: 0,
-                pendingApprovalCount: 0,
-                updatedAt: result.profile.updatedAt,
-              },
-        );
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [locale]);
 
   useEffect(() => {
     if (activeThreadId === "main") return;
@@ -486,206 +450,164 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
   };
 
   return (
-    <div className="relative flex h-dvh min-h-0 overflow-hidden bg-white text-[#111827] dark:bg-[#121212] dark:text-zinc-50">
+    <div className="relative flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary">
       <span data-testid="view-title" className="sr-only">
         {headingTitle}
       </span>
       {settingsOpen ? <span data-testid="settings-view-title" className="sr-only">{t("Settings")}</span> : null}
 
-      {/* Leftmost 52px Icon Rail */}
-      <nav
-        data-testid="icon-rail"
-        aria-label={t("Workspace")}
-        className="hidden w-[52px] shrink-0 flex-col items-center border-r border-[#E5E7EB] bg-[#F9FAFB] px-1.5 py-3 md:flex dark:border-white/10 dark:bg-[#161617]"
-      >
-        <button
-          type="button"
-          data-testid="sidebar-toggle"
-          aria-label={sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")}
-          title={sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")}
-          onClick={toggleSidebar}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#6B7280] transition hover:bg-[#EEF0F3] hover:text-[#111827] dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          {sidebarCollapsed ? (
-            <PanelLeft className="h-[17px] w-[17px]" />
-          ) : (
-            <PanelLeftClose className="h-[17px] w-[17px]" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          data-testid="rail-assistant-avatar"
-          aria-label={t("Main chat")}
-          title={profile?.name ?? "Phoenix"}
-          onClick={() => selectView("main")}
-          className="mt-2 inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:scale-105"
-        >
-          <AssistantAvatar avatar={profile?.avatar} className="h-9 w-9" />
-        </button>
-
-        <div className="mt-4 flex flex-col items-center gap-1.5">
-          {(
-            [
-              {
-                id: "main" as ViewId,
-                testId: "rail-chat",
-                label: t("Main chat"),
-                icon: MessageCircle,
-                active: activeView === "main",
-                badge: activeRuns.length > 0,
-                onClick: () => {
-                  selectView("main");
-                  setActiveThreadId("main");
-                },
-              },
-              {
-                id: null,
-                testId: "rail-search",
-                label: t("Search"),
-                icon: Search,
-                active: false,
-                onClick: () => setPaletteOpen(true),
-              },
-              {
-                id: "feed" as ViewId,
-                testId: "rail-feed",
-                label: t("Feed"),
-                icon: Newspaper,
-                active: activeView === "feed",
-              },
-              {
-                id: "ideas" as ViewId,
-                testId: "rail-ideas",
-                label: t("Ideas"),
-                icon: Lightbulb,
-                active: activeView === "ideas",
-              },
-              {
-                id: "goals" as ViewId,
-                testId: "rail-goals",
-                label: t("Goals"),
-                icon: CheckSquare,
-                active: activeView === "goals",
-              },
-              {
-                id: "library" as ViewId,
-                testId: "rail-library",
-                label: t("Library"),
-                icon: LayoutGrid,
-                active: activeView === "library",
-              },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.testId}
-                type="button"
-                data-testid={item.testId}
-                aria-label={item.label}
-                title={item.label}
-                aria-current={item.active ? "page" : undefined}
-                onClick={() => {
-                  if ("onClick" in item && item.onClick) item.onClick();
-                  else if (item.id) selectView(item.id);
-                }}
-                className={cn(
-                  "relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition",
-                  item.active
-                    ? "bg-[#EEF0F3] text-[#111827] dark:bg-white/[0.1] dark:text-white"
-                    : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white",
-                )}
-              >
-                <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
-                {"badge" in item && item.badge ? (
-                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="relative mt-auto">
-          {menuOpen ? (
-            <>
-              <button
-                type="button"
-                aria-label={t("Close")}
-                onClick={() => setMenuOpen(false)}
-                className="fixed inset-0 z-40 cursor-default"
-              />
-              <div
-                data-testid="rail-menu-popover"
-                className="fixed bottom-4 left-[56px] z-50 w-[224px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-[0_18px_50px_-20px_rgba(17,24,39,0.35)] dark:border-white/10 dark:bg-[#1D1D20]"
-              >
-                <button
-                  type="button"
-                  data-testid="rail-menu-shortcuts"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShortcutsOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] transition hover:bg-[#F3F4F6] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
-                >
-                  <Keyboard className="h-4 w-4 text-[#4B5563]" />
-                  <span className="flex-1">{t("Keyboard shortcuts")}</span>
-                  <span className="font-mono text-[11px] text-[#9CA3AF]">⌘/</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="rail-menu-install"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setMenuNotice(t("Use your browser menu to install Muse Local as an app."));
-                    window.setTimeout(() => setMenuNotice(null), 3200);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] transition hover:bg-[#F3F4F6] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
-                >
-                  <Download className="h-4 w-4 text-[#4B5563]" />
-                  <span className="flex-1">{t("Download app")}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="rail-menu-diagnostics"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setDiagnosticsOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] transition hover:bg-[#F3F4F6] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
-                >
-                  <CircleHelp className="h-4 w-4 text-[#4B5563]" />
-                  <span className="flex-1">{t("Report an issue / diagnostics")}</span>
-                </button>
-                <div className="mx-2 my-1.5 border-t border-[#E5E7EB] dark:border-white/10" />
-                <button
-                  type="button"
-                  data-testid="rail-menu-settings"
-                  onClick={() => openSettings("general")}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] transition hover:bg-[#F3F4F6] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
-                >
-                  <Settings className="h-4 w-4 text-[#4B5563]" />
-                  <span className="flex-1">{t("Settings")}</span>
-                  <span className="font-mono text-[11px] text-[#9CA3AF]">⌘,</span>
-                </button>
-              </div>
-            </>
-          ) : null}
+      {/* Leftmost 72px Icon Rail */}
+      <AppRail
+        ariaLabel={t("Workspace")}
+        profileName={profile?.name ?? "Phoenix"}
+        avatarSlot={
+          <AssistantAvatar avatar={profile?.avatar} className="size-11" />
+        }
+        headerSlot={
           <button
             type="button"
-            data-testid="rail-menu"
-            aria-label={t("Menu")}
-            title={t("Menu")}
-            onClick={() => setMenuOpen((value) => !value)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#111827] transition hover:bg-[#EEF0F3] dark:text-zinc-200 dark:hover:bg-white/10"
+            data-testid="sidebar-toggle"
+            aria-label={
+              sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")
+            }
+            title={
+              sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")
+            }
+            onClick={toggleSidebar}
+            className="inline-flex size-7 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
           >
-            <AlignJustify className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            {sidebarCollapsed ? (
+              <PanelLeft className="size-4" />
+            ) : (
+              <PanelLeftClose className="size-4" />
+            )}
           </button>
-        </div>
-      </nav>
+        }
+        items={[
+          {
+            id: "main",
+            testId: "rail-chat",
+            label: t("Main chat"),
+            icon: MessageCircle,
+            active: activeView === "main",
+            badge: activeRuns.length > 0,
+            onClick: () => {
+              selectView("main");
+              setActiveThreadId("main");
+            },
+          },
+          {
+            id: "search",
+            testId: "rail-search",
+            label: t("Search"),
+            icon: Search,
+            active: false,
+            onClick: () => setPaletteOpen(true),
+          },
+          {
+            id: "feed",
+            testId: "rail-feed",
+            label: t("Feed"),
+            icon: Newspaper,
+            active: activeView === "feed",
+            onClick: () => selectView("feed"),
+          },
+          {
+            id: "ideas",
+            testId: "rail-ideas",
+            label: t("Ideas"),
+            icon: Lightbulb,
+            active: activeView === "ideas",
+            onClick: () => selectView("ideas"),
+          },
+          {
+            id: "goals",
+            testId: "rail-goals",
+            label: t("Goals"),
+            icon: CheckSquare,
+            active: activeView === "goals",
+            onClick: () => selectView("goals"),
+          },
+          {
+            id: "library",
+            testId: "rail-library",
+            label: t("Library"),
+            icon: LayoutGrid,
+            active: activeView === "library",
+            onClick: () => selectView("library"),
+          },
+        ]}
+        onCreate={() => {
+          setActiveView("library");
+          setLibraryFilter("web");
+          setMobileSidebarOpen(false);
+          setMenuOpen(false);
+        }}
+        createLabel={t("Create space")}
+        createTestId="rail-create-space"
+        footerSlot={
+          <button
+            type="button"
+            data-testid="rail-download"
+            aria-label={t("Download app")}
+            title={t("Download app")}
+            onClick={() => {
+              setMenuNotice(
+                t("Use your browser menu to install Muse Local as an app."),
+              );
+              window.setTimeout(() => setMenuNotice(null), 3200);
+            }}
+            className="inline-flex h-14 w-[72px] items-center justify-center"
+          >
+            <span className="inline-flex size-11 items-center justify-center rounded-full text-text-primary transition-colors duration-200 hover:bg-fill-secondary">
+              <Download className="size-5" strokeWidth={1.8} />
+            </span>
+          </button>
+        }
+        menuLabel={t("Menu")}
+        menuOpen={!isMobile && menuOpen}
+        onMenuOpenChange={(value) => setMenuOpen(isMobile ? false : value)}
+        menuItems={[
+          {
+            id: "shortcuts",
+            label: t("Keyboard shortcuts"),
+            icon: Keyboard,
+            shortcut: "⌘/",
+            testId: "rail-menu-shortcuts",
+          },
+          {
+            id: "install",
+            label: t("Download app"),
+            icon: Download,
+            testId: "rail-menu-install",
+          },
+          {
+            id: "diagnostics",
+            label: t("Report an issue / diagnostics"),
+            icon: CircleHelp,
+            testId: "rail-menu-diagnostics",
+          },
+        ]}
+        onMenuSelect={(id) => {
+          setMenuOpen(false);
+          if (id === "shortcuts") setShortcutsOpen(true);
+          else if (id === "install") {
+            setMenuNotice(
+              t("Use your browser menu to install Muse Local as an app."),
+            );
+            window.setTimeout(() => setMenuNotice(null), 3200);
+          } else if (id === "diagnostics") setDiagnosticsOpen(true);
+        }}
+        onPreferencesClick={() => {
+          setMenuOpen(false);
+          openSettings("general");
+        }}
+        preferencesLabel={t("Settings")}
+        preferencesShortcut="⌘,"
+      />
 
       {menuNotice ? (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#111827] px-4 py-2 text-[12px] text-white shadow-lg">
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-fill-inverted px-4 py-2 text-caption-1 text-fill-primary shadow-elevation-2">
           {menuNotice}
         </div>
       ) : null}
@@ -723,9 +645,9 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
       ) : null}
 
       {/* Main Stage */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-primary">
         {isMobile ? (
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-16 bg-gradient-to-b from-white via-white/90 to-transparent md:hidden dark:from-[#0b0b0c] dark:via-[#0b0b0c]/90" />
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-16 bg-gradient-to-b from-white via-white/90 to-transparent md:hidden dark:from-[var(--bg-primary)] dark:via-[var(--bg-primary)]/90" />
         ) : null}
         {isMobile ? (
           <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-3 md:hidden">
@@ -734,16 +656,16 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
               data-testid="sidebar-toggle"
               aria-label={t("Open navigation")}
               onClick={() => setMobileSidebarOpen(true)}
-              className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E7EB] bg-white/90 text-[#111827] shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/90 dark:text-white"
+              className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-[var(--fill-divider)] bg-white/90 text-[var(--text-primary)] shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/90 dark:text-white"
             >
-              <AlignJustify className="h-4 w-4" />
+              <AlignJustify className="size-4" />
             </button>
             <button
               type="button"
               data-testid="mobile-more-button"
               aria-label={t("Menu")}
               onClick={() => setMenuOpen((value) => !value)}
-              className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E7EB] bg-white/90 text-[#111827] shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/90 dark:text-white"
+              className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-[var(--fill-divider)] bg-white/90 text-[var(--text-primary)] shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/90 dark:text-white"
             >
               <span className="text-[18px] leading-none">···</span>
             </button>
@@ -753,7 +675,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
         {isMobile && menuOpen ? (
           <div
             data-testid="mobile-menu-popover"
-            className="fixed right-4 top-14 z-50 w-[224px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-[0_18px_50px_-20px_rgba(17,24,39,0.35)] dark:border-white/10 dark:bg-[#1D1D20]"
+            className="fixed right-4 top-14 z-50 w-[224px] overflow-hidden rounded-2xl border border-[var(--fill-divider)] bg-white p-1.5 shadow-[0_18px_50px_-20px_rgba(17,24,39,0.35)] dark:border-white/10 dark:bg-[#1D1D20]"
           >
             <button
               type="button"
@@ -761,22 +683,55 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
                 setMenuOpen(false);
                 setShortcutsOpen(true);
               }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] hover:bg-[#F3F4F6]"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--fill-secondary)]"
             >
-              <Keyboard className="h-4 w-4" />
+              <Keyboard className="size-4" />
               {t("Keyboard shortcuts")}
             </button>
             <button
               type="button"
               data-testid="mobile-settings-button"
               onClick={() => openSettings("general")}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[#111827] hover:bg-[#F3F4F6]"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--fill-secondary)]"
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="size-4" />
               {t("Settings")}
             </button>
           </div>
         ) : null}
+
+        {activeView === "main" ? (
+          <div
+            data-testid="chat-top-fade"
+            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-24 bg-gradient-to-b from-bg-primary via-bg-primary/80 to-transparent"
+          />
+        ) : null}
+        <div
+          data-testid="floating-avatar-layer"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center transition-all duration-300",
+            assistantOpen || activeView !== "main"
+              ? "-translate-y-2 opacity-0 pointer-events-none"
+              : "translate-y-0 opacity-100",
+          )}
+        >
+          <FloatingAssistantAvatar
+            name={profile?.name ?? "Phoenix"}
+            statusLabel={
+              assistantStatus?.status === "connected"
+                ? t("Connected")
+                : assistantStatus?.status === "warming"
+                  ? t("Warming up")
+                  : t("Working")
+            }
+            avatarSlot={
+              <AssistantAvatar avatar={profile?.avatar} className="size-full" />
+            }
+            onOpen={() => setAssistantOpen(true)}
+            open={assistantOpen}
+            openLabel={t("Open assistant panel")}
+          />
+        </div>
 
         <main
           ref={mainScrollRef}
@@ -790,6 +745,8 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
             <MainChatView
               key={activeThreadId}
               threadId={activeThreadId}
+              assistantOpen={assistantOpen}
+              browserOpenNonce={browserOpenNonce}
               pendingSend={
                 pendingSend && pendingSend.threadId === activeThreadId
                   ? pendingSend
@@ -798,7 +755,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
               onPendingSendConsumed={handlePendingSendConsumed}
             />
           ) : activeView === "library" ? (
-            <LibraryView filter={libraryFilter} />
+            <LibraryView filter={libraryFilter} onSendPrompt={(prompt) => sendPrompt(prompt)} />
           ) : activeView === "feed" ? (
             <FeedView onSendPrompt={(prompt) => sendPrompt(prompt)} />
           ) : activeView === "ideas" ? (
@@ -809,6 +766,8 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
             <MainChatView
               key={activeThreadId}
               threadId={activeThreadId}
+              assistantOpen={assistantOpen}
+              browserOpenNonce={browserOpenNonce}
               pendingSend={null}
               onPendingSendConsumed={() => undefined}
             />
@@ -820,7 +779,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
           data-testid="mobile-bottom-nav"
           aria-label={t("Workspace")}
           className={cn(
-            "fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#E5E7EB] bg-white/80 px-1.5 py-1.5 shadow-[0_16px_35px_-18px_rgba(17,24,39,0.35)] backdrop-blur-xl transition-all duration-200 md:hidden dark:border-white/10 dark:bg-[#1D1D20]/85",
+            "fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--fill-divider)] bg-white/80 px-1.5 py-1.5 shadow-[0_16px_35px_-18px_rgba(17,24,39,0.35)] backdrop-blur-xl transition-all duration-200 md:hidden dark:border-white/10 dark:bg-[#1D1D20]/85",
             composerFocused && activeView === "main"
               ? "pointer-events-none translate-y-24 opacity-0"
               : "opacity-100",
@@ -845,11 +804,11 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
               className={cn(
                 "inline-flex h-10 w-12 items-center justify-center rounded-full transition",
                 activeView === id
-                  ? "bg-[#EEF0F3] text-[#111827] dark:bg-white/[0.12] dark:text-white"
-                  : "text-[#4B5563] dark:text-zinc-400",
+                  ? "bg-[var(--fill-secondary)] text-[var(--text-primary)] dark:bg-white/[0.12] dark:text-white"
+                  : "text-[var(--text-secondary)] dark:text-zinc-400",
               )}
             >
-              <Icon className="h-[19px] w-[19px]" strokeWidth={1.8} />
+              <Icon className="size-[19px]" strokeWidth={1.8} />
             </button>
           ))}
         </nav>
@@ -863,7 +822,7 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
           title={t("Open pending approvals in Sentinel")}
           className="animate-badge-pop fixed right-[104px] top-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 shadow-sm transition hover:bg-amber-100 max-md:right-4 max-md:top-14"
         >
-          <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-amber-500" />
+          <span className="size-1.5 animate-pulse-soft rounded-full bg-amber-500" />
           <span data-testid="pending-approvals-badge" className="sr-only">
             {pendingCount}
           </span>
@@ -876,37 +835,10 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
           title={t("{count} active Run", { count: activeRuns.length })}
           className="pointer-events-auto fixed right-[104px] top-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/90 px-2.5 py-1 text-[11px] font-semibold text-sky-700 shadow-sm max-md:right-4 max-md:top-[84px]"
         >
-          <Monitor className="h-3.5 w-3.5 animate-pulse-soft" />
+          <Monitor className="size-3.5 animate-pulse-soft" />
           {t("{count} active Run", { count: activeRuns.length })}
         </span>
       ) : null}
-
-      {/* Floating avatar / collapsed Status Drawer trigger */}
-      <div
-        className={cn(
-          "muse-floating-avatar fixed z-30 flex flex-col items-center gap-1.5 transition-all duration-300 md:right-5 md:top-5 max-md:left-1/2 max-md:top-3 max-md:-translate-x-1/2",
-          assistantOpen
-            ? "pointer-events-none scale-90 opacity-0"
-            : "pointer-events-auto scale-100 opacity-100",
-        )}
-      >
-        <button
-          type="button"
-          data-testid="floating-assistant-avatar"
-          data-open="false"
-          aria-label={t("Open assistant panel")}
-          onClick={() => setAssistantOpen(true)}
-          className="group pointer-events-auto flex flex-col items-center transition duration-300 hover:-translate-y-0.5"
-        >
-          <AssistantAvatar
-            avatar={profile?.avatar}
-            className="h-11 w-11 shadow-[0_12px_30px_-12px_rgba(17,24,39,0.35)] transition group-hover:shadow-[0_16px_36px_-12px_rgba(17,24,39,0.45)] sm:h-[56px] sm:w-[56px]"
-          />
-          <span className="mt-1.5 hidden max-w-[140px] items-center truncate rounded-full border border-[#ECEEF1] bg-white px-3.5 py-1 text-[12px] font-medium text-[#111827] shadow-[0_6px_18px_-8px_rgba(17,24,39,0.25)] dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 sm:inline-flex">
-            {profile?.name ?? "Phoenix"}
-          </span>
-        </button>
-      </div>
 
       <AssistantDrawer
         open={assistantOpen}
@@ -916,6 +848,12 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
           setActiveView("main");
         }}
         onOpenSettings={(tab) => openSettings(tab ?? "general")}
+        onOpenBrowser={() => {
+          setActiveView("main");
+          setSettingsOpen(false);
+          setMobileSidebarOpen(false);
+          setBrowserOpenNonce((value) => value + 1);
+        }}
         onStatusChange={setAssistantStatus}
       />
 
@@ -948,57 +886,52 @@ export function Shell({ session, onSignOut, onSessionExpired }: ShellProps) {
       ) : null}
 
       {diagnosticsOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("Diagnostics")}
-          data-testid="diagnostics-modal"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/25 p-4 backdrop-blur-[2px]"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setDiagnosticsOpen(false);
-          }}
+        <ModalDialog
+          title={t("Diagnostics")}
+          onClose={() => setDiagnosticsOpen(false)}
+          testId="diagnostics-modal"
+          overlayClassName="z-[70] bg-black/25 p-4 backdrop-blur-[2px] sm:p-4"
+          panelClassName="max-w-md rounded-2xl border-[var(--fill-divider)] p-5 shadow-2xl"
         >
-          <section className="muse-modal-card w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#18181B]">
             <div className="flex items-center gap-2">
-              <CircleHelp className="h-4 w-4 text-[var(--accent)]" />
-              <h2 className="text-[15px] font-semibold text-[#111827] dark:text-zinc-100">
+              <CircleHelp className="size-4 text-[var(--accent)]" />
+              <h2 className="text-[15px] font-semibold text-[var(--text-primary)] dark:text-zinc-100">
                 {t("Diagnostics")}
               </h2>
               <button
                 type="button"
                 aria-label={t("Close")}
                 onClick={() => setDiagnosticsOpen(false)}
-                className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F4F6] text-[#6B7280]"
+                className="ml-auto inline-flex size-8 items-center justify-center rounded-full bg-[var(--fill-secondary)] text-[var(--text-secondary)]"
               >
-                <X className="h-4 w-4" />
+                <X className="size-4" />
               </button>
             </div>
-            <dl className="mt-4 space-y-2 text-[12.5px]">
+            <dl className="mt-4 flex flex-col gap-2 text-[12.5px]">
               <div className="flex justify-between gap-4">
-                <dt className="text-[#6B7280]">{t("Control Plane version")}</dt>
-                <dd className="font-mono text-[#111827] dark:text-zinc-100">
+                <dt className="text-[var(--text-secondary)]">{t("Control Plane version")}</dt>
+                <dd className="font-mono text-[var(--text-primary)] dark:text-zinc-100">
                   {overview?.version ?? "—"}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#6B7280]">{t("Vault")}</dt>
+                <dt className="text-[var(--text-secondary)]">{t("Vault")}</dt>
                 <dd className="text-emerald-600">{t("Unlocked")}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#6B7280]">{t("Sandbox")}</dt>
-                <dd className="text-[#111827] dark:text-zinc-100">
+                <dt className="text-[var(--text-secondary)]">{t("Sandbox")}</dt>
+                <dd className="text-[var(--text-primary)] dark:text-zinc-100">
                   {overview?.sandbox.status ?? "—"}
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#6B7280]">{t("Owner")}</dt>
-                <dd className="font-mono text-[#111827] dark:text-zinc-100">
+                <dt className="text-[var(--text-secondary)]">{t("Owner")}</dt>
+                <dd className="font-mono text-[var(--text-primary)] dark:text-zinc-100">
                   #{session.owner.id}
                 </dd>
               </div>
             </dl>
-          </section>
-        </div>
+        </ModalDialog>
       ) : null}
 
       <span data-testid="session-owner" className="sr-only">

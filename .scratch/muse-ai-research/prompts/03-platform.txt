@@ -1,0 +1,16 @@
+你是并行调研子代理 3（平台、协议与生态调研员）。
+你的任务是深入调研 Muse 的开放生态、开发者平台、Poppy 协议以及与 Meta 模型/开发者生态的关系。
+
+请重点使用 fetch_content / get_search_content / web_search 深入读取以下一手页面：
+1. https://platform.muse.ai/
+2. https://muse.ai/blog/poppy-personal-agent-protocol
+3. 搜索并读取 Poppy 协议规范/文档（如有官网或 GitHub 仓库）
+4. 搜索并读取 Meta Model API / Muse Spark / Muse Wonder / Muse Code 与 Muse 个人代理的关系（例如 https://dev.meta.ai/docs/overview 等）
+
+需要整理并输出到文件 /Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/03-platform-poppy-ecosystem.md（使用中文，严禁编造，每项核心事实都附上一手 URL 来源）：
+- Muse Platform（platform.muse.ai）定位、页面结构、Connector 接入流程（Describe / Submit for review / Publish 等）
+- Poppy（Personal Agent Protocol）协议的背景、设计目标、核心能力（购物、问答、预订等）、技术机制与首批合作商家/生态
+- Muse 与底层模型及开发者工具链的关系（Muse Spark / Muse Wonder / Meta Model API / Muse Code 等）
+- 自建工具（agent builds its own tools）与官方/第三方 Connector 的生态边界
+
+完成后直接用 write 工具写入 /Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/03-platform-poppy-ecosystem.md 并给出简短总结。

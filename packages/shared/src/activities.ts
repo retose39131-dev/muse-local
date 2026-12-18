@@ -33,10 +33,21 @@ export interface BrowserSnapshotDto {
   text: string | null;
 }
 
+export interface RunStepToolCallSummaryDto {
+  name: string;
+  argumentsSummary: string;
+}
+
 export interface RunStepDetailDto extends RunStepDto {
   iconKind: StepIconKind;
   artifacts: ArtifactDto[];
   browserSnapshot: BrowserSnapshotDto | null;
+  reasoning: string | null;
+  summaryText: string | null;
+  toolCallSummary: string | null;
+  toolCalls: RunStepToolCallSummaryDto[];
+  hasVisibleContent: boolean;
+  isEmptyModelTurn: boolean;
 }
 
 export interface SubagentDetailDto extends SubagentDto {

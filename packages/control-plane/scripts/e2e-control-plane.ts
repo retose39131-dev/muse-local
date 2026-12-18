@@ -47,10 +47,44 @@ function waitForAbort(signal?: AbortSignal): Promise<never> {
 
 class DeterministicE2eGateway implements LlmGateway {
   async *stream(request: LlmStreamRequest): AsyncIterable<LlmStreamEvent> {
+    const firstMessage = request.messages[0];
+    if (
+      firstMessage?.role === "system" &&
+      firstMessage.content.includes("concise Chinese title")
+    ) {
+      yield { type: "text-delta", text: "东京行程" };
+      yield {
+        type: "done",
+        usage: { inputTokens: 12, outputTokens: 4 },
+        finishReason: "stop",
+      };
+      return;
+    }
     const lastUser =
       [...request.messages].reverse().find((message) => message.role === "user")
         ?.content ?? "";
     const lastMessage = request.messages[request.messages.length - 1];
+
+    // Ticket 21 UI flows: real reasoning capture and hidden empty model turns
+    if (/reasoning detail|思维链详情/i.test(lastUser)) {
+      yield { type: "reasoning-delta", text: "先核对 Nodeseek 签到状态与抽奖结果。" };
+      yield { type: "reasoning-delta", text: "\n再整理给主人的结论。" };
+      yield { type: "text-delta", text: "已核对：等待开奖结果。" };
+      yield {
+        type: "done",
+        usage: { inputTokens: 1300, outputTokens: 120 },
+        finishReason: "stop",
+      };
+      return;
+    }
+    if (/empty model turn|内部空轮次/i.test(lastUser)) {
+      yield {
+        type: "done",
+        usage: { inputTokens: 320, outputTokens: 0 },
+        finishReason: "stop",
+      };
+      return;
+    }
 
     // Ticket 18 UI flows: interactive quick options (present_options)
     if (/vps options|quick options/i.test(lastUser)) {
@@ -317,7 +351,7 @@ class DeterministicE2eGateway implements LlmGateway {
       return;
     }
 
-    if (/browse the live page/i.test(lastUser)) {
+    if (/browse the live page|提交抽奖搜索/i.test(lastUser)) {
       const hasTakeoverSync = request.messages.some(
         (message) =>
           message.role === "tool" &&

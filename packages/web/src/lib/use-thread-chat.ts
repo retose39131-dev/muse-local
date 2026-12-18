@@ -157,6 +157,7 @@ export interface ThreadChatController {
     approvalId: string,
     request: ApprovalDecisionRequest,
   ) => Promise<boolean>;
+  deleteArtifact: (artifactId: string) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
@@ -560,6 +561,26 @@ export function useThreadChat(threadId: string): ThreadChatController {
     }
   }, [browserActionPending, threadId]);
 
+  const deleteArtifact = useCallback(async (artifactId: string): Promise<boolean> => {
+    try {
+      await api.deleteArtifact(artifactId);
+      setState((current) =>
+        current
+          ? {
+              ...current,
+              artifacts: (current.artifacts ?? []).filter(
+                (item) => item.id !== artifactId,
+              ),
+            }
+          : current,
+      );
+      return true;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to delete Artifact");
+      return false;
+    }
+  }, []);
+
   return {
     state,
     loading,
@@ -579,6 +600,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     stopRun,
     relaxRunBudget,
     decideApproval,
+    deleteArtifact,
     refresh,
   };
 }

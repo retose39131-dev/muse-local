@@ -102,6 +102,42 @@ export const APPROVAL_STATUSES = [
 ] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
+export const APPROVAL_HISTORY_FILTERS = [
+  "all",
+  "pending",
+  "resolved",
+  "approved_once",
+  "approved_task",
+  "approved_always",
+  "denied",
+  "expired",
+  "cancelled",
+] as const;
+export type ApprovalHistoryFilter =
+  (typeof APPROVAL_HISTORY_FILTERS)[number];
+
+export const APPROVAL_DECISION_KINDS = [
+  "pending",
+  "approved_once",
+  "approved_task",
+  "approved_always",
+  "denied",
+  "expired",
+  "cancelled",
+] as const;
+export type ApprovalDecisionKind = (typeof APPROVAL_DECISION_KINDS)[number];
+
+export const APPROVAL_ICON_KINDS = [
+  "web",
+  "gmail",
+  "calendar",
+  "mcp",
+  "shell",
+  "connector",
+  "tool",
+] as const;
+export type ApprovalIconKind = (typeof APPROVAL_ICON_KINDS)[number];
+
 export const APPROVAL_DECISIONS = ["approve", "edit_approve", "deny"] as const;
 export type ApprovalDecisionAction = (typeof APPROVAL_DECISIONS)[number];
 
@@ -138,9 +174,15 @@ export interface ApprovalDto {
   params: Record<string, unknown>;
   editedParams: Record<string, unknown> | null;
   status: ApprovalStatus;
+  decisionKind: ApprovalDecisionKind;
+  decision: ApprovalDecisionKind;
   feedback: string | null;
   remember: boolean;
   policyId: string | null;
+  policyRevoked: boolean;
+  humanTitle: string;
+  humanDescription: string;
+  iconKind: ApprovalIconKind;
   createdAt: string;
   expiresAt: string;
   decidedAt: string | null;
@@ -152,6 +194,12 @@ export interface ApprovalListResponse {
 
 export interface ApprovalResponse {
   approval: ApprovalDto;
+}
+
+export interface ApprovalRevokeResponse {
+  approval: ApprovalDto;
+  policyId: string;
+  revoked: boolean;
 }
 
 export type AuditSource = "rule" | "default" | "security";

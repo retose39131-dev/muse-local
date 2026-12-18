@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type {
+  ApprovalDecisionKind,
   ApprovalDto,
+  ApprovalHistoryFilter,
+  ApprovalIconKind,
   ApprovalStatus,
   SentinelActionKind,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { sentinelApprovals } from "../db/schema.js";
+import { sentinelApprovals, sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { SentinelAction } from "./policy.js";
 
@@ -25,28 +28,139 @@ function parseParams(raw: string | null): Record<string, unknown> | null {
   return {};
 }
 
-function toDto(row: ApprovalRow): ApprovalDto {
-  return {
-    id: row.id,
-    runId: row.runId,
-    threadId: row.threadId,
-    toolCallId: row.toolCallId,
-    toolName: row.toolName,
-    actionKind: row.actionKind as SentinelActionKind,
-    target: row.target,
-    method: row.method,
-    path: row.path,
-    params: parseParams(row.params) ?? {},
-    editedParams: parseParams(row.editedParams),
-    status: row.status as ApprovalStatus,
-    feedback: row.feedback,
-    remember: row.remember,
-    policyId: row.policyId,
-    createdAt: new Date(row.createdAt).toISOString(),
-    expiresAt: new Date(row.expiresAt).toISOString(),
-    decidedAt:
-      row.decidedAt !== null ? new Date(row.decidedAt).toISOString() : null,
-  };
+function approvalIconKind(row: ApprovalRow): ApprovalIconKind {
+  const target = row.target.toLowerCase();
+  const toolName = row.toolName.toLowerCase();
+  const method = row.method.toLowerCase();
+  if (row.actionKind === "http") return "web";
+  if (target.includes("gmail") || toolName.includes("gmail")) return "gmail";
+  if (
+    target.includes("calendar") ||
+    toolName.includes("calendar")
+  ) {
+    return "calendar";
+  }
+  if (
+    target.includes("mcp") ||
+    toolName.startsWith("mcp_") ||
+    toolName.startsWith("mcporter_")
+  ) {
+    return "mcp";
+  }
+  if (
+    toolName.includes("sandbox_run_command") ||
+    toolName.includes("shell") ||
+    method.includes("shell") ||
+    method.includes("exec")
+  ) {
+    return "shell";
+  }
+  if (row.actionKind === "tool") return "tool";
+  return "connector";
+}
+
+function truncateText(value: string, maxLength: number): string {
+  const collapsed = value.replace(/\s+/g, " ").trim();
+  if (collapsed.length <= maxLength) return collapsed;
+  return `${collapsed.slice(0, maxLength - 1)}…`;
+}
+
+function approvalHumanTitle(
+  row: ApprovalRow,
+  iconKind: ApprovalIconKind,
+): string {
+  const target = row.target;
+  const lowerTarget = target.toLowerCase();
+  const method = row.method.toLowerCase();
+  if (row.actionKind === "http") {
+    return `把信息分享给 ${target}`;
+  }
+  if (row.actionKind === "connector") {
+    if (iconKind === "gmail") {
+      if (method.includes("send")) return "用 Gmail 发送邮件";
+      if (method.includes("draft")) return "在 Gmail 中保存草稿";
+      if (method.includes("delete") || method.includes("trash")) {
+        return "删除 Gmail 邮件";
+      }
+      return "读取 Gmail 邮件";
+    }
+    if (iconKind === "calendar") {
+      if (method.includes("create")) return "在日历中创建日程";
+      if (method.includes("update") || method.includes("edit")) {
+        return "修改日历日程";
+      }
+      if (method.includes("delete")) return "删除日历日程";
+      return "读取日历";
+    }
+    if (iconKind === "mcp") {
+      return `调用 MCP 工具 ${row.toolName}`;
+    }
+    return `允许 Muse 使用 ${lowerTarget}`;
+  }
+  if (row.actionKind === "tool") {
+    if (iconKind === "shell") return "在沙箱终端运行命令";
+    if (iconKind === "mcp") return `调用 MCP 工具 ${row.toolName}`;
+    return `运行工具 ${row.toolName}`;
+  }
+  return `允许 Muse 执行 ${row.method}`;
+}
+
+function approvalHumanDescription(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+  iconKind: ApprovalIconKind,
+): string {
+  const stringParam = (key: string): string | null =>
+    typeof params[key] === "string" && params[key].trim().length > 0
+      ? params[key].trim()
+      : null;
+  if (row.actionKind === "http") {
+    return `Phoenix 想要向 ${row.target}${row.path ?? ""} 发送 ${row.method} 请求。`;
+  }
+  if (row.actionKind === "connector") {
+    if (iconKind === "gmail") {
+      const to = stringParam("to") ?? stringParam("recipient");
+      const subject = stringParam("subject") ?? stringParam("query");
+      const parts = [`Phoenix 想要使用 Gmail ${row.method}`];
+      if (to) parts.push(`，收件人：${to}`);
+      if (subject) parts.push(`，主题：${truncateText(subject, 120)}`);
+      return `${parts.join("")}。`;
+    }
+    if (iconKind === "calendar") {
+      const summary =
+        stringParam("summary") ?? stringParam("title") ?? stringParam("query");
+      return summary
+        ? `Phoenix 想要使用日历 ${row.method}，主题：${truncateText(summary, 120)}。`
+        : `Phoenix 想要使用日历 ${row.method}。`;
+    }
+    if (iconKind === "mcp") {
+      return `Phoenix 想要调用 MCP 工具 ${row.toolName}。`;
+    }
+    return `Phoenix 想要使用连接器 ${row.target} 执行 ${row.method}。`;
+  }
+  if (row.actionKind === "tool") {
+    if (iconKind === "shell") {
+      const command = stringParam("command");
+      return command
+        ? `Phoenix 想要在沙箱终端执行命令：${truncateText(command, 160)}。`
+        : "Phoenix 想要在沙箱终端执行命令。";
+    }
+    return `Phoenix 想要调用工具 ${row.toolName}。`;
+  }
+  return `Phoenix 想要执行 ${row.method}（目标 ${row.target}）。`;
+}
+
+function approvalDecisionKind(row: ApprovalRow): ApprovalDecisionKind {
+  if (row.status === "pending") return "pending";
+  if (row.status === "denied") return "denied";
+  if (row.status === "expired") return "expired";
+  if (row.status === "cancelled") return "cancelled";
+  if (row.status === "approved" || row.status === "edited") {
+    if (row.remember && row.policyId) return "approved_always";
+    if (row.remember) return "approved_task";
+    return "approved_once";
+  }
+  return "pending";
 }
 
 export interface CreateApprovalInput {
@@ -79,6 +193,53 @@ export class ApprovalService {
 
   constructor(db: MuseDatabase) {
     this.db = db;
+  }
+
+  private toDto(row: ApprovalRow): ApprovalDto {
+    const params = parseParams(row.params) ?? {};
+    const editedParams = parseParams(row.editedParams);
+    const effectiveParams = editedParams ?? params;
+    const iconKind = approvalIconKind(row);
+    let policyRevoked = false;
+    if (row.policyId) {
+      const policy = this.db
+        .select({ id: sentinelPolicies.id })
+        .from(sentinelPolicies)
+        .where(eq(sentinelPolicies.id, row.policyId))
+        .get();
+      policyRevoked = policy === undefined;
+    }
+    return {
+      id: row.id,
+      runId: row.runId,
+      threadId: row.threadId,
+      toolCallId: row.toolCallId,
+      toolName: row.toolName,
+      actionKind: row.actionKind as SentinelActionKind,
+      target: row.target,
+      method: row.method,
+      path: row.path,
+      params,
+      editedParams,
+      status: row.status as ApprovalStatus,
+      decisionKind: approvalDecisionKind(row),
+      decision: approvalDecisionKind(row),
+      feedback: row.feedback,
+      remember: row.remember,
+      policyId: row.policyId,
+      policyRevoked,
+      humanTitle: approvalHumanTitle(row, iconKind),
+      humanDescription: approvalHumanDescription(
+        row,
+        effectiveParams,
+        iconKind,
+      ),
+      iconKind,
+      createdAt: new Date(row.createdAt).toISOString(),
+      expiresAt: new Date(row.expiresAt).toISOString(),
+      decidedAt:
+        row.decidedAt !== null ? new Date(row.decidedAt).toISOString() : null,
+    };
   }
 
   onUpdated(listener: (approval: ApprovalDto) => void): () => void {
@@ -137,7 +298,7 @@ export class ApprovalService {
       decidedAt: null,
     };
     this.db.insert(sentinelApprovals).values(row).run();
-    const dto = toDto(row);
+    const dto = this.toDto(row);
     this.emitCreated(dto);
     return dto;
   }
@@ -148,17 +309,39 @@ export class ApprovalService {
       .from(sentinelApprovals)
       .where(eq(sentinelApprovals.id, id))
       .get();
-    return row ? toDto(row) : null;
+    return row ? this.toDto(row) : null;
   }
 
   list(filter: {
-    status?: ApprovalStatus;
+    status?: ApprovalStatus | ApprovalHistoryFilter;
     threadId?: string;
     runId?: string;
   } = {}): ApprovalDto[] {
     const conditions = [];
-    if (filter.status) {
-      conditions.push(eq(sentinelApprovals.status, filter.status));
+    const status = filter.status;
+    if (status && status !== "all") {
+      if (status === "resolved") {
+        conditions.push(ne(sentinelApprovals.status, "pending"));
+      } else if (status === "approved_once") {
+        conditions.push(
+          inArray(sentinelApprovals.status, ["approved", "edited"]),
+          eq(sentinelApprovals.remember, false),
+        );
+      } else if (status === "approved_always") {
+        conditions.push(
+          inArray(sentinelApprovals.status, ["approved", "edited"]),
+          eq(sentinelApprovals.remember, true),
+          isNotNull(sentinelApprovals.policyId),
+        );
+      } else if (status === "approved_task") {
+        conditions.push(
+          inArray(sentinelApprovals.status, ["approved", "edited"]),
+          eq(sentinelApprovals.remember, true),
+          isNull(sentinelApprovals.policyId),
+        );
+      } else {
+        conditions.push(eq(sentinelApprovals.status, status));
+      }
     }
     if (filter.threadId) {
       conditions.push(eq(sentinelApprovals.threadId, filter.threadId));
@@ -172,7 +355,7 @@ export class ApprovalService {
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(sentinelApprovals.createdAt), asc(sentinelApprovals.id))
       .all()
-      .map(toDto);
+      .map((row) => this.toDto(row));
   }
 
   decide(id: string, patch: DecideApprovalPatch): ApprovalDto {

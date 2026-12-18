@@ -13,8 +13,8 @@ export function ModuleView({ meta }: { meta: WorkspaceViewMeta }) {
       </div>
 
       <div className="animate-fade-up relative mx-auto w-full max-w-3xl px-5 pb-12 pt-10 sm:px-8 sm:pt-16">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
-          <Icon className="h-5 w-5" strokeWidth={1.9} />
+        <span className="inline-flex size-12 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+          <Icon className="size-5" strokeWidth={1.9} />
         </span>
         <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
           Workspace
@@ -33,8 +33,8 @@ export function ModuleView({ meta }: { meta: WorkspaceViewMeta }) {
               className="rounded-2xl border border-zinc-200/80 bg-white/70 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
             >
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-950">
-                  <Check className="h-3 w-3" strokeWidth={2.6} />
+                <span className="inline-flex size-5 items-center justify-center rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-950">
+                  <Check className="size-3" strokeWidth={2.6} />
                 </span>
                 <h2 className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
                   {feature.title}

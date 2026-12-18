@@ -3,6 +3,8 @@ import type {
   ApprovalDecisionRequest,
   ApprovalListResponse,
   ApprovalResponse,
+  ApprovalRevokeResponse,
+  ApprovalHistoryFilter,
   ApprovalStatus,
   ActivitiesResponse,
   ArtifactListResponse,
@@ -97,6 +99,9 @@ import type {
   SendMessageResponse,
   SessionResponse,
   SystemActivityResponse,
+  SystemFileContentResponse,
+  SystemFilesListResponse,
+  SystemFileWriteRequest,
   SystemOverviewResponse,
   ThreadListResponse,
   ThreadResponse,
@@ -282,6 +287,31 @@ export const api = {
     return request<SandboxReadFileResult>(
       `/api/sandbox/files/content?${query.toString()}`,
     );
+  },
+  sandboxFileRawUrl: (filePath: string, download = false) => {
+    const query = new URLSearchParams({ path: filePath });
+    if (download) query.set("download", "1");
+    return `/api/sandbox/files/raw?${query.toString()}`;
+  },
+  deleteSandboxFile: (filePath: string) => {
+    const query = new URLSearchParams({ path: filePath });
+    return fetchWithError<void>(`/api/sandbox/files?${query.toString()}`, {
+      method: "DELETE",
+    });
+  },
+  systemFiles: () => request<SystemFilesListResponse>("/api/system-files"),
+  systemFileContent: (filePath: string) => {
+    const query = new URLSearchParams({ path: filePath });
+    return request<SystemFileContentResponse>(
+      `/api/system-files/content?${query.toString()}`,
+    );
+  },
+  saveSystemFileContent: (filePath: string, content: string) => {
+    const body: SystemFileWriteRequest = { path: filePath, content };
+    return request<SystemFileContentResponse>("/api/system-files/content", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
   },
   activities: (params: { threadId?: string; limit?: number } = {}) => {
     const query = new URLSearchParams();
@@ -542,7 +572,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  approvals: (params: { status?: ApprovalStatus; threadId?: string; runId?: string } = {}) => {
+  approvals: (params: { status?: ApprovalStatus | ApprovalHistoryFilter; threadId?: string; runId?: string } = {}) => {
     const query = new URLSearchParams();
     if (params.status) query.set("status", params.status);
     if (params.threadId) query.set("threadId", params.threadId);
@@ -557,6 +587,11 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       },
+    ),
+  revokeApproval: (approvalId: string) =>
+    request<ApprovalRevokeResponse>(
+      `/api/approvals/${encodeURIComponent(approvalId)}/revoke`,
+      { method: "POST" },
     ),
   sentinelPolicies: () =>
     request<PolicyListResponse>("/api/sentinel/policies"),

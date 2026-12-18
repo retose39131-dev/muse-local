@@ -1,4 +1,5 @@
 import type {
+  ApprovalHistoryFilter,
   ApprovalStatus,
   AuditLogEntryDto,
   AuditLogListResponse,
@@ -73,7 +74,7 @@ export class SentinelService {
   }
 
   listApprovals(filter: {
-    status?: ApprovalStatus;
+    status?: ApprovalStatus | ApprovalHistoryFilter;
     threadId?: string;
     runId?: string;
   } = {}): ReturnType<ApprovalService["list"]> {

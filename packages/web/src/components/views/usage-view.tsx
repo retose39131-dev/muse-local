@@ -1,37 +1,16 @@
+import { AlertBanner } from "../ui/alert-banner";
+import { type ReactNode } from "react";
 import {
-  useCallback,
-  useEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  AlertCircle,
-  Check,
   Gauge,
   RefreshCw,
   Save,
   TrendingUp,
 } from "lucide-react";
-import type { UsageOverviewResponse } from "@muse/shared";
-import { ApiError, api } from "../../lib/api";
-import { translateError, useI18n } from "../../lib/i18n";
+import { useUsage } from "../../hooks/use-usage";
+import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-
-interface BudgetDraft {
-  maxStepsPerRun: string;
-  maxCostPerRunUsd: string;
-  dailyBudgetUsd: string;
-  monthlyBudgetUsd: string;
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
 
 function formatUsd(value: number): string {
   if (value === 0) return "$0.00";
@@ -45,15 +24,6 @@ function formatTokens(value: number): string {
 
 function formatPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
-}
-
-function draftFromOverview(overview: UsageOverviewResponse): BudgetDraft {
-  return {
-    maxStepsPerRun: String(overview.budget.maxStepsPerRun),
-    maxCostPerRunUsd: String(overview.budget.maxCostPerRunUsd),
-    dailyBudgetUsd: String(overview.budget.dailyBudgetUsd),
-    monthlyBudgetUsd: String(overview.budget.monthlyBudgetUsd),
-  };
 }
 
 function ProgressCard({
@@ -155,76 +125,21 @@ function ProgressCard({
 
 export function UsageView() {
   const { t } = useI18n();
-  const [overview, setOverview] = useState<UsageOverviewResponse | null>(null);
-  const [draft, setDraft] = useState<BudgetDraft | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const next = await api.usageOverview();
-      setOverview(next);
-      setDraft(draftFromOverview(next));
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const handleSaveBudgets = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!draft || saving) return;
-    const maxStepsPerRun = Number(draft.maxStepsPerRun);
-    const maxCostPerRunUsd = Number(draft.maxCostPerRunUsd);
-    const dailyBudgetUsd = Number(draft.dailyBudgetUsd);
-    const monthlyBudgetUsd = Number(draft.monthlyBudgetUsd);
-    if (
-      !Number.isInteger(maxStepsPerRun) ||
-      maxStepsPerRun < 1 ||
-      !Number.isFinite(maxCostPerRunUsd) ||
-      maxCostPerRunUsd < 0 ||
-      !Number.isFinite(dailyBudgetUsd) ||
-      dailyBudgetUsd < 0 ||
-      !Number.isFinite(monthlyBudgetUsd) ||
-      monthlyBudgetUsd < 0
-    ) {
-      setNotice({
-        kind: "error",
-        text: t("Enter valid positive thresholds for steps and non-negative USD budgets."),
-      });
-      return;
-    }
-    setSaving(true);
-    setNotice(null);
-    try {
-      await api.updateUsageBudgets({
-        maxStepsPerRun,
-        maxCostPerRunUsd,
-        dailyBudgetUsd,
-        monthlyBudgetUsd,
-      });
-      await load();
-      setNotice({ kind: "ok", text: t("Budget thresholds saved.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const {
+    overview,
+    draft,
+    setDraft,
+    loading,
+    saving,
+    notice,
+    load,
+    handleSaveBudgets,
+  } = useUsage();
 
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-16 text-sm text-zinc-500 sm:px-8 dark:text-zinc-400">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
+        <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
         {t("Loading usage and budgets…")}
       </div>
     );
@@ -264,24 +179,10 @@ export function UsageView() {
         </p>
 
         {notice ? (
-          <div
-            role={notice.kind === "error" ? "alert" : "status"}
-            data-testid="usage-notice"
-            className={cn(
-              "mt-5 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[13px] leading-5",
-              notice.kind === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
-          >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            )}
-            <span>{t(notice.text)}</span>
-          </div>
-        ) : null}
+        <AlertBanner tone={notice.kind} testId="usage-notice">
+          {t(notice.text)}
+        </AlertBanner>
+      ) : null}
 
         <section className="mt-8 grid gap-3 sm:grid-cols-2" aria-label={t("Budget progress")}>
           <ProgressCard
@@ -316,7 +217,7 @@ export function UsageView() {
         >
           <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
-              <TrendingUp className="h-3.5 w-3.5" />
+              <TrendingUp className="size-3.5" />
               {t("Estimated spend")}
             </div>
             <p className="mt-2 font-mono text-[20px] font-semibold text-zinc-950 dark:text-white">
@@ -351,7 +252,7 @@ export function UsageView() {
 
         <section className="mt-9" aria-labelledby="budget-settings-heading">
           <div className="flex items-center gap-2">
-            <Gauge className="h-4 w-4 text-zinc-400" />
+            <Gauge className="size-4 text-zinc-400" />
             <h2
               id="budget-settings-heading"
               className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
@@ -438,9 +339,9 @@ export function UsageView() {
                 className="h-9 rounded-xl px-3.5"
               >
                 {saving ? (
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 ) : (
-                  <Save className="h-3.5 w-3.5" />
+                  <Save className="size-3.5" />
                 )}
                 {t("Save thresholds")}
               </Button>
@@ -452,7 +353,7 @@ export function UsageView() {
                 onClick={() => void load()}
                 className="h-9 rounded-xl px-3.5"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="size-3.5" />
                 {t("Refresh")}
               </Button>
               <span className="text-[11.5px] text-zinc-400 dark:text-zinc-500">

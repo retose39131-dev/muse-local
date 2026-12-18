@@ -6,6 +6,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
   ARTIFACT_KINDS,
+  APPROVAL_HISTORY_FILTERS,
   APPROVAL_STATUSES,
   approvalDecisionRequestSchema,
   assistantProfileUpdateRequestSchema,
@@ -47,10 +48,12 @@ import {
   pushSubscriptionUpdateRequestSchema,
   routineCreateRequestSchema,
   routineUpdateRequestSchema,
+  sandboxFileWriteRequestSchema,
   sandboxResetRequestSchema,
   sendMessageRequestSchema,
   SERVICE_NAMES,
   setupRequestSchema,
+  systemFileWriteRequestSchema,
   standInTokenCreateRequestSchema,
   SESSION_COOKIE_NAME,
   threadArchiveFilterSchema,
@@ -62,8 +65,10 @@ import {
   type ApiErrorBody,
   type ActiveRunSummary,
   type ActivitiesResponse,
+  type ApprovalHistoryFilter,
   type ApprovalListResponse,
   type ApprovalResponse,
+  type ApprovalRevokeResponse,
   type ApprovalStatus,
   type ArtifactDto,
   type AssistantProfileResponse,
@@ -117,6 +122,7 @@ import {
   type RoutineResponse,
   type RoutineRunResponse,
   type RunDetailResponse,
+  type SandboxFileContentResponse,
   type SandboxReachability,
   type SandboxResetResponse,
   type SendMessageResponse,
@@ -124,6 +130,8 @@ import {
   type StandInTokenListResponse,
   type StandInTokenResponse,
   type SystemActivityResponse,
+  type SystemFileContentResponse,
+  type SystemFilesListResponse,
   type SystemOverviewResponse,
   type ThreadListResponse,
   type ThreadResponse,
@@ -161,6 +169,7 @@ import { createGoogleConnectorTools } from "./connectors/tools.js";
 import type { GoogleWorkspaceEndpoints } from "./connectors/google-api.js";
 import { openDatabase, type MuseDatabase } from "./db/client.js";
 import { AppError } from "./errors.js";
+import { HeartbeatService } from "./heartbeat/service.js";
 import { serveWebDist } from "./http/static.js";
 import { CloudLlmGateway, type LlmGateway } from "./llm/gateway.js";
 import { ModelSettingsService } from "./llm/settings.js";
@@ -187,6 +196,12 @@ import {
 import { SentinelService } from "./sentinel/service.js";
 import { UsageService } from "./usage/service.js";
 import { Vault } from "./vault/vault.js";
+import {
+  contentTypeForMime,
+  detectFileKind,
+  readSandboxFileBytes,
+} from "./sandbox/files.js";
+import { SystemFilesService } from "./system-files/service.js";
 
 type MuseAppEnv = {
   Variables: {
@@ -231,6 +246,8 @@ export interface CreateControlPlaneOptions {
   sandboxVncPort?: number;
   notificationFetchTimeoutMs?: number;
   routineSweepIntervalMs?: number;
+  heartbeatIntervalMs?: number;
+  heartbeatSweepIntervalMs?: number;
   mcpRestartDelayMs?: number;
   mcpMaxRestarts?: number;
   mcpRequestTimeoutMs?: number;
@@ -263,6 +280,8 @@ export interface ControlPlane {
   mcp: McpConnectorService;
   assistant: AssistantService;
   goals: GoalService;
+  systemFiles: SystemFilesService;
+  heartbeat: HeartbeatService;
   close: () => void;
 }
 
@@ -528,6 +547,13 @@ export function createControlPlane(
     startWarming: true,
   });
   assistant.markReady();
+  const systemFiles = new SystemFilesService({
+    db: handle.db,
+    clock,
+    sandboxClient,
+    assistant,
+    memory,
+  });
   const chat = new ChatOrchestrator({
     db: handle.db,
     clock,
@@ -543,6 +569,7 @@ export function createControlPlane(
     notifications,
     artifacts,
     soulProvider: () => assistant.getSoulMarkdown(),
+    systemFilesProvider: () => systemFiles.getPromptFiles(),
     approvalTimeoutMs: options.approvalTimeoutMs,
     approvalSweepIntervalMs: options.approvalSweepIntervalMs,
   });
@@ -561,6 +588,17 @@ export function createControlPlane(
     if (!tools.get(tool.name)) tools.register(tool);
   }
   const goals = new GoalService({ db: handle.db, clock });
+  const heartbeat = new HeartbeatService({
+    clock,
+    systemFiles,
+    orchestrator: chat,
+    ...(options.heartbeatIntervalMs !== undefined
+      ? { intervalMs: options.heartbeatIntervalMs }
+      : {}),
+    ...(options.heartbeatSweepIntervalMs !== undefined
+      ? { sweepIntervalMs: options.heartbeatSweepIntervalMs }
+      : {}),
+  });
   const version = options.version ?? CONTROL_PLANE_VERSION;
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();
@@ -872,10 +910,135 @@ export function createControlPlane(
       return apiError(c, 503, "SANDBOX_NOT_CONFIGURED", "Sandbox is not configured");
     }
     try {
-      const result = await sandboxClient.readFile(filePath);
+      const file = await readSandboxFileBytes(sandboxClient, filePath);
+      const detected = detectFileKind(file.path, file.bytes);
+      const body: SandboxFileContentResponse = {
+        path: file.path,
+        isBinary: detected.isBinary,
+        mimeType: detected.mimeType,
+        size: file.size,
+        truncated: file.truncated,
+        ...(detected.isBinary
+          ? {}
+          : { content: file.bytes.toString("utf8") }),
+      };
+      return c.json(body, 200);
+    } catch (error) {
+      return mapSandboxError(c, error);
+    }
+  });
+
+  app.get("/api/sandbox/files/raw", async (c) => {
+    const filePath = c.req.query("path")?.trim() || "";
+    if (!filePath) {
+      return apiError(c, 400, "VALIDATION_ERROR", "Path is required");
+    }
+    if (!sandboxClient.isConfigured()) {
+      return apiError(c, 503, "SANDBOX_NOT_CONFIGURED", "Sandbox is not configured");
+    }
+    try {
+      const file = await readSandboxFileBytes(sandboxClient, filePath);
+      const detected = detectFileKind(file.path, file.bytes);
+      const fileName = file.path.split("/").pop() || "file";
+      const headerSafeName = fileName.replace(/[^A-Za-z0-9._-]+/g, "_");
+      const download = ["1", "true"].includes(
+        (c.req.query("download") ?? "").toLowerCase(),
+      );
+      return c.body(new Uint8Array(file.bytes), 200, {
+        "content-type": contentTypeForMime(detected.mimeType),
+        "content-length": String(file.bytes.byteLength),
+        "content-disposition": `${download ? "attachment" : "inline"}; filename="${headerSafeName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        "cache-control": "no-store",
+      });
+    } catch (error) {
+      return mapSandboxError(c, error);
+    }
+  });
+
+  app.put("/api/sandbox/files/content", async (c) => {
+    const parsed = await readValidatedBody(c, sandboxFileWriteRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    if (!sandboxClient.isConfigured()) {
+      return apiError(c, 503, "SANDBOX_NOT_CONFIGURED", "Sandbox is not configured");
+    }
+    try {
+      const result = await sandboxClient.writeFile(
+        parsed.data.path,
+        parsed.data.content,
+      );
       return c.json(result, 200);
     } catch (error) {
       return mapSandboxError(c, error);
+    }
+  });
+
+  app.delete("/api/sandbox/files", async (c) => {
+    const filePath = c.req.query("path")?.trim() || "";
+    if (!filePath) {
+      return apiError(c, 400, "VALIDATION_ERROR", "Path is required");
+    }
+    if (!sandboxClient.isConfigured()) {
+      return apiError(c, 503, "SANDBOX_NOT_CONFIGURED", "Sandbox is not configured");
+    }
+    if (!sandboxClient.deleteFile) {
+      return apiError(
+        c,
+        503,
+        "SANDBOX_DELETE_UNSUPPORTED",
+        "Sandbox does not support deleting files",
+      );
+    }
+    try {
+      await sandboxClient.deleteFile(filePath);
+      return c.body(null, 204);
+    } catch (error) {
+      return mapSandboxError(c, error);
+    }
+  });
+
+  app.get("/api/system-files", async (c) => {
+    try {
+      const body: SystemFilesListResponse = await systemFiles.list();
+      return c.json(body, 200);
+    } catch (error) {
+      if (error instanceof SandboxRpcError) {
+        return mapSandboxError(c, error);
+      }
+      throw error;
+    }
+  });
+
+  app.get("/api/system-files/content", async (c) => {
+    const filePath = c.req.query("path")?.trim() || "";
+    if (!filePath) {
+      return apiError(c, 400, "VALIDATION_ERROR", "Path is required");
+    }
+    try {
+      const body: SystemFileContentResponse =
+        await systemFiles.getContent(filePath);
+      return c.json(body, 200);
+    } catch (error) {
+      if (error instanceof SandboxRpcError) {
+        return mapSandboxError(c, error);
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/system-files/content", async (c) => {
+    const parsed = await readValidatedBody(c, systemFileWriteRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    try {
+      const body: SystemFileContentResponse = await systemFiles.saveContent(
+        parsed.data.path,
+        parsed.data.content,
+      );
+      return c.json(body, 200);
+    } catch (error) {
+      if (error instanceof SandboxRpcError) {
+        return mapSandboxError(c, error);
+      }
+      throw error;
     }
   });
 
@@ -1032,6 +1195,7 @@ export function createControlPlane(
     const body: AssistantSoulResponse = assistant.updateSoul(
       parsed.data.soulMarkdown,
     );
+    systemFiles.syncSoulFromAssistant();
     return c.json(body, 200);
   });
 
@@ -1695,9 +1859,13 @@ export function createControlPlane(
 
   app.get("/api/approvals", (c) => {
     const statusRaw = c.req.query("status");
-    let status: ApprovalStatus | undefined;
+    let status: ApprovalStatus | ApprovalHistoryFilter | undefined;
     if (statusRaw) {
-      if (!(APPROVAL_STATUSES as readonly string[]).includes(statusRaw)) {
+      const allowed = new Set<string>([
+        ...APPROVAL_HISTORY_FILTERS,
+        ...APPROVAL_STATUSES,
+      ]);
+      if (!allowed.has(statusRaw)) {
         return apiError(
           c,
           400,
@@ -1705,7 +1873,7 @@ export function createControlPlane(
           `Unsupported approval status: ${statusRaw}`,
         );
       }
-      status = statusRaw as ApprovalStatus;
+      status = statusRaw as ApprovalStatus | ApprovalHistoryFilter;
     }
     const body: ApprovalListResponse = {
       approvals: sentinel.listApprovals({
@@ -1734,6 +1902,13 @@ export function createControlPlane(
       parsed.data,
     );
     const body: ApprovalResponse = { approval };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/approvals/:approvalId/revoke", (c) => {
+    const body: ApprovalRevokeResponse = chat.revokeApprovalPolicy(
+      c.req.param("approvalId"),
+    );
     return c.json(body, 200);
   });
 
@@ -2363,7 +2538,10 @@ export function createControlPlane(
     mcp,
     assistant,
     goals,
+    systemFiles,
+    heartbeat,
     close: () => {
+      heartbeat.close();
       routines.close();
       chat.close();
       memory.close();

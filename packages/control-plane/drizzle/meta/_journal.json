@@ -120,6 +120,13 @@
       "when": 1797538190971,
       "tag": "0016_pretty_marvex",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797570261611,
+      "tag": "0017_perfect_tarot",
+      "breakpoints": true
     }
   ]
 }

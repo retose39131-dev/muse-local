@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type RFBType from "@novnc/novnc";
 import {
   Globe,
   Hand,
   Keyboard,
   Maximize2,
-  Minimize2,
   Monitor,
   X,
 } from "lucide-react";
 import type { BrowserStateDto } from "@muse/shared";
+import { useLiveBrowser } from "../../hooks/use-live-browser";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -26,8 +24,6 @@ interface LiveBrowserPanelProps {
   onRelease: () => Promise<boolean>;
 }
 
-type VncStatus = "connecting" | "connected" | "disconnected";
-
 export function LiveBrowserPanel({
   browser,
   modal,
@@ -40,82 +36,15 @@ export function LiveBrowserPanel({
   onRelease,
 }: LiveBrowserPanelProps) {
   const { t } = useI18n();
-  const targetRef = useRef<HTMLDivElement>(null);
-  const rfbRef = useRef<RFBType | null>(null);
-  const [vncStatus, setVncStatus] = useState<VncStatus>("connecting");
-  const [reconnectNonce, setReconnectNonce] = useState(0);
-  const [imeText, setImeText] = useState("");
-  const locked = browser?.takeoverLocked ?? false;
-  const vncPath = browser?.vncPath ?? "/api/browser/vnc";
-
-  useEffect(() => {
-    const target = targetRef.current;
-    if (!target) return;
-    let cancelled = false;
-    setVncStatus("connecting");
-    target.innerHTML = "";
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const url = `${protocol}://${window.location.host}${vncPath}`;
-
-    void import("@novnc/novnc")
-      .then(({ default: RFB }) => {
-        if (cancelled) return;
-        const rfb = new RFB(target, url, {
-          credentials: {},
-          wsProtocols: ["binary"],
-        });
-        rfb.viewOnly = !locked;
-        rfb.scaleViewport = true;
-        rfb.resizeSession = false;
-        rfb.focusOnClick = true;
-        rfb.addEventListener("connect", () => {
-          if (!cancelled) setVncStatus("connected");
-        });
-        rfb.addEventListener("disconnect", () => {
-          if (!cancelled) setVncStatus("disconnected");
-        });
-        rfb.addEventListener("securityfailure", () => {
-          if (!cancelled) setVncStatus("disconnected");
-        });
-        rfbRef.current = rfb;
-      })
-      .catch(() => {
-        if (!cancelled) setVncStatus("disconnected");
-      });
-
-    return () => {
-      cancelled = true;
-      const rfb = rfbRef.current;
-      rfbRef.current = null;
-      if (rfb) {
-        try {
-          rfb.disconnect();
-        } catch {
-          // Ignore disconnect failures while unmounting.
-        }
-      }
-    };
-    // Reconnect only when the panel path or explicit retry changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vncPath, reconnectNonce]);
-
-  useEffect(() => {
-    if (rfbRef.current) {
-      rfbRef.current.viewOnly = !locked;
-    }
-  }, [locked]);
-
-  const handleImeSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const text = imeText.trim();
-    if (!text || !locked) return;
-    try {
-      rfbRef.current?.clipboardPasteFrom(text);
-      setImeText("");
-    } catch {
-      // Ignore clipboard relay failures if VNC is still connecting.
-    }
-  };
+  const {
+    targetRef,
+    vncStatus,
+    locked,
+    imeText,
+    setImeText,
+    handleImeSubmit,
+    reconnect,
+  } = useLiveBrowser(browser);
 
   return (
     <aside
@@ -125,7 +54,7 @@ export function LiveBrowserPanel({
       data-vnc-status={vncStatus}
       aria-label={t("Live Browser")}
       className={cn(
-        "flex flex-col overflow-hidden border-[#e8eaed] bg-white/95 text-[#111827] backdrop-blur-xl dark:border-white/[0.08] dark:bg-zinc-950/95 dark:text-zinc-50",
+        "flex flex-col overflow-hidden border-[#e8eaed] bg-white/95 text-[var(--text-primary)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-zinc-950/95 dark:text-zinc-50",
         embedded
           ? "relative h-[340px] w-full"
           : cn(
@@ -136,13 +65,13 @@ export function LiveBrowserPanel({
             ),
       )}
     >
-      <header className="flex shrink-0 items-start gap-2 border-b border-[#eceef1] px-3.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] dark:border-white/[0.07]">
-        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#111827] text-white dark:bg-white dark:text-zinc-950">
-          <Monitor className="h-3.5 w-3.5" />
+      <header className="flex shrink-0 items-start gap-2 border-b border-[var(--fill-divider)] px-3.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] dark:border-white/[0.07]">
+        <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--text-primary)] text-white dark:bg-white dark:text-zinc-950">
+          <Monitor className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-[13px] font-semibold text-[#111827] dark:text-white">
+            <h3 className="text-[13px] font-semibold text-[var(--text-primary)] dark:text-white">
               {t("Live Browser")}
             </h3>
             <span
@@ -156,7 +85,7 @@ export function LiveBrowserPanel({
             >
               <span
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full",
+                  "size-1.5 rounded-full",
                   locked ? "bg-amber-500" : "bg-emerald-500",
                 )}
               />
@@ -174,28 +103,26 @@ export function LiveBrowserPanel({
             className="mt-0.5 flex items-center gap-1 truncate font-mono text-[10.5px] text-zinc-400 dark:text-zinc-500"
             title={browser?.url || ""}
           >
-            <Globe className="h-3 w-3 shrink-0" />
+            <Globe className="size-3 shrink-0" />
             <span className="truncate">{browser?.url || "about:blank"}</span>
           </p>
         </div>
         {!embedded ? (
           <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              data-testid="browser-toggle-modal"
-              aria-label={modal ? t("Dock browser panel") : t("Expand browser panel")}
-              title={modal ? t("Dock browser panel") : t("Expand browser panel")}
-              onClick={onToggleModal}
-              className="h-7 w-7 rounded-lg"
-            >
-              {modal ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-            </Button>
+            {!modal ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                data-testid="browser-toggle-modal"
+                aria-label={t("Expand browser panel")}
+                title={t("Expand browser panel")}
+                onClick={onToggleModal}
+                className="size-7 rounded-lg"
+              >
+                <Maximize2 className="size-3.5" />
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -204,9 +131,9 @@ export function LiveBrowserPanel({
               aria-label={t("Hide browser panel")}
               title={t("Hide browser panel")}
               onClick={onClose}
-              className="h-7 w-7 rounded-lg"
+              className="size-7 rounded-lg"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="size-3.5" />
             </Button>
           </div>
         ) : null}
@@ -216,7 +143,7 @@ export function LiveBrowserPanel({
         <div
           ref={targetRef}
           data-testid="browser-vnc-viewport"
-          className="h-full w-full"
+          className="size-full"
         />
         {vncStatus !== "connected" ? (
           <div
@@ -226,19 +153,19 @@ export function LiveBrowserPanel({
           >
             {vncStatus === "connecting" ? (
               <>
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-100" />
+                <span className="size-4 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-100" />
                 {t("Connecting to Sandbox live display…")}
               </>
             ) : (
               <>
-                <Monitor className="h-5 w-5 text-zinc-500" />
+                <Monitor className="size-5 text-zinc-500" />
                 <span>{t("Live VNC stream is not available right now.")}</span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   data-testid="browser-vnc-retry"
-                  onClick={() => setReconnectNonce((value) => value + 1)}
+                  onClick={reconnect}
                   className="border-white/15 bg-white/5 text-zinc-100 hover:bg-white/10"
                 >
                   {t("Reconnect")}
@@ -255,7 +182,7 @@ export function LiveBrowserPanel({
           data-testid="browser-ime-form"
           className="flex shrink-0 items-center gap-1.5 border-t border-amber-200/70 bg-amber-50/70 px-3 py-2 dark:border-white/[0.07] dark:bg-amber-500/[0.06]"
         >
-          <Keyboard className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+          <Keyboard className="size-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
           <label htmlFor="browser-ime-input" className="sr-only">
             {t("Text to paste into the remote browser (supports IME)")}
           </label>
@@ -282,7 +209,7 @@ export function LiveBrowserPanel({
         </form>
       ) : null}
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[#eceef1] px-3.5 py-2.5 dark:border-white/[0.07]">
+      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--fill-divider)] px-3.5 py-2.5 dark:border-white/[0.07]">
         {locked ? (
           <Button
             type="button"
@@ -291,7 +218,7 @@ export function LiveBrowserPanel({
             onClick={() => void onRelease()}
             className="h-8 rounded-lg px-3 text-xs"
           >
-            <Hand className="h-3.5 w-3.5" />
+            <Hand className="size-3.5" />
             {t("Hand back to Muse")}
           </Button>
         ) : (
@@ -303,7 +230,7 @@ export function LiveBrowserPanel({
             onClick={() => void onTakeover()}
             className="h-8 rounded-lg px-3 text-xs"
           >
-            <Hand className="h-3.5 w-3.5" />
+            <Hand className="size-3.5" />
             {t("Takeover")}
           </Button>
         )}

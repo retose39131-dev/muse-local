@@ -1,0 +1,11 @@
+你是并行调研子代理 4（产品内部功能、多端形态、定价与官方帮助调研员）。
+由于 muse.ai 需要登录 Meta/Muse 账号才能进入应用内部，你的任务是通过 Meta Help Center 官方帮助文档、应用商店页面（App Store / macOS / Chrome 扩展）、官方发布公告以及可验证的高质量一手/社区引用资料，调研 Muse 登录后真正的产品内页面、功能模块、支持的应用集成与订阅定价。
+
+请重点使用 web_search / fetch_content / get_search_content 调研：
+1. Meta Help Center 上关于 Muse 的全部官方帮助文章（如 https://www.meta.com/help/subscriptions/1021145227643680/ 及相关 help 页面，搜索 site:meta.com/help muse）
+2. Muse 客户端形态：iOS/Android App、macOS 桌面端、Web（muse.ai）、WhatsApp 集成、Chrome 扩展（如有）
+3. 登录后的产品内核心界面与功能模块：对话（Main chat / 侧边任务 / 语音模式）、云电脑/浏览器接管（Live VM / Takeover）、连接器（Gmail、Calendar、Instagram 等具体列表）、记忆与目标（Goals / Memory / Proactive routines）、文件/Artifact、审批与审计日志
+4. 免费额度、付费订阅层级、价格、支持地区与准入条件
+5. 如参考社区整理（如 github.com/iamaanahmad/everything-muse），请顺藤摸瓜核实其指向的官方一手链接，并明确区分“官方一手确认”与“社区/媒体观察”。
+
+完成后直接用 write 工具写入 /Users/whethertsmile/Documents/muse-local/.scratch/muse-ai-research/notes/04-in-app-features-and-pricing.md 并给出简短总结。

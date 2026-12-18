@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { AlertBanner } from "../ui/alert-banner";
+import { EmptyState } from "../ui/empty-state";
+import { Textarea } from "../ui/textarea";
+import { Select } from "../ui/select";
 import {
-  AlertCircle,
   Check,
   Clock,
   Pause,
@@ -12,23 +14,15 @@ import {
   X,
 } from "lucide-react";
 import {
-  DEFAULT_ROUTINE_FAILURE_THRESHOLD,
   ROUTINE_PAUSE_REASONS,
-  type RoutineDto,
   type RoutinePauseReason,
   type ThreadDto,
 } from "@muse/shared";
-import { ApiError, api } from "../../lib/api";
-import {  translateError, useI18n, localeCode  } from "../../lib/i18n";
+import { useRoutines } from "../../hooks/use-routines";
+import { translateError, useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
 
 function formatTimestamp(iso: string | null): string {
   if (!iso) return translateError("Never");
@@ -60,259 +54,47 @@ function isPauseReason(value: string): value is RoutinePauseReason {
 
 export function RoutinesView() {
   const { t } = useI18n();
-  const [routines, setRoutines] = useState<RoutineDto[]>([]);
-  const [threads, setThreads] = useState<ThreadDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-
-  const [name, setName] = useState("");
-  const [cronExpression, setCronExpression] = useState("0 8 * * *");
-  const [instruction, setInstruction] = useState("");
-  const [threadId, setThreadId] = useState("main");
-  const [failureThreshold, setFailureThreshold] = useState(
-    String(DEFAULT_ROUTINE_FAILURE_THRESHOLD),
-  );
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editCron, setEditCron] = useState("");
-  const [editInstruction, setEditInstruction] = useState("");
-  const [editThreadId, setEditThreadId] = useState("main");
-  const [editThreshold, setEditThreshold] = useState(
-    String(DEFAULT_ROUTINE_FAILURE_THRESHOLD),
-  );
-
-  const load = useCallback(async () => {
-    try {
-      const [routineResult, threadResult] = await Promise.all([
-        api.routines(),
-        api.threads({ archived: "all" }),
-      ]);
-      setRoutines(routineResult.routines);
-      setThreads(threadResult.threads);
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const threadOptions = useMemo(() => {
-    const main = threads.find((thread) => thread.id === "main");
-    const rest = threads.filter((thread) => thread.id !== "main");
-    return main ? [main, ...rest] : rest;
-  }, [threads]);
-
-  const resetCreate = () => {
-    setName("");
-    setCronExpression("0 8 * * *");
-    setInstruction("");
-    setThreadId("main");
-    setFailureThreshold(String(DEFAULT_ROUTINE_FAILURE_THRESHOLD));
-  };
-
-  const parseThreshold = (raw: string): number => {
-    const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > 50) return NaN;
-    return value;
-  };
-
-  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    const trimmedName = name.trim();
-    const trimmedCron = cronExpression.trim();
-    const trimmedInstruction = instruction.trim();
-    if (!trimmedName || !trimmedCron || !trimmedInstruction) {
-      setNotice({
-        kind: "error",
-        text: t("Name, Cron expression and instruction are required."),
-      });
-      return;
-    }
-    const threshold = parseThreshold(failureThreshold);
-    if (Number.isNaN(threshold)) {
-      setNotice({
-        kind: "error",
-        text: t("Failure threshold must be an integer between 1 and 50."),
-      });
-      return;
-    }
-    setBusy("create");
-    setNotice(null);
-    try {
-      const result = await api.createRoutine({
-        name: trimmedName,
-        cronExpression: trimmedCron,
-        instruction: trimmedInstruction,
-        threadId,
-        failureThreshold: threshold,
-      });
-      setRoutines((current) => [result.routine, ...current]);
-      resetCreate();
-      setNotice({ kind: "ok", text: t("Routine scheduled.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const beginEdit = (routine: RoutineDto) => {
-    setEditingId(routine.id);
-    setEditName(routine.name);
-    setEditCron(routine.cronExpression);
-    setEditInstruction(routine.instruction);
-    setEditThreadId(routine.threadId);
-    setEditThreshold(String(routine.failureThreshold));
-    setNotice(null);
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditName("");
-    setEditCron("");
-    setEditInstruction("");
-  };
-
-  const handleSaveEdit = async (routineId: string) => {
-    if (busy) return;
-    const trimmedName = editName.trim();
-    const trimmedCron = editCron.trim();
-    const trimmedInstruction = editInstruction.trim();
-    if (!trimmedName || !trimmedCron || !trimmedInstruction) {
-      setNotice({
-        kind: "error",
-        text: t("Name, Cron expression and instruction are required."),
-      });
-      return;
-    }
-    const threshold = parseThreshold(editThreshold);
-    if (Number.isNaN(threshold)) {
-      setNotice({
-        kind: "error",
-        text: t("Failure threshold must be an integer between 1 and 50."),
-      });
-      return;
-    }
-    setBusy(`edit-${routineId}`);
-    setNotice(null);
-    try {
-      const result = await api.updateRoutine(routineId, {
-        name: trimmedName,
-        cronExpression: trimmedCron,
-        instruction: trimmedInstruction,
-        threadId: editThreadId,
-        failureThreshold: threshold,
-      });
-      setRoutines((current) =>
-        current.map((item) =>
-          item.id === routineId ? result.routine : item,
-        ),
-      );
-      cancelEdit();
-      setNotice({ kind: "ok", text: t("Routine updated.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleToggleEnabled = async (routine: RoutineDto) => {
-    if (busy) return;
-    setBusy(routine.id);
-    setNotice(null);
-    try {
-      const result = routine.enabled
-        ? await api.pauseRoutine(routine.id)
-        : await api.enableRoutine(routine.id);
-      setRoutines((current) =>
-        current.map((item) =>
-          item.id === routine.id ? result.routine : item,
-        ),
-      );
-      setNotice({
-        kind: "ok",
-        text: t(
-          result.routine.enabled
-            ? "Routine enabled and rescheduled."
-            : "Routine paused.",
-        ),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleRunNow = async (routine: RoutineDto) => {
-    if (busy) return;
-    setBusy(`run-${routine.id}`);
-    setNotice(null);
-    try {
-      const result = await api.runRoutineNow(routine.id);
-      setRoutines((current) =>
-        current.map((item) =>
-          item.id === routine.id ? result.routine : item,
-        ),
-      );
-      setNotice({
-        kind: "ok",
-        text: t("Test Run started in the target Thread."),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleDelete = async (routine: RoutineDto) => {
-    if (busy) return;
-    setBusy(`delete-${routine.id}`);
-    setNotice(null);
-    try {
-      await api.deleteRoutine(routine.id);
-      setRoutines((current) =>
-        current.filter((item) => item.id !== routine.id),
-      );
-      if (editingId === routine.id) cancelEdit();
-      setNotice({ kind: "ok", text: t("Routine deleted.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleRefresh = async () => {
-    if (busy) return;
-    setBusy("refresh");
-    setNotice(null);
-    try {
-      await load();
-      setNotice({ kind: "ok", text: t("Routines refreshed.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(null);
-    }
-  };
+  const {
+    routines,
+    threadOptions,
+    loading,
+    busy,
+    notice,
+    name,
+    setName,
+    cronExpression,
+    setCronExpression,
+    instruction,
+    setInstruction,
+    threadId,
+    setThreadId,
+    failureThreshold,
+    setFailureThreshold,
+    editingId,
+    editName,
+    setEditName,
+    editCron,
+    setEditCron,
+    editInstruction,
+    setEditInstruction,
+    editThreadId,
+    setEditThreadId,
+    editThreshold,
+    setEditThreshold,
+    beginEdit,
+    cancelEdit,
+    handleCreate,
+    handleSaveEdit,
+    handleToggleEnabled,
+    handleRunNow,
+    handleDelete,
+    handleRefresh,
+  } = useRoutines();
 
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-zinc-500 sm:px-8 dark:text-zinc-400">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
+        <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
         {t("Loading Routines…")}
       </div>
     );
@@ -330,8 +112,8 @@ export function RoutinesView() {
       <div className="animate-fade-up relative mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
-              <Clock className="h-5 w-5" strokeWidth={1.9} />
+            <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+              <Clock className="size-5" strokeWidth={1.9} />
             </span>
             <h1 className="mt-4 text-[30px] font-semibold tracking-[-0.035em] text-zinc-950 sm:text-[36px] dark:text-white">
               {t("Routines")}
@@ -349,31 +131,17 @@ export function RoutinesView() {
             disabled={busy === "refresh"}
           >
             <RefreshCw
-              className={cn("h-4 w-4", busy === "refresh" && "animate-spin")}
+              className={cn("size-4", busy === "refresh" && "animate-spin")}
             />
             {t("Refresh")}
           </Button>
         </div>
 
         {notice ? (
-          <div
-            role={notice.kind === "error" ? "alert" : "status"}
-            data-testid="routine-notice"
-            className={cn(
-              "mt-5 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[13px] leading-5",
-              notice.kind === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "border-red-200 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300",
-            )}
-          >
-            {notice.kind === "ok" ? (
-              <Check className="mt-0.5 h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            )}
-            <span>{t(notice.text)}</span>
-          </div>
-        ) : null}
+        <AlertBanner tone={notice.kind} testId="routine-notice">
+          {t(notice.text)}
+        </AlertBanner>
+      ) : null}
 
         <section className="mt-8">
           <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
@@ -407,7 +175,7 @@ export function RoutinesView() {
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
                 {t("Target Thread")}
-                <select
+                <Select
                   data-testid="routine-thread-select"
                   value={threadId}
                   onChange={(event) => setThreadId(event.target.value)}
@@ -422,7 +190,7 @@ export function RoutinesView() {
                       </option>
                     ))
                   )}
-                </select>
+                </Select>
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
                 {t("Pause after failures")}
@@ -438,7 +206,7 @@ export function RoutinesView() {
             </div>
             <label className="mt-3 flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
               {t("Instruction")}
-              <textarea
+              <Textarea
                 data-testid="routine-instruction-input"
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
@@ -454,7 +222,7 @@ export function RoutinesView() {
                 data-testid="routine-submit"
                 disabled={busy === "create"}
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="size-4" />
                 {t(busy === "create" ? "Scheduling…" : "Create Routine")}
               </Button>
             </div>
@@ -468,14 +236,15 @@ export function RoutinesView() {
             </h2>
           </div>
           {routines.length === 0 ? (
-            <p
-              data-testid="routines-empty"
-              className="mt-3 rounded-2xl border border-dashed border-zinc-300/80 bg-zinc-50/60 px-4 py-5 text-[13px] text-zinc-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-zinc-400"
-            >
-              {t("No Routines yet. Create one above or ask Muse in chat to watch something on a schedule.")}
-            </p>
+            <EmptyState
+              testId="routines-empty"
+              className="mt-3"
+              description={t(
+                "No Routines yet. Create one above or ask Muse in chat to watch something on a schedule.",
+              )}
+            />
           ) : (
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 flex flex-col gap-3">
               {routines.map((routine) => {
                 const editing = editingId === routine.id;
                 const routineBusy =
@@ -496,7 +265,7 @@ export function RoutinesView() {
                     className="rounded-2xl border border-zinc-200/80 bg-white/80 p-4 shadow-[0_1px_0_rgba(255,255,255,0.8)_inset] backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
                   >
                     {editing ? (
-                      <div className="space-y-3">
+                      <div className="flex flex-col gap-3">
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Input
                             data-testid="routine-edit-name-input"
@@ -508,7 +277,7 @@ export function RoutinesView() {
                             value={editCron}
                             onChange={(event) => setEditCron(event.target.value)}
                           />
-                          <select
+                          <Select
                             data-testid="routine-edit-thread-select"
                             value={editThreadId}
                             onChange={(event) =>
@@ -521,7 +290,7 @@ export function RoutinesView() {
                                 {threadLabel(thread)}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           <Input
                             data-testid="routine-edit-threshold-input"
                             type="number"
@@ -533,7 +302,7 @@ export function RoutinesView() {
                             }
                           />
                         </div>
-                        <textarea
+                        <Textarea
                           data-testid="routine-edit-instruction-input"
                           value={editInstruction}
                           onChange={(event) =>
@@ -551,7 +320,7 @@ export function RoutinesView() {
                             onClick={cancelEdit}
                             disabled={routineBusy}
                           >
-                            <X className="h-4 w-4" />
+                            <X className="size-4" />
                             {t("Cancel")}
                           </Button>
                           <Button
@@ -561,7 +330,7 @@ export function RoutinesView() {
                             onClick={() => void handleSaveEdit(routine.id)}
                             disabled={routineBusy}
                           >
-                            <Check className="h-4 w-4" />
+                            <Check className="size-4" />
                             {t("Save")}
                           </Button>
                         </div>
@@ -607,7 +376,7 @@ export function RoutinesView() {
                               onClick={() => void handleRunNow(routine)}
                               disabled={routineBusy}
                             >
-                              <Play className="h-3.5 w-3.5" />
+                              <Play className="size-3.5" />
                               {t("Run now")}
                             </Button>
                             <Button
@@ -623,9 +392,9 @@ export function RoutinesView() {
                               disabled={routineBusy}
                             >
                               {routine.enabled ? (
-                                <Pause className="h-3.5 w-3.5" />
+                                <Pause className="size-3.5" />
                               ) : (
-                                <Play className="h-3.5 w-3.5" />
+                                <Play className="size-3.5" />
                               )}
                               {t(routine.enabled ? "Pause" : "Enable")}
                             </Button>
@@ -637,7 +406,7 @@ export function RoutinesView() {
                               onClick={() => beginEdit(routine)}
                               disabled={routineBusy}
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Pencil className="size-3.5" />
                             </Button>
                             <Button
                               type="button"
@@ -647,7 +416,7 @@ export function RoutinesView() {
                               onClick={() => void handleDelete(routine)}
                               disabled={routineBusy}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="size-3.5" />
                             </Button>
                           </div>
                         </div>
@@ -688,6 +457,7 @@ export function RoutinesView() {
                                   kind: "side",
                                   title: routine.threadId,
                                   pinned: false,
+                                  titleManuallySet: false,
                                   archived: false,
                                   createdAt: routine.createdAt,
                                   updatedAt: routine.updatedAt,

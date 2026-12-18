@@ -48,6 +48,10 @@ _Avoid_: Note、Fact、Context、Knowledge
 **Run** 在 **Sandbox** 中生成并沉淀到产物库（Library）的可交付文件或结构化结果（如文档、表格、PDF、截图），供 **Owner** 浏览、预览与下载。
 _Avoid_: Output、Attachment、Asset、Blob
 
+**System File（系统文件）**:
+由 **Control Plane** 与 **Sandbox** 协同维护、**Owner** 可在产物库直接浏览与在线编辑的核心配置与认知文档（如 `SOUL.md`、`IDENTITY.md`、`USER.md`、`PROACTIVE_PREFERENCES.md`、`MEMORY.md`、`HEARTBEAT.md`、`AGENTS.md`、`TOOLS.md`），直接驱动代理的人格边界、记忆视图与周期性巡检行为。
+_Avoid_: Config File、Dotfile、Prompt File、System Asset
+
 ## 安全与连接器
 
 **Connector（连接器）**:
