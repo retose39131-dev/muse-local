@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS builder
+
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+RUN npm install -g pnpm@12.9.1
+
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/control-plane/package.json packages/control-plane/package.json
+COPY packages/sandbox/package.json packages/sandbox/package.json
+COPY packages/web/package.json packages/web/package.json
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+RUN pnpm build
+
+FROM node:22-bookworm-slim AS runtime
+
+ENV NODE_ENV=production \
+    PORT=8787 \
+    MUSE_DATA_DIR=/data \
+    MUSE_DB_PATH=/data/muse.sqlite3 \
+    MUSE_MASTER_KEY_FILE=/run/secrets/master.key \
+    MUSE_WEB_DIST=/app/packages/web/dist \
+    MUSE_SENTINEL_PROXY_HOST=0.0.0.0 \
+    MUSE_SENTINEL_PROXY_PORT=8790
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=builder /app/packages/control-plane/package.json ./packages/control-plane/package.json
+COPY --from=builder /app/packages/control-plane/drizzle ./packages/control-plane/drizzle
+COPY --from=builder /app/packages/control-plane/dist ./packages/control-plane/dist
+COPY --from=builder /app/packages/control-plane/node_modules ./packages/control-plane/node_modules
+COPY --from=builder /app/packages/web/dist ./packages/web/dist
+RUN mkdir -p /data
+
+VOLUME ["/data"]
+EXPOSE 8787
+HEALTHCHECK --interval=15s --timeout=4s --start-period=15s --retries=5 \
+  CMD curl -fsS http://127.0.0.1:8787/api/health || exit 1
+
+CMD ["node", "packages/control-plane/dist/index.js"]

@@ -1,0 +1,157 @@
+import { z } from "zod";
+
+export const ARTIFACT_KINDS = [
+  "markdown",
+  "image",
+  "pdf",
+  "csv",
+  "code",
+  "other",
+] as const;
+
+export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+export const MAX_ARTIFACT_TITLE_LENGTH = 200;
+export const MAX_ARTIFACT_FILE_NAME_LENGTH = 255;
+export const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
+
+export interface ArtifactDto {
+  id: string;
+  title: string;
+  fileName: string;
+  kind: ArtifactKind;
+  mimeType: string;
+  size: number;
+  threadId: string | null;
+  runId: string | null;
+  createdAt: string;
+}
+
+export interface ArtifactListResponse {
+  artifacts: ArtifactDto[];
+}
+
+export interface ArtifactResponse {
+  artifact: ArtifactDto;
+}
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  mdx: "text/markdown",
+  txt: "text/plain",
+  log: "text/plain",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  json: "application/json",
+  html: "text/html",
+  htm: "text/html",
+  xml: "application/xml",
+  yaml: "text/yaml",
+  yml: "text/yaml",
+  css: "text/css",
+  js: "text/javascript",
+  mjs: "text/javascript",
+  cjs: "text/javascript",
+  ts: "text/x-typescript",
+  tsx: "text/x-typescript",
+  jsx: "text/javascript",
+  py: "text/x-python",
+  rb: "text/x-ruby",
+  go: "text/x-go",
+  rs: "text/x-rust",
+  java: "text/x-java",
+  c: "text/x-c",
+  h: "text/x-c",
+  cpp: "text/x-c++",
+  cs: "text/x-csharp",
+  php: "text/x-php",
+  sh: "text/x-shellscript",
+  sql: "text/x-sql",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+};
+
+const KIND_BY_EXTENSION: Record<string, ArtifactKind> = {
+  md: "markdown",
+  markdown: "markdown",
+  mdx: "markdown",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  bmp: "image",
+  svg: "image",
+  pdf: "pdf",
+  csv: "csv",
+  tsv: "csv",
+  txt: "code",
+  log: "code",
+  json: "code",
+  html: "code",
+  htm: "code",
+  xml: "code",
+  yaml: "code",
+  yml: "code",
+  css: "code",
+  js: "code",
+  mjs: "code",
+  cjs: "code",
+  ts: "code",
+  tsx: "code",
+  jsx: "code",
+  py: "code",
+  rb: "code",
+  go: "code",
+  rs: "code",
+  java: "code",
+  c: "code",
+  h: "code",
+  cpp: "code",
+  cs: "code",
+  php: "code",
+  sh: "code",
+  sql: "code",
+};
+
+function extensionOf(fileName: string): string {
+  const base = fileName.replace(/\\/g, "/").split("/").pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+export function mimeTypeForFileName(fileName: string): string {
+  return MIME_BY_EXTENSION[extensionOf(fileName)] ?? "application/octet-stream";
+}
+
+export function artifactKindForFileName(
+  fileName: string,
+  mimeType?: string | null,
+): ArtifactKind {
+  const byExtension = KIND_BY_EXTENSION[extensionOf(fileName)];
+  if (byExtension) return byExtension;
+  const mime = (mimeType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
+  if (mime === "text/markdown") return "markdown";
+  if (mime.startsWith("image/")) return "image";
+  if (mime === "application/pdf") return "pdf";
+  if (mime === "text/csv") return "csv";
+  if (mime.startsWith("text/") || mime === "application/json") return "code";
+  return "other";
+}
+
+export function isArtifactKind(value: string): value is ArtifactKind {
+  return (ARTIFACT_KINDS as readonly string[]).includes(value);
+}
+
+export const artifactListQuerySchema = z.object({
+  kind: z.string().trim().optional(),
+  q: z.string().trim().max(200).optional(),
+});

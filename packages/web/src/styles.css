@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans:
+    "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+    ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --accent: #0081fb;
+  --accent-hover: #0070dd;
+  --accent-soft: #e6f2ff;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: #ffffff;
+  color: #111827;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+html.dark body {
+  background-color: #0b0b0c;
+  color: #fafafa;
+}
+
+* {
+  min-width: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.muse-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(156 163 175 / 0.4) transparent;
+}
+
+.muse-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.muse-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgb(156 163 175 / 0.35);
+  border-radius: 9999px;
+}
+
+@keyframes muse-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: muse-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes muse-badge-pop {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-badge-pop {
+  animation: muse-badge-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  .muse-safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@keyframes muse-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.animate-pulse-soft {
+  animation: muse-pulse-soft 1.8s ease-in-out infinite;
+}
+
+
+@keyframes muse-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-drawer-in {
+  animation: muse-drawer-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.muse-drawer {
+  transition:
+    translate 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease;
+  will-change: translate, transform;
+}
+
+.muse-floating-avatar {
+  transition:
+    opacity 240ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+.muse-modal-card {
+  animation: muse-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

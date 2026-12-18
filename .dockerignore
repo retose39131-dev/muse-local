@@ -1,0 +1,8 @@
+node_modules
+**/node_modules
+.git
+.cache
+dist
+packages/*/dist
+*.log
+.DS_Store

@@ -1,0 +1,560 @@
+import { constants as fsConstants } from "node:fs";
+import { access, mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+import {
+  chromium,
+  type BrowserContext,
+  type Page,
+} from "playwright-core";
+import {
+  SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
+  type SandboxBrowserCloseTabResult,
+  type SandboxBrowserScreenshotResult,
+  type SandboxBrowserSnapshotResult,
+  type SandboxBrowserStateResult,
+  type SandboxBrowserTabState,
+  type SandboxBrowserTakeoverLockResult,
+  type SandboxBrowserTakeoverReleaseResult,
+} from "@muse/shared";
+
+export class SandboxBrowserError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status = 400) {
+    super(message);
+    this.name = "SandboxBrowserError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface SandboxBrowserOptions {
+  profileDir: string;
+  workspaceRoot: string;
+  executablePath?: string;
+  headless?: boolean;
+  proxyServer?: string | null;
+  proxyBypassList?: string;
+  ignoreHttpsErrors?: boolean;
+  maxTextChars?: number;
+  defaultTimeoutMs?: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
+}
+
+const CHROMIUM_CANDIDATES = [
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+];
+
+async function fileExists(target: string): Promise<boolean> {
+  try {
+    await access(target, fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function findChromiumExecutable(explicit?: string): Promise<string> {
+  if (explicit && explicit.trim()) {
+    const resolved = explicit.trim();
+    if (await fileExists(resolved)) return resolved;
+    throw new SandboxBrowserError(
+      "BROWSER_EXECUTABLE_NOT_FOUND",
+      `Configured Chromium executable is not available: ${resolved}`,
+      500,
+    );
+  }
+  for (const candidate of CHROMIUM_CANDIDATES) {
+    if (await fileExists(candidate)) return candidate;
+  }
+  throw new SandboxBrowserError(
+    "BROWSER_EXECUTABLE_NOT_FOUND",
+    "No Chromium executable was found in the Sandbox. Install Chromium or set MUSE_CHROMIUM_BIN.",
+    500,
+  );
+}
+
+function envFlag(raw: string | undefined): boolean | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined;
+  return raw.trim() === "1" || raw.trim().toLowerCase() === "true";
+}
+
+function parsePositiveInt(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function proxyFromEnvironment(): string | null {
+  const raw =
+    process.env.HTTPS_PROXY ??
+    process.env.https_proxy ??
+    process.env.HTTP_PROXY ??
+    process.env.http_proxy;
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+export function defaultBrowserOptions(
+  workspaceRoot: string,
+  profileDir?: string,
+): SandboxBrowserOptions {
+  const resolvedWorkspace = path.resolve(workspaceRoot);
+  const defaultProfile =
+    profileDir ??
+    process.env.MUSE_SANDBOX_BROWSER_PROFILE?.trim() ??
+    path.join(path.dirname(resolvedWorkspace), "browser-profile");
+  const headlessFlag = envFlag(process.env.MUSE_SANDBOX_BROWSER_HEADLESS);
+  const ignoreHttpsFlag = envFlag(process.env.MUSE_BROWSER_IGNORE_HTTPS_ERRORS);
+  return {
+    profileDir: path.resolve(defaultProfile),
+    workspaceRoot: resolvedWorkspace,
+    executablePath: process.env.MUSE_CHROMIUM_BIN?.trim() || undefined,
+    headless: headlessFlag ?? !process.env.DISPLAY,
+    proxyServer: process.env.MUSE_BROWSER_PROXY?.trim() || proxyFromEnvironment(),
+    proxyBypassList:
+      process.env.MUSE_BROWSER_PROXY_BYPASS?.trim() || "<-loopback>",
+    ignoreHttpsErrors: ignoreHttpsFlag ?? false,
+    maxTextChars: parsePositiveInt(process.env.MUSE_BROWSER_MAX_TEXT_CHARS),
+    defaultTimeoutMs: parsePositiveInt(
+      process.env.MUSE_BROWSER_DEFAULT_TIMEOUT_MS,
+    ),
+    viewportWidth: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_WIDTH),
+    viewportHeight: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_HEIGHT),
+  };
+}
+
+function clampTimeout(requested: number | undefined, fallback: number): number {
+  const value = requested ?? fallback;
+  return Math.min(60_000, Math.max(1_000, Math.floor(value)));
+}
+
+function sanitizeScreenshotPath(input: string | undefined, runId: string): string {
+  const fallback = `screenshots/browser-${runId.replace(/[^a-zA-Z0-9._-]+/g, "_")}-${Date.now()}.png`;
+  if (!input || !input.trim()) return fallback;
+  const raw = input.trim().replace(/\\/g, "/");
+  if (path.isAbsolute(raw) || raw.split("/").includes("..")) {
+    throw new SandboxBrowserError(
+      "PATH_ESCAPE",
+      "Screenshot path must be relative to the Sandbox workspace",
+      403,
+    );
+  }
+  const normalized = path.posix.normalize(raw);
+  if (normalized === "." || normalized.startsWith("../")) {
+    throw new SandboxBrowserError(
+      "PATH_ESCAPE",
+      "Screenshot path escapes the Sandbox workspace",
+      403,
+    );
+  }
+  return normalized.endsWith(".png") ? normalized : `${normalized}.png`;
+}
+
+export class SandboxBrowser {
+  private readonly options: SandboxBrowserOptions;
+  private readonly executablePath: string | null;
+  private context: BrowserContext | null = null;
+  private readonly pages = new Map<string, Page>();
+  private readonly lastTitles = new Map<string, string>();
+  private lastActiveRunId: string | null = null;
+  private takeoverLocked = false;
+  private queue: Promise<void> = Promise.resolve();
+  private starting: Promise<void> | null = null;
+  private closing = false;
+
+  constructor(options: SandboxBrowserOptions) {
+    this.options = options;
+    this.executablePath = options.executablePath ?? null;
+  }
+
+  private timeoutMs(requested?: number): number {
+    return clampTimeout(
+      requested,
+      this.options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
+    );
+  }
+
+  private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    const previous = this.queue;
+    let release!: () => void;
+    this.queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  private assertAgentAccess(): void {
+    if (this.takeoverLocked) {
+      throw new SandboxBrowserError(
+        "BROWSER_TAKEOVER_LOCKED",
+        "The browser is locked by Owner Takeover; agent browser actions are paused",
+        423,
+      );
+    }
+  }
+
+  private async ensureContext(): Promise<BrowserContext> {
+    if (this.context) return this.context;
+    if (this.starting) {
+      await this.starting;
+      if (this.context) return this.context;
+    }
+    const executablePath = await findChromiumExecutable(
+      this.executablePath ?? undefined,
+    );
+    await mkdir(this.options.profileDir, { recursive: true });
+    const args = [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-sync",
+      "--disable-translate",
+      "--metrics-recording-only",
+      "--mute-audio",
+      `--window-size=${this.options.viewportWidth ?? 1440},${this.options.viewportHeight ?? 900}`,
+    ];
+    if (this.options.proxyServer) {
+      args.push(`--proxy-server=${this.options.proxyServer}`);
+      if (this.options.proxyBypassList) {
+        args.push(`--proxy-bypass-list=${this.options.proxyBypassList}`);
+      }
+    }
+    this.starting = (async () => {
+      const context = await chromium.launchPersistentContext(this.options.profileDir, {
+        executablePath,
+        headless: this.options.headless ?? false,
+        args,
+        viewport: {
+          width: this.options.viewportWidth ?? 1440,
+          height: this.options.viewportHeight ?? 900,
+        },
+        ignoreHTTPSErrors: this.options.ignoreHttpsErrors ?? false,
+        acceptDownloads: true,
+      });
+      context.on("close", () => {
+        if (this.context === context) {
+          this.context = null;
+          this.pages.clear();
+          this.lastTitles.clear();
+          this.lastActiveRunId = null;
+        }
+      });
+      for (const existing of context.pages()) {
+        await existing.close().catch(() => undefined);
+      }
+      this.context = context;
+    })();
+    try {
+      await this.starting;
+    } finally {
+      this.starting = null;
+    }
+    if (!this.context) {
+      throw new SandboxBrowserError(
+        "BROWSER_LAUNCH_FAILED",
+        "Chromium did not start inside the Sandbox",
+        500,
+      );
+    }
+    return this.context;
+  }
+
+  private async ensurePage(runId: string): Promise<Page> {
+    const context = await this.ensureContext();
+    const existing = this.pages.get(runId);
+    if (existing && !existing.isClosed()) {
+      this.lastActiveRunId = runId;
+      return existing;
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(
+      this.options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
+    );
+    page.on("close", () => {
+      if (this.pages.get(runId) === page) {
+        this.pages.delete(runId);
+        this.lastTitles.delete(runId);
+        if (this.lastActiveRunId === runId) {
+          this.lastActiveRunId = this.pages.keys().next().value ?? null;
+        }
+      }
+    });
+    this.pages.set(runId, page);
+    this.lastActiveRunId = runId;
+    return page;
+  }
+
+  private async snapshot(
+    runId: string,
+    page: Page,
+    status: number | null = null,
+  ): Promise<SandboxBrowserSnapshotResult> {
+    let title = "";
+    try {
+      title = await page.title();
+    } catch {
+      title = "";
+    }
+    let text = "";
+    try {
+      text = (await page.locator("body").innerText({ timeout: 2_000 })).trim();
+    } catch {
+      text = "";
+    }
+    this.lastTitles.set(runId, title);
+    const maxChars = this.options.maxTextChars ?? 20_000;
+    if (text.length > maxChars) {
+      text = `${text.slice(0, maxChars)}\n…[page text truncated]`;
+    }
+    return {
+      runId,
+      url: page.url(),
+      title,
+      text,
+      status,
+    };
+  }
+
+  async navigate(input: {
+    runId: string;
+    url: string;
+    waitUntil?: "load" | "domcontentloaded" | "networkidle";
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const response = await page.goto(input.url, {
+        waitUntil: input.waitUntil ?? "domcontentloaded",
+        timeout: this.timeoutMs(input.timeoutMs),
+      });
+      return this.snapshot(input.runId, page, response?.status() ?? null);
+    });
+  }
+
+  async read(runId: string): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(runId);
+      return this.snapshot(runId, page);
+    });
+  }
+
+  async click(input: {
+    runId: string;
+    selector: string;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const timeout = this.timeoutMs(input.timeoutMs);
+      await page.click(input.selector, { timeout });
+      await page
+        .waitForLoadState("domcontentloaded", {
+          timeout: Math.min(timeout, 5_000),
+        })
+        .catch(() => undefined);
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async fill(input: {
+    runId: string;
+    selector: string;
+    value: string;
+    submit?: boolean;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const timeout = this.timeoutMs(input.timeoutMs);
+      await page.fill(input.selector, input.value, { timeout });
+      if (input.submit) {
+        await page.press(input.selector, "Enter", { timeout });
+        await page
+          .waitForLoadState("domcontentloaded", {
+            timeout: Math.min(timeout, 5_000),
+          })
+          .catch(() => undefined);
+      }
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async screenshot(input: {
+    runId: string;
+    path?: string;
+  }): Promise<SandboxBrowserScreenshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const relative = sanitizeScreenshotPath(input.path, input.runId);
+      const workspaceRoot = path.resolve(this.options.workspaceRoot);
+      const absolute = path.resolve(workspaceRoot, relative);
+      if (
+        absolute !== workspaceRoot &&
+        !absolute.startsWith(`${workspaceRoot}${path.sep}`)
+      ) {
+        throw new SandboxBrowserError(
+          "PATH_ESCAPE",
+          "Screenshot path escapes the Sandbox workspace",
+          403,
+        );
+      }
+      await mkdir(path.dirname(absolute), { recursive: true });
+      await page.screenshot({ path: absolute, fullPage: false });
+      const info = await stat(absolute);
+      const snapshot = await this.snapshot(input.runId, page);
+      return {
+        path: relative,
+        mimeType: "image/png",
+        bytes: info.size,
+        url: snapshot.url,
+        title: snapshot.title,
+      };
+    });
+  }
+
+  async closeTab(runId: string): Promise<SandboxBrowserCloseTabResult> {
+    return this.withLock(async () => {
+      const page = this.pages.get(runId);
+      if (!page) return { runId, closed: false };
+      this.pages.delete(runId);
+      this.lastTitles.delete(runId);
+      if (this.lastActiveRunId === runId) {
+        this.lastActiveRunId = this.pages.keys().next().value ?? null;
+      }
+      if (!page.isClosed()) {
+        await page.close().catch(() => undefined);
+      }
+      return { runId, closed: true };
+    });
+  }
+
+  private activePage(): Page | null {
+    if (this.lastActiveRunId) {
+      const page = this.pages.get(this.lastActiveRunId);
+      if (page && !page.isClosed()) return page;
+    }
+    for (const page of this.pages.values()) {
+      if (!page.isClosed()) return page;
+    }
+    return null;
+  }
+
+  private buildState(): SandboxBrowserStateResult {
+    const tabs: SandboxBrowserTabState[] = [];
+    for (const [runId, page] of this.pages) {
+      if (page.isClosed()) continue;
+      tabs.push({
+        runId,
+        url: page.url(),
+        title: this.lastTitles.get(runId) ?? "",
+      });
+    }
+    const active = this.activePage();
+    const activeUrl = active ? active.url() : "";
+    const activeTitle = active ? (this.lastTitles.get(this.lastActiveRunId ?? "") ?? "") : "";
+    return {
+      available: this.context !== null,
+      activeRunId: this.lastActiveRunId,
+      url: activeUrl,
+      title: activeTitle,
+      takeoverLocked: this.takeoverLocked,
+      tabs,
+    };
+  }
+
+  async state(): Promise<SandboxBrowserStateResult> {
+    // Read-only state snapshot must stay responsive while a long browser
+    // operation is in flight (for example when Owner clicks Takeover).
+    return this.buildState();
+  }
+
+  async lockTakeover(): Promise<SandboxBrowserTakeoverLockResult> {
+    // Flip the flag synchronously so queued and in-flight agent browser calls
+    // are blocked immediately without waiting behind an ongoing operation.
+    const wasLocked = this.takeoverLocked;
+    this.takeoverLocked = true;
+    if (!this.context) {
+      this.takeoverLocked = wasLocked;
+      throw new SandboxBrowserError(
+        "BROWSER_NOT_RUNNING",
+        "No Sandbox browser session is running to take over",
+        409,
+      );
+    }
+    return { locked: true, state: this.buildState() };
+  }
+
+  async releaseTakeover(): Promise<SandboxBrowserTakeoverReleaseResult> {
+    return this.withLock(async () => {
+      if (!this.context) {
+        this.takeoverLocked = false;
+        return {
+          locked: false,
+          page: null,
+          state: this.buildState(),
+        };
+      }
+      const page = this.activePage();
+      const runId = this.lastActiveRunId ?? "takeover";
+      const snapshot = page ? await this.snapshot(runId, page) : null;
+      this.takeoverLocked = false;
+      return {
+        locked: false,
+        page: snapshot,
+        state: this.buildState(),
+      };
+    });
+  }
+
+  isTakeoverLocked(): boolean {
+    return this.takeoverLocked;
+  }
+
+  /**
+   * Closes the current browser context (and its persistent profile handles)
+   * without preventing a later context from starting, e.g. during a workspace
+   * reset that clears the browser profile directory.
+   */
+  async closeContext(): Promise<void> {
+    const context = this.context;
+    this.context = null;
+    this.pages.clear();
+    this.lastTitles.clear();
+    this.lastActiveRunId = null;
+    this.takeoverLocked = false;
+    if (context) {
+      await context.close().catch(() => undefined);
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.closing) return;
+    this.closing = true;
+    await this.closeContext();
+  }
+}

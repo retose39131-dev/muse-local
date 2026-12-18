@@ -1,0 +1,79 @@
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS builder
+
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN npm install -g pnpm@12.9.1
+
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/control-plane/package.json packages/control-plane/package.json
+COPY packages/sandbox/package.json packages/sandbox/package.json
+COPY packages/web/package.json packages/web/package.json
+RUN pnpm install --frozen-lockfile
+
+COPY packages/shared ./packages/shared
+COPY packages/sandbox ./packages/sandbox
+RUN pnpm --filter @muse/shared build && pnpm --filter @muse/sandbox build
+
+FROM node:22-bookworm-slim AS runtime
+
+ENV NODE_ENV=production \
+    MUSE_SANDBOX_HOST=0.0.0.0 \
+    MUSE_SANDBOX_PORT=8788 \
+    MUSE_SANDBOX_WORKSPACE_ROOT=/sandbox/workspace \
+    MUSE_SENTINEL_CA_FILE=/run/muse-ca/ca.crt \
+    NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    NO_PROXY=localhost,127.0.0.1,::1 \
+    no_proxy=localhost,127.0.0.1,::1 \
+    DISPLAY=:99 \
+    MUSE_CHROMIUM_BIN=/usr/bin/chromium \
+    MUSE_SANDBOX_BROWSER_PROFILE=/sandbox/browser-profile \
+    MUSE_SANDBOX_BROWSER_HEADLESS=0 \
+    MUSE_SANDBOX_VNC_PORT=5900 \
+    MUSE_SANDBOX_WEBSOCKIFY_PORT=6080 \
+    MUSE_NOVNC_WEB=/usr/share/novnc
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    chromium \
+    curl \
+    fonts-dejavu-core \
+    fonts-liberation \
+    iproute2 \
+    libnss3-tools \
+    novnc \
+    procps \
+    python3 \
+    tigervnc-common \
+    tigervnc-scraping-server \
+    tigervnc-standalone-server \
+    websockify \
+    xauth \
+    xvfb \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=builder /app/packages/sandbox/package.json ./packages/sandbox/package.json
+COPY --from=builder /app/packages/sandbox/dist ./packages/sandbox/dist
+COPY --from=builder /app/packages/sandbox/node_modules ./packages/sandbox/node_modules
+COPY docker/sandbox-entrypoint.sh /usr/local/bin/muse-sandbox-entrypoint.sh
+RUN chmod +x /usr/local/bin/muse-sandbox-entrypoint.sh \
+  && mkdir -p /sandbox/workspace /sandbox/artifacts /sandbox/browser-profile
+
+VOLUME ["/sandbox"]
+EXPOSE 8788 6080
+HEALTHCHECK --interval=15s --timeout=4s --start-period=8s --retries=5 \
+  CMD curl -fsS http://127.0.0.1:8788/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/muse-sandbox-entrypoint.sh"]
+CMD ["node", "packages/sandbox/dist/index.js"]
