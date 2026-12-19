@@ -1,4 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -26,9 +33,17 @@ import { deriveBrowserTaskState } from "../../lib/browser-activity";
 import { useBrowserThumbnail } from "../../hooks/use-browser-thumbnail";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { translateError, useI18n } from "../../lib/i18n";
-import { formatBytes } from "../../lib/format";
+import { formatBytes, formatCompactTokens } from "../../lib/format";
+import {
+  matchSlashCommands,
+  parseSlashInput,
+  slashCommandCategoryKey,
+  slashCommandDescriptionKey,
+  type SlashCommandName,
+} from "../../lib/slash-commands";
 import { formatDateSeparator } from "../../lib/time";
 import { useThreadChat } from "../../hooks/use-thread-chat";
+import { useUsageDisplay } from "../../hooks/use-usage-display";
 import { cn } from "../../lib/utils";
 import {
   ArtifactCard,
@@ -48,6 +63,10 @@ import { ChatComposer } from "../common/chat-composer";
 import { DateSeparator } from "../common/date-separator";
 import { MessageActions } from "../common/message-actions";
 import { QuickOptionList } from "../common/quick-option-list";
+import {
+  SlashCommandMenu,
+  type SlashCommandMenuEntry,
+} from "../common/slash-command-menu";
 import { LiveBrowserPanel } from "./live-browser-panel";
 
 interface MainChatViewProps {
@@ -59,6 +78,7 @@ interface MainChatViewProps {
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
   onBrowserDockChange?: (visible: boolean) => void;
+  onOpenActivity?: () => void;
 }
 
 const SUGGESTIONS = [
@@ -214,12 +234,14 @@ function MessageBubble({
   onToggleReaction,
   onDeleteMessage,
   onJumpToMessage,
+  showUsage,
 }: {
   message: ChatMessageDto;
   groupPosition: BubbleGroupPosition;
   sending: boolean;
   copied: boolean;
   highlighted: boolean;
+  showUsage: boolean;
   onQuickOption: (messageId: number, sendText: string) => void;
   artifacts?: ArtifactDto[];
   onOpenArtifact?: (artifact: ArtifactDto) => void;
@@ -394,6 +416,18 @@ function MessageBubble({
           </ChatBubble>
         ) : null}
 
+        {!isOwner &&
+        showUsage &&
+        (message.inputTokens > 0 || message.outputTokens > 0) ? (
+          <span
+            data-testid="message-token-stats"
+            className="mt-1 px-1 text-caption-2 tabular-nums text-text-tertiary"
+          >
+            {formatCompactTokens(message.inputTokens)} in /{" "}
+            {formatCompactTokens(message.outputTokens)} out
+          </span>
+        ) : null}
+
         {message.reactions && message.reactions.length > 0 ? (
           <div
             data-testid="message-reactions"
@@ -483,11 +517,19 @@ export function MainChatView({
   pendingSend = null,
   onPendingSendConsumed,
   onBrowserDockChange,
+  onOpenActivity,
 }: MainChatViewProps) {
   const { t, locale } = useI18n();
   const chat = useThreadChat(threadId);
+  const usageDisplay = useUsageDisplay();
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [draft, setDraft] = useState("");
+  const [slashActiveIndex, setSlashActiveIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [commandNotice, setCommandNotice] = useState<{
+    tone: "info" | "error" | "ok";
+    text: string;
+  } | null>(null);
   const [replyTarget, setReplyTarget] = useState<ChatMessageDto | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<number | null>(null);
   const [highlightMessageId, setHighlightMessageId] = useState<number | null>(null);
@@ -549,6 +591,28 @@ export function MainChatView({
     browserTask.visible && !browserTask.unavailable,
   );
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
+  const slashMatches = useMemo(() => matchSlashCommands(draft), [draft]);
+  const slashMenuOpen =
+    !slashDismissed &&
+    slashMatches.length > 0 &&
+    !chat.sending &&
+    !chat.commandBusy &&
+    !uploading;
+  const slashActive = slashMatches.length
+    ? Math.min(slashActiveIndex, slashMatches.length - 1)
+    : 0;
+  const slashMenuEntries = useMemo<SlashCommandMenuEntry[]>(
+    () =>
+      slashMatches.map((definition) => ({
+        name: definition.name,
+        command: definition.command,
+        ...(definition.argsHint ? { argsHint: definition.argsHint } : {}),
+        description: t(slashCommandDescriptionKey(definition.name)),
+        categoryLabel: t(slashCommandCategoryKey(definition.name)),
+        categoryTone: definition.category === "View" ? "accent" : "neutral",
+      })),
+    [slashMatches, t],
+  );
 
   useEffect(() => {
     if (messages.length === 0) return;
@@ -663,15 +727,132 @@ export function MainChatView({
 
   const handleSuggestion = (prompt: string) => {
     setDraft(prompt);
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    setCommandNotice(null);
     textareaRef.current?.focus();
   };
 
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    if (commandNotice) setCommandNotice(null);
+  };
+
+  const resetComposerAfterCommand = () => {
+    setDraft("");
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+  };
+
+  const executeSlashCommand = async (input: string): Promise<void> => {
+    const parsed = parseSlashInput(input);
+    if (parsed.type === "message") return;
+    if (parsed.type === "unknown") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Unknown command: {command}", { command: parsed.raw }),
+      });
+      return;
+    }
+    if (parsed.type === "invalid-usage") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Usage: /usage on or /usage off"),
+      });
+      return;
+    }
+    if (parsed.type === "invalid-args") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Command {command} does not take arguments", {
+          command: parsed.command,
+        }),
+      });
+      return;
+    }
+    if (parsed.type === "usage") {
+      usageDisplay.setEnabled(parsed.enabled);
+      resetComposerAfterCommand();
+      setCommandNotice({
+        tone: "ok",
+        text: parsed.enabled
+          ? t("Usage display enabled.")
+          : t("Usage display disabled."),
+      });
+      return;
+    }
+    const name: Exclude<SlashCommandName, "usage"> = parsed.name;
+    if (name === "stop") {
+      resetComposerAfterCommand();
+      if (!activeRun) {
+        setCommandNotice({
+          tone: "info",
+          text: t("No active Run to stop."),
+        });
+        return;
+      }
+      setCommandNotice(null);
+      await chat.stopRun(activeRun.id, "cancel");
+      return;
+    }
+    if (name === "latest") {
+      resetComposerAfterCommand();
+      setCommandNotice(null);
+      setShowScrollDown(false);
+      bottomRef.current?.scrollIntoView?.({ block: "end" });
+      return;
+    }
+    if (name === "activity") {
+      resetComposerAfterCommand();
+      setCommandNotice(null);
+      if (onOpenActivity) onOpenActivity();
+      else window.dispatchEvent(new CustomEvent("muse-open-activity"));
+      return;
+    }
+    resetComposerAfterCommand();
+    setCommandNotice(null);
+    if (
+      name === "status" ||
+      name === "compact" ||
+      name === "clear"
+    ) {
+      await chat.sendThreadCommand(
+        `/${name}`,
+        usageDisplay.enabled,
+      );
+    }
+  };
+
+  const handleSlashSelect = (index: number) => {
+    const definition = slashMatches[index];
+    if (!definition) return;
+    setCommandNotice(null);
+    if (definition.name === "usage") {
+      setDraft("/usage ");
+      setSlashActiveIndex(0);
+      setSlashDismissed(false);
+      textareaRef.current?.focus();
+      return;
+    }
+    setSlashActiveIndex(0);
+    void executeSlashCommand(definition.command);
+  };
+
   const handleSubmit = async () => {
-    if (!draft.trim() || chat.sending || uploading) return;
+    if (!draft.trim() || chat.sending || chat.commandBusy || uploading) return;
     const content = draft;
+    if (content.trim().startsWith("/")) {
+      await executeSlashCommand(content);
+      return;
+    }
     const attachmentsToSend = pendingAttachments;
     const replyToMessageId = replyTarget?.id ?? null;
+    setCommandNotice(null);
     setDraft("");
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
     setPendingAttachments([]);
     setAttachmentError(null);
     const ok = await chat.sendMessage(
@@ -906,6 +1087,7 @@ export function MainChatView({
                       sending={chat.sending}
                       copied={copiedMessageId === message.id}
                       highlighted={highlightMessageId === message.id}
+                      showUsage={usageDisplay.enabled}
                       onQuickOption={handleQuickOption}
                       onReply={handleReply}
                       onCopy={handleCopy}
@@ -994,15 +1176,35 @@ export function MainChatView({
             ) : null}
             <ChatComposer
               value={draft}
-              onChange={setDraft}
+              onChange={handleDraftChange}
               onSubmit={() => void handleSubmit()}
+              menuOverlay={
+                slashMenuOpen ? (
+                  <SlashCommandMenu
+                    open
+                    items={slashMenuEntries}
+                    activeIndex={slashActive}
+                    onSelect={handleSlashSelect}
+                    onHover={setSlashActiveIndex}
+                    ariaLabel={t("Slash commands")}
+                  />
+                ) : null
+              }
+              slashMenu={{
+                open: slashMenuOpen,
+                itemCount: slashMatches.length,
+                activeIndex: slashActive,
+                onActiveIndexChange: setSlashActiveIndex,
+                onSelect: handleSlashSelect,
+                onDismiss: () => setSlashDismissed(true),
+              }}
               placeholder={
                 isRunning
                   ? t("Send a message to steer the running Run…")
                   : t("Message")
               }
-              disabled={chat.sending}
-              sending={chat.sending}
+              disabled={chat.sending || chat.commandBusy}
+              sending={chat.sending || chat.commandBusy}
               uploading={uploading}
               inputId={`thread-composer-${threadId}`}
               inputTestId="chat-composer"
@@ -1131,7 +1333,7 @@ export function MainChatView({
                 </>
               }
               footer={
-                attachmentError || chat.error ? (
+                attachmentError || chat.error || commandNotice ? (
                   <>
                     {attachmentError ? (
                       <AlertBanner
@@ -1149,6 +1351,15 @@ export function MainChatView({
                         className="mx-2 mb-1 mt-2"
                       >
                         {translateError(chat.error)}
+                      </AlertBanner>
+                    ) : null}
+                    {commandNotice ? (
+                      <AlertBanner
+                        tone={commandNotice.tone}
+                        testId="slash-command-notice"
+                        className="mx-2 mb-1 mt-2"
+                      >
+                        {commandNotice.text}
                       </AlertBanner>
                     ) : null}
                   </>

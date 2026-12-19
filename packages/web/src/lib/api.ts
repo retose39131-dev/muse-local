@@ -134,6 +134,8 @@ import type {
   SandboxListDirectoryResult,
   SandboxReadFileResult,
   SendMessageResponse,
+  ThreadCommandRequest,
+  ThreadCommandResponse,
   SessionResponse,
   SystemActivityResponse,
   SystemFileContentResponse,
@@ -467,6 +469,14 @@ export const api = {
             : {}),
           ...(replyToMessageId ? { replyToMessageId } : {}),
         }),
+      },
+    ),
+  threadCommand: (threadId: string, body: ThreadCommandRequest) =>
+    request<ThreadCommandResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/commands`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
       },
     ),
   markThreadRead: (threadId: string) =>

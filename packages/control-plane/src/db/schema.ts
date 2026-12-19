@@ -267,6 +267,7 @@ export const messages = sqliteTable(
     selectedOption: text("selected_option"),
     selectedOptionAt: integer("selected_option_at"),
     replyToMessageId: integer("reply_to_message_id"),
+    command: text("command"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -276,6 +277,16 @@ export const messages = sqliteTable(
     index("messages_reply_to_idx").on(table.replyToMessageId),
   ],
 );
+
+export const threadContextState = sqliteTable("thread_context_state", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  clearedAfterMessageId: integer("cleared_after_message_id"),
+  summary: text("summary"),
+  summaryThroughMessageId: integer("summary_through_message_id"),
+  updatedAt: integer("updated_at").notNull(),
+});
 
 export const messageReactions = sqliteTable(
   "message_reactions",

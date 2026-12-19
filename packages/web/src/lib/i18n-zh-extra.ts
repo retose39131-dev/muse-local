@@ -1404,4 +1404,22 @@ export const zhExtra: Record<string, string> = {
   "Allow {allow} · Ask {ask} · Deny {deny}": "放行 {allow} · 询问 {ask} · 拒绝 {deny}",
   "{count} overridden": "已覆盖 {count} 项",
 
+  "Session": "会话",
+  "View": "视图",
+  "Show current session status": "查看当前会话状态",
+  "Compact conversation context": "压缩对话上下文",
+  "Start a fresh context on the next message": "下一条消息开始全新上下文",
+  "Toggle usage display": "切换用量显示",
+  "Stop the current response": "停止当前回复",
+  "Jump back to the latest transcript view": "回到最新对话记录",
+  "Open the Activity panel": "打开活动面板",
+  "Unknown command: {command}": "未知命令：{command}",
+  "Usage: /usage on or /usage off": "用法：/usage on 或 /usage off",
+  "Command {command} does not take arguments": "命令 {command} 不接受参数",
+  "Usage display enabled.": "已开启用量显示。",
+  "Usage display disabled.": "已关闭用量显示。",
+  "No active Run to stop.": "当前没有正在运行的任务。",
+  "Unable to run the command": "无法执行该命令",
+  "Slash commands": "斜杠命令",
+
 };

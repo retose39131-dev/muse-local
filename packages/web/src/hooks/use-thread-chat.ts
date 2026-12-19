@@ -11,6 +11,7 @@ import {
   type RunDto,
   type RunStatus,
   type RunStepDto,
+  type ThreadSessionCommand,
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { browserIsAvailable } from "../lib/browser-activity";
@@ -144,6 +145,7 @@ export interface ThreadChatController {
   error: string | null;
   connection: ConnectionState;
   sending: boolean;
+  commandBusy: boolean;
   actionPending: "pause" | "cancel" | "relax" | null;
   approvalPendingId: string | null;
   browser: BrowserStateDto | null;
@@ -156,6 +158,10 @@ export interface ThreadChatController {
     content: string,
     attachmentIds?: string[],
     replyToMessageId?: number | null,
+  ) => Promise<boolean>;
+  sendThreadCommand: (
+    command: ThreadSessionCommand,
+    usageDisplay?: boolean,
   ) => Promise<boolean>;
   answerQuickOption: (messageId: number, option: string) => Promise<boolean>;
   toggleReaction: (messageId: number, emoji: string) => Promise<boolean>;
@@ -178,6 +184,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
   const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [sending, setSending] = useState(false);
+  const [commandBusy, setCommandBusy] = useState(false);
   const [actionPending, setActionPending] = useState<
     "pause" | "cancel" | "relax" | null
   >(null);
@@ -442,6 +449,38 @@ export function useThreadChat(threadId: string): ThreadChatController {
       }
     },
     [threadId],
+  );
+
+  const sendThreadCommand = useCallback(
+    async (
+      command: ThreadSessionCommand,
+      usageDisplay?: boolean,
+    ): Promise<boolean> => {
+      if (commandBusy) return false;
+      setCommandBusy(true);
+      setError(null);
+      try {
+        const response = await api.threadCommand(threadId, {
+          command,
+          ...(usageDisplay !== undefined ? { usageDisplay } : {}),
+        });
+        setState((current) => {
+          if (!current) return current;
+          let messages = current.messages;
+          for (const message of response.messages) {
+            messages = upsertMessage(messages, message);
+          }
+          return { ...current, messages };
+        });
+        return true;
+      } catch (caught) {
+        setError(errorMessage(caught, "Unable to run the command"));
+        return false;
+      } finally {
+        setCommandBusy(false);
+      }
+    },
+    [commandBusy, threadId],
   );
 
   const answerQuickOption = useCallback(
@@ -740,6 +779,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     error,
     connection,
     sending,
+    commandBusy,
     actionPending,
     approvalPendingId,
     browser,
@@ -749,6 +789,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     releaseBrowser,
     refreshBrowser,
     sendMessage,
+    sendThreadCommand,
     answerQuickOption,
     toggleReaction,
     deleteMessage,

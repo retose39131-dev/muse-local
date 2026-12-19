@@ -142,6 +142,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const sidebarPrefs = useSidebarPreferences();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [drawerTabRequest, setDrawerTabRequest] = useState<{
+    tab: 0 | 1 | 2 | 3;
+    nonce: number;
+  } | null>(null);
   const { assistantStatus, setAssistantStatus, overview, liveStatusPhrase } =
     useShellStatus(locale);
   const [settingsOpen, setSettingsOpen] = useState(initial.settingsTab !== null);
@@ -308,6 +312,17 @@ export function Shell({ session, onSignOut }: ShellProps) {
     [clearSystemFile, navigateToSystemFile],
   );
 
+
+  const openActivityDrawer = useCallback(() => {
+    setAssistantOpen(true);
+    setSettingsOpen(false);
+    setMobileSidebarOpen(false);
+    setDrawerTabRequest((current) => ({
+      tab: 0,
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; deepLink?: string } | null;
@@ -322,6 +337,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
       setMobileSidebarOpen(false);
       setBrowserOpenNonce((value) => value + 1);
     };
+    const onOpenActivity = () => openActivityDrawer();
     const onComposerFocus = (event: Event) => {
       const detail = (event as CustomEvent<{ focused?: boolean }>).detail;
       setComposerFocused(Boolean(detail?.focused));
@@ -329,14 +345,16 @@ export function Shell({ session, onSignOut }: ShellProps) {
     window.addEventListener("message", onMessage);
     window.addEventListener("popstate", onPopState);
     window.addEventListener("muse-open-browser", onOpenBrowser);
+    window.addEventListener("muse-open-activity", onOpenActivity);
     window.addEventListener("muse-composer-focus", onComposerFocus);
     return () => {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("muse-open-browser", onOpenBrowser);
+      window.removeEventListener("muse-open-activity", onOpenActivity);
       window.removeEventListener("muse-composer-focus", onComposerFocus);
     };
-  }, [applyDeepLink]);
+  }, [applyDeepLink, openActivityDrawer]);
 
   useEffect(() => {
     if (activeThreadId === "main") return;
@@ -903,6 +921,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               }
               onPendingSendConsumed={handlePendingSendConsumed}
               onBrowserDockChange={handleBrowserDockChange}
+              onOpenActivity={openActivityDrawer}
             />
           ) : activeView === "library" ? (
             <LibraryView
@@ -937,6 +956,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               pendingSend={null}
               onPendingSendConsumed={() => undefined}
               onBrowserDockChange={handleBrowserDockChange}
+              onOpenActivity={openActivityDrawer}
             />
           )}
         </main>
@@ -995,6 +1015,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
       <AssistantDrawer
         open={assistantOpen}
         overlay={browserDockVisible}
+        tabRequest={drawerTabRequest}
         onClose={() => setAssistantOpen(false)}
         onOpenThread={(threadId) => {
           setActiveThreadId(threadId);
