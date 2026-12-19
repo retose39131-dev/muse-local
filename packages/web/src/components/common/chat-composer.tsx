@@ -1,6 +1,7 @@
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { ArrowUp, Plus, Square, X } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { useAutogrowTextarea } from "../../hooks/use-autogrow-textarea";
 import { Spinner } from "../ui/spinner";
 
 export interface ChatComposerProps {
@@ -77,6 +78,8 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const hasText = value.trim().length > 0;
   const canSend = hasText && !disabled && !uploading && !sending;
+  const { textareaRef, composingRef, onCompositionStart, onCompositionEnd } =
+    useAutogrowTextarea({ value, inputRef });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onSubmit();
@@ -139,16 +142,20 @@ export function ChatComposer({
           {placeholder}
         </label>
         <textarea
-          ref={inputRef}
+          ref={textareaRef}
           id={inputId}
           data-testid={inputTestId}
           rows={1}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
+          onCompositionStart={onCompositionStart}
+          onCompositionEnd={onCompositionEnd}
           onKeyDown={(event) => {
             const composing =
-              event.nativeEvent.isComposing || event.keyCode === 229;
+              composingRef.current ||
+              event.nativeEvent.isComposing ||
+              event.keyCode === 229;
             if (event.key === "Enter" && !event.shiftKey && !composing) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
