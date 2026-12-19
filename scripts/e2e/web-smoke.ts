@@ -2448,24 +2448,30 @@ async function main(): Promise<void> {
         ?.textContent?.includes("Budget thresholds saved"),
     );
 
-    // --- Ticket 07 + 21: floating browser pill, modal Live Browser, Takeover mutex and hand back ---
+    // --- Ticket 07 + 21 + followup v3: browser task card, docked Live Browser, Takeover mutex and hand back ---
     await navTo("nav-main");
     await page.getByTestId("chat-composer").fill("提交抽奖搜索");
     await page.getByTestId("send-message").click();
-    await page.getByTestId("browser-floating-pill").waitFor({ timeout: 20_000 });
+    await page.getByTestId("browser-task-card").waitFor({ timeout: 20_000 });
+    const cardText = await page.getByTestId("browser-task-card").innerText();
+    assert.match(cardText, /浏览器/);
+    assert.match(cardText, /正在工作/);
+    assert.match(cardText, /打开浏览器/);
+    await page.getByTestId("browser-task-card-thumbnail").waitFor();
+    await page.getByTestId("browser-panel").waitFor({ timeout: 20_000 });
     assert.equal(
-      await page.getByTestId("browser-panel").count(),
-      0,
-      "the Live Browser must not stay docked in the chat while idle/running",
+      await page.getByTestId("browser-panel").getAttribute("data-mode"),
+      "docked",
+      "the Live Browser docks beside the chat while a browser Run is active",
     );
-    const pillText = await page.getByTestId("browser-floating-pill").innerText();
-    assert.match(pillText, /浏览器/);
-    assert.match(pillText, /提交抽奖搜索/);
-    assert.match(pillText, /停止任务/);
-    await page.getByTestId("browser-floating-pill-thumbnail").waitFor();
+    assert.equal(await page.getByTestId("browser-panel").count(), 1);
+    assert.match(
+      await page.getByTestId("browser-run-context").innerText(),
+      /提交抽奖搜索/,
+    );
     await page.waitForTimeout(250);
     await page.screenshot({
-      path: path.join(verifyDirV13, "v13-browser-pill.png"),
+      path: path.join(verifyDirV13, "v13-browser-task-dock.png"),
       fullPage: false,
     });
     await page.getByTestId("floating-assistant-avatar").click();
@@ -2477,11 +2483,12 @@ async function main(): Promise<void> {
     await page.getByTestId("assistant-live-task").waitFor();
     assert.match(await page.getByTestId("assistant-live-task").innerText(), /提交抽奖搜索/);
     await closeAssistant();
-    await page.getByTestId("browser-floating-pill").waitFor();
+    await page.getByTestId("browser-task-card").waitFor();
 
-    await page.getByTestId("browser-floating-pill-open").click();
+    await page.getByTestId("browser-task-card-open").click();
     await page.getByTestId("browser-panel").waitFor({ timeout: 20_000 });
     assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "modal");
+    assert.equal(await page.getByTestId("browser-panel").count(), 1);
     await page.waitForFunction(
       () =>
         document
@@ -2494,6 +2501,8 @@ async function main(): Promise<void> {
     assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
     await page.getByTestId("browser-panel-close").click();
     await page.getByTestId("browser-panel").waitFor({ state: "detached" });
+    await page.getByTestId("browser-panel").waitFor({ timeout: 10_000 });
+    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "docked");
 
     await Promise.race([
       browserTarget.slowRequested,
@@ -2509,8 +2518,6 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 10_000 },
     );
-    await page.getByTestId("browser-floating-pill-open").click();
-    await page.getByTestId("browser-panel").waitFor({ timeout: 10_000 });
     await page.getByTestId("browser-takeover").click();
     await page.waitForFunction(
       () =>
@@ -2536,25 +2543,18 @@ async function main(): Promise<void> {
       { timeout: 20_000 },
     );
     await page.waitForFunction(
-      () =>
-        document
-          .querySelector('[data-testid="browser-page-url"]')
-          ?.textContent?.includes("/slow") ?? false,
+      () => !document.querySelector('[data-testid="browser-task-card"]'),
       undefined,
       { timeout: 10_000 },
     );
-    assert.equal(await page.getByTestId("browser-page-title").innerText(), "Slow Page");
-    assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
-    await page.getByTestId("browser-panel-close").click();
-    await page.getByTestId("browser-panel").waitFor({ state: "detached" });
     await page.waitForFunction(
-      () => !document.querySelector('[data-testid="browser-floating-pill"]'),
+      () => !document.querySelector('[data-testid="browser-panel"]'),
       undefined,
       { timeout: 10_000 },
     );
     assert.ok(browserTarget.requests.includes("/page") && browserTarget.requests.includes("/slow"));
     log(
-      "Floating browser pill opens the modal Live Browser, locks Takeover and disappears when the Run completes",
+      "Browser task card and docked Live Browser appear during the Run, card opens the modal, Takeover locks and task completion hides the task UI",
     );
 
     // --- Ticket 14: Generic MCP Connector, tool policy matrix and stdio lifecycle ---
