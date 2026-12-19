@@ -46,6 +46,10 @@ _Avoid_: Polling、Watcher、Cron
 **Control Plane** 通知引擎在投递前执行的门控：按 **Owner** 本地时区静默时段、短时去重冷却窗口与实质进展判定抑制噪音；高风险 **Approval** 与 **Takeover** 可绕过静默时段。
 _Avoid_: Rate Limit、Mute、Filter
 
+**Browser Session（浏览器会话）**:
+**Sandbox** 内一次 Chromium 运行上下文及其打开的浏览器标签页集合；由首次浏览器操作创建，空闲超时后自动销毁，销毁后聊天中的浏览器入口卡与右侧实时浏览器面板一并消失。
+_Avoid_: Browser Window、Tab Context、Persistent Browser
+
 **Takeover（人工接管）**:
 **Owner** 临时接管 **Sandbox** 内实时浏览器交互权的状态，用于在需要输入网站密码、完成验证码或人工确认页面操作时，确保敏感输入不经过模型上下文。
 _Avoid_: Remote Control、Screen Share、Manual Mode
