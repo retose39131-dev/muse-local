@@ -1,9 +1,17 @@
 import { Globe, Hand, Keyboard, Maximize2, Monitor, X } from "lucide-react";
 import type { BrowserStateDto } from "@muse/shared";
 import { useLiveBrowser } from "../../hooks/use-live-browser";
+import {
+  browserAvailability,
+  browserHost,
+  browserIsAvailable,
+} from "../../lib/browser-activity";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 
 interface LiveBrowserPanelProps {
   browser: BrowserStateDto | null;
@@ -15,6 +23,13 @@ interface LiveBrowserPanelProps {
   onClose: () => void;
   onTakeover: () => Promise<boolean>;
   onRelease: () => Promise<boolean>;
+  onRetry?: () => void;
+  runTitle?: string | null;
+  statusPhrase?: string | null;
+  host?: string | null;
+  onStop?: () => void;
+  stopLabel?: string;
+  stopDisabled?: boolean;
 }
 
 export function LiveBrowserPanel({
@@ -27,10 +42,20 @@ export function LiveBrowserPanel({
   onClose,
   onTakeover,
   onRelease,
+  onRetry,
+  runTitle,
+  statusPhrase,
+  host,
+  onStop,
+  stopLabel,
+  stopDisabled = false,
 }: LiveBrowserPanelProps) {
   const { t } = useI18n();
   const { targetRef, vncStatus, locked, imeText, setImeText, handleImeSubmit, reconnect } =
     useLiveBrowser(browser);
+  const availability = browserAvailability(browser);
+  const unavailable = !browserIsAvailable(browser);
+  const resolvedHost = host || browserHost(browser?.url);
 
   return (
     <aside
@@ -38,6 +63,7 @@ export function LiveBrowserPanel({
       data-mode={embedded ? "embedded" : modal ? "modal" : "docked"}
       data-takeover={locked ? "true" : "false"}
       data-vnc-status={vncStatus}
+      data-availability={availability ?? "unknown"}
       aria-label={t("Live Browser")}
       className={cn(
         "flex flex-col overflow-hidden border-fill-secondary bg-fill-primary text-text-primary backdrop-blur-xl",
@@ -47,7 +73,7 @@ export function LiveBrowserPanel({
               "shadow-[0_24px_70px_-24px_rgba(24,24,27,0.35)]",
               modal
                 ? "fixed inset-0 z-50 h-dvh w-screen border-0 shadow-none"
-                : "fixed inset-x-0 bottom-0 z-30 h-[58dvh] rounded-t-3xl border-t xl:sticky xl:top-28 xl:z-auto xl:mt-28 xl:h-[calc(100dvh-8rem)] xl:w-[420px] xl:shrink-0 xl:self-start xl:rounded-none xl:border-l xl:border-t-0 xl:shadow-none",
+                : "fixed inset-x-0 bottom-0 z-30 h-[58dvh] rounded-t-3xl border-t xl:sticky xl:inset-x-auto xl:bottom-auto xl:top-28 xl:z-auto xl:mt-28 xl:h-[calc(100dvh-8rem)] xl:w-[420px] xl:shrink-0 xl:self-start xl:rounded-none xl:border-l xl:border-t-0 xl:shadow-none",
             ),
       )}
     >
@@ -58,24 +84,43 @@ export function LiveBrowserPanel({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="text-[13px] font-semibold text-text-primary">{t("Live Browser")}</h3>
-            <span
+            <Badge
               data-testid="browser-mode-badge"
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                locked
-                  ? "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning"
-                  : "border-transparent bg-status-success-tint text-text-success",
-              )}
+              tone={unavailable ? "neutral" : locked ? "warning" : "success"}
+              framed={unavailable || locked}
+              className="gap-1 px-2 py-0.5 text-[10px] font-semibold"
             >
+              {!unavailable ? (
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    locked ? "bg-text-warning" : "bg-text-success",
+                  )}
+                />
+              ) : null}
+              {unavailable
+                ? t("Unavailable")
+                : locked
+                  ? t("Takeover active")
+                  : t("View only")}
+            </Badge>
+            {resolvedHost ? (
               <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  locked ? "bg-text-warning" : "bg-text-success",
-                )}
-              />
-              {locked ? t("Takeover active") : t("View only")}
-            </span>
+                data-testid="browser-site-host"
+                className="min-w-0 truncate text-[10.5px] text-text-tertiary"
+              >
+                {resolvedHost}
+              </span>
+            ) : null}
           </div>
+          {runTitle || statusPhrase ? (
+            <p
+              data-testid="browser-run-context"
+              className="mt-1 truncate text-[11px] font-medium text-text-secondary"
+            >
+              {[runTitle, statusPhrase].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
           <p
             data-testid="browser-page-title"
             className="mt-1 truncate text-[12px] font-medium text-text-secondary"
@@ -93,6 +138,19 @@ export function LiveBrowserPanel({
         </div>
         {!embedded ? (
           <div className="flex shrink-0 items-center gap-1">
+            {onStop ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="browser-stop-run"
+                disabled={stopDisabled}
+                onClick={onStop}
+                className="h-7 rounded-full px-2.5 text-[11px]"
+              >
+                {stopLabel ?? t("Stop Run")}
+              </Button>
+            ) : null}
             {!modal ? (
               <Button
                 type="button"
@@ -124,39 +182,65 @@ export function LiveBrowserPanel({
       </header>
 
       <div className="relative min-h-0 flex-1 bg-fill-inverted">
-        <div ref={targetRef} data-testid="browser-vnc-viewport" className="size-full" />
-        {vncStatus !== "connected" ? (
-          <div
-            data-testid="browser-vnc-status"
-            data-state={vncStatus}
-            className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-fill-inverted px-5 text-center text-[12px] text-text-secondary"
+        {unavailable ? (
+          <BrowserAvailabilityNotice
+            testId="browser-unavailable"
+            availability={availability}
+            detail={browser?.detail}
+            icon={Monitor}
+            title={t("Browser unavailable")}
+            className="size-full bg-fill-inverted px-5 text-[12px]"
           >
-            {vncStatus === "connecting" ? (
-              <>
-                <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-accent" />
-                {t("Connecting to Sandbox live display…")}
-              </>
-            ) : (
-              <>
-                <Monitor className="size-5 text-text-secondary" />
-                <span>{t("Live VNC stream is not available right now.")}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="browser-vnc-retry"
-                  onClick={reconnect}
-                  className="border-fill-divider bg-fill-primary text-text-primary hover:bg-fill-primary"
-                >
-                  {t("Reconnect")}
-                </Button>
-              </>
-            )}
-          </div>
-        ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="browser-unavailable-retry"
+              onClick={() => {
+                reconnect();
+                onRetry?.();
+              }}
+              className="mt-1"
+            >
+              {t("Retry")}
+            </Button>
+          </BrowserAvailabilityNotice>
+        ) : (
+          <>
+            <div ref={targetRef} data-testid="browser-vnc-viewport" className="size-full" />
+            {vncStatus !== "connected" ? (
+              <div
+                data-testid="browser-vnc-status"
+                data-state={vncStatus}
+                className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-fill-inverted px-5 text-center text-[12px] text-text-secondary"
+              >
+                {vncStatus === "connecting" ? (
+                  <>
+                    <Spinner />
+                    {t("Connecting to Sandbox live display…")}
+                  </>
+                ) : (
+                  <>
+                    <Monitor className="size-5 text-text-secondary" />
+                    <span>{t("Live VNC stream is not available right now.")}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="browser-vnc-retry"
+                      onClick={reconnect}
+                    >
+                      {t("Reconnect")}
+                    </Button>
+                  </>
+                )}
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
 
-      {locked ? (
+      {!unavailable && locked ? (
         <form
           onSubmit={handleImeSubmit}
           data-testid="browser-ime-form"
@@ -189,40 +273,42 @@ export function LiveBrowserPanel({
         </form>
       ) : null}
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-fill-divider px-3.5 py-2.5">
-        {locked ? (
-          <Button
-            type="button"
-            data-testid="browser-release"
-            disabled={actionPending}
-            onClick={() => void onRelease()}
-            className="h-8 rounded-lg px-3 text-xs"
+      {!unavailable ? (
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-fill-divider px-3.5 py-2.5">
+          {locked ? (
+            <Button
+              type="button"
+              data-testid="browser-release"
+              disabled={actionPending}
+              onClick={() => void onRelease()}
+              className="h-8 rounded-lg px-3 text-xs"
+            >
+              <Hand className="size-3.5" />
+              {t("Hand back to Muse")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              data-testid="browser-takeover"
+              disabled={actionPending || !browser?.available}
+              onClick={() => void onTakeover()}
+              className="h-8 rounded-lg px-3 text-xs"
+            >
+              <Hand className="size-3.5" />
+              {t("Takeover")}
+            </Button>
+          )}
+          <span
+            data-testid="browser-control-hint"
+            className="min-w-0 flex-1 truncate text-[10.5px] text-text-tertiary"
           >
-            <Hand className="size-3.5" />
-            {t("Hand back to Muse")}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="primary"
-            data-testid="browser-takeover"
-            disabled={actionPending || !browser?.available}
-            onClick={() => void onTakeover()}
-            className="h-8 rounded-lg px-3 text-xs"
-          >
-            <Hand className="size-3.5" />
-            {t("Takeover")}
-          </Button>
-        )}
-        <span
-          data-testid="browser-control-hint"
-          className="min-w-0 flex-1 truncate text-[10.5px] text-text-tertiary"
-        >
-          {locked
-            ? t("Agent browser tools are locked. Password input stays outside the model context.")
-            : t("Read-only live view. Takeover to control mouse, keyboard and IME.")}
-        </span>
-      </footer>
+            {locked
+              ? t("Agent browser tools are locked. Password input stays outside the model context.")
+              : t("Read-only live view. Takeover to control mouse, keyboard and IME.")}
+          </span>
+        </footer>
+      ) : null}
 
       {error ? (
         <p

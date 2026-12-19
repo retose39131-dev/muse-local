@@ -13,7 +13,6 @@ export * from "./dialog-header";
 export * from "./emoji-picker";
 export * from "./empty-state";
 export * from "./floating-menu";
-export * from "./floating-pill";
 export * from "./form-field";
 export * from "./icon-button";
 export * from "./input";

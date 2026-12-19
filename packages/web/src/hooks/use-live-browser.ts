@@ -1,20 +1,38 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type RFBType from "@novnc/novnc";
 import type { BrowserStateDto } from "@muse/shared";
+import { browserIsAvailable } from "../lib/browser-activity";
 
-type VncStatus = "connecting" | "connected" | "disconnected";
+type VncStatus = "connecting" | "connected" | "disconnected" | "unavailable";
 
 export function useLiveBrowser(browser: BrowserStateDto | null) {
   const targetRef = useRef<HTMLDivElement>(null);
   const rfbRef = useRef<RFBType | null>(null);
-  const [vncStatus, setVncStatus] = useState<VncStatus>("connecting");
+  const [vncStatus, setVncStatus] = useState<VncStatus>(
+    browserIsAvailable(browser) ? "connecting" : "unavailable",
+  );
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const [imeText, setImeText] = useState("");
   const locked = browser?.takeoverLocked ?? false;
   const vncPath = browser?.vncPath ?? "/api/browser/vnc";
+  const browserAvailable = browserIsAvailable(browser);
 
   useEffect(() => {
     const target = targetRef.current;
+    if (!browserAvailable) {
+      setVncStatus("unavailable");
+      if (target) target.innerHTML = "";
+      const existing = rfbRef.current;
+      rfbRef.current = null;
+      if (existing) {
+        try {
+          existing.disconnect();
+        } catch {
+          // Ignore disconnect failures while unavailable.
+        }
+      }
+      return;
+    }
     if (!target) return;
     let cancelled = false;
     setVncStatus("connecting");
@@ -60,9 +78,9 @@ export function useLiveBrowser(browser: BrowserStateDto | null) {
         }
       }
     };
-    // Reconnect only when the panel path or explicit retry changes.
+    // Reconnect when availability, panel path or explicit retry changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vncPath, reconnectNonce]);
+  }, [vncPath, reconnectNonce, browserAvailable]);
 
   useEffect(() => {
     if (rfbRef.current) {

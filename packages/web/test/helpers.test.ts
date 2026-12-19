@@ -7,7 +7,7 @@ import {
 } from "../src/lib/time";
 import { htmlToMarkdown, markdownToHtml } from "../src/lib/markdown-editor";
 import { artifactsByMessage } from "../src/lib/chat-artifacts";
-import { deriveBrowserPillState } from "../src/lib/browser-activity";
+import { deriveBrowserTaskState } from "../src/lib/browser-activity";
 
 const NOW = new Date("2026-12-18T12:00:00.000Z");
 
@@ -142,7 +142,7 @@ function run(partial: Partial<RunDto> = {}): RunDto {
 
 describe("active browser pill derivation", () => {
   it("shows the pill while a browser task is running on the current thread", () => {
-    const state = deriveBrowserPillState({
+    const state = deriveBrowserTaskState({
       browser: browser(),
       run: run(),
       threadId: "main",
@@ -154,7 +154,7 @@ describe("active browser pill derivation", () => {
   });
 
   it("hides the pill once the task completes without Takeover", () => {
-    const state = deriveBrowserPillState({
+    const state = deriveBrowserTaskState({
       browser: browser({ activeRunId: null, tabs: [] }),
       run: run({ status: "completed" }),
       threadId: "main",
@@ -164,7 +164,7 @@ describe("active browser pill derivation", () => {
   });
 
   it("stays visible while Takeover is active even if no Run is running", () => {
-    const state = deriveBrowserPillState({
+    const state = deriveBrowserTaskState({
       browser: browser({
         activeRunId: null,
         takeoverLocked: true,
@@ -179,7 +179,7 @@ describe("active browser pill derivation", () => {
   });
 
   it("does not show another thread's browser run", () => {
-    const state = deriveBrowserPillState({
+    const state = deriveBrowserTaskState({
       browser: browser({
         activeThreadId: "side-1",
         takeoverThreadId: "side-1",

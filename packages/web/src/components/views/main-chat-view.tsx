@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Copy,
   FileSpreadsheet,
-  Globe,
   Inbox,
   MoreHorizontal,
   Paperclip,
@@ -23,8 +22,9 @@ import type {
 } from "@muse/shared";
 import { artifactsByMessage } from "../../lib/chat-artifacts";
 import { useAttachmentUpload } from "../../hooks/use-attachments";
-import { deriveBrowserPillState } from "../../lib/browser-activity";
+import { deriveBrowserTaskState } from "../../lib/browser-activity";
 import { useBrowserThumbnail } from "../../hooks/use-browser-thumbnail";
+import { useMediaQuery } from "../../hooks/use-media-query";
 import { translateError, useI18n } from "../../lib/i18n";
 import { formatBytes } from "../../lib/format";
 import { formatDateSeparator } from "../../lib/time";
@@ -41,8 +41,8 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { EmojiPicker } from "../ui/emoji-picker";
 import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
-import { FloatingPill } from "../ui/floating-pill";
 import { AttachmentGallery } from "../common/attachment-gallery";
+import { BrowserTaskCard } from "../common/browser-task-card";
 import { ChatBubble, type BubbleGroupPosition } from "../common/chat-bubble";
 import { ChatComposer } from "../common/chat-composer";
 import { DateSeparator } from "../common/date-separator";
@@ -499,6 +499,10 @@ export function MainChatView({
   const [dragActive, setDragActive] = useState(false);
   const [composerFocused, setComposerFocused] = useState(false);
   const [browserModalOpen, setBrowserModalOpen] = useState(false);
+  const [dismissedBrowserTaskKey, setDismissedBrowserTaskKey] = useState<
+    string | null
+  >(null);
+  const isDesktopDock = useMediaQuery("(min-width: 1280px)");
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(
     null,
   );
@@ -508,6 +512,7 @@ export function MainChatView({
   const sentPendingRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+  const previousBrowserTaskKeyRef = useRef<string | null>(null);
   const displayOwner = ownerName ?? t("Owner");
 
   const messages = chat.state?.messages ?? [];
@@ -523,13 +528,19 @@ export function MainChatView({
   const lastMessage = messages[messages.length - 1];
   const isRunning = activeRun !== null;
   const browser = chat.browser;
-  const browserPill = deriveBrowserPillState({
+  const browserTask = deriveBrowserTaskState({
     browser,
     run: activeRun ?? latestRun,
     threadId,
     assistantOpen,
   });
-  const browserThumbnail = useBrowserThumbnail(browserPill.runId, browserPill.visible);
+  const browserTaskKey = browserTask.visible
+    ? `${browserTask.runId ?? "none"}:${browserTask.takeover ? "takeover" : "run"}`
+    : null;
+  const browserThumbnail = useBrowserThumbnail(
+    browserTask.runId,
+    browserTask.visible && !browserTask.unavailable,
+  );
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
 
   useEffect(() => {
@@ -608,6 +619,15 @@ export function MainChatView({
   useEffect(() => {
     if (browserOpenNonce > 0) setBrowserModalOpen(true);
   }, [browserOpenNonce]);
+
+  useEffect(() => {
+    const previousKey = previousBrowserTaskKeyRef.current;
+    previousBrowserTaskKeyRef.current = browserTaskKey;
+    setDismissedBrowserTaskKey(null);
+    if (previousKey !== null && browserTaskKey === null) {
+      setBrowserModalOpen(false);
+    }
+  }, [browserTaskKey]);
 
   const handleSuggestion = (prompt: string) => {
     setDraft(prompt);
@@ -703,45 +723,27 @@ export function MainChatView({
       : chat.connection === "connecting"
         ? "Connecting…"
         : "Reconnecting…";
+  const browserRun =
+    activeRun ?? (browserTask.visible ? latestRun : null);
+  const browserTaskSubtitle = browserTask.unavailable
+    ? t("浏览器不可用")
+    : browserTask.takeover
+      ? `${t("人工接管中")}${browserTask.host ? ` · ${browserTask.host}` : ""}`
+      : browserTask.host
+        ? `${t("正在工作")} · ${browserTask.host}`
+        : browserTask.actionTitle || t("正在工作");
+  const browserDockDismissed =
+    browserTaskKey !== null && dismissedBrowserTaskKey === browserTaskKey;
+  const showDockedBrowser =
+    browserTask.visible &&
+    isDesktopDock &&
+    !browserModalOpen &&
+    !browserDockDismissed;
+  const showBrowserPanel = showDockedBrowser || browserModalOpen;
 
   return (
     <div className="relative flex min-h-full bg-bg-primary">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {browserPill.visible ? (
-          <div
-            className={cn(
-              "pointer-events-none sticky z-30 flex h-0 justify-center px-4 transition-all duration-300",
-              assistantOpen ? "top-4" : "top-[92px]",
-            )}
-          >
-            <div className="pointer-events-auto">
-              <FloatingPill
-                testId="browser-floating-pill"
-                icon={Globe}
-                thumbnail={
-                  browserThumbnail.failed ? undefined : (
-                    <img
-                      data-testid="browser-pill-thumbnail-image"
-                      src={browserThumbnail.src}
-                      alt=""
-                      onError={browserThumbnail.onError}
-                      className="size-full object-cover"
-                    />
-                  )
-                }
-                title={t(browserPill.title)}
-                subtitle={browserPill.actionTitle}
-                actionLabel={browserPill.runId ? t("停止任务") : undefined}
-                onOpen={() => setBrowserModalOpen(true)}
-                onAction={
-                  browserPill.runId
-                    ? () => void chat.stopRun(browserPill.runId!, "cancel")
-                    : undefined
-                }
-              />
-            </div>
-          </div>
-        ) : null}
         <div className="mx-auto flex w-full max-w-[816px] flex-1 flex-col px-6 pb-4 pt-20 sm:pt-24">
           <span
             data-testid="connection-status"
@@ -897,6 +899,25 @@ export function MainChatView({
                 </div>
               ) : null}
               <div ref={bottomRef} className="scroll-mb-36" />
+            </div>
+          ) : null}
+
+          {browserTask.visible ? (
+            <div className="mt-4">
+              <BrowserTaskCard
+                title={t(browserTask.title)}
+                subtitle={browserTaskSubtitle}
+                openLabel={t("打开浏览器")}
+                thumbnailSrc={
+                  browserThumbnail.failed ? undefined : browserThumbnail.src
+                }
+                thumbnailFailed={browserThumbnail.failed}
+                onThumbnailError={browserThumbnail.onError}
+                unavailable={browserTask.unavailable}
+                availability={browserTask.availability}
+                detail={browserTask.detail}
+                onOpen={() => setBrowserModalOpen(true)}
+              />
             </div>
           ) : null}
 
@@ -1106,16 +1127,35 @@ export function MainChatView({
         </div>
       </div>
 
-      {browserModalOpen ? (
+      {showBrowserPanel ? (
         <LiveBrowserPanel
           browser={browser}
-          modal={true}
+          modal={browserModalOpen}
           actionPending={chat.browserActionPending}
           error={chat.error}
-          onToggleModal={() => setBrowserModalOpen(false)}
-          onClose={() => setBrowserModalOpen(false)}
+          onToggleModal={() =>
+            setBrowserModalOpen((open) => !open)
+          }
+          onClose={() => {
+            if (browserModalOpen) setBrowserModalOpen(false);
+            else setDismissedBrowserTaskKey(browserTaskKey);
+          }}
           onTakeover={chat.takeoverBrowser}
           onRelease={chat.releaseBrowser}
+          onRetry={() => void chat.refreshBrowser()}
+          runTitle={
+            browserRun?.title ??
+            (browserTask.visible ? browserTask.actionTitle : null)
+          }
+          statusPhrase={browserRun?.statusPhrase ?? null}
+          host={browserTask.host || undefined}
+          onStop={
+            activeRun
+              ? () => void chat.stopRun(activeRun.id, "cancel")
+              : undefined
+          }
+          stopLabel={t("停止任务")}
+          stopDisabled={chat.actionPending !== null}
         />
       ) : null}
       {previewArtifact ? (

@@ -23,6 +23,8 @@ import {
 } from "../../hooks/use-settings-panels";
 import { useWebsiteCredentials } from "../../hooks/use-website-credentials";
 import { useI18n } from "../../lib/i18n";
+import { browserIsAvailable } from "../../lib/browser-activity";
+import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
 import { RadioCardGroup } from "../ui/radio-card-group";
 import { ConfirmBar } from "../ui/confirm-bar";
 import type {
@@ -55,7 +57,8 @@ import { EmptyState } from "../ui/empty-state";
 
 export function BrowserSettingsPanel() {
   const { t } = useI18n();
-  const { values, setPermission, loading, clearing, notice, clearCookies } = useBrowserSettings();
+  const { values, setPermission, loading, browser, clearing, notice, clearCookies } =
+    useBrowserSettings();
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
   const items: Array<{
     id: BrowserPermissionKey;
@@ -103,6 +106,15 @@ export function BrowserSettingsPanel() {
                 "Watch the Sandbox browser in real time or Takeover when you need to type sensitive details.",
               )}
             </CardDescription>
+            {browser && !browserIsAvailable(browser) ? (
+              <BrowserAvailabilityNotice
+                compact
+                testId="settings-browser-availability"
+                availability={browser.availability}
+                detail={browser.detail}
+                className="mt-1"
+              />
+            ) : null}
           </div>
           <CardFooter className="p-0">
             <button

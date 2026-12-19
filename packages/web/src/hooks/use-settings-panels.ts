@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   BROWSER_PERMISSION_DEFAULTS,
   type BrowserPermissionEffect,
+  type BrowserStateDto,
   type BrowserPermissionKey,
   type BrowserPermissionMatrix,
   type BrowserPermissionsUpdateRequest,
@@ -23,6 +24,7 @@ export function useBrowserSettings() {
     ...BROWSER_PERMISSION_DEFAULTS,
   }));
   const [loading, setLoading] = useState(true);
+  const [browser, setBrowser] = useState<BrowserStateDto | null>(null);
   const [clearing, setClearing] = useState(false);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
@@ -43,6 +45,21 @@ export function useBrowserSettings() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .browserState()
+      .then((result) => {
+        if (!cancelled) setBrowser(result.browser);
+      })
+      .catch(() => {
+        if (!cancelled) setBrowser(null);
       });
     return () => {
       cancelled = true;
@@ -87,6 +104,7 @@ export function useBrowserSettings() {
     values,
     setPermission,
     loading,
+    browser,
     clearing,
     notice,
     clearCookies,

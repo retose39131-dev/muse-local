@@ -10,8 +10,18 @@ export interface BrowserTabDto {
   title: string;
 }
 
+export const BROWSER_AVAILABILITIES = [
+  "ready",
+  "sandbox_not_configured",
+  "sandbox_unreachable",
+  "browser_unsupported",
+  "browser_error",
+] as const;
+export type BrowserAvailability = (typeof BROWSER_AVAILABILITIES)[number];
+
 export interface BrowserStateDto {
   available: boolean;
+  availability?: BrowserAvailability;
   activeRunId: string | null;
   activeThreadId: string | null;
   url: string;
