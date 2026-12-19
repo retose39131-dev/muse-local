@@ -2592,6 +2592,9 @@ async function main(): Promise<void> {
       "MCP auth header values must never be echoed back in plain text",
     );
     assert.match(await remoteMcpCard.innerText(), /Vault headers: Authorization/);
+    const remoteMatrixToggle = remoteMcpCard.getByTestId("mcp-tool-matrix-toggle");
+    assert.equal(await remoteMatrixToggle.getAttribute("aria-expanded"), "false");
+    await remoteMatrixToggle.click();
     await remoteMcpCard
       .locator('[data-testid="mcp-tool-row"][data-tool-name="lookup_weather"]')
       .waitFor();
@@ -2650,6 +2653,7 @@ async function main(): Promise<void> {
       "MCP stdio env secrets must never be echoed back in plain text",
     );
     assert.match(await stdioMcpCard.innerText(), /Vault env: MCP_TEST_TOKEN/);
+    await stdioMcpCard.getByTestId("mcp-tool-matrix-toggle").click();
     await stdioMcpCard.locator('[data-testid="mcp-tool-row"][data-tool-name="add_note"]').waitFor();
     assert.equal(
       await stdioMcpCard
@@ -2757,6 +2761,7 @@ async function main(): Promise<void> {
     const remoteCardAgain = page
       .locator('[data-testid="mcp-server-card"]')
       .filter({ hasText: "E2E Remote MCP" });
+    await remoteCardAgain.getByTestId("mcp-tool-matrix-toggle").click();
     const saveNoteRow = remoteCardAgain.locator(
       '[data-testid="mcp-tool-row"][data-tool-name="save_note"]',
     );

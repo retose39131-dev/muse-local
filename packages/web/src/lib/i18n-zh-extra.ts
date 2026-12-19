@@ -1390,5 +1390,8 @@ export const zhExtra: Record<string, string> = {
   "已就绪": "已就绪",
   "控制浏览器": "控制浏览器",
   "交还 Muse": "交还 Muse",
+  "Show more": "展开",
+  "Allow {allow} · Ask {ask} · Deny {deny}": "放行 {allow} · 询问 {ask} · 拒绝 {deny}",
+  "{count} overridden": "已覆盖 {count} 项",
 
 };
