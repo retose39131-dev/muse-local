@@ -20,8 +20,8 @@ import { SecureCredentialStorage } from "../src/components/settings/secure-crede
 import { ApprovalCard } from "../src/components/approval-card";
 import {
   BrowserSettingsPanel,
-  PermissionsSettingsPanel,
 } from "../src/components/settings/settings-panels";
+import { PermissionsSettingsPanel } from "../src/components/settings/permissions-settings-panel";
 
 function wrapper({ children }: { children: ReactNode }) {
   return <LocaleProvider>{children}</LocaleProvider>;
@@ -631,12 +631,10 @@ function stubPermissionsFetch(options: {
   return calls;
 }
 
-describe("PermissionsSettingsPanel real grouped management list", () => {
-  it("renders all eight effective groups with actionable metadata, deep links, empty CTAs and reset", async () => {
-    const calls: Array<{ method: string; url: string }> = [];
+describe("PermissionsSettingsPanel Muse layout with detail subpages", () => {
+  it("renders two preset cards and five aggregated rows, then opens details and back", async () => {
     stubPermissionsFetch({
-      overview: permissionsOverviewFixture(),
-      calls,
+      overview: permissionsOverviewFixture({ withToolPolicies: true }),
     });
     const onOpenTab = vi.fn();
     const onOpenLibrary = vi.fn();
@@ -649,98 +647,75 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
       </LocaleProvider>,
     );
     await waitFor(() =>
-      expect(screen.getByTestId("permissions-group-websites").textContent).toContain(
-        "example.com",
+      expect(screen.getByTestId("permissions-overview")).toBeTruthy(),
+    );
+    expect(screen.getByTestId("settings-permissions-panel").textContent).toContain(
+      "连接器默认设置",
+    );
+    expect(screen.getByTestId("settings-permissions-panel").textContent).toContain(
+      "网页访问默认设置",
+    );
+    expect(screen.queryByTestId("permissions-reset")).toBeNull();
+    expect(screen.queryByTestId("advanced-network-toggle")).toBeNull();
+    expect(screen.queryByTestId("sentinel-view")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("permissions-count-connectors").textContent).toBe(
+        "3",
       ),
     );
-    expect(
-      screen.getByTestId("permissions-group-browser_permissions").textContent,
-    ).toContain("访问网站");
-    expect(
-      screen.getByTestId("permissions-group-browser_permissions").textContent,
-    ).toContain("去设置");
-    expect(
-      screen.getByTestId("permissions-group-permission_presets").textContent,
-    ).toContain("执行某些操作前询问");
-    expect(
-      screen.getByTestId("permissions-group-connectors").textContent,
-    ).toContain("gmail (read)");
-    expect(
-      screen.getByTestId("permissions-group-connectors").textContent,
-    ).toContain("默认权限");
-    expect(screen.getByTestId("permissions-group-routines").textContent).toContain(
-      "Morning report",
+    expect(screen.getByTestId("permissions-count-websites").textContent).toBe(
+      "1",
+    );
+    expect(screen.getByTestId("permissions-count-spaces").textContent).toBe(
+      "0",
+    );
+    expect(screen.getByTestId("permissions-count-routines").textContent).toBe(
+      "1",
     );
     expect(
-      screen.getByTestId("permissions-group-direct_network").textContent,
-    ).toContain("direct.example.com");
+      screen.getByTestId("permissions-count-direct_network").textContent,
+    ).toBe("1");
 
-    const spacesGroup = screen.getByTestId("permissions-group-spaces");
-    expect(spacesGroup.textContent).toContain("暂无空间产物");
-    const toolGroup = screen.getByTestId("permissions-group-tool_policies");
-    expect(toolGroup.textContent).toContain("暂无工具策略，使用默认策略");
-
-    fireEvent.click(screen.getByTestId("permissions-group-action-browser_permissions"));
-    expect(onOpenTab).toHaveBeenLastCalledWith("browser");
-    fireEvent.click(screen.getByTestId("permissions-open-browser:visit"));
-    expect(onOpenTab).toHaveBeenLastCalledWith("browser");
-
-    fireEvent.click(screen.getByTestId("permissions-group-action-connectors"));
-    expect(onOpenTab).toHaveBeenLastCalledWith("connectors");
+    fireEvent.click(screen.getByTestId("permissions-group-connectors"));
+    expect(screen.getByTestId("permissions-detail-title").textContent).toBe(
+      "连接器",
+    );
+    expect(screen.getByTestId("permissions-detail-connectors").textContent).toContain(
+      "gmail (read)",
+    );
+    expect(screen.getByTestId("permissions-detail-tool-policies").textContent).toContain(
+      "Tool write",
+    );
     fireEvent.click(screen.getByTestId("permissions-open-gmail:read"));
     expect(onOpenTab).toHaveBeenLastCalledWith("connectors");
+    fireEvent.click(screen.getByTestId("permissions-detail-back"));
+    expect(screen.queryByTestId("permissions-detail")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("permissions-group-action-routines"));
-    expect(onOpenTab).toHaveBeenLastCalledWith("notifications");
+    fireEvent.click(screen.getByTestId("permissions-group-websites"));
+    expect(screen.getByTestId("permissions-detail-websites").textContent).toContain(
+      "example.com",
+    );
+    fireEvent.click(screen.getByTestId("permissions-detail-back"));
+
+    fireEvent.click(screen.getByTestId("permissions-group-routines"));
+    expect(screen.getByTestId("permissions-detail-routines").textContent).toContain(
+      "Morning report",
+    );
     fireEvent.click(screen.getByTestId("permissions-open-r1"));
     expect(onOpenTab).toHaveBeenLastCalledWith("notifications");
+    fireEvent.click(screen.getByTestId("permissions-detail-back"));
 
-    fireEvent.click(screen.getByTestId("permissions-group-action-spaces"));
-    expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("permissions-group-spaces"));
     fireEvent.click(screen.getByTestId("permissions-empty-action-spaces"));
-    expect(onOpenLibrary).toHaveBeenCalledTimes(2);
+    expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("permissions-detail-back"));
 
-    fireEvent.click(
-      screen.getByTestId("permissions-group-action-permission_presets"),
+    fireEvent.click(screen.getByTestId("permissions-group-direct_network"));
+    expect(screen.getByTestId("permissions-detail-title").textContent).toBe(
+      "直接网络协议",
     );
-    expect(document.activeElement).toBe(
-      screen.getByTestId("connector-default-partial"),
-    );
-
-    fireEvent.click(screen.getByTestId("permissions-empty-action-tool_policies"));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByTestId("policy-name-input"),
-      ),
-    );
-
-    expect(screen.queryByTestId("advanced-network-panel")).toBeNull();
-    fireEvent.click(
-      screen.getByTestId("permissions-group-action-direct_network"),
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("advanced-network-panel")).toBeTruthy(),
-    );
-    expect(document.activeElement).toBe(
-      screen.getByTestId("passthrough-domain-input"),
-    );
-
-    fireEvent.click(screen.getByTestId("permissions-reset"));
-    const confirm = screen.getByTestId("permissions-reset-confirm");
-    const confirmButtons = confirm.querySelectorAll("button");
-    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
-    await waitFor(() =>
-      expect(
-        calls.some(
-          (call) =>
-            call.method === "POST" &&
-            call.url === "/api/settings/permissions/reset",
-        ),
-      ).toBe(true),
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("permissions-notice")).toBeTruthy(),
-    );
+    expect(screen.getByTestId("passthrough-domain-input")).toBeTruthy();
+    expect(screen.getByTestId("passthrough-domain-add")).toBeTruthy();
   });
 
   it("prefills the Sentinel policy form when editing tool or website policies and clears it for new policies", async () => {
@@ -765,8 +740,9 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
       </LocaleProvider>,
     );
     await waitFor(() =>
-      expect(screen.getAllByTestId("policy-card")).toHaveLength(2),
+      expect(screen.getByTestId("permissions-group-connectors")).toBeTruthy(),
     );
+    fireEvent.click(screen.getByTestId("permissions-group-connectors"));
     fireEvent.click(screen.getByTestId("permissions-edit-p-tool"));
     await waitFor(() =>
       expect(
@@ -785,7 +761,24 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
     expect(document.activeElement).toBe(
       screen.getByTestId("policy-name-input"),
     );
+    fireEvent.click(screen.getByTestId("permissions-editor-back"));
 
+    fireEvent.click(screen.getByTestId("permissions-new-tool-policy"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
+      ).toBe(""),
+    );
+    expect(
+      (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
+    ).toBe("");
+    expect(document.activeElement).toBe(
+      screen.getByTestId("policy-name-input"),
+    );
+    fireEvent.click(screen.getByTestId("permissions-editor-back"));
+    fireEvent.click(screen.getByTestId("permissions-detail-back"));
+
+    fireEvent.click(screen.getByTestId("permissions-group-websites"));
     fireEvent.click(screen.getByTestId("permissions-edit-p-site"));
     await waitFor(() =>
       expect(
@@ -798,20 +791,12 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
     expect(
       (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
     ).toBe("");
-
-    fireEvent.click(
-      screen.getByTestId("permissions-group-action-tool_policies"),
-    );
+    fireEvent.click(screen.getByTestId("permissions-editor-back"));
+    fireEvent.click(screen.getByTestId("permissions-new-website-policy"));
     await waitFor(() =>
       expect(
         (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
       ).toBe(""),
-    );
-    expect(
-      (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
-    ).toBe("");
-    expect(document.activeElement).toBe(
-      screen.getByTestId("policy-name-input"),
     );
   });
 });

@@ -1390,5 +1390,15 @@ export const zhExtra: Record<string, string> = {
   "已就绪": "已就绪",
   "控制浏览器": "控制浏览器",
   "交还 Muse": "交还 Muse",
+  "Connector default settings": "连接器默认设置",
+  "Web access default settings": "网页访问默认设置",
+  "Before actions that may share your information or make an important change": "在执行可能分享你的信息或做出重要更改的操作之前",
+  "When your information may be shared, or when visiting unfamiliar websites": "当你的信息可能被分享，或访问陌生网站时",
+  "Ask before visiting any website": "访问任何网站前先询问",
+  "Manage permissions": "管理权限",
+  "Direct network protocol": "直接网络协议",
+  "Direct network domain": "直连网络域名",
+  "New tool policy": "新建工具策略",
+  "Website policies": "网站策略",
 
 };
