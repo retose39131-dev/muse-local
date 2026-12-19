@@ -343,7 +343,7 @@ describe("Ticket 34 data controls and Owner sessions", () => {
       runId: "run-reset",
     });
     await writeFile(path.join(harness.workspaceRoot, "temp-marker.txt"), "x");
-    mkdir(path.join(harness.browserProfileRoot, "Default"), { recursive: true });
+    await mkdir(path.join(harness.browserProfileRoot, "Default"), { recursive: true });
     await writeFile(path.join(harness.browserProfileRoot, "Default", "Cookies"), "cookie");
 
     const rejected = await api<{ error: { code: string } }>(harness, "/api/data/reset", {
