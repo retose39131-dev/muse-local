@@ -516,7 +516,9 @@ export function MainChatView({
   const activeRun = chat.state?.activeRun ?? null;
   const latestRun = chat.state?.latestRun ?? null;
   const displayRun = activeRun ?? latestRun;
-  const approvals = chat.state?.approvals ?? [];
+  const pendingApprovals = (chat.state?.approvals ?? []).filter(
+    (approval) => approval.status === "pending",
+  );
   const artifacts = chat.state?.artifacts ?? [];
   const lastMessage = messages[messages.length - 1];
   const isRunning = activeRun !== null;
@@ -593,7 +595,7 @@ export function MainChatView({
       element.setAttribute("data-focused", "true");
       element.scrollIntoView?.({ block: "center" });
     }
-  }, [approvals.length]);
+  }, [pendingApprovals.length]);
 
   useEffect(() => {
     const openBrowser = () => {
@@ -898,17 +900,18 @@ export function MainChatView({
             </div>
           ) : null}
 
-          {approvals.length > 0 ? (
+          {pendingApprovals.length > 0 ? (
             <div
               data-testid="approval-cards"
               className="mt-4 flex flex-col gap-3 pb-2"
             >
-              {approvals.map((approval) => (
+              {pendingApprovals.map((approval) => (
                 <ApprovalCard
                   key={approval.id}
                   approval={approval}
                   pending={chat.approvalPendingId === approval.id}
                   onDecide={chat.decideApproval}
+                  density="compact"
                 />
               ))}
             </div>

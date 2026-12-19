@@ -169,6 +169,13 @@
       "when": 1797613553423,
       "tag": "0023_sudden_morgan_stark",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797678736608,
+      "tag": "0024_slim_leper_queen",
+      "breakpoints": true
     }
   ]
 }

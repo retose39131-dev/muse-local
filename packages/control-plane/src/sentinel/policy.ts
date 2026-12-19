@@ -158,13 +158,17 @@ function matchToolPath(rulePath: string, actionPath: string | null): boolean {
 
 function ruleMatches(rule: PolicyDto, action: NormalizedAction): boolean {
   if (!rule.enabled) return false;
+  const target = normalizeRuleField(rule.target);
   const connector = normalizeRuleField(rule.connector);
   const actionName = normalizeRuleField(rule.action);
   const host = normalizeRuleField(rule.host);
   const method = normalizeRuleField(rule.method);
   const path = normalizeRuleField(rule.path);
-  if (!connector && !actionName && !host && !method && !path) return false;
+  if (!target && !connector && !actionName && !host && !method && !path) {
+    return false;
+  }
 
+  if (target && action.target.toLowerCase() !== target.toLowerCase()) return false;
   if (connector && action.connector !== connector.toLowerCase()) return false;
   if (actionName && action.action !== actionName.toLowerCase()) return false;
   if (host && action.host !== host.toLowerCase()) return false;
@@ -182,6 +186,7 @@ function ruleMatches(rule: PolicyDto, action: NormalizedAction): boolean {
 }
 
 const SPECIFICITY_WEIGHTS = {
+  target: 45,
   connector: 50,
   action: 50,
   host: 30,
@@ -191,6 +196,7 @@ const SPECIFICITY_WEIGHTS = {
 
 function ruleSpecificity(rule: PolicyDto): number {
   let score = 0;
+  if (normalizeRuleField(rule.target)) score += SPECIFICITY_WEIGHTS.target;
   if (normalizeRuleField(rule.connector)) score += SPECIFICITY_WEIGHTS.connector;
   if (normalizeRuleField(rule.action)) score += SPECIFICITY_WEIGHTS.action;
   if (normalizeRuleField(rule.host)) score += SPECIFICITY_WEIGHTS.host;
@@ -249,7 +255,8 @@ function classifyNormalizedRisk(action: NormalizedAction): ActionRisk {
 
   if (
     (action.kind === "http" && action.httpMethod === "DELETE") ||
-    /(^|_)(delete|remove|destroy|trash|purge)(_|$)/.test(method)
+    (action.kind === "connector" &&
+      /(^|_)(delete|remove|destroy|trash|purge)(_|$)/.test(method))
   ) {
     return { riskLevel: "sensitive_write", category: "destructive_delete" };
   }
@@ -295,6 +302,51 @@ export function browserPermissionKeyForTool(
     return "visit";
   }
   return null;
+}
+
+function normalizedHeaderRecord(
+  value: unknown,
+): Record<string, string> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const headers: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === "string") {
+      headers[key.toLowerCase()] = raw.trim().toLowerCase();
+      continue;
+    }
+    if (Array.isArray(raw)) {
+      const first = raw.find((entry): entry is string => typeof entry === "string");
+      if (first) headers[key.toLowerCase()] = first.trim().toLowerCase();
+    }
+  }
+  return headers;
+}
+
+function requestHeaderValue(
+  params: Record<string, unknown>,
+  name: string,
+): string | null {
+  const headerName = name.toLowerCase();
+  const nested = normalizedHeaderRecord(params.headers);
+  if (nested && nested[headerName] !== undefined) return nested[headerName]!;
+  const direct = normalizedHeaderRecord(params);
+  return direct?.[headerName] ?? null;
+}
+
+function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean {
+  if (action.kind !== "http" || action.client !== "browser") return false;
+  const method = action.httpMethod;
+  if (!method || ["GET", "HEAD", "OPTIONS", "CONNECT"].includes(method)) {
+    return false;
+  }
+  const mode = requestHeaderValue(action.params, "sec-fetch-mode");
+  const dest = requestHeaderValue(action.params, "sec-fetch-dest");
+  const site = requestHeaderValue(action.params, "sec-fetch-site");
+  return (
+    mode === "no-cors" &&
+    dest === "empty" &&
+    (site === "none" || site === "same-site" || site === "same-origin")
+  );
 }
 
 function defaultDecision(
@@ -404,6 +456,16 @@ function defaultDecision(
           reason: "Default: Public web GET browsing is allowed",
         };
       }
+      if (isBrowserBackgroundTelemetry(action)) {
+        return {
+          effect: "allow",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason:
+            "Default: Browser background telemetry requests are low-risk and allowed",
+        };
+      }
       return {
         effect: "ask",
         source: "default",
@@ -462,7 +524,8 @@ function defaultDecision(
         target === "goal" ||
         target === "feed" ||
         target === "idea" ||
-        target === "artifact"
+        target === "artifact" ||
+        target === "agent"
       ) {
         return {
           effect: "allow",
@@ -631,6 +694,7 @@ export function evaluatePolicy(
 export interface RememberRuleSpec {
   name: string;
   description: string;
+  target: string | null;
   connector: string | null;
   action: string | null;
   host: string | null;
@@ -644,6 +708,7 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
     return {
       name: `Remembered: ${normalized.target}:${normalized.method}`,
       description: "Auto-created when the Owner approved a connector action",
+      target: null,
       connector: normalized.target.toLowerCase(),
       action: normalized.method.toLowerCase(),
       host: null,
@@ -655,6 +720,7 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
     return {
       name: `Remembered: ${normalized.method} ${normalized.target}${normalized.path ?? ""}`,
       description: "Auto-created when the Owner approved an outbound request",
+      target: null,
       connector: null,
       action: null,
       host: normalized.target.toLowerCase(),
@@ -662,11 +728,14 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
       path: normalized.path,
     };
   }
-  if (
-    normalized.target.toLowerCase() === "system_file" &&
-    normalized.access === "write"
-  ) {
-    const file = systemFileNameFromParams(normalized.params) || normalized.path;
+  const toolTarget = normalized.target.toLowerCase();
+  const toolPath = normalizeRuleField(normalized.path);
+  if (toolPath && toolPath.includes("*")) {
+    throw new Error("Remembered tool approvals must bind an exact path without wildcards");
+  }
+  if (toolTarget === "system_file" && normalized.access === "write") {
+    const file =
+      systemFileNameFromParams(normalized.params) || toolPath;
     if (!file) {
       throw new Error("Protected System File approval must bind an exact path");
     }
@@ -674,6 +743,7 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
       name: `Remembered: ${normalized.target}:${normalized.action}:${file}`,
       description:
         "Auto-created when the Owner approved a path-bound System File change",
+      target: toolTarget,
       connector: null,
       action: normalized.action,
       host: null,
@@ -683,13 +753,14 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
   }
   return {
     name: `Remembered: ${normalized.target}:${normalized.action}${
-      normalized.path ? `:${normalized.path}` : ""
+      toolPath ? `:${toolPath}` : ""
     }`,
     description: "Auto-created when the Owner approved a tool action",
+    target: toolTarget,
     connector: null,
     action: normalized.action,
     host: normalized.host,
     method: null,
-    path: normalized.path,
+    path: toolPath,
   };
 }

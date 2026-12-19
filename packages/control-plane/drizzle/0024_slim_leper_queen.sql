@@ -1,0 +1,1 @@
+ALTER TABLE `sentinel_policies` ADD `target` text;

@@ -683,24 +683,32 @@ describe("Ticket 24 built-in Muse tools", () => {
       );
       harness.gateway.enqueue(streamText(["Done."]));
       const librarySent = await sendMessage(harness, "Run the requested tools");
-      await waitForRunStatus(harness, librarySent.run.id, "waiting_approval");
+      await waitForRunStatus(harness, librarySent.run.id, "completed");
       const libraryApprovals = await api<ApprovalListResponse>(
         harness,
         "/api/approvals?status=pending",
       );
-      const deleteApproval = libraryApprovals.approvals.find(
-        (item) =>
-          item.runId === librarySent.run.id &&
-          item.toolName === "delete_artifact",
+      expect(
+        libraryApprovals.approvals.find(
+          (item) =>
+            item.runId === librarySent.run.id &&
+            item.toolName === "delete_artifact",
+        ),
+      ).toBeUndefined();
+      const deleteAudit = await api<AuditLogListResponse>(
+        harness,
+        "/api/sentinel/audit?target=artifact",
       );
-      expect(deleteApproval?.riskLevel).toBe("sensitive_write");
-      expect(deleteApproval?.riskCategory).toBe("destructive_delete");
-      expect(deleteApproval?.canAlwaysAllow).toBe(false);
-      await api(harness, `/api/approvals/${deleteApproval!.id}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ action: "approve", scope: "once" }),
+      expect(
+        deleteAudit.entries.find(
+          (entry) =>
+            entry.runId === librarySent.run.id &&
+            entry.method === "delete_artifact",
+        ),
+      ).toMatchObject({
+        decision: "allow",
+        source: "default",
       });
-      await waitForRunStatus(harness, librarySent.run.id, "completed");
       const libraryRun = await api<RunDetailResponse>(
         harness,
         `/api/runs/${librarySent.run.id}/detail`,
