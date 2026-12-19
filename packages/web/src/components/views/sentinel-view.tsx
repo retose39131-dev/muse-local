@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { AlertBanner } from "../ui/alert-banner";
 import { EmptyState } from "../ui/empty-state";
 import { Select } from "../ui/select";
@@ -12,10 +13,16 @@ import {
   Trash2,
 } from "lucide-react";
 import type { PolicyDto, PolicyEffect } from "@muse/shared";
-import { policyToForm, useSentinel } from "../../hooks/use-sentinel";
+import {
+  EMPTY_POLICY_FORM,
+  policyToForm,
+  useSentinel,
+  type PolicyFormState,
+} from "../../hooks/use-sentinel";
 import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { ApprovalCard } from "../approval-card";
+import { ApprovalHistoryItem } from "../common/approval-history-item";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
@@ -43,6 +50,7 @@ function effectLabel(effect: PolicyEffect): string {
 
 function policyMatchSummary(policy: PolicyDto): string {
   const parts: string[] = [];
+  if (policy.target) parts.push(`target=${policy.target}`);
   if (policy.connector) parts.push(`connector=${policy.connector}`);
   if (policy.action) parts.push(`action=${policy.action}`);
   if (policy.host) parts.push(`host=${policy.host}`);
@@ -51,13 +59,26 @@ function policyMatchSummary(policy: PolicyDto): string {
   return parts.join(" · ");
 }
 
-export function SentinelView() {
+export interface SentinelPolicyPrefill {
+  nonce: number;
+  mode: "edit" | "new";
+  policyId?: string;
+  draft?: Partial<PolicyFormState>;
+}
+
+export function SentinelView({
+  prefill = null,
+}: {
+  prefill?: SentinelPolicyPrefill | null;
+} = {}) {
   const { t } = useI18n();
   const {
     policies,
     audit,
     pendingApprovals,
+    approvalHistory,
     approvalPendingId,
+    revokingApprovalId,
     loading,
     notice,
     setNotice,
@@ -70,6 +91,7 @@ export function SentinelView() {
     setFilters,
     loadAudit,
     loadPolicies,
+    loadApprovals,
     resetForm,
     handleSubmit,
     handleDelete,
@@ -77,7 +99,39 @@ export function SentinelView() {
     handleToggleEnabled,
     handleApplyFilters,
     handleDecideApproval,
+    handleRevokeApproval,
   } = useSentinel();
+  const policyFormRef = useRef<HTMLFormElement | null>(null);
+  const appliedPrefillRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!prefill || appliedPrefillRef.current === prefill.nonce) return;
+    const focusForm = () => {
+      policyFormRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "start",
+      });
+      policyFormRef.current
+        ?.querySelector<HTMLInputElement>('[data-testid="policy-name-input"]')
+        ?.focus();
+    };
+    if (prefill.mode === "edit") {
+      if (!prefill.policyId) return;
+      const policy = policies.find((item) => item.id === prefill.policyId);
+      if (!policy) return;
+      setEditingId(policy.id);
+      setForm(policyToForm(policy));
+      setNotice(null);
+      appliedPrefillRef.current = prefill.nonce;
+      focusForm();
+      return;
+    }
+    setEditingId(null);
+    setForm({ ...EMPTY_POLICY_FORM, ...prefill.draft });
+    setNotice(null);
+    appliedPrefillRef.current = prefill.nonce;
+    focusForm();
+  }, [prefill, policies, setEditingId, setForm, setNotice]);
 
   return (
     <div className="relative min-h-full">
@@ -109,6 +163,7 @@ export function SentinelView() {
             onClick={() => {
               void loadPolicies();
               void loadAudit();
+              void loadApprovals();
             }}
           >
             <RefreshCw className="size-3.5" />
@@ -152,6 +207,37 @@ export function SentinelView() {
           </section>
         ) : null}
 
+        <section
+          aria-labelledby="approval-history-heading"
+          data-testid="sentinel-approval-history"
+          className="mt-6"
+        >
+          <h2
+            id="approval-history-heading"
+            className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+          >
+            {t("Approval history")}
+          </h2>
+          {approvalHistory.length === 0 ? (
+            <p className="mt-3 rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
+              {t("No approval history yet")}
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-col gap-1 rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur">
+              {approvalHistory.map((approval) => (
+                <ApprovalHistoryItem
+                  key={approval.id}
+                  approval={approval}
+                  revoking={revokingApprovalId === approval.id}
+                  onRevoke={(approvalId) => {
+                    void handleRevokeApproval(approvalId);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
         <div className="mt-8 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
           <section aria-labelledby="policies-heading">
             <h2
@@ -162,6 +248,7 @@ export function SentinelView() {
             </h2>
 
             <form
+              ref={policyFormRef}
               data-testid="sentinel-policy-form"
               onSubmit={handleSubmit}
               className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
@@ -211,6 +298,24 @@ export function SentinelView() {
                     <option value="ask">{t("Ask")}</option>
                     <option value="deny">{t("Deny")}</option>
                   </Select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
+                    {t("Target")}
+                  </span>
+                  <Input
+                    data-testid="policy-target-input"
+                    aria-label={t("Policy target")}
+                    value={form.target}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        target: event.target.value,
+                      }))
+                    }
+                    placeholder="sandbox / routine / gmail"
+                    className="h-9 rounded-xl font-mono text-[12.5px]"
+                  />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium text-text-secondary">
@@ -307,7 +412,7 @@ export function SentinelView() {
               </div>
               <p className="mt-2 text-[10.5px] text-text-tertiary">
                 {t(
-                  "Provide at least one match field. Wildcards like /api/* are supported for paths.",
+                  "Provide at least one match field. Tool policies should bind target and an exact path; host paths support wildcards like /api/*.",
                 )}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -758,7 +758,7 @@ describe("Simplified Chinese i18n coverage", () => {
         ([key, value]) =>
           /\bPrompt\b/.test(value) ||
           (key !== "create_goal" &&
-            /产物库|侧边对话|主对话|构想|追踪中|音频与播客|要求采取部分动作|一律询问/.test(
+            /产物库|侧边对话|主对话|构想|追踪中|音频与播客|要求采取部分动作|一律询问|沙盒/.test(
               value,
             )),
       )

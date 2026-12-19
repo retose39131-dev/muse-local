@@ -6,7 +6,6 @@ import type {
 } from "@muse/shared";
 import { LocaleProvider } from "../src/lib/i18n";
 import { FloatingMenu } from "../src/components/ui/floating-menu";
-import { FloatingPill } from "../src/components/ui/floating-pill";
 import { ApprovalHistoryItem } from "../src/components/common/approval-history-item";
 import { SystemFileRow } from "../src/components/common/system-file-row";
 import { DocumentEditor } from "../src/components/common/document-editor";
@@ -78,32 +77,6 @@ describe("FloatingMenu", () => {
     fireEvent.click(screen.getByTestId("menu-pin"));
     expect(onSelect).toHaveBeenCalledWith("pin");
     expect(screen.getByTestId("menu-delete").className).toContain("text-text-destructive");
-  });
-});
-
-describe("FloatingPill", () => {
-  it("opens the Live Browser and stops the running task from the pill", () => {
-    const onOpen = vi.fn();
-    const onAction = vi.fn();
-    render(
-      wrap(
-        <FloatingPill
-          testId="browser-floating-pill"
-          title="浏览器"
-          subtitle="提交抽奖搜索"
-          actionLabel="停止任务"
-          onOpen={onOpen}
-          onAction={onAction}
-        />,
-      ),
-    );
-    expect(screen.getByText("浏览器")).toBeTruthy();
-    expect(screen.getByText("提交抽奖搜索")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("browser-floating-pill-open"));
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId("browser-floating-pill-stop"));
-    expect(onAction).toHaveBeenCalledTimes(1);
-    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
 

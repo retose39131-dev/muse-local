@@ -188,6 +188,41 @@ describe("useLiveBrowser", () => {
     });
     expect(locked.result.current.imeText).toBe("");
   });
+
+  it("skips VNC connections while unavailable and reconnects when available", async () => {
+    const unavailable: BrowserStateDto = {
+      available: false,
+      availability: "sandbox_not_configured",
+      activeRunId: null,
+      activeThreadId: null,
+      url: "",
+      title: "",
+      takeoverLocked: false,
+      takeoverThreadId: null,
+      takeoverRunId: null,
+      tabs: [],
+      vncPath: "/api/browser/vnc",
+    };
+    const available: BrowserStateDto = {
+      ...unavailable,
+      available: true,
+      availability: "ready",
+    };
+    FakeRfb.instances = [];
+    function Probe({ state }: { state: BrowserStateDto }) {
+      const live = useLiveBrowser(state);
+      return <div ref={live.targetRef} data-testid="vnc-target" data-status={live.vncStatus} />;
+    }
+    const view = render(<Probe state={unavailable} />, { wrapper });
+    await waitFor(() =>
+      expect(screen.getByTestId("vnc-target").getAttribute("data-status")).toBe(
+        "unavailable",
+      ),
+    );
+    expect(FakeRfb.instances).toHaveLength(0);
+    view.rerender(<Probe state={available} />);
+    await waitFor(() => expect(FakeRfb.instances.length).toBeGreaterThan(0));
+  });
 });
 
 describe("useMcpConnectors and useMemorySettings", () => {

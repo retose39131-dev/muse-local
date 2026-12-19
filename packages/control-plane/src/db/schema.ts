@@ -395,6 +395,7 @@ export const sentinelPolicies = sqliteTable(
     id: text("id").primaryKey(),
     name: text("name").notNull(),
     effect: text("effect").notNull(),
+    target: text("target"),
     connector: text("connector"),
     action: text("action"),
     host: text("host"),

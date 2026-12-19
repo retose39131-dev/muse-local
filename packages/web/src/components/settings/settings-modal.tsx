@@ -75,6 +75,7 @@ export function SettingsModal({
   initialTab = "general",
   openMemoryManager = false,
   onOpenMemoryManagerHandled,
+  onOpenLibrary,
   onSignOut,
 }: {
   onClose: () => void;
@@ -85,6 +86,7 @@ export function SettingsModal({
   initialTab?: SettingsTab;
   openMemoryManager?: boolean;
   onOpenMemoryManagerHandled?: () => void;
+  onOpenLibrary?: () => void;
   onSignOut: () => void;
 }) {
   const { t, locale } = useI18n();
@@ -182,7 +184,12 @@ export function SettingsModal({
           {tab === "connectors" ? <ConnectorsView embedded /> : null}
           {tab === "wallet" ? <WalletPanel onOpenUsage={openUsageAndBudget} /> : null}
           {tab === "vault" ? <VaultSettingsPanel /> : null}
-          {tab === "permissions" ? <PermissionsSettingsPanel /> : null}
+          {tab === "permissions" ? (
+            <PermissionsSettingsPanel
+              onOpenTab={setTab}
+              onOpenLibrary={onOpenLibrary}
+            />
+          ) : null}
           {tab === "notifications" ? <NotificationsRoutinesPanel /> : null}
           {tab === "devices" ? <DevicesPanel /> : null}
           {tab === "data" ? (

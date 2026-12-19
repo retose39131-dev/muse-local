@@ -10,8 +10,18 @@ export interface BrowserTabDto {
   title: string;
 }
 
+export const BROWSER_AVAILABILITIES = [
+  "ready",
+  "sandbox_not_configured",
+  "sandbox_unreachable",
+  "browser_unsupported",
+  "browser_error",
+] as const;
+export type BrowserAvailability = (typeof BROWSER_AVAILABILITIES)[number];
+
 export interface BrowserStateDto {
   available: boolean;
+  availability?: BrowserAvailability;
   activeRunId: string | null;
   activeThreadId: string | null;
   url: string;
@@ -133,7 +143,10 @@ export type PermissionPresetsUpdateRequest = z.infer<
 >;
 
 export const PERMISSION_OVERVIEW_GROUP_IDS = [
+  "browser_permissions",
+  "permission_presets",
   "connectors",
+  "tool_policies",
   "websites",
   "spaces",
   "routines",
@@ -142,17 +155,47 @@ export const PERMISSION_OVERVIEW_GROUP_IDS = [
 export type PermissionOverviewGroupId =
   (typeof PERMISSION_OVERVIEW_GROUP_IDS)[number];
 
+export const PERMISSION_OVERVIEW_ITEM_KINDS = [
+  "browser",
+  "preset",
+  "connector",
+  "mcp",
+  "tool_policy",
+  "website_policy",
+  "space",
+  "routine",
+  "direct_network",
+] as const;
+export type PermissionOverviewItemKind =
+  (typeof PERMISSION_OVERVIEW_ITEM_KINDS)[number];
+
+export const PERMISSION_OVERVIEW_NAVIGATE_TABS = [
+  "browser",
+  "permissions",
+  "connectors",
+  "notifications",
+  "library",
+] as const;
+export type PermissionOverviewNavigateTab =
+  (typeof PERMISSION_OVERVIEW_NAVIGATE_TABS)[number];
+
 export interface PermissionOverviewItem {
   id: string;
   name: string;
   detail: string | null;
   effect: BrowserPermissionEffect | null;
+  kind?: PermissionOverviewItemKind;
+  referenceId?: string;
+  navigateTab?: PermissionOverviewNavigateTab;
+  presetValue?: PermissionPresetValue;
+  editable?: boolean;
 }
 
 export interface PermissionOverviewGroup {
   id: PermissionOverviewGroupId;
   count: number;
   items: PermissionOverviewItem[];
+  description?: string;
 }
 
 export interface PermissionsOverviewResponse {

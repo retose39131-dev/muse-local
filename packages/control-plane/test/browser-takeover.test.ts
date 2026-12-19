@@ -474,6 +474,7 @@ describe("Sandbox browser tools, Sentinel proxy and Owner Takeover", () => {
 
       const browser = await browserState(harness);
       expect(browser.browser.available).toBe(true);
+      expect(browser.browser.availability).toBe("ready");
       expect(browser.browser.url).toBe(`${harness.httpTarget.url}/submit`);
       expect(browser.browser.title).toBe("Submitted");
       expect(browser.browser.activeThreadId).toBe("main");

@@ -123,6 +123,7 @@ describe("useSentinel", () => {
       id: "p1",
       name: "Existing",
       effect: "ask",
+      target: null,
       connector: null,
       action: null,
       host: "example.com",
@@ -154,6 +155,7 @@ describe("useSentinel", () => {
       result.current.setForm({
         name: "New policy",
         effect: "allow",
+        target: "",
         connector: "",
         action: "",
         host: "example.com",

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import {
   BROWSER_VNC_PATH,
+  type BrowserAvailability,
   type BrowserStateDto,
   type SandboxBrowserClearCookiesResult,
   type SandboxBrowserStateResult,
@@ -22,6 +23,7 @@ export interface BrowserSessionServiceOptions {
 
 const UNAVAILABLE_STATE: BrowserStateDto = {
   available: false,
+  availability: "browser_error",
   activeRunId: null,
   activeThreadId: null,
   url: "",
@@ -32,6 +34,17 @@ const UNAVAILABLE_STATE: BrowserStateDto = {
   tabs: [],
   vncPath: BROWSER_VNC_PATH,
 };
+
+function unavailableState(
+  availability: BrowserAvailability,
+  detail: string,
+): BrowserStateDto {
+  return { ...UNAVAILABLE_STATE, availability, detail };
+}
+
+function errorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export class BrowserSessionService {
   private readonly db: MuseDatabase;
@@ -69,8 +82,11 @@ export class BrowserSessionService {
     return row?.threadId ?? null;
   }
 
-  private enrich(raw: SandboxBrowserStateResult): BrowserStateDto {
-    const tabs = raw.tabs
+  private enrich(
+    raw: SandboxBrowserStateResult,
+    availability: BrowserAvailability,
+  ): BrowserStateDto {
+    const tabs = (raw.tabs ?? [])
       .map((tab) => ({
         runId: tab.runId,
         threadId: this.threadForRun(tab.runId),
@@ -89,6 +105,7 @@ export class BrowserSessionService {
       : null;
     return {
       available: raw.available,
+      availability,
       activeRunId: raw.activeRunId,
       activeThreadId,
       url: raw.url,
@@ -98,22 +115,49 @@ export class BrowserSessionService {
       takeoverRunId,
       tabs,
       vncPath: BROWSER_VNC_PATH,
+      ...(raw.available
+        ? {}
+        : { detail: "Sandbox browser is not available right now." }),
     };
   }
 
   async getState(): Promise<BrowserStateDto> {
-    if (typeof this.sandbox.browserState !== "function") {
-      return { ...UNAVAILABLE_STATE };
-    }
     try {
-      const raw = await this.sandbox.browserState();
-      return this.enrich(raw);
+      if (typeof this.sandbox.browserState !== "function") {
+        return unavailableState(
+          "browser_unsupported",
+          "This Sandbox does not expose browser capabilities.",
+        );
+      }
+      if (typeof this.sandbox.isConfigured === "function") {
+        let configured = false;
+        try {
+          configured = this.sandbox.isConfigured();
+        } catch (error) {
+          return unavailableState(
+            "sandbox_not_configured",
+            `Unable to resolve the Sandbox URL: ${errorDetail(error)}`,
+          );
+        }
+        if (!configured) {
+          return unavailableState(
+            "sandbox_not_configured",
+            "Sandbox URL is not configured. Start the Sandbox or set MUSE_SANDBOX_URL.",
+          );
+        }
+      }
+      let raw: SandboxBrowserStateResult;
+      try {
+        raw = await this.sandbox.browserState();
+      } catch (error) {
+        return unavailableState("sandbox_unreachable", errorDetail(error));
+      }
+      if (!raw.available) {
+        return this.enrich(raw, "browser_error");
+      }
+      return this.enrich(raw, "ready");
     } catch (error) {
-      return {
-        ...UNAVAILABLE_STATE,
-        takeoverLocked: false,
-        detail: error instanceof Error ? error.message : String(error),
-      };
+      return unavailableState("browser_error", errorDetail(error));
     }
   }
 
@@ -140,6 +184,13 @@ export class BrowserSessionService {
   vncUpstreamUrl(): string | null {
     if (this.explicitVncUrl !== undefined) {
       return this.explicitVncUrl;
+    }
+    if (typeof this.sandbox.isConfigured === "function") {
+      try {
+        if (!this.sandbox.isConfigured()) return null;
+      } catch {
+        return null;
+      }
     }
     if (typeof this.sandbox.vncUrl === "function") {
       return this.sandbox.vncUrl(this.vncPort);
