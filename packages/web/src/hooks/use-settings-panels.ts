@@ -293,12 +293,13 @@ export function usePermissionsSettings() {
           connectorDefault: value,
         });
         setConnectorDefault(result.presets.connectorDefault);
+        await loadOverview();
       } catch (error) {
         setConnectorDefault(previous);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
-    [connectorDefault],
+    [connectorDefault, loadOverview],
   );
 
   const setNetwork = useCallback(
@@ -311,12 +312,13 @@ export function usePermissionsSettings() {
           networkDefault: value,
         });
         setNetworkDefault(result.presets.networkDefault);
+        await loadOverview();
       } catch (error) {
         setNetworkDefault(previous);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
-    [networkDefault],
+    [networkDefault, loadOverview],
   );
 
   const resetDefaults = useCallback(async () => {

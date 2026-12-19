@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { AlertBanner } from "../ui/alert-banner";
 import { EmptyState } from "../ui/empty-state";
 import { Select } from "../ui/select";
@@ -12,7 +13,12 @@ import {
   Trash2,
 } from "lucide-react";
 import type { PolicyDto, PolicyEffect } from "@muse/shared";
-import { policyToForm, useSentinel } from "../../hooks/use-sentinel";
+import {
+  EMPTY_POLICY_FORM,
+  policyToForm,
+  useSentinel,
+  type PolicyFormState,
+} from "../../hooks/use-sentinel";
 import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { ApprovalCard } from "../approval-card";
@@ -53,7 +59,18 @@ function policyMatchSummary(policy: PolicyDto): string {
   return parts.join(" · ");
 }
 
-export function SentinelView() {
+export interface SentinelPolicyPrefill {
+  nonce: number;
+  mode: "edit" | "new";
+  policyId?: string;
+  draft?: Partial<PolicyFormState>;
+}
+
+export function SentinelView({
+  prefill = null,
+}: {
+  prefill?: SentinelPolicyPrefill | null;
+} = {}) {
   const { t } = useI18n();
   const {
     policies,
@@ -84,6 +101,37 @@ export function SentinelView() {
     handleDecideApproval,
     handleRevokeApproval,
   } = useSentinel();
+  const policyFormRef = useRef<HTMLFormElement | null>(null);
+  const appliedPrefillRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!prefill || appliedPrefillRef.current === prefill.nonce) return;
+    const focusForm = () => {
+      policyFormRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "start",
+      });
+      policyFormRef.current
+        ?.querySelector<HTMLInputElement>('[data-testid="policy-name-input"]')
+        ?.focus();
+    };
+    if (prefill.mode === "edit") {
+      if (!prefill.policyId) return;
+      const policy = policies.find((item) => item.id === prefill.policyId);
+      if (!policy) return;
+      setEditingId(policy.id);
+      setForm(policyToForm(policy));
+      setNotice(null);
+      appliedPrefillRef.current = prefill.nonce;
+      focusForm();
+      return;
+    }
+    setEditingId(null);
+    setForm({ ...EMPTY_POLICY_FORM, ...prefill.draft });
+    setNotice(null);
+    appliedPrefillRef.current = prefill.nonce;
+    focusForm();
+  }, [prefill, policies, setEditingId, setForm, setNotice]);
 
   return (
     <div className="relative min-h-full">
@@ -200,6 +248,7 @@ export function SentinelView() {
             </h2>
 
             <form
+              ref={policyFormRef}
               data-testid="sentinel-policy-form"
               onSubmit={handleSubmit}
               className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertBanner } from "../ui/alert-banner";
 import { Select } from "../ui/select";
 import {
@@ -25,7 +25,13 @@ import { useWebsiteCredentials } from "../../hooks/use-website-credentials";
 import { useI18n } from "../../lib/i18n";
 import { RadioCardGroup } from "../ui/radio-card-group";
 import { ConfirmBar } from "../ui/confirm-bar";
-import type { BrowserPermissionEffect, BrowserPermissionKey } from "@muse/shared";
+import type {
+  BrowserPermissionEffect,
+  BrowserPermissionKey,
+  PermissionOverviewGroupId,
+  PermissionOverviewItem,
+  PermissionOverviewItemKind,
+} from "@muse/shared";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { SecureCredentialStorage } from "./secure-credential-storage";
@@ -40,7 +46,12 @@ import {
 } from "../ui/card";
 import { NotificationSettingsPanel } from "../views/notification-settings-panel";
 import { RoutinesView } from "../views/routines-view";
-import { SentinelView } from "../views/sentinel-view";
+import {
+  SentinelView,
+  type SentinelPolicyPrefill,
+} from "../views/sentinel-view";
+import type { SettingsTab } from "./settings-modal";
+import { EmptyState } from "../ui/empty-state";
 
 export function BrowserSettingsPanel() {
   const { t } = useI18n();
@@ -446,7 +457,205 @@ function RadioGroupCard({
   );
 }
 
-export function PermissionsSettingsPanel() {
+function overviewGroupLabel(
+  t: (text: string) => string,
+  id: PermissionOverviewGroupId,
+): string {
+  switch (id) {
+    case "browser_permissions":
+      return t("Browser permissions");
+    case "permission_presets":
+      return t("Permission presets");
+    case "connectors":
+      return t("Connectors");
+    case "tool_policies":
+      return t("Tool policies");
+    case "websites":
+      return t("Websites");
+    case "spaces":
+      return t("Spaces");
+    case "routines":
+      return t("Scheduled tasks");
+    case "direct_network":
+      return t("Direct network");
+  }
+}
+
+function overviewGroupActionLabel(
+  t: (text: string) => string,
+  id: PermissionOverviewGroupId,
+): string {
+  switch (id) {
+    case "browser_permissions":
+      return t("Go to settings");
+    case "permission_presets":
+      return t("Adjust presets");
+    case "connectors":
+      return t("Manage connectors");
+    case "tool_policies":
+      return t("New policy");
+    case "websites":
+      return t("New website policy");
+    case "spaces":
+      return t("Open Library");
+    case "routines":
+      return t("Manage routines");
+    case "direct_network":
+      return t("Manage direct network");
+  }
+}
+
+function overviewEmptyCopy(
+  t: (text: string) => string,
+  id: PermissionOverviewGroupId,
+): { title: string; action: string } {
+  switch (id) {
+    case "browser_permissions":
+      return {
+        title: t("No browser permissions"),
+        action: t("Go to settings"),
+      };
+    case "permission_presets":
+      return {
+        title: t("No permission presets"),
+        action: t("Adjust presets"),
+      };
+    case "connectors":
+      return {
+        title: t("No connectors configured yet"),
+        action: t("Manage connectors"),
+      };
+    case "tool_policies":
+      return {
+        title: t("No tool policies yet. Default policies apply."),
+        action: t("New policy"),
+      };
+    case "websites":
+      return {
+        title: t("No website policies yet"),
+        action: t("New website policy"),
+      };
+    case "spaces":
+      return {
+        title: t("No space artifacts yet"),
+        action: t("Open Library"),
+      };
+    case "routines":
+      return {
+        title: t("No scheduled tasks yet"),
+        action: t("Manage routines"),
+      };
+    case "direct_network":
+      return {
+        title: t("No direct network domains yet"),
+        action: t("Add direct network domain"),
+      };
+  }
+}
+
+function overviewItemName(
+  t: (text: string) => string,
+  item: PermissionOverviewItem,
+): string {
+  if (item.kind === "browser" || item.kind === "preset") {
+    switch (item.name) {
+      case "Visit websites":
+        return t("Visit websites");
+      case "Submit forms":
+        return t("Submit forms");
+      case "Download files":
+        return t("Download files");
+      case "Upload files":
+        return t("Upload files");
+      case "Fill credentials":
+        return t("Fill credentials");
+      case "Connector presets":
+        return t("Connector presets");
+      case "Network access presets":
+        return t("Network access presets");
+    }
+  }
+  return item.name;
+}
+
+function overviewItemDetail(
+  t: (text: string) => string,
+  item: PermissionOverviewItem,
+): string | null {
+  if (!item.detail) return null;
+  switch (item.detail) {
+    case "Open pages and read their content inside the Sandbox browser.":
+      return t("Open pages and read their content inside the Sandbox browser.");
+    case "Submit forms, place orders or send messages on a page.":
+      return t("Submit forms, place orders or send messages on a page.");
+    case "Download remote files into the Sandbox workspace.":
+      return t("Download remote files into the Sandbox workspace.");
+    case "Upload workspace files to a website.":
+      return t("Upload workspace files to a website.");
+    case "Fill passwords or payment details. Takeover is always recommended.":
+      return t(
+        "Fill passwords or payment details. Takeover is always recommended.",
+      );
+    case "Ask before some actions":
+      return t("Ask before some actions");
+    case "Always ask":
+      return t("Always ask");
+    case "Custom override":
+      return t("Custom override");
+    case "Default permission":
+      return t("Default permission");
+    case "Preset: Always ask":
+      return t("Preset: Always ask");
+    default:
+      return item.detail;
+  }
+}
+
+function overviewItemActionLabel(
+  t: (text: string) => string,
+  kind: PermissionOverviewItemKind | undefined,
+): string | null {
+  switch (kind) {
+    case "browser":
+      return t("Go to settings");
+    case "preset":
+      return t("Adjust presets");
+    case "connector":
+    case "mcp":
+      return t("Manage");
+    case "tool_policy":
+    case "website_policy":
+      return t("Edit");
+    case "space":
+      return t("Open");
+    case "routine":
+    case "direct_network":
+      return t("Manage");
+    default:
+      return null;
+  }
+}
+
+function overviewEffectTone(
+  effect: BrowserPermissionEffect,
+): "success" | "warning" | "danger" {
+  switch (effect) {
+    case "allow":
+      return "success";
+    case "ask":
+      return "warning";
+    case "deny":
+      return "danger";
+  }
+}
+
+export function PermissionsSettingsPanel({
+  onOpenTab = () => undefined,
+  onOpenLibrary = () => undefined,
+}: {
+  onOpenTab?: (tab: SettingsTab) => void;
+  onOpenLibrary?: () => void;
+} = {}) {
   const { t } = useI18n();
   const {
     connectorDefault,
@@ -467,13 +676,110 @@ export function PermissionsSettingsPanel() {
     deleteDomain,
   } = usePermissionsSettings();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [policyPrefill, setPolicyPrefill] =
+    useState<SentinelPolicyPrefill | null>(null);
+  const prefillNonceRef = useRef(0);
+  const presetSectionRef = useRef<HTMLDivElement | null>(null);
+  const advancedSectionRef = useRef<HTMLElement | null>(null);
+  const [advancedScrollSignal, setAdvancedScrollSignal] = useState(0);
 
-  const groupLabels: Record<string, string> = {
-    connectors: t("Connectors"),
-    websites: t("Websites"),
-    spaces: t("Spaces"),
-    routines: t("Scheduled tasks"),
-    direct_network: t("Direct network"),
+  useEffect(() => {
+    if (advancedScrollSignal === 0) return;
+    advancedSectionRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
+    advancedSectionRef.current
+      ?.querySelector<HTMLInputElement>(
+        '[data-testid="passthrough-domain-input"]',
+      )
+      ?.focus();
+  }, [advancedScrollSignal]);
+
+  const scrollToPresets = () => {
+    presetSectionRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
+    presetSectionRef.current
+      ?.querySelector<HTMLButtonElement>(
+        '[data-testid="connector-default-partial"]',
+      )
+      ?.focus();
+  };
+
+  const openAdvancedNetwork = () => {
+    setAdvancedOpen(true);
+    setAdvancedScrollSignal((value) => value + 1);
+  };
+
+  const triggerPolicyPrefill = (
+    mode: "edit" | "new",
+    policyId?: string,
+  ) => {
+    prefillNonceRef.current += 1;
+    setPolicyPrefill({
+      nonce: prefillNonceRef.current,
+      mode,
+      ...(policyId ? { policyId } : {}),
+    });
+  };
+
+  const runGroupAction = (id: PermissionOverviewGroupId) => {
+    switch (id) {
+      case "browser_permissions":
+        onOpenTab("browser");
+        return;
+      case "permission_presets":
+        scrollToPresets();
+        return;
+      case "connectors":
+        onOpenTab("connectors");
+        return;
+      case "tool_policies":
+      case "websites":
+        triggerPolicyPrefill("new");
+        return;
+      case "spaces":
+        onOpenLibrary();
+        return;
+      case "routines":
+        onOpenTab("notifications");
+        return;
+      case "direct_network":
+        openAdvancedNetwork();
+        return;
+    }
+  };
+
+  const runItemAction = (item: PermissionOverviewItem) => {
+    switch (item.kind) {
+      case "browser":
+        onOpenTab("browser");
+        return;
+      case "preset":
+        scrollToPresets();
+        return;
+      case "connector":
+      case "mcp":
+        onOpenTab("connectors");
+        return;
+      case "tool_policy":
+      case "website_policy":
+        triggerPolicyPrefill("edit", item.referenceId ?? item.id);
+        return;
+      case "space":
+        onOpenLibrary();
+        return;
+      case "routine":
+        onOpenTab("notifications");
+        return;
+      case "direct_network":
+        openAdvancedNetwork();
+        return;
+      default:
+        return;
+    }
   };
 
   return (
@@ -493,22 +799,28 @@ export function PermissionsSettingsPanel() {
         </button>
       </div>
 
-      <RadioGroupCard
-        title={t("Connector presets")}
-        description={t(
-          "Write actions default to Ask; reads default to Allow unless a Sentinel rule overrides them.",
-        )}
-        value={connectorDefault}
-        onChange={(value) => void setConnector(value)}
-        testIdPrefix="connector-default"
-      />
-      <RadioGroupCard
-        title={t("Network access presets")}
-        description={t("Your data may be shared or the site is unfamiliar.")}
-        value={networkDefault}
-        onChange={(value) => void setNetwork(value)}
-        testIdPrefix="network-default"
-      />
+      <div
+        ref={presetSectionRef}
+        data-testid="permission-preset-settings"
+        className="flex flex-col gap-6"
+      >
+        <RadioGroupCard
+          title={t("Connector presets")}
+          description={t(
+            "Write actions default to Ask; reads default to Allow unless a Sentinel rule overrides them.",
+          )}
+          value={connectorDefault}
+          onChange={(value) => void setConnector(value)}
+          testIdPrefix="connector-default"
+        />
+        <RadioGroupCard
+          title={t("Network access presets")}
+          description={t("Your data may be shared or the site is unfamiliar.")}
+          value={networkDefault}
+          onChange={(value) => void setNetwork(value)}
+          testIdPrefix="network-default"
+        />
+      </div>
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="permissions-notice">
@@ -536,7 +848,7 @@ export function PermissionsSettingsPanel() {
         data-testid="permissions-overview"
         title={t("管理权限")}
         description={t(
-          "Real permissions grouped by Connectors, Websites, Spaces, Scheduled tasks and Direct network.",
+          "Effective permissions grouped by browser permissions, presets, connectors, tool policies, websites, spaces, scheduled tasks and direct network. Jump to a settings tab or edit a policy directly.",
         )}
         icon={<ListChecks className="size-4" />}
       >
@@ -544,56 +856,133 @@ export function PermissionsSettingsPanel() {
           <p className="px-2.5 pb-2 text-footnote text-text-secondary">{t("Loading…")}</p>
         ) : (
           <div className="flex flex-col gap-2 p-1">
-            {groups.map((group) => (
-              <section
-                key={group.id}
-                data-testid={`permissions-group-${group.id}`}
-                className="rounded-12 bg-fill-primary p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <h4 className="text-body-emphasized text-text-primary">
-                    {groupLabels[group.id] ?? group.id}
-                  </h4>
-                  <Badge tone="neutral">{group.count}</Badge>
-                </div>
-                {group.items.length === 0 ? (
-                  <p className="mt-1 text-footnote text-text-secondary">{t("No entries")}</p>
-                ) : (
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {group.items.map((item) => (
-                      <li
-                        key={item.id}
-                        data-testid={`permissions-item-${group.id}`}
-                        className="flex items-center gap-2 text-footnote text-text-secondary"
-                      >
-                        <span className="min-w-0 flex-1 truncate text-text-primary">
-                          {item.name}
-                        </span>
-                        {item.effect ? (
-                          <Badge tone="neutral">
-                            {t(
-                              item.effect === "allow"
-                                ? "Allow"
-                                : item.effect === "ask"
-                                  ? "Ask"
-                                  : "Deny",
-                            )}
-                          </Badge>
-                        ) : null}
-                        {item.detail ? (
-                          <span className="max-w-[45%] truncate">{item.detail}</span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
+            {groups.map((group) => {
+              const emptyCopy = overviewEmptyCopy(t, group.id);
+              return (
+                <section
+                  key={group.id}
+                  data-testid={`permissions-group-${group.id}`}
+                  className="rounded-12 bg-fill-primary p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-body-emphasized text-text-primary">
+                      {overviewGroupLabel(t, group.id)}
+                    </h4>
+                    <Badge tone="neutral">{group.count}</Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-testid={`permissions-group-action-${group.id}`}
+                      onClick={() => runGroupAction(group.id)}
+                      className="ml-auto h-7 rounded-lg px-2.5 text-[11.5px]"
+                    >
+                      {overviewGroupActionLabel(t, group.id)}
+                    </Button>
+                  </div>
+                  {group.items.length === 0 ? (
+                    <EmptyState
+                      testId={`permissions-empty-${group.id}`}
+                      title={emptyCopy.title}
+                      className="py-4"
+                      action={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid={`permissions-empty-action-${group.id}`}
+                          onClick={() => runGroupAction(group.id)}
+                          className="h-7 rounded-lg px-2.5 text-[11.5px]"
+                        >
+                          {emptyCopy.action}
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <ul className="mt-2 flex flex-col gap-1.5">
+                      {group.items.map((item) => {
+                        const editablePolicy =
+                          item.editable === true &&
+                          (item.kind === "tool_policy" ||
+                            item.kind === "website_policy");
+                        const actionLabel = editablePolicy
+                          ? t("Edit")
+                          : overviewItemActionLabel(t, item.kind);
+                        const detail = overviewItemDetail(t, item);
+                        return (
+                          <li
+                            key={item.id}
+                            data-testid={`permissions-item-${group.id}`}
+                            className="flex flex-wrap items-center gap-2 rounded-lg bg-fill-secondary px-2.5 py-2 text-footnote text-text-secondary sm:flex-nowrap"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[12.5px] font-medium text-text-primary">
+                                {overviewItemName(t, item)}
+                              </p>
+                              {detail ? (
+                                <p className="mt-0.5 truncate text-[11px] text-text-secondary">
+                                  {detail}
+                                </p>
+                              ) : null}
+                            </div>
+                            {item.presetValue ? (
+                              <Badge
+                                tone={
+                                  item.presetValue === "always"
+                                    ? "warning"
+                                    : "neutral"
+                                }
+                              >
+                                {t(
+                                  item.presetValue === "always"
+                                    ? "Always ask"
+                                    : "Ask before some actions",
+                                )}
+                              </Badge>
+                            ) : null}
+                            {item.effect ? (
+                              <Badge tone={overviewEffectTone(item.effect)}>
+                                {t(
+                                  item.effect === "allow"
+                                    ? "Allow"
+                                    : item.effect === "ask"
+                                      ? "Ask"
+                                      : "Deny",
+                                )}
+                              </Badge>
+                            ) : null}
+                            {actionLabel ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-testid={
+                                  editablePolicy
+                                    ? `permissions-edit-${item.id}`
+                                    : `permissions-open-${item.id}`
+                                }
+                                onClick={() => runItemAction(item)}
+                                className="h-7 rounded-lg px-2.5 text-[11px]"
+                              >
+                                {actionLabel}
+                              </Button>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
           </div>
         )}
       </SectionCard>
 
-      <section className="overflow-hidden rounded-2xl bg-fill-secondary">
+      <section
+        ref={advancedSectionRef}
+        className="overflow-hidden rounded-2xl bg-fill-secondary"
+      >
         <button
           type="button"
           data-testid="advanced-network-toggle"
@@ -678,7 +1067,7 @@ export function PermissionsSettingsPanel() {
       </section>
 
       <div data-testid="sentinel-view">
-        <SentinelView />
+        <SentinelView prefill={policyPrefill} />
       </div>
     </div>
   );

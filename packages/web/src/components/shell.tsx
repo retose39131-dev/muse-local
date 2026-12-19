@@ -351,6 +351,11 @@ export function Shell({ session, onSignOut }: ShellProps) {
     setMenuOpen(false);
   }, []);
 
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    window.dispatchEvent(new CustomEvent("muse-settings-closed"));
+  }, []);
+
   const selectView = useCallback(
     (view: ViewId) => {
       setActiveView(view);
@@ -1005,10 +1010,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
 
       {settingsOpen ? (
         <SettingsModal
-          onClose={() => {
-            setSettingsOpen(false);
-            window.dispatchEvent(new CustomEvent("muse-settings-closed"));
-          }}
+          onClose={closeSettings}
           theme={theme}
           onSetTheme={setTheme}
           accent={accent}
@@ -1016,6 +1018,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
           initialTab={settingsTab}
           openMemoryManager={pendingMemoryOpen}
           onOpenMemoryManagerHandled={handleOpenMemoryManagerHandled}
+          onOpenLibrary={() => {
+            closeSettings();
+            selectView("library");
+          }}
           onSignOut={handleSignOutFlow}
         />
       ) : null}

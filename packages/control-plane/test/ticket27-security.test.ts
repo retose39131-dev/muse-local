@@ -676,7 +676,10 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
       "/api/settings/permissions-overview",
     );
     expect(overview.body.groups.map((group) => group.id)).toEqual([
+      "browser_permissions",
+      "permission_presets",
       "connectors",
+      "tool_policies",
       "websites",
       "spaces",
       "routines",
@@ -689,7 +692,19 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
     expect(direct.count).toBe(1);
     expect(direct.items[0]?.name).toBe("direct.example.com");
     const connectors = overview.body.groups.find((g) => g.id === "connectors")!;
-    expect(connectors.count).toBeGreaterThanOrEqual(1);
+    expect(connectors.count).toBeGreaterThanOrEqual(4);
+    const browser = overview.body.groups.find(
+      (g) => g.id === "browser_permissions",
+    )!;
+    expect(browser.count).toBe(5);
+    const presets = overview.body.groups.find(
+      (g) => g.id === "permission_presets",
+    )!;
+    expect(presets.count).toBe(2);
+    expect(
+      presets.items.find((item) => item.referenceId === "connectorDefault")
+        ?.presetValue,
+    ).toBe("always");
 
     const reset = await jsonFetch<{
       policiesRemoved: number;
@@ -708,6 +723,345 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
       (g) => g.id === "websites",
     )!;
     expect(websitesAfter.count).toBe(0);
+    const browserAfter = overviewAfter.body.groups.find(
+      (g) => g.id === "browser_permissions",
+    )!;
+    expect(browserAfter.count).toBe(5);
+  });
+
+  it("aggregates actionable permission overview groups with effective values and updates", async () => {
+    harness = await setup(temp);
+    const empty = await jsonFetch<PermissionsOverviewResponse>(
+      harness,
+      "/api/settings/permissions-overview",
+    );
+    expect(empty.body.groups.map((group) => group.id)).toEqual([
+      "browser_permissions",
+      "permission_presets",
+      "connectors",
+      "tool_policies",
+      "websites",
+      "spaces",
+      "routines",
+      "direct_network",
+    ]);
+    const group = (id: string) =>
+      empty.body.groups.find((item) => item.id === id)!;
+    expect(group("browser_permissions").count).toBe(5);
+    expect(group("browser_permissions").items.map((item) => item.name)).toEqual([
+      "Visit websites",
+      "Submit forms",
+      "Download files",
+      "Upload files",
+      "Fill credentials",
+    ]);
+    expect(group("browser_permissions").items[0]).toMatchObject({
+      kind: "browser",
+      effect: "allow",
+      navigateTab: "browser",
+      editable: true,
+    });
+    expect(group("permission_presets").count).toBe(2);
+    expect(group("permission_presets").items[0]).toMatchObject({
+      kind: "preset",
+      navigateTab: "permissions",
+      presetValue: "partial",
+      detail: "Ask before some actions",
+    });
+    expect(group("connectors").count).toBe(4);
+    expect(
+      group("connectors").items.map((item) => [
+        item.id,
+        item.effect,
+        item.kind,
+        item.navigateTab,
+      ]),
+    ).toEqual([
+      ["gmail:read", "allow", "connector", "connectors"],
+      ["gmail:write", "ask", "connector", "connectors"],
+      ["calendar:read", "allow", "connector", "connectors"],
+      ["calendar:write", "ask", "connector", "connectors"],
+    ]);
+    expect(group("tool_policies").count).toBe(0);
+    expect(group("websites").count).toBe(0);
+    expect(group("spaces").count).toBe(0);
+    expect(group("routines").count).toBe(0);
+    expect(group("direct_network").count).toBe(0);
+
+    const repeat = await jsonFetch<PermissionsOverviewResponse>(
+      harness,
+      "/api/settings/permissions-overview",
+    );
+    expect(repeat.body).toEqual(empty.body);
+
+    await jsonFetch<BrowserPermissionsResponse>(
+      harness,
+      "/api/settings/browser-permissions",
+      { method: "PUT", body: { visit: "deny" } },
+    );
+    await jsonFetch<unknown>(harness, "/api/connectors/google/permissions", {
+      method: "PUT",
+      body: { gmail: { read: "ask" } },
+    });
+    const withOverride = await jsonFetch<PermissionsOverviewResponse>(
+      harness,
+      "/api/settings/permissions-overview",
+    );
+    const connectorsWithOverride = withOverride.body.groups.find(
+      (item) => item.id === "connectors",
+    )!;
+    expect(
+      connectorsWithOverride.items.find((item) => item.id === "gmail:read"),
+    ).toMatchObject({ effect: "ask", detail: "Custom override" });
+    expect(
+      connectorsWithOverride.items.find((item) => item.id === "calendar:read"),
+    ).toMatchObject({ effect: "allow", detail: "Default permission" });
+
+    await jsonFetch<PermissionPresetsResponse>(
+      harness,
+      "/api/settings/permission-presets",
+      {
+        method: "PUT",
+        body: { connectorDefault: "always", networkDefault: "always" },
+      },
+    );
+
+    await jsonFetch<unknown>(harness, "/api/sentinel/policies", {
+      method: "POST",
+      body: {
+        name: "Allow site",
+        effect: "allow",
+        host: "example.com",
+      },
+    });
+    const connectorPolicy = await jsonFetch<{ policy: { id: string } }>(
+      harness,
+      "/api/sentinel/policies",
+      {
+        method: "POST",
+        body: {
+          name: "Gmail send",
+          effect: "deny",
+          connector: "gmail",
+          action: "send_email",
+        },
+      },
+    );
+    const toolPolicy = await jsonFetch<{ policy: { id: string } }>(
+      harness,
+      "/api/sentinel/policies",
+      {
+        method: "POST",
+        body: {
+          name: "Tool write",
+          effect: "allow",
+          target: "custom_write",
+          path: "docs/a.md",
+        },
+      },
+    );
+    await jsonFetch<unknown>(harness, "/api/sentinel/passthrough", {
+      method: "POST",
+      body: { domain: "direct.example.com" },
+    });
+    await jsonFetch<unknown>(harness, "/api/routines", {
+      method: "POST",
+      body: {
+        name: "Morning report",
+        cronExpression: "0 9 * * *",
+        instruction: "Summarize inbox",
+        threadId: "main",
+      },
+    });
+    const now = Date.now();
+    harness.cp.sqlite
+      .prepare(
+        `INSERT INTO connector_mcp_servers
+         (id, name, transport, url, args, header_names, env_names, enabled, status, restart_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "mcp-1",
+        "Notes MCP",
+        "http",
+        "https://mcp.example.com",
+        "[]",
+        "[]",
+        "[]",
+        1,
+        "connected",
+        0,
+        now,
+        now,
+      );
+    harness.cp.sqlite
+      .prepare(
+        `INSERT INTO connector_mcp_tools
+         (id, server_id, name, agent_tool_name, description, input_schema, read_only, default_effect, discovered_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "mcp-tool-1",
+        "mcp-1",
+        "search_notes",
+        "mcp_notes_search_notes",
+        "Search notes",
+        "{}",
+        1,
+        "ask",
+        now,
+        now,
+      );
+    harness.cp.sqlite
+      .prepare(
+        `INSERT INTO artifacts
+         (id, title, file_name, storage_path, kind, mime_type, size, thread_id, run_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "space-1",
+        "Daily dashboard",
+        "index.html",
+        "/tmp/index.html",
+        "other",
+        "text/html",
+        123,
+        "main",
+        null,
+        now,
+      );
+
+    const populated = await jsonFetch<PermissionsOverviewResponse>(
+      harness,
+      "/api/settings/permissions-overview",
+    );
+    const populatedGroup = (id: string) =>
+      populated.body.groups.find((item) => item.id === id)!;
+    expect(
+      populatedGroup("browser_permissions").items.find(
+        (item) => item.referenceId === "visit",
+      )?.effect,
+    ).toBe("deny");
+    expect(populatedGroup("permission_presets").items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          referenceId: "connectorDefault",
+          presetValue: "always",
+          detail: "Always ask",
+        }),
+        expect.objectContaining({
+          referenceId: "networkDefault",
+          presetValue: "always",
+          detail: "Always ask",
+        }),
+      ]),
+    );
+    const populatedConnectors = populatedGroup("connectors");
+    expect(
+      populatedConnectors.items
+        .filter((item) => item.id.includes(":"))
+        .filter((item) => item.id.startsWith("gmail:") || item.id.startsWith("calendar:")),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "gmail:read",
+          effect: "ask",
+          detail: "Preset: Always ask",
+        }),
+        expect.objectContaining({
+          id: "calendar:write",
+          effect: "ask",
+          detail: "Preset: Always ask",
+        }),
+      ]),
+    );
+    expect(
+      populatedConnectors.items.find((item) => item.id === "mcp:mcp-1"),
+    ).toMatchObject({
+      kind: "mcp",
+      referenceId: "mcp-1",
+      navigateTab: "connectors",
+    });
+    expect(
+      populatedConnectors.items.find((item) => item.id === "mcp:mcp-1")?.detail,
+    ).toContain("http · connected · 1 tool");
+    expect(
+      populatedConnectors.items.find(
+        (item) => item.id === connectorPolicy.body.policy.id,
+      ),
+    ).toMatchObject({
+      name: "Gmail send",
+      kind: "connector",
+      effect: "deny",
+      navigateTab: "connectors",
+    });
+    expect(
+      populatedConnectors.items.find(
+        (item) => item.id === connectorPolicy.body.policy.id,
+      )?.detail,
+    ).toContain("connector=gmail");
+    expect(new Set(populatedConnectors.items.map((item) => item.id)).size).toBe(
+      populatedConnectors.items.length,
+    );
+    expect(populatedGroup("tool_policies").count).toBe(1);
+    expect(populatedGroup("tool_policies").items[0]).toMatchObject({
+      id: toolPolicy.body.policy.id,
+      name: "Tool write",
+      kind: "tool_policy",
+      referenceId: toolPolicy.body.policy.id,
+      effect: "allow",
+      editable: true,
+    });
+    expect(populatedGroup("tool_policies").items[0]?.detail).toContain(
+      "target=custom_write",
+    );
+    expect(populatedGroup("tool_policies").items[0]?.detail).toContain(
+      "path=docs/a.md",
+    );
+    expect(populatedGroup("websites").items[0]).toMatchObject({
+      name: "example.com",
+      kind: "website_policy",
+      editable: true,
+    });
+    expect(populatedGroup("spaces").items[0]).toMatchObject({
+      id: "space-1",
+      kind: "space",
+      navigateTab: "library",
+    });
+    expect(populatedGroup("routines").items[0]).toMatchObject({
+      name: "Morning report",
+      kind: "routine",
+      navigateTab: "notifications",
+    });
+    expect(populatedGroup("direct_network").items[0]).toMatchObject({
+      name: "direct.example.com",
+      kind: "direct_network",
+      effect: "allow",
+    });
+
+    await jsonFetch<unknown>(
+      harness,
+      `/api/sentinel/policies/${toolPolicy.body.policy.id}`,
+      { method: "PUT", body: { effect: "deny" } },
+    );
+    const domainId = populatedGroup("direct_network").items[0]!.id;
+    const removedDomain = await fetch(
+      `${harness.server.url}/api/sentinel/passthrough/${domainId}`,
+      { method: "DELETE", headers: { cookie: harness.cookie } },
+    );
+    expect(removedDomain.status).toBe(204);
+    const updated = await jsonFetch<PermissionsOverviewResponse>(
+      harness,
+      "/api/settings/permissions-overview",
+    );
+    const updatedTool = updated.body.groups.find(
+      (item) => item.id === "tool_policies",
+    )!;
+    expect(updatedTool.items[0]?.effect).toBe("deny");
+    const updatedDirect = updated.body.groups.find(
+      (item) => item.id === "direct_network",
+    )!;
+    expect(updatedDirect.count).toBe(0);
   });
 
   it("wires Allow for this task (run scoped), Allow for this site (host scoped), and forbids Always allow for Sensitive Write", async () => {

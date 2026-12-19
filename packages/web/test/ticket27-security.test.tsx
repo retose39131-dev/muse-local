@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type {
   ApprovalDto,
+  PolicyDto,
   WebsiteCredentialDto,
 } from "@muse/shared";
 import { LocaleProvider } from "../src/lib/i18n";
@@ -410,82 +411,241 @@ describe("BrowserSettingsPanel backend-backed permissions", () => {
   });
 });
 
+function policyDto(overrides: Partial<PolicyDto>): PolicyDto {
+  return {
+    id: "p-tool",
+    name: "Tool write",
+    effect: "allow",
+    target: "custom_write",
+    connector: null,
+    action: null,
+    host: null,
+    method: null,
+    path: "docs/a.md",
+    description: null,
+    enabled: true,
+    priority: 10,
+    createdAt: "2026-07-01T09:00:00.000Z",
+    updatedAt: "2026-07-01T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function permissionsOverviewFixture(options: { withToolPolicies?: boolean } = {}) {
+  const browserItems = [
+    ["visit", "Visit websites", "Open pages and read their content inside the Sandbox browser.", "allow"],
+    ["form", "Submit forms", "Submit forms, place orders or send messages on a page.", "ask"],
+    ["download", "Download files", "Download remote files into the Sandbox workspace.", "allow"],
+    ["upload", "Upload files", "Upload workspace files to a website.", "ask"],
+    ["credentials", "Fill credentials", "Fill passwords or payment details. Takeover is always recommended.", "ask"],
+  ] as const;
+  return {
+    groups: [
+      {
+        id: "browser_permissions",
+        count: 5,
+        items: browserItems.map(([key, name, detail, effect]) => ({
+          id: `browser:${key}`,
+          name,
+          detail,
+          effect,
+          kind: "browser",
+          referenceId: key,
+          navigateTab: "browser",
+          editable: true,
+        })),
+      },
+      {
+        id: "permission_presets",
+        count: 2,
+        items: [
+          {
+            id: "preset:connectorDefault",
+            name: "Connector presets",
+            detail: "Ask before some actions",
+            effect: null,
+            kind: "preset",
+            referenceId: "connectorDefault",
+            navigateTab: "permissions",
+            presetValue: "partial",
+          },
+          {
+            id: "preset:networkDefault",
+            name: "Network access presets",
+            detail: "Always ask",
+            effect: null,
+            kind: "preset",
+            referenceId: "networkDefault",
+            navigateTab: "permissions",
+            presetValue: "always",
+          },
+        ],
+      },
+      {
+        id: "connectors",
+        count: 2,
+        items: [
+          {
+            id: "gmail:read",
+            name: "gmail (read)",
+            detail: "Default permission",
+            effect: "allow",
+            kind: "connector",
+            referenceId: "gmail:read",
+            navigateTab: "connectors",
+          },
+          {
+            id: "mcp:s1",
+            name: "MCP · Notes",
+            detail: "http · connected · 1 tool",
+            effect: null,
+            kind: "mcp",
+            referenceId: "s1",
+            navigateTab: "connectors",
+          },
+        ],
+      },
+      {
+        id: "tool_policies",
+        count: options.withToolPolicies ? 1 : 0,
+        items: options.withToolPolicies
+          ? [
+              {
+                id: "p-tool",
+                name: "Tool write",
+                detail: "target=custom_write · path=docs/a.md",
+                effect: "allow",
+                kind: "tool_policy",
+                referenceId: "p-tool",
+                editable: true,
+              },
+            ]
+          : [],
+      },
+      {
+        id: "websites",
+        count: 1,
+        items: [
+          {
+            id: "p-site",
+            name: "example.com",
+            detail: "Allow site",
+            effect: "allow",
+            kind: "website_policy",
+            referenceId: "p-site",
+            editable: true,
+          },
+        ],
+      },
+      { id: "spaces", count: 0, items: [] },
+      {
+        id: "routines",
+        count: 1,
+        items: [
+          {
+            id: "r1",
+            name: "Morning report",
+            detail: "0 9 * * *",
+            effect: null,
+            kind: "routine",
+            referenceId: "r1",
+            navigateTab: "notifications",
+          },
+        ],
+      },
+      {
+        id: "direct_network",
+        count: 1,
+        items: [
+          {
+            id: "d1",
+            name: "direct.example.com",
+            detail: null,
+            effect: "allow",
+            kind: "direct_network",
+            referenceId: "d1",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function stubPermissionsFetch(options: {
+  overview: ReturnType<typeof permissionsOverviewFixture>;
+  policies?: PolicyDto[];
+  calls?: Array<{ method: string; url: string }>;
+}) {
+  let overview = options.overview;
+  const policies = options.policies ?? [];
+  const calls = options.calls ?? [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ method, url });
+      if (url === "/api/settings/permission-presets") {
+        return jsonResponse({
+          presets: { connectorDefault: "partial", networkDefault: "partial" },
+        });
+      }
+      if (url === "/api/sentinel/passthrough") {
+        return jsonResponse({ passthroughDomains: [] });
+      }
+      if (url === "/api/settings/permissions-overview") {
+        return jsonResponse(overview);
+      }
+      if (url === "/api/settings/permissions/reset" && method === "POST") {
+        overview = {
+          groups: overview.groups.map((group) => ({
+            ...group,
+            count: 0,
+            items: [],
+          })),
+        };
+        return jsonResponse({
+          permissions: {
+            visit: "allow",
+            form: "ask",
+            download: "allow",
+            upload: "ask",
+            credentials: "ask",
+          },
+          presets: { connectorDefault: "partial", networkDefault: "partial" },
+          policiesRemoved: 1,
+        });
+      }
+      if (url === "/api/sentinel/policies") {
+        return jsonResponse({ policies });
+      }
+      if (url.startsWith("/api/sentinel/audit")) {
+        return jsonResponse({ entries: [], total: 0 });
+      }
+      if (url.startsWith("/api/approvals")) {
+        return jsonResponse({ approvals: [] });
+      }
+      return jsonResponse({ error: { message: "not found" } }, 404);
+    }),
+  );
+  return calls;
+}
+
 describe("PermissionsSettingsPanel real grouped management list", () => {
-  it("renders real connector/website/space/routine/direct-network groups and resets defaults via API", async () => {
-    let overview = {
-      groups: [
-        {
-          id: "connectors",
-          count: 1,
-          items: [{ id: "gmail:read", name: "gmail (read)", detail: "ask", effect: "ask" }],
-        },
-        {
-          id: "websites",
-          count: 1,
-          items: [{ id: "p1", name: "example.com", detail: "Allow site", effect: "allow" }],
-        },
-        { id: "spaces", count: 0, items: [] },
-        {
-          id: "routines",
-          count: 1,
-          items: [{ id: "r1", name: "Morning report", detail: "0 9 * * *", effect: null }],
-        },
-        {
-          id: "direct_network",
-          count: 1,
-          items: [{ id: "d1", name: "direct.example.com", detail: null, effect: "allow" }],
-        },
-      ],
-    };
+  it("renders all eight effective groups with actionable metadata, deep links, empty CTAs and reset", async () => {
     const calls: Array<{ method: string; url: string }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? "GET";
-        calls.push({ method, url });
-        if (url === "/api/settings/permission-presets") {
-          return jsonResponse({
-            presets: { connectorDefault: "partial", networkDefault: "partial" },
-          });
-        }
-        if (url === "/api/sentinel/passthrough") {
-          return jsonResponse({ passthroughDomains: [] });
-        }
-        if (url === "/api/settings/permissions-overview") {
-          return jsonResponse(overview);
-        }
-        if (url === "/api/settings/permissions/reset" && method === "POST") {
-          overview = {
-            groups: overview.groups.map((group) => ({ ...group, count: 0, items: [] })),
-          };
-          return jsonResponse({
-            permissions: {
-              visit: "allow",
-              form: "ask",
-              download: "allow",
-              upload: "ask",
-              credentials: "ask",
-            },
-            presets: { connectorDefault: "partial", networkDefault: "partial" },
-            policiesRemoved: 1,
-          });
-        }
-        if (url === "/api/sentinel/policies") {
-          return jsonResponse({ policies: [] });
-        }
-        if (url.startsWith("/api/sentinel/audit")) {
-          return jsonResponse({ entries: [], total: 0 });
-        }
-        if (url.startsWith("/api/approvals")) {
-          return jsonResponse({ approvals: [] });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
+    stubPermissionsFetch({
+      overview: permissionsOverviewFixture(),
+      calls,
+    });
+    const onOpenTab = vi.fn();
+    const onOpenLibrary = vi.fn();
     render(
       <LocaleProvider>
-        <PermissionsSettingsPanel />
+        <PermissionsSettingsPanel
+          onOpenTab={onOpenTab}
+          onOpenLibrary={onOpenLibrary}
+        />
       </LocaleProvider>,
     );
     await waitFor(() =>
@@ -493,17 +653,76 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
         "example.com",
       ),
     );
-    expect(screen.getByTestId("permissions-group-connectors").textContent).toContain(
-      "gmail (read)",
-    );
+    expect(
+      screen.getByTestId("permissions-group-browser_permissions").textContent,
+    ).toContain("访问网站");
+    expect(
+      screen.getByTestId("permissions-group-browser_permissions").textContent,
+    ).toContain("去设置");
+    expect(
+      screen.getByTestId("permissions-group-permission_presets").textContent,
+    ).toContain("执行某些操作前询问");
+    expect(
+      screen.getByTestId("permissions-group-connectors").textContent,
+    ).toContain("gmail (read)");
+    expect(
+      screen.getByTestId("permissions-group-connectors").textContent,
+    ).toContain("默认权限");
     expect(screen.getByTestId("permissions-group-routines").textContent).toContain(
       "Morning report",
     );
     expect(
       screen.getByTestId("permissions-group-direct_network").textContent,
     ).toContain("direct.example.com");
-    expect(screen.getByTestId("permissions-group-spaces").textContent).toContain(
-      "暂无条目",
+
+    const spacesGroup = screen.getByTestId("permissions-group-spaces");
+    expect(spacesGroup.textContent).toContain("暂无空间产物");
+    const toolGroup = screen.getByTestId("permissions-group-tool_policies");
+    expect(toolGroup.textContent).toContain("暂无工具策略，使用默认策略");
+
+    fireEvent.click(screen.getByTestId("permissions-group-action-browser_permissions"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("browser");
+    fireEvent.click(screen.getByTestId("permissions-open-browser:visit"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("browser");
+
+    fireEvent.click(screen.getByTestId("permissions-group-action-connectors"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("connectors");
+    fireEvent.click(screen.getByTestId("permissions-open-gmail:read"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("connectors");
+
+    fireEvent.click(screen.getByTestId("permissions-group-action-routines"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("notifications");
+    fireEvent.click(screen.getByTestId("permissions-open-r1"));
+    expect(onOpenTab).toHaveBeenLastCalledWith("notifications");
+
+    fireEvent.click(screen.getByTestId("permissions-group-action-spaces"));
+    expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("permissions-empty-action-spaces"));
+    expect(onOpenLibrary).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(
+      screen.getByTestId("permissions-group-action-permission_presets"),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByTestId("connector-default-partial"),
+    );
+
+    fireEvent.click(screen.getByTestId("permissions-empty-action-tool_policies"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByTestId("policy-name-input"),
+      ),
+    );
+
+    expect(screen.queryByTestId("advanced-network-panel")).toBeNull();
+    fireEvent.click(
+      screen.getByTestId("permissions-group-action-direct_network"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("advanced-network-panel")).toBeTruthy(),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByTestId("passthrough-domain-input"),
     );
 
     fireEvent.click(screen.getByTestId("permissions-reset"));
@@ -521,6 +740,78 @@ describe("PermissionsSettingsPanel real grouped management list", () => {
     );
     await waitFor(() =>
       expect(screen.getByTestId("permissions-notice")).toBeTruthy(),
+    );
+  });
+
+  it("prefills the Sentinel policy form when editing tool or website policies and clears it for new policies", async () => {
+    const policies = [
+      policyDto({ id: "p-tool" }),
+      policyDto({
+        id: "p-site",
+        name: "Allow site",
+        effect: "allow",
+        target: null,
+        path: null,
+        host: "example.com",
+      }),
+    ];
+    stubPermissionsFetch({
+      overview: permissionsOverviewFixture({ withToolPolicies: true }),
+      policies,
+    });
+    render(
+      <LocaleProvider>
+        <PermissionsSettingsPanel />
+      </LocaleProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByTestId("policy-card")).toHaveLength(2),
+    );
+    fireEvent.click(screen.getByTestId("permissions-edit-p-tool"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
+      ).toBe("Tool write"),
+    );
+    expect(
+      (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
+    ).toBe("custom_write");
+    expect(
+      (screen.getByTestId("policy-path-input") as HTMLInputElement).value,
+    ).toBe("docs/a.md");
+    expect(
+      (screen.getByTestId("policy-effect-select") as HTMLSelectElement).value,
+    ).toBe("allow");
+    expect(document.activeElement).toBe(
+      screen.getByTestId("policy-name-input"),
+    );
+
+    fireEvent.click(screen.getByTestId("permissions-edit-p-site"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
+      ).toBe("Allow site"),
+    );
+    expect(
+      (screen.getByTestId("policy-host-input") as HTMLInputElement).value,
+    ).toBe("example.com");
+    expect(
+      (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
+    ).toBe("");
+
+    fireEvent.click(
+      screen.getByTestId("permissions-group-action-tool_policies"),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
+      ).toBe(""),
+    );
+    expect(
+      (screen.getByTestId("policy-target-input") as HTMLInputElement).value,
+    ).toBe("");
+    expect(document.activeElement).toBe(
+      screen.getByTestId("policy-name-input"),
     );
   });
 });
