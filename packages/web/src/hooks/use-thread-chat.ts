@@ -147,6 +147,7 @@ export interface ThreadChatController {
   actionPending: "pause" | "cancel" | "relax" | null;
   approvalPendingId: string | null;
   browser: BrowserStateDto | null;
+  browserLoaded: boolean;
   browserActionPending: boolean;
   takeoverBrowser: () => Promise<boolean>;
   releaseBrowser: () => Promise<boolean>;
@@ -184,6 +185,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     null,
   );
   const [browser, setBrowser] = useState<BrowserStateDto | null>(null);
+  const [browserLoaded, setBrowserLoaded] = useState(false);
   const [browserActionPending, setBrowserActionPending] = useState(false);
   const mountedRef = useRef(true);
   const stateRef = useRef(state);
@@ -198,6 +200,8 @@ export function useThreadChat(threadId: string): ThreadChatController {
       if (mountedRef.current) setBrowser(response.browser);
     } catch {
       // Browser state is optional; ignore unavailable Sandbox responses here.
+    } finally {
+      if (mountedRef.current) setBrowserLoaded(true);
     }
   }, [threadId]);
 
@@ -229,6 +233,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     setState(null);
     setLoading(true);
     setError(null);
+    setBrowserLoaded(false);
     let disposed = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: number | null = null;
@@ -738,6 +743,7 @@ export function useThreadChat(threadId: string): ThreadChatController {
     actionPending,
     approvalPendingId,
     browser,
+    browserLoaded,
     browserActionPending,
     takeoverBrowser,
     releaseBrowser,

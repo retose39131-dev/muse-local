@@ -46,29 +46,29 @@ export function BrowserTaskCard({
       data-testid="browser-task-card"
       data-unavailable={unavailable ? "true" : "false"}
       data-availability={availability ?? "unknown"}
-      className={cn("w-full rounded-2xl p-0", className)}
+      className={cn("w-full max-w-[320px]", className)}
     >
-      <CardHeader className="flex-row items-center gap-3 p-4 pb-0">
-        <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-12 bg-text-primary text-fill-primary">
-          <Globe className="size-5" />
+      <CardHeader className="flex-row items-center gap-2.5 p-3 pb-0">
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-10 bg-text-primary text-fill-primary">
+          <Globe className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <CardTitle className="truncate text-[14px] font-semibold">
+          <CardTitle className="truncate text-footnote-medium">
             {title}
           </CardTitle>
           <CardDescription
             data-testid="browser-task-card-subtitle"
-            className="mt-0.5 truncate text-[12px]"
+            className="mt-0.5 truncate text-caption-1"
           >
             {subtitle}
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 p-4 pt-3">
+      <CardContent className="flex flex-col gap-2 p-3 pb-2 pt-2.5">
         <div
           data-testid="browser-task-card-thumbnail"
           data-state={showThumbnail ? "image" : "fallback"}
-          className="relative aspect-video w-full overflow-hidden rounded-12 border border-fill-divider bg-fill-secondary"
+          className="relative aspect-video w-full overflow-hidden rounded-10 border border-fill-divider bg-fill-secondary"
         >
           {showThumbnail ? (
             <img
@@ -80,7 +80,7 @@ export function BrowserTaskCard({
             />
           ) : (
             <span className="flex size-full items-center justify-center text-text-tertiary">
-              <Monitor className="size-6" />
+              <Monitor className="size-5" />
             </span>
           )}
         </div>
@@ -94,20 +94,19 @@ export function BrowserTaskCard({
             className="whitespace-normal break-all"
           />
         ) : null}
-
-        <CardFooter className="p-0">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-testid="browser-task-card-open"
-            onClick={onOpen}
-            className="h-9 w-full rounded-full"
-          >
-            {openLabel}
-          </Button>
-        </CardFooter>
       </CardContent>
+      <CardFooter className="p-3 pt-0">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          data-testid="browser-task-card-open"
+          onClick={onOpen}
+          className="w-full"
+        >
+          {openLabel}
+        </Button>
+      </CardFooter>
     </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -55,6 +55,7 @@ interface MainChatViewProps {
   threadId?: string;
   assistantOpen?: boolean;
   browserOpenNonce?: number;
+  onBrowserOpenNonceConsumed?: () => void;
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
   onBrowserDockChange?: (visible: boolean) => void;
@@ -478,6 +479,7 @@ export function MainChatView({
   threadId = "main",
   assistantOpen = false,
   browserOpenNonce = 0,
+  onBrowserOpenNonceConsumed,
   pendingSend = null,
   onPendingSendConsumed,
   onBrowserDockChange,
@@ -500,10 +502,9 @@ export function MainChatView({
   } = useAttachmentUpload(threadId);
   const [dragActive, setDragActive] = useState(false);
   const [composerFocused, setComposerFocused] = useState(false);
+  const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
   const [browserModalOpen, setBrowserModalOpen] = useState(false);
-  const [dismissedBrowserTaskKey, setDismissedBrowserTaskKey] = useState<
-    string | null
-  >(null);
+  const [pendingBrowserOpen, setPendingBrowserOpen] = useState(false);
   const isDesktopDock = useMediaQuery("(min-width: 1280px)");
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(
     null,
@@ -514,7 +515,6 @@ export function MainChatView({
   const sentPendingRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
-  const previousBrowserTaskKeyRef = useRef<string | null>(null);
   const displayOwner = ownerName ?? t("Owner");
 
   const messages = chat.state?.messages ?? [];
@@ -539,13 +539,11 @@ export function MainChatView({
   const browserTaskKey = browserTask.visible
     ? `${browserTask.runId ?? "none"}:${browserTask.takeover ? "takeover" : "run"}`
     : null;
-  const browserDockDismissed =
-    browserTaskKey !== null && dismissedBrowserTaskKey === browserTaskKey;
   const showDockedBrowser =
     browserTask.visible &&
     isDesktopDock &&
-    !browserModalOpen &&
-    !browserDockDismissed;
+    browserPanelOpen &&
+    !browserModalOpen;
   const browserThumbnail = useBrowserThumbnail(
     browserTask.runId,
     browserTask.visible && !browserTask.unavailable,
@@ -617,26 +615,46 @@ export function MainChatView({
     }
   }, [pendingApprovals.length]);
 
-  useEffect(() => {
-    const openBrowser = () => {
-      setBrowserModalOpen(true);
-    };
-    window.addEventListener("muse-open-browser", openBrowser);
-    return () => window.removeEventListener("muse-open-browser", openBrowser);
+  const browserEntryContextRef = useRef({
+    desktopDock: isDesktopDock,
+    hasSession: browserTask.visible,
+  });
+  browserEntryContextRef.current = {
+    desktopDock: isDesktopDock,
+    hasSession: browserTask.visible,
+  };
+  const openBrowserEntry = useCallback(() => {
+    const { desktopDock, hasSession } = browserEntryContextRef.current;
+    if (desktopDock && hasSession) {
+      setBrowserPanelOpen(true);
+      setBrowserModalOpen(false);
+      return;
+    }
+    setBrowserModalOpen(true);
   }, []);
 
   useEffect(() => {
-    if (browserOpenNonce > 0) setBrowserModalOpen(true);
-  }, [browserOpenNonce]);
+    if (browserOpenNonce <= 0) return;
+    setPendingBrowserOpen(true);
+    onBrowserOpenNonceConsumed?.();
+  }, [browserOpenNonce, onBrowserOpenNonceConsumed]);
 
   useEffect(() => {
-    const previousKey = previousBrowserTaskKeyRef.current;
-    previousBrowserTaskKeyRef.current = browserTaskKey;
-    setDismissedBrowserTaskKey(null);
-    if (previousKey !== null && browserTaskKey === null) {
-      setBrowserModalOpen(false);
-    }
+    if (browserTaskKey !== null) return;
+    setBrowserPanelOpen(false);
+    setBrowserModalOpen(false);
   }, [browserTaskKey]);
+
+  useEffect(() => {
+    if (!pendingBrowserOpen || !chat.browserLoaded) return;
+    setPendingBrowserOpen(false);
+    openBrowserEntry();
+  }, [pendingBrowserOpen, chat.browserLoaded, openBrowserEntry]);
+
+  useEffect(() => {
+    if (isDesktopDock) return;
+    setBrowserPanelOpen(false);
+  }, [isDesktopDock]);
 
   useEffect(() => {
     onBrowserDockChange?.(showDockedBrowser);
@@ -755,15 +773,6 @@ export function MainChatView({
         ? `${t("正在工作")}${browserHostSuffix}`
         : `${t("已就绪")}${browserHostSuffix}`;
   const showBrowserPanel = showDockedBrowser || browserModalOpen;
-
-  const openBrowserFromCard = () => {
-    if (isDesktopDock) {
-      setDismissedBrowserTaskKey(null);
-      setBrowserModalOpen(false);
-    } else {
-      setBrowserModalOpen(true);
-    }
-  };
 
   return (
     <div className="relative flex min-h-full bg-bg-primary">
@@ -940,7 +949,7 @@ export function MainChatView({
                 unavailable={browserTask.unavailable}
                 availability={browserTask.availability}
                 detail={browserTask.detail}
-                onOpen={openBrowserFromCard}
+                onOpen={openBrowserEntry}
               />
             </div>
           ) : null}
@@ -1162,7 +1171,7 @@ export function MainChatView({
           }
           onClose={() => {
             if (browserModalOpen) setBrowserModalOpen(false);
-            else setDismissedBrowserTaskKey(browserTaskKey);
+            else setBrowserPanelOpen(false);
           }}
           onTakeover={chat.takeoverBrowser}
           onRelease={chat.releaseBrowser}

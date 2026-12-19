@@ -4,6 +4,7 @@ import type { ApprovalDto, MainChatStateResponse, ThreadDto } from "@muse/shared
 import { LocaleProvider } from "../../src/lib/i18n";
 import { ApprovalCard } from "../../src/components/approval-card";
 import { MainChatView } from "../../src/components/views/main-chat-view";
+import { Shell } from "../../src/components/shell";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(body === null ? null : JSON.stringify(body), {
@@ -194,5 +195,114 @@ describe("Followup v3 Ticket 02 compact approval UI in a real browser", () => {
       },
     });
     await waitFor(() => expect(screen.queryByTestId("approval-card")).toBeNull());
+  });
+});
+
+describe("Followup v4 Ticket 01 topbar approval pill removal in a real browser", () => {
+  it("keeps the chat pending approval card without rendering the topbar pending approvals pill", async () => {
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    const now = "2026-12-18T10:00:00.000Z";
+    const pending = approvalFixture();
+    const profile = {
+      name: "Phoenix",
+      locale: "zh-CN",
+      avatar: { kind: "preset" as const, preset: "phoenix", url: null },
+      updatedAt: now,
+    };
+    const state: MainChatStateResponse = {
+      thread: THREAD,
+      messages: [],
+      activeRun: null,
+      latestRun: null,
+      approvals: [pending],
+      artifacts: [],
+    };
+    let activityCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/threads?archived=all")) {
+          return jsonResponse({ threads: [THREAD] });
+        }
+        if (url === "/api/threads/main") return jsonResponse(state);
+        if (url.startsWith("/api/browser/state")) return jsonResponse(BROWSER_STATE);
+        if (url === "/api/system/overview") {
+          return jsonResponse({
+            version: "test",
+            sandbox: { status: "online" },
+            vault: { unlocked: true },
+          });
+        }
+        if (url === "/api/system/activity") {
+          activityCalls += 1;
+          return jsonResponse({
+            pendingApprovals: 2,
+            activeRuns: [
+              {
+                threadId: "main",
+                runId: "run-live",
+                status: "running",
+                statusPhrase: "正在浏览网页",
+                createdAt: now,
+              },
+            ],
+          });
+        }
+        if (url === "/api/assistant/profile") {
+          return jsonResponse({ profile });
+        }
+        if (url === "/api/assistant/status") {
+          return jsonResponse({
+            status: "connected",
+            profile,
+            activeRunCount: 0,
+            pendingApprovalCount: 2,
+            updatedAt: now,
+          });
+        }
+        if (url === "/api/assistant/soul") {
+          return jsonResponse({ soulMarkdown: "# SOUL", updatedAt: now });
+        }
+        if (url === "/api/artifacts" || url.startsWith("/api/artifacts?")) {
+          return jsonResponse({ artifacts: [] });
+        }
+        if (url === "/api/approvals" || url.startsWith("/api/approvals?")) {
+          return jsonResponse({ approvals: [pending] });
+        }
+        if (url === "/api/system-files") return jsonResponse({ files: [] });
+        if (url === "/api/routines") return jsonResponse({ routines: [] });
+        if (url.startsWith("/api/activities")) {
+          return jsonResponse({ groups: [] });
+        }
+        if (url === "/api/sentinel/policies") {
+          return jsonResponse({ policies: [] });
+        }
+        if (url === "/api/connectors") {
+          return jsonResponse({ connectors: [], permissions: {} });
+        }
+        if (url === "/api/connectors/mcp") {
+          return jsonResponse({ servers: [] });
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+    render(
+      <LocaleProvider>
+        <Shell
+          session={{
+            authenticated: true,
+            owner: { id: 1, createdAt: now },
+          }}
+          onSignOut={async () => undefined}
+        />
+      </LocaleProvider>,
+    );
+    await screen.findByTestId("approval-card");
+    await screen.findByTestId("topbar-active-runs");
+    expect(activityCalls).toBeGreaterThan(0);
+    expect(screen.queryByTestId("topbar-pending-approvals")).toBeNull();
+    expect(screen.queryByTestId("pending-approvals-badge")).toBeNull();
   });
 });

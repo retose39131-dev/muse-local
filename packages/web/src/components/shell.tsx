@@ -166,7 +166,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const threads = useThreads();
-  const { pendingCount, activeRuns } = useApprovalAlerts();
+  const { activeRuns } = useApprovalAlerts();
   const activeThread = threads.threads.find((thread) => thread.id === activeThreadId);
   useActiveThreadRead({
     active: activeView === "main",
@@ -444,6 +444,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
 
   const handleBrowserDockChange = useCallback((visible: boolean) => {
     setBrowserDockVisible(visible);
+  }, []);
+
+  const handleBrowserOpenNonceConsumed = useCallback(() => {
+    setBrowserOpenNonce(0);
   }, []);
 
   const focusComposer = useCallback(() => {
@@ -893,6 +897,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               threadId={activeThreadId}
               assistantOpen={assistantOpen}
               browserOpenNonce={browserOpenNonce}
+              onBrowserOpenNonceConsumed={handleBrowserOpenNonceConsumed}
               pendingSend={
                 pendingSend && pendingSend.threadId === activeThreadId ? pendingSend : null
               }
@@ -928,6 +933,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               threadId={activeThreadId}
               assistantOpen={assistantOpen}
               browserOpenNonce={browserOpenNonce}
+              onBrowserOpenNonceConsumed={handleBrowserOpenNonceConsumed}
               pendingSend={null}
               onPendingSendConsumed={() => undefined}
               onBrowserDockChange={handleBrowserDockChange}
@@ -974,22 +980,6 @@ export function Shell({ session, onSignOut }: ShellProps) {
         </nav>
       </div>
 
-      {!assistantOpen && pendingCount > 0 ? (
-        <button
-          type="button"
-          data-testid="topbar-pending-approvals"
-          data-print-hidden
-          onClick={() => openSettings("permissions")}
-          title={t("Open pending approvals in Sentinel")}
-          className="animate-badge-pop fixed right-[104px] top-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] px-2.5 py-1 text-[11px] font-semibold text-text-warning shadow-sm transition hover:bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] max-md:right-4 max-md:top-14"
-        >
-          <span className="size-1.5 animate-pulse-soft rounded-full bg-text-warning" />
-          <span data-testid="pending-approvals-badge" className="sr-only">
-            {pendingCount}
-          </span>
-          {t("{count} pending approval", { count: pendingCount })}
-        </button>
-      ) : null}
       {!assistantOpen && activeRuns.length > 0 ? (
         <span
           data-testid="topbar-active-runs"
