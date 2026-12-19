@@ -176,6 +176,7 @@ export class SandboxBrowser {
   private readonly options: SandboxBrowserOptions;
   private readonly executablePath: string | null;
   private context: BrowserContext | null = null;
+  private seedPage: Page | null = null;
   private readonly pages = new Map<string, Page>();
   private readonly lastTitles = new Map<string, string>();
   private lastActiveRunId: string | null = null;
@@ -262,6 +263,14 @@ export class SandboxBrowser {
     });
   }
 
+  private resetSessionState(): void {
+    this.context = null;
+    this.seedPage = null;
+    this.pages.clear();
+    this.lastTitles.clear();
+    this.lastActiveRunId = null;
+  }
+
   private assertAgentAccess(): void {
     if (this.takeoverLocked) {
       throw new SandboxBrowserError(
@@ -313,20 +322,27 @@ export class SandboxBrowser {
         ignoreHTTPSErrors: this.options.ignoreHttpsErrors ?? false,
         acceptDownloads: true,
       });
+      this.context = context;
       context.on("close", () => {
         if (this.context === context) {
-          this.context = null;
-          this.pages.clear();
-          this.lastTitles.clear();
-          this.lastActiveRunId = null;
+          this.resetSessionState();
           this.takeoverLocked = false;
           this.clearIdleTimer();
         }
       });
-      for (const existing of context.pages()) {
-        await existing.close().catch(() => undefined);
+      const initialPages = context.pages();
+      const seed = initialPages.find((page) => !page.isClosed()) ?? null;
+      // Keep the first page open as a seed: headed Chromium exits when its
+      // final page closes, which would break later newPage() calls.
+      this.seedPage = seed;
+      if (seed) {
+        for (const page of initialPages) {
+          if (page === seed || page.isClosed()) continue;
+          // Close extra startup pages only while the seed page remains alive.
+          if (seed.isClosed()) break;
+          await page.close().catch(() => undefined);
+        }
       }
-      this.context = context;
     })();
     try {
       await this.starting;
@@ -350,7 +366,9 @@ export class SandboxBrowser {
       this.lastActiveRunId = runId;
       return existing;
     }
-    const page = await context.newPage();
+    const seed = this.seedPage;
+    this.seedPage = null;
+    const page = seed && !seed.isClosed() ? seed : await context.newPage();
     page.setDefaultTimeout(
       this.options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
     );
@@ -688,10 +706,7 @@ export class SandboxBrowser {
     this.clearIdleTimer();
     return this.runActivity(async () => {
       const context = this.context;
-      this.context = null;
-      this.pages.clear();
-      this.lastTitles.clear();
-      this.lastActiveRunId = null;
+      this.resetSessionState();
       if (context) {
         await context.close().catch(() => undefined);
       }
@@ -814,10 +829,7 @@ export class SandboxBrowser {
   async closeContext(): Promise<void> {
     this.clearIdleTimer();
     const context = this.context;
-    this.context = null;
-    this.pages.clear();
-    this.lastTitles.clear();
-    this.lastActiveRunId = null;
+    this.resetSessionState();
     this.takeoverLocked = false;
     if (context) {
       await context.close().catch(() => undefined);
