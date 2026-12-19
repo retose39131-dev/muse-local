@@ -45,6 +45,7 @@ export function StatusDrawer({
   return (
     <aside
       data-testid={testId}
+      data-print-hidden
       data-open={open ? "true" : "false"}
       data-tab={dataTab}
       aria-label={ariaLabel}

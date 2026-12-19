@@ -24,9 +24,32 @@ export interface LlmToolCall {
   arguments: Record<string, unknown>;
 }
 
+export interface LlmTextContentPart {
+  type: "text";
+  text: string;
+}
+
+export interface LlmImageContentPart {
+  type: "image";
+  /** Base64 bytes or a full data URL accepted by the provider adapter. */
+  image: string;
+  mimeType: string;
+}
+
+export type LlmContentPart = LlmTextContentPart | LlmImageContentPart;
+export type LlmMessageContent = string | LlmContentPart[];
+
+export function llmContentText(content: LlmMessageContent): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((part): part is LlmTextContentPart => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
+}
+
 export interface LlmConversationMessage {
   role: "system" | "user" | "assistant" | "tool";
-  content: string;
+  content: LlmMessageContent;
   toolCalls?: LlmToolCall[];
   toolCallId?: string;
   toolName?: string;
@@ -54,6 +77,8 @@ export interface LlmStreamRequest {
   runId: string;
   routineId?: string | null;
   step: number;
+  /** Optional background task purpose (for example activity_summary). */
+  purpose?: "activity_summary";
   messages: LlmConversationMessage[];
   tools?: LlmToolDescriptor[];
   signal?: AbortSignal;
@@ -122,19 +147,18 @@ function toModelMessages(messages: LlmConversationMessage[]): ModelMessage[] {
             type: "tool-result",
             toolCallId: message.toolCallId ?? "unknown",
             toolName: message.toolName ?? "unknown",
-            output: { type: "text", value: message.content },
+            output: { type: "text", value: llmContentText(message.content) },
           },
         ],
       } satisfies ModelMessage;
     }
     if (message.role === "assistant") {
+      const text = llmContentText(message.content);
       if (message.toolCalls && message.toolCalls.length > 0) {
         return {
           role: "assistant",
           content: [
-            ...(message.content
-              ? [{ type: "text" as const, text: message.content }]
-              : []),
+            ...(text ? [{ type: "text" as const, text }] : []),
             ...message.toolCalls.map((call) => ({
               type: "tool-call" as const,
               toolCallId: call.id,
@@ -146,15 +170,36 @@ function toModelMessages(messages: LlmConversationMessage[]): ModelMessage[] {
       }
       return {
         role: "assistant",
-        content: message.content,
+        content: text,
       } satisfies ModelMessage;
     }
     if (message.role === "system") {
-      return { role: "system", content: message.content } satisfies ModelMessage;
+      return {
+        role: "system",
+        content: llmContentText(message.content),
+      } satisfies ModelMessage;
+    }
+    if (typeof message.content === "string") {
+      return {
+        role: "user",
+        content: message.content,
+      } satisfies ModelMessage;
     }
     return {
       role: "user",
-      content: message.content,
+      content: message.content.map((part) => {
+        if (part.type === "text") {
+          return { type: "text" as const, text: part.text };
+        }
+        const dataUrl = part.image.startsWith("data:")
+          ? part.image
+          : `data:${part.mimeType};base64,${part.image}`;
+        return {
+          type: "image" as const,
+          image: dataUrl,
+          mediaType: part.mimeType,
+        };
+      }),
     } satisfies ModelMessage;
   });
 }
@@ -330,12 +375,20 @@ export class CloudLlmGateway implements LlmGateway {
   async *stream(request: LlmStreamRequest): AsyncIterable<LlmStreamEvent> {
     const config = this.models.getProviderRuntimeConfig(request.provider);
     const model = this.createModel(config, request.model);
-    const messages = toModelMessages(request.messages);
+    const systemTexts = request.messages
+      .filter((message) => message.role === "system")
+      .map((message) => llmContentText(message.content).trim())
+      .filter((content) => content.length > 0);
+    const messages = toModelMessages(
+      request.messages.filter((message) => message.role !== "system"),
+    );
     const tools = toToolSet(request.tools);
     const hasTools = Object.keys(tools).length > 0;
+    const instructions = systemTexts.join("\n\n");
 
     const result = streamText({
       model,
+      ...(instructions ? { instructions } : {}),
       messages,
       abortSignal: request.signal,
       includeRawChunks: true,

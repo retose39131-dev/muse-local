@@ -1,0 +1,86 @@
+[
+  {
+    "id": "29-no-mic",
+    "name": "ChatComposer 无假语音按钮",
+    "pass": true,
+    "detail": "{\"labels\":[\"添加附件\",\"发送消息\"],\"mic\":0,\"sendDisabled\":true}"
+  },
+  {
+    "id": "29-empty-send-disabled",
+    "name": "空输入时发送按钮为 disabled",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "29-sidechat-empty-state",
+    "name": "新建旁聊为空态且发送禁用",
+    "pass": true,
+    "detail": "{\"disabled\":true,\"placeholder\":\"消息\",\"msgs\":0,\"body\":\"新建旁聊\\n主聊天\\n搜索\\n动态\\n点子\\n目标\\n资源库\\n创建空间\\n主聊天\\n旁聊\\n新建旁聊\\n1分钟\\nPhoenix\\n已连接\\n实时在线\\n\\n旁聊\\n\\n早上好，主人\\n\\n旁聊用于聚焦单个话题，同时与主聊天及其他对话共享全局记忆。\\n\\n规划我的一周\\n查看我下周的\"}"
+  },
+  {
+    "id": "29-send-enables-on-text",
+    "name": "输入文字后发送按钮启用",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "29-sidechat-search",
+    "name": "旁聊搜索返回匹配的临时旁聊",
+    "pass": true,
+    "detail": "{\"rows\":[\"QA 临时旁聊\\n1分钟\"],\"titles\":[\"QA 临时旁聊\"]}"
+  },
+  {
+    "id": "29-sidechat-search-empty",
+    "name": "旁聊搜索无结果显示中文空提示",
+    "pass": true,
+    "detail": "没有匹配搜索的旁聊。"
+  },
+  {
+    "id": "29-keep-panel",
+    "name": "保持显示聊天面板 选项写入本地偏好并保持侧栏展开",
+    "pass": true,
+    "detail": "{\"keepLabel\":\"保持显示聊天面板\",\"stored\":\"true\",\"collapsed\":\"false\",\"stillOpen\":\"false\"}"
+  },
+  {
+    "id": "29-sidechat-delete-confirm",
+    "name": "删除旁聊弹出确认对话框",
+    "pass": true,
+    "detail": "删除旁聊？ |  | 删除旁聊？ |  | 将永久删除 QA 临时旁聊。此操作无法撤销。 |  | 取消 | 删除"
+  },
+  {
+    "id": "29-sidechat-delete-cancel",
+    "name": "取消删除后旁聊仍在",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "29-sidechat-delete-confirm-action",
+    "name": "确认删除后临时旁聊被移除",
+    "pass": true,
+    "detail": "GET status 404"
+  },
+  {
+    "id": "29-emoji-picker",
+    "name": "表情回应选择器包含 8 个表情",
+    "pass": true,
+    "detail": "👍,❤️,😂,🎉,🤔,👀,🔥,😢"
+  },
+  {
+    "id": "29-reaction-toggle-cleanup",
+    "name": "表情回应可添加并再次点击移除（数据库恢复）",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "id": "29-reply-quote-bar",
+    "name": "ChatComposer 显示结构化引用条",
+    "pass": true,
+    "detail": "Muse: 已存入长期记忆（规则类，已固定）✅ 以后我按这个处理： - **新话题第 1 轮** → 留在主聊天跟你确认 - 判断要聊超过 2 轮 / 要动手做活 / 要出文件、视频、页面 → **我自动建旁聊**，按项目命名，把上下文带过"
+  },
+  {
+    "id": "29-reply-quote-dismiss",
+    "name": "引用条可取消",
+    "pass": true,
+    "detail": ""
+  }
+]

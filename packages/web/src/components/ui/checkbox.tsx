@@ -35,8 +35,7 @@ export function Checkbox({
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-text-tertiary bg-transparent text-transparent transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
         "size-5",
-        checked &&
-          "border-text-primary bg-text-primary text-fill-primary dark:border-white dark:bg-white dark:text-zinc-950",
+        checked && "border-text-primary bg-text-primary text-fill-primary",
         className,
       )}
     >

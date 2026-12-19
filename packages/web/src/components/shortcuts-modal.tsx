@@ -11,10 +11,11 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
       id: "window",
       label: t("Window management"),
       rows: [
-        { label: t("Global search"), keys: "⌘K / Ctrl+K" },
-        { label: t("Open Settings"), keys: "⌘, / Ctrl+," },
-        { label: t("Keyboard shortcuts"), keys: "⌘/ / Ctrl+/" },
+        { label: t("Global search"), keys: "⌘K" },
+        { label: t("Open Settings"), keys: "⌘," },
+        { label: t("Keyboard shortcuts"), keys: "⌘/" },
         { label: t("Jump back to Main Chat"), keys: "⌘J" },
+        { label: t("Collapse sidebar"), keys: "⌘B" },
       ],
     },
     {
@@ -23,7 +24,6 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
       rows: [
         { label: t("Focus message composer"), keys: "Shift+Esc" },
         { label: t("Stop streaming or close a dialog"), keys: "Esc" },
-        { label: t("Close navigation"), keys: "⌘B" },
       ],
     },
     {
@@ -32,16 +32,6 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
       rows: [
         { label: t("Send message"), keys: "Enter" },
         { label: t("New line"), keys: "Shift+Enter" },
-        { label: t("Select all"), keys: "⌘A" },
-      ],
-    },
-    {
-      id: "media",
-      label: t("Media"),
-      rows: [
-        { label: t("Play / pause"), keys: "Space" },
-        { label: t("Skip forward"), keys: "→" },
-        { label: t("Skip back"), keys: "←" },
       ],
     },
   ];

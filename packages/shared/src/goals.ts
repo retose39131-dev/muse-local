@@ -20,6 +20,7 @@ export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const MAX_GOAL_TITLE_LENGTH = 200;
 export const MAX_GOAL_DESCRIPTION_LENGTH = 2_000;
 export const MAX_GOAL_CRON_LENGTH = 120;
+export const GOAL_DEFAULT_CHECK_IN_CRON = "0 9 * * 1";
 
 const nullableTrimmed = (max: number) =>
   z.string().trim().max(max).nullable().optional();
@@ -54,6 +55,7 @@ export const goalUpdateRequestSchema = z
     status: z.enum(GOAL_STATUSES).optional(),
     checkInCron: nullableTrimmed(MAX_GOAL_CRON_LENGTH),
     routineId: nullableTrimmed(200),
+    progress: z.number().int().min(0).max(100).optional(),
   })
   .refine(
     (value) => Object.values(value).some((entry) => entry !== undefined),
@@ -71,6 +73,8 @@ export interface GoalDto {
   status: GoalStatus;
   checkInCron: string | null;
   routineId: string | null;
+  progress: number;
+  lastCheckInAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -7,6 +7,7 @@ import {
   artifactKindForFileName,
   isArtifactKind,
   mimeTypeForFileName,
+  normalizeMimeType,
   type ArtifactDto,
   type ArtifactKind,
 } from "@muse/shared";
@@ -14,10 +15,8 @@ import type { MuseDatabase } from "../db/client.js";
 import { artifacts } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-import {
-  SandboxRpcError,
-  type SandboxClientLike,
-} from "../sandbox/client.js";
+import type { SandboxClientLike } from "../sandbox/client.js";
+import { mapSandboxError } from "../sandbox/errors.js";
 
 type ArtifactRow = typeof artifacts.$inferSelect;
 
@@ -45,6 +44,22 @@ export interface ArtifactListFilter {
 export interface ArtifactContent {
   artifact: ArtifactDto;
   bytes: Buffer;
+}
+
+export interface UpdateArtifactInput {
+  title?: string;
+  content?: string;
+  signal?: AbortSignal;
+}
+
+function isEditableArtifactMime(mimeType: string): boolean {
+  const mime = normalizeMimeType(mimeType);
+  return (
+    mime === "text/html" ||
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml"
+  );
 }
 
 function toDto(row: ArtifactRow): ArtifactDto {
@@ -112,25 +127,6 @@ function normalizeTitle(title: string | undefined, fallback: string): string {
   const trimmed = title?.trim();
   const resolved = trimmed && trimmed.length > 0 ? trimmed : fallback;
   return resolved.slice(0, MAX_ARTIFACT_TITLE_LENGTH);
-}
-
-function mapSandboxError(error: unknown): AppError {
-  if (error instanceof SandboxRpcError) {
-    const status =
-      error.status === 400 ||
-      error.status === 403 ||
-      error.status === 404 ||
-      error.status === 413
-        ? error.status
-        : 503;
-    return new AppError(status, error.code, error.message);
-  }
-  if (error instanceof AppError) return error;
-  return new AppError(
-    503,
-    "SANDBOX_UNAVAILABLE",
-    error instanceof Error ? error.message : String(error),
-  );
 }
 
 export class ArtifactService {
@@ -267,6 +263,77 @@ export class ArtifactService {
     } catch (error) {
       throw mapSandboxError(error);
     }
+  }
+
+  async update(
+    artifactId: string,
+    input: UpdateArtifactInput,
+  ): Promise<ArtifactDto> {
+    const row = this.getRow(artifactId);
+    const nextTitle =
+      typeof input.title === "string" && input.title.trim().length > 0
+        ? normalizeTitle(input.title, row.title)
+        : row.title;
+    const hasContent = typeof input.content === "string";
+    if (nextTitle === row.title && !hasContent) {
+      throw new AppError(
+        400,
+        "INVALID_ARGUMENTS",
+        "At least one of title or content is required",
+      );
+    }
+    let nextSize = row.size;
+    if (hasContent) {
+      if (!isEditableArtifactMime(row.mimeType)) {
+        throw new AppError(
+          400,
+          "ARTIFACT_NOT_EDITABLE",
+          `Artifact ${artifactId} (${row.mimeType}) cannot be updated as text`,
+        );
+      }
+      if (input.content!.length === 0) {
+        throw new AppError(
+          400,
+          "INVALID_ARGUMENTS",
+          "Artifact content must not be empty",
+        );
+      }
+      const updatePath = `artifact-updates/${row.id}-${randomUUID().slice(0, 8)}-${row.fileName}`;
+      try {
+        await this.sandbox.writeFile(updatePath, input.content!, {
+          signal: input.signal,
+        });
+        const published = await this.sandbox.publishArtifact(
+          row.storagePath,
+          updatePath,
+          { signal: input.signal },
+        );
+        nextSize = published.size;
+      } catch (error) {
+        throw mapSandboxError(error);
+      } finally {
+        if (typeof this.sandbox.deleteFile === "function") {
+          try {
+            await this.sandbox.deleteFile(updatePath);
+          } catch {
+            // Best-effort cleanup of the workspace update staging file.
+          }
+        }
+      }
+    }
+    const updated = this.db
+      .update(artifacts)
+      .set({ title: nextTitle, size: nextSize })
+      .where(eq(artifacts.id, row.id))
+      .returning()
+      .get();
+    const dto = toDto(updated ?? row);
+    this.realtime?.broadcast({
+      type: "artifact.updated",
+      threadId: dto.threadId,
+      artifact: dto,
+    });
+    return dto;
   }
 
   async delete(artifactId: string): Promise<void> {

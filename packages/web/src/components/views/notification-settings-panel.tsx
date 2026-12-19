@@ -1,14 +1,12 @@
 import { AlertBanner } from "../ui/alert-banner";
 import { Textarea } from "../ui/textarea";
-import {
-  Bell,
-  RefreshCw,
-  Send,
-  Trash2,
-  Webhook,
-} from "lucide-react";
-import type { NotificationSettingsResponse } from "@muse/shared";
+import { Bell, RefreshCw, Send, Trash2, Webhook } from "lucide-react";
+import { DEFAULT_OWNER_TIMEZONE, type NotificationSettingsResponse } from "@muse/shared";
 import { useNotifications } from "../../hooks/use-notifications";
+import { useHeartbeatSettings } from "../../hooks/use-heartbeat-settings";
+import { useOwnerSettings } from "../../hooks/use-owner-settings";
+import { AntiNoiseSettingsCard } from "../settings/anti-noise-settings-card";
+import { HeartbeatSettingsCard } from "../settings/heartbeat-settings-card";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -48,6 +46,9 @@ const EVENT_LABELS: Array<{
 
 export function NotificationSettingsPanel() {
   const { t } = useI18n();
+  const heartbeat = useHeartbeatSettings();
+  const owner = useOwnerSettings();
+  const ownerTimezone = owner.settings?.timezone ?? DEFAULT_OWNER_TIMEZONE;
   const {
     settings,
     webhooks,
@@ -65,8 +66,12 @@ export function NotificationSettingsPanel() {
     setTemplate,
     headersText,
     setHeadersText,
+    antiNoiseDraft,
+    setAntiNoiseDraft,
+    antiNoiseNotice,
     refreshLogs,
     updateSettings,
+    handleSaveAntiNoise,
     enablePush,
     disablePush,
     sendTestPush,
@@ -78,7 +83,7 @@ export function NotificationSettingsPanel() {
 
   if (loading) {
     return (
-      <section className="mt-10 text-xs text-zinc-400">
+      <section className="mt-10 text-xs text-text-tertiary">
         {t("Loading notification settings…")}
       </section>
     );
@@ -86,7 +91,7 @@ export function NotificationSettingsPanel() {
 
   if (!settings) {
     return (
-      <section className="mt-10 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
+      <section className="mt-10 rounded-2xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-4 py-3 text-xs text-text-destructive">
         {notice?.text ?? t("Unable to load notification settings.")}
       </section>
     );
@@ -102,10 +107,10 @@ export function NotificationSettingsPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Bell className="size-4 text-zinc-400" />
+        <Bell className="size-4 text-text-tertiary" />
         <h2
           id="notifications-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
         >
           {t("Notifications & proactive alerts")}
         </h2>
@@ -118,12 +123,14 @@ export function NotificationSettingsPanel() {
       ) : null}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+          <h3 className="text-[13.5px] font-semibold text-text-primary">
             {t("Browser Web Push (PWA)")}
           </h3>
-          <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-            {t("VAPID keys are generated and persisted automatically. Subscribe this browser to receive desktop and installed PWA notifications even when Muse is closed.")}
+          <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+            {t(
+              "VAPID keys are generated and persisted automatically. Subscribe this browser to receive desktop and installed PWA notifications even when Muse is closed.",
+            )}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span
@@ -132,20 +139,20 @@ export function NotificationSettingsPanel() {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 pushEnabledHere
-                  ? "border-emerald-200/70 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                  : "border-zinc-200/80 bg-zinc-100/70 text-zinc-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-400",
+                  ? "border-transparent bg-status-success-tint text-text-success"
+                  : "border-fill-divider bg-fill-secondary text-text-secondary",
               )}
             >
               <span
                 className={cn(
                   "size-1.5 rounded-full",
-                  pushEnabledHere ? "bg-emerald-500" : "bg-zinc-400",
+                  pushEnabledHere ? "bg-text-success" : "bg-text-tertiary",
                 )}
               />
               {t(pushEnabledHere ? "Subscribed" : "Not subscribed")}
             </span>
             {!pushSupported ? (
-              <span className="text-[10.5px] text-amber-600 dark:text-amber-400">
+              <span className="text-[10.5px] text-text-warning">
                 {t("Web Push unavailable in this browser context")}
               </span>
             ) : null}
@@ -183,17 +190,19 @@ export function NotificationSettingsPanel() {
               {t("Send test push")}
             </Button>
           </div>
-          <p className="mt-3 break-all font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
+          <p className="mt-3 break-all font-mono text-[10px] text-text-tertiary">
             {t("VAPID public key")}: {settings.vapidPublicKey.slice(0, 24)}…
           </p>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+          <h3 className="text-[13.5px] font-semibold text-text-primary">
             {t("Delivery preferences")}
           </h3>
-          <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-            {t("Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.")}
+          <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+            {t(
+              "Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.",
+            )}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {(
@@ -212,25 +221,22 @@ export function NotificationSettingsPanel() {
                 onClick={() =>
                   void updateSettings(
                     { [key]: !currentSettings[key] },
-                    t(
-                      currentSettings[key]
-                        ? "{label} disabled."
-                        : "{label} enabled.",
-                      { label: t(label) },
-                    ),
+                    t(currentSettings[key] ? "{label} disabled." : "{label} enabled.", {
+                      label: t(label),
+                    }),
                   )
                 }
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
                   currentSettings[key]
-                    ? "border-emerald-200/70 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                    : "border-zinc-200/80 bg-zinc-100/70 text-zinc-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-400",
+                    ? "border-transparent bg-status-success-tint text-text-success"
+                    : "border-fill-divider bg-fill-secondary text-text-secondary",
                 )}
               >
                 <span
                   className={cn(
                     "size-1.5 rounded-full",
-                    currentSettings[key] ? "bg-emerald-500" : "bg-zinc-400",
+                    currentSettings[key] ? "bg-text-success" : "bg-text-tertiary",
                   )}
                 />
                 {t(label)}
@@ -241,7 +247,7 @@ export function NotificationSettingsPanel() {
             {EVENT_LABELS.map((event) => (
               <label
                 key={event.key}
-                className="flex cursor-pointer items-start gap-2 rounded-xl border border-zinc-200/70 bg-white/60 px-2.5 py-2 text-[11.5px] dark:border-white/[0.08] dark:bg-white/[0.02]"
+                className="flex cursor-pointer items-start gap-2 rounded-xl border border-fill-divider bg-fill-primary px-2.5 py-2 text-[11.5px]"
               >
                 <input
                   type="checkbox"
@@ -262,10 +268,8 @@ export function NotificationSettingsPanel() {
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="block font-medium text-zinc-700 dark:text-zinc-200">
-                    {t(event.label)}
-                  </span>
-                  <span className="block text-[10.5px] leading-4 text-zinc-400 dark:text-zinc-500">
+                  <span className="block font-medium text-text-secondary">{t(event.label)}</span>
+                  <span className="block text-[10.5px] leading-4 text-text-tertiary">
                     {t(event.description)}
                   </span>
                 </span>
@@ -275,23 +279,43 @@ export function NotificationSettingsPanel() {
         </div>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
+      <div className="mt-4 grid gap-4">
+        <AntiNoiseSettingsCard
+          draft={antiNoiseDraft}
+          timezone={ownerTimezone}
+          saving={busy === "anti-noise"}
+          notice={antiNoiseNotice}
+          onDraftChange={setAntiNoiseDraft}
+          onSubmit={() => void handleSaveAntiNoise()}
+        />
+        <HeartbeatSettingsCard
+          settings={heartbeat.settings}
+          enabledDraft={heartbeat.enabledDraft}
+          intervalDraft={heartbeat.intervalDraft}
+          timezone={ownerTimezone}
+          loading={heartbeat.loading}
+          saving={heartbeat.saving}
+          notice={heartbeat.notice}
+          onEnabledChange={heartbeat.setEnabledDraft}
+          onIntervalChange={heartbeat.setIntervalDraft}
+          onSubmit={() => void heartbeat.handleSave()}
+        />
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
         <div className="flex items-center gap-2">
-          <Webhook className="size-4 text-zinc-400" />
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-            {t("Generic webhooks")}
-          </h3>
-          <span className="ml-auto text-[10.5px] text-zinc-400 dark:text-zinc-500">
+          <Webhook className="size-4 text-text-tertiary" />
+          <h3 className="text-[13.5px] font-semibold text-text-primary">{t("Generic webhooks")}</h3>
+          <span className="ml-auto text-[10.5px] text-text-tertiary">
             {t("Bark · ntfy · Pushover · custom")}
           </span>
         </div>
-        <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-          {t("Every notification is POSTed as JSON with")}{" "}
-          <code className="font-mono">title</code>,{" "}
-          <code className="font-mono">body</code>,{" "}
-          <code className="font-mono">deepLink</code>, {t("and compatibility aliases")} (<code className="font-mono">message</code>,{" "}
-          <code className="font-mono">url</code>,{" "}
-          <code className="font-mono">click</code>). {t("Optionally customize the body template and encrypt auth headers in the Vault.")}
+        <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+          {t("Every notification is POSTed as JSON with")} <code className="font-mono">title</code>,{" "}
+          <code className="font-mono">body</code>, <code className="font-mono">deepLink</code>,{" "}
+          {t("and compatibility aliases")} (<code className="font-mono">message</code>,{" "}
+          <code className="font-mono">url</code>, <code className="font-mono">click</code>).{" "}
+          {t("Optionally customize the body template and encrypt auth headers in the Vault.")}
         </p>
 
         <form
@@ -322,7 +346,7 @@ export function NotificationSettingsPanel() {
             onChange={(event) => setTemplate(event.target.value)}
             placeholder={`${t("Optional template")}: {"title":"{{title}}","body":"{{body}}","url":"{{deepLink}}"}`}
             rows={2}
-            className="sm:col-span-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-[11.5px] text-zinc-900 shadow-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+            className="sm:col-span-2 rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[11.5px] text-text-primary shadow-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
           />
           <Textarea
             data-testid="webhook-headers-input"
@@ -331,10 +355,10 @@ export function NotificationSettingsPanel() {
             onChange={(event) => setHeadersText(event.target.value)}
             placeholder={"Authorization: Bearer secret-token\nX-Custom: value"}
             rows={2}
-            className="sm:col-span-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-[11.5px] text-zinc-900 shadow-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+            className="sm:col-span-2 rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[11.5px] text-text-primary shadow-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
           />
           <div className="flex items-center gap-2 sm:col-span-2">
-            <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500">
+            <span className="text-[10.5px] text-text-tertiary">
               {t("Auth headers are encrypted in the Vault and never returned to the browser.")}
             </span>
             <Button
@@ -362,24 +386,24 @@ export function NotificationSettingsPanel() {
                 data-testid="webhook-card"
                 data-webhook-id={webhook.id}
                 data-enabled={webhook.enabled ? "true" : "false"}
-                className="rounded-xl border border-zinc-200/80 bg-white/70 p-3 dark:border-white/[0.08] dark:bg-white/[0.02]"
+                className="rounded-xl border border-fill-divider bg-fill-primary p-3"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
+                  <span className="text-[12.5px] font-semibold text-text-primary">
                     {webhook.name}
                   </span>
                   <span
                     className={cn(
                       "rounded-full border px-2 py-0.5 text-[10px] font-medium",
                       webhook.enabled
-                        ? "border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                        : "border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-400",
+                        ? "border-transparent bg-status-success-tint text-text-success"
+                        : "border-fill-divider bg-fill-secondary text-text-secondary",
                     )}
                   >
                     {t(webhook.enabled ? "Enabled" : "Paused")}
                   </span>
                   {webhook.headerNames.length > 0 ? (
-                    <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                    <span className="text-[10.5px] text-text-tertiary">
                       {t("Vault headers:")} {webhook.headerNames.join(", ")}
                     </span>
                   ) : null}
@@ -419,17 +443,17 @@ export function NotificationSettingsPanel() {
                       data-testid="webhook-delete"
                       disabled={busy !== null}
                       onClick={() => void handleDeleteWebhook(webhook)}
-                      className="h-7 rounded-lg px-2 text-zinc-500 hover:text-red-600 dark:hover:text-red-400"
+                      className="h-7 rounded-lg px-2 text-text-secondary hover:text-text-destructive"
                     >
                       <Trash2 className="size-3" />
                     </Button>
                   </div>
                 </div>
-                <p className="mt-1 break-all font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">
                   {webhook.url}
                 </p>
                 {webhook.template ? (
-                  <p className="mt-1 break-all rounded-md bg-zinc-100/70 px-2 py-1 font-mono text-[10.5px] text-zinc-500 dark:bg-white/[0.04] dark:text-zinc-400">
+                  <p className="mt-1 break-all rounded-md bg-fill-secondary px-2 py-1 font-mono text-[10.5px] text-text-secondary">
                     {webhook.template}
                   </p>
                 ) : null}
@@ -439,9 +463,9 @@ export function NotificationSettingsPanel() {
         ) : null}
       </div>
 
-      <div className="mt-4 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
+      <div className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
         <div className="flex items-center gap-2">
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+          <h3 className="text-[13.5px] font-semibold text-text-primary">
             {t("Recent notification deliveries")}
           </h3>
           <Button
@@ -457,7 +481,7 @@ export function NotificationSettingsPanel() {
           </Button>
         </div>
         {logs.length === 0 ? (
-          <p className="mt-2 text-[11.5px] text-zinc-400 dark:text-zinc-500">
+          <p className="mt-2 text-[11.5px] text-text-tertiary">
             {t("No notifications dispatched yet.")}
           </p>
         ) : (
@@ -468,31 +492,25 @@ export function NotificationSettingsPanel() {
                 data-testid="notification-log"
                 data-status={log.status}
                 data-channel={log.channel}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200/70 bg-white/60 px-2.5 py-1.5 text-[11px] dark:border-white/[0.06] dark:bg-white/[0.02]"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-fill-divider bg-fill-primary px-2.5 py-1.5 text-[11px]"
               >
                 <span
                   className={cn(
                     "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
                     log.status === "sent"
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                      ? "bg-status-success-tint text-text-success"
                       : log.status === "failed"
-                        ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300"
-                        : "bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400",
+                        ? "bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive"
+                        : "bg-fill-secondary text-text-secondary",
                   )}
                 >
                   {t(log.status)}
                 </span>
-                <span className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                  {log.channel}
-                </span>
-                <span className="font-medium text-zinc-700 dark:text-zinc-200">
-                  {t(log.event)}
-                </span>
-                <span className="text-zinc-400 dark:text-zinc-500">
-                  {log.createdAt.slice(11, 19)}
-                </span>
+                <span className="font-mono text-[10.5px] text-text-secondary">{log.channel}</span>
+                <span className="font-medium text-text-secondary">{t(log.event)}</span>
+                <span className="text-text-tertiary">{log.createdAt.slice(11, 19)}</span>
                 {log.error ? (
-                  <span className="w-full break-words text-red-600 dark:text-red-400">
+                  <span className="w-full break-words text-text-destructive">
                     {translateError(log.error)}
                   </span>
                 ) : null}

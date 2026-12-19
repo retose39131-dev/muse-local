@@ -127,6 +127,48 @@
       "when": 1797570261611,
       "tag": "0017_perfect_tarot",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797586225714,
+      "tag": "0018_chief_shooting_star",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797598743304,
+      "tag": "0019_green_sage",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797605287798,
+      "tag": "0020_flat_wither",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797609020492,
+      "tag": "0021_curvy_rawhide_kid",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797612338101,
+      "tag": "0022_fresh_wildside",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797613553423,
+      "tag": "0023_sudden_morgan_stark",
+      "breakpoints": true
     }
   ]
 }

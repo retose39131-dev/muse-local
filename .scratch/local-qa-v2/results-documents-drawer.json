@@ -1,0 +1,80 @@
+[
+  {
+    "id": "28-library-sidebar-280",
+    "name": "资源库侧栏 280px / 左轨 72px",
+    "pass": true,
+    "detail": "{\"sidebarW\":280,\"railW\":72}"
+  },
+  {
+    "id": "28-fullscreen-sidebar-hidden",
+    "name": "打开 HEARTBEAT.md 后 280px 侧栏隐藏，保留 72px 左轨",
+    "pass": true,
+    "detail": "{\"sidebarCollapsed\":\"true\",\"sidebarW\":0,\"railW\":72,\"title\":\"HEARTBEAT.md\",\"columnW\":768,\"contentW\":720,\"url\":\"?file=HEARTBEAT.md\",\"contentEditable\":\"true\",\"printHiddenHeader\":true,\"printHiddenSidebar\":true,\"printSurface\":true}"
+  },
+  {
+    "id": "28-fullscreen-column-720",
+    "name": "文档正文列 720px 且可编辑",
+    "pass": true,
+    "detail": "{\"contentW\":720,\"columnW\":768,\"ce\":\"true\",\"url\":\"?file=HEARTBEAT.md\"}"
+  },
+  {
+    "id": "28-source-toggle",
+    "name": "编辑器可切换到可编辑源代码模式",
+    "pass": true,
+    "detail": "{\"tag\":\"TEXTAREA\",\"readOnly\":false,\"disabled\":false,\"len\":0,\"font\":\"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \\\"Liberation Mono\\\", \\\"Courier New\\\", monospace\"}"
+  },
+  {
+    "id": "28-source-toggle-back",
+    "name": "可切回可视化编辑模式",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "28-print-css",
+    "name": "打印样式隐藏应用外壳/抽屉/工具栏并保留文档",
+    "pass": true,
+    "detail": "{\"header\":\"none\",\"rail\":\"none\",\"sidebar\":\"none\",\"drawer\":\"none\",\"docDisplay\":\"block\"}"
+  },
+  {
+    "id": "28-print-attrs",
+    "name": "打印样式包含所有打印数据属性规则",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "28-back-restores-sidebar",
+    "name": "返回系统文件后侧栏恢复",
+    "pass": true,
+    "detail": "false"
+  },
+  {
+    "id": "28-drawer-header-302",
+    "name": "右侧抽屉 302px 头部与 128px 头像",
+    "pass": true,
+    "detail": "{\"headerH\":302,\"drawerW\":360,\"avatarW\":128,\"avatarH\":128,\"avatarTop\":70,\"name\":\"Phoenix\"}"
+  },
+  {
+    "id": "28-identity-cards-square",
+    "name": "SOUL/MEMORY 身份卡为正方形且显示真实时间戳",
+    "pass": true,
+    "detail": "{\"soul\":{\"w\":158,\"h\":158,\"text\":\"人设\\n请谨慎访问\\n12.18.26\"},\"memory\":{\"w\":158,\"h\":158,\"text\":\"记忆\\n请谨慎访问\\n12.18.26\"}}"
+  },
+  {
+    "id": "28-identity-card-opens-editor",
+    "name": "点击 SOUL 身份卡打开全屏 DocumentEditor",
+    "pass": true,
+    "detail": "{\"title\":\"SOUL.md\",\"sidebarCollapsed\":\"true\",\"drawerOpen\":\"false\",\"url\":\"?file=SOUL.md\"}"
+  },
+  {
+    "id": "28-email-tab-no-infinite-skeleton",
+    "name": "邮箱 Tab 不再卡在无限骨架屏（显示未连接 CTA 或邮件列表）",
+    "pass": true,
+    "detail": "{\"disconnected\":true,\"connectBtn\":true,\"items\":0,\"skeleton\":0,\"text\":\"收件箱\\n\\n尚未连接 Gmail 收件箱\\n\\n连接 Gmail 后可在这里查看最近邮件，并直接点击邮件与 Muse 讨论。\\n\\n连接 Gmail\"}"
+  },
+  {
+    "id": "28-email-connect-cta",
+    "name": "尚未连接 Gmail 收件箱的 CTA 可跳转到连接器设置",
+    "pass": true,
+    "detail": ""
+  }
+]

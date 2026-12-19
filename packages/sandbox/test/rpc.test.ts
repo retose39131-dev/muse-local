@@ -192,6 +192,45 @@ describe("Sandbox workspace RPC", () => {
     });
   });
 
+  it("moves files and globs workspace entries through RPC", async () => {
+    harness = await createHarness(root);
+    const { mkdir: mkdirFs, writeFile: writeFs } = await import("node:fs/promises");
+    await mkdirFs(path.join(harness.root, "docs"), { recursive: true });
+    await writeFs(path.join(harness.root, "docs/a.md"), "# A");
+    await writeFs(path.join(harness.root, "docs/b.txt"), "B");
+
+    const moved = await rpc(harness.url, {
+      method: "fs.move",
+      from: "docs/a.md",
+      to: "docs/renamed/a.md",
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({
+      ok: true,
+      result: { from: "docs/a.md", to: "docs/renamed/a.md", moved: true },
+    });
+    expect(existsSync(path.join(harness.root, "docs/a.md"))).toBe(false);
+    expect(existsSync(path.join(harness.root, "docs/renamed/a.md"))).toBe(true);
+
+    const glob = await rpc(harness.url, {
+      method: "fs.glob",
+      pattern: "**/*.md",
+      path: ".",
+    });
+    expect(glob.status).toBe(200);
+    expect(glob.body).toMatchObject({
+      ok: true,
+      result: { matches: ["docs/renamed/a.md"] },
+    });
+
+    const escape = await rpc(harness.url, {
+      method: "fs.move",
+      from: "docs/b.txt",
+      to: "../outside/b.txt",
+    });
+    expect(escape.status).toBe(403);
+  });
+
   it("truncates large file reads with an explicit flag", async () => {
     harness = await createHarness(root, { maxReadBytes: 10 });
     const write = await rpc(harness.url, {

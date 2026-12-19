@@ -19,7 +19,6 @@ export function useApprovalCard(
     formatApprovalParams(approval.params),
   );
   const [feedback, setFeedback] = useState("");
-  const [remember, setRemember] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const runDecision = async (request: ApprovalDecisionRequest) => {
@@ -29,12 +28,30 @@ export function useApprovalCard(
     return ok;
   };
 
+  const canAlwaysAllow = approval.canAlwaysAllow !== false;
+
   const handleApprove = () => {
-    void runDecision({ action: "approve", remember });
+    void runDecision({ action: "approve", scope: "once" });
+  };
+
+  const handleApproveTask = () => {
+    void runDecision({ action: "approve", scope: "task" });
+  };
+
+  const handleApproveSite = () => {
+    if (!approval.site) {
+      setLocalError(t("This action has no website host to scope."));
+      return;
+    }
+    void runDecision({ action: "approve", scope: "site" });
   };
 
   const handleApproveAlways = () => {
-    void runDecision({ action: "approve", remember: true });
+    if (!canAlwaysAllow) {
+      setLocalError(t("Sensitive Write actions cannot be remembered as Always allow."));
+      return;
+    }
+    void runDecision({ action: "approve", scope: "always" });
   };
 
   const handleEditSubmit = () => {
@@ -52,7 +69,7 @@ export function useApprovalCard(
     void runDecision({
       action: "edit_approve",
       params: parsed as Record<string, unknown>,
-      remember,
+      scope: "once",
     });
   };
 
@@ -100,11 +117,11 @@ export function useApprovalCard(
     setEditText,
     feedback,
     setFeedback,
-    remember,
-    setRemember,
     localError,
     setLocalError,
     handleApprove,
+    handleApproveTask,
+    handleApproveSite,
     handleApproveAlways,
     handleEditSubmit,
     handleDenySubmit,
@@ -115,5 +132,6 @@ export function useApprovalCard(
     isEmailEdit,
     isCalendarEdit,
     isPending,
+    canAlwaysAllow,
   };
 }

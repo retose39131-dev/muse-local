@@ -1,14 +1,8 @@
 import { FileText, Folder } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
+import { formatBytes } from "../../lib/format";
 import { useI18n } from "../../lib/i18n";
 import { formatFileModifiedLabel } from "../../lib/time";
-
-function formatBytes(size: number | null): string {
-  if (size === null) return "";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function fileTypeLabel(name: string): string {
   const extension = name.includes(".")

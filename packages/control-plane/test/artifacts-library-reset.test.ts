@@ -489,7 +489,7 @@ describe("Artifacts, Library API and Sandbox workspace reset", () => {
       "Scores Table",
     ]);
     const invalidFilter = await fetch(
-      `${harness.server.url}/api/artifacts?kind=video`,
+      `${harness.server.url}/api/artifacts?kind=unsupported`,
       { headers: { cookie: harness.cookie } },
     );
     expect(invalidFilter.status).toBe(400);

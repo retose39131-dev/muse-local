@@ -423,6 +423,12 @@ describe("Sandbox browser tools, Sentinel proxy and Owner Takeover", () => {
     const socket = await connectRealtime(harness.server.url, harness.cookie);
     try {
       const sent = await sendMessage(harness, "Browse the local page and submit");
+      // The persisted browser permission matrix defaults "Submit forms" to Ask.
+      await approvePending(
+        harness,
+        (item) =>
+          item.toolName === "browser_fill" && item.actionKind === "tool",
+      );
       const approval = await approvePending(
         harness,
         (item) =>

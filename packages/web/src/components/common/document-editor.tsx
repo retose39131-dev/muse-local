@@ -1,32 +1,28 @@
-import { useRef, useState } from "react";
-import {
-  MoreHorizontal,
-  PanelLeft,
-  Save,
-  X,
-} from "lucide-react";
+import { useRef, useState, type RefObject } from "react";
+import { ArrowLeft, MoreHorizontal, Save, X } from "lucide-react";
 import { htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
-import { CodeBlock } from "../ui/code-block";
 import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
+import { Textarea } from "../ui/textarea";
 import { EditorToolbar } from "./editor-toolbar";
 
 function EditableSurface({
   initialHtml,
   readOnly,
+  contentRef,
   onInput,
 }: {
   initialHtml: string;
   readOnly?: boolean;
+  contentRef: RefObject<HTMLDivElement | null>;
   onInput: (markdown: string) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const initialRef = useRef(initialHtml);
   return (
     <div
-      ref={ref}
+      ref={contentRef}
       contentEditable={!readOnly}
       suppressContentEditableWarning
       role="textbox"
@@ -35,7 +31,7 @@ function EditableSurface({
       className="muse-doc-content min-h-[50vh] w-full outline-none"
       dangerouslySetInnerHTML={{ __html: initialRef.current }}
       onInput={() => {
-        const editor = ref.current;
+        const editor = contentRef.current;
         if (!editor) return;
         onInput(htmlToMarkdown(editor.innerHTML));
       }}
@@ -81,19 +77,35 @@ export function DocumentEditor({
   onBack,
 }: DocumentEditorProps) {
   const { t } = useI18n();
-  const editorRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [showSource, setShowSource] = useState(false);
+  const [visualRevision, setVisualRevision] = useState(0);
   const [copied, setCopied] = useState(false);
-  const initialHtml = useRef(markdownToHtml(value));
-  initialHtml.current = markdownToHtml(value);
+  const visualHtml = markdownToHtml(value);
+
+  const toggleSource = () => {
+    if (showSource) setVisualRevision((revision) => revision + 1);
+    setShowSource(!showSource);
+  };
+
+  // Both Print and Download as PDF use the browser's print-to-PDF pipeline
+  // over the prose-only @media print stylesheet, never the app chrome.
+  const printDocument = () => {
+    if (typeof window === "undefined") return;
+    if (showSource) {
+      setShowSource(false);
+      setVisualRevision((revision) => revision + 1);
+      window.setTimeout(() => window.print(), 0);
+      return;
+    }
+    window.print();
+  };
 
   const runCommand = (command: string, argument?: string) => {
-    if (readOnly) return;
-    const editor = document.querySelector<HTMLDivElement>(
-      '[data-testid="document-editor-content"]',
-    );
+    if (readOnly || showSource) return;
+    const editor = surfaceRef.current;
     editor?.focus();
     if (typeof document.execCommand === "function") {
       document.execCommand(command, false, argument);
@@ -151,11 +163,7 @@ export function DocumentEditor({
     },
   ];
 
-  const statusLabel = saving
-    ? t("正在保存…")
-    : dirty
-      ? t("未保存")
-      : t("已保存");
+  const statusLabel = saving ? t("正在保存…") : dirty ? t("未保存") : t("已保存");
 
   const headerButton =
     "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors duration-150 hover:bg-fill-secondary";
@@ -163,20 +171,24 @@ export function DocumentEditor({
   return (
     <div
       data-testid="document-editor"
-      ref={editorRef}
+      data-print-document
       className="flex min-h-full w-full flex-col bg-bg-primary text-text-primary"
     >
-      <header className="sticky top-0 z-20 grid h-[60px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-fill-divider bg-bg-primary px-2.5">
+      <header
+        data-testid="document-editor-header"
+        data-print-hidden
+        className="sticky top-0 z-20 grid h-[60px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-fill-divider bg-bg-primary px-2.5"
+      >
         <div className="flex min-w-0 items-center gap-1">
           <button
             type="button"
             data-testid="document-back"
             aria-label={t("返回系统文件")}
-            title={t("打开并排聊天")}
+            title={t("返回系统文件")}
             onClick={onBack}
             className={headerButton}
           >
-            <PanelLeft className="size-[21px]" strokeWidth={1.7} />
+            <ArrowLeft className="size-[21px]" strokeWidth={1.7} />
           </button>
           <h1
             data-testid="document-title"
@@ -187,7 +199,7 @@ export function DocumentEditor({
         </div>
         <EditorToolbar
           onCommand={runCommand}
-          disabled={readOnly}
+          disabled={readOnly || showSource}
           boldLabel={t("粗体")}
           italicLabel={t("斜体")}
           ulLabel={t("无序列表")}
@@ -245,7 +257,7 @@ export function DocumentEditor({
           onClose={() => setMenuPosition(null)}
           onSelect={(id) => {
             setMenuPosition(null);
-            if (id === "source") setShowSource((value) => !value);
+            if (id === "source") toggleSource();
             else if (id === "copy") {
               if (typeof navigator !== "undefined" && navigator.clipboard) {
                 void navigator.clipboard.writeText(value).catch(() => undefined);
@@ -256,9 +268,7 @@ export function DocumentEditor({
             else if (id === "revert") onRevert();
             else if (id === "download") onDownload();
             else if (id === "delete") onDelete();
-            else if (id === "pdf" || id === "print") {
-              if (typeof window !== "undefined") window.print();
-            }
+            else if (id === "pdf" || id === "print") printDocument();
           }}
         />
       </header>
@@ -269,10 +279,15 @@ export function DocumentEditor({
         </AlertBanner>
       ) : null}
 
-      <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-8 px-6 pb-24 pt-10 sm:grid sm:grid-cols-1">
+      <div
+        data-testid="document-column"
+        data-print-column
+        className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-8 px-6 pb-24 pt-10 sm:grid sm:grid-cols-1"
+      >
         {description ? (
           <aside
             data-testid="document-about"
+            data-print-hidden
             className="border-l-[3px] border-fill-divider pl-4 text-[16px] italic leading-6 text-text-primary"
           >
             <span className="font-semibold">
@@ -282,18 +297,26 @@ export function DocumentEditor({
         ) : null}
         {showSource ? (
           <div className="flex flex-col gap-2">
-            <p className="text-footnote-medium text-text-secondary">
-              {t("Source code")}
-            </p>
-            <CodeBlock code={value} testId="document-source" />
+            <p className="text-footnote-medium text-text-secondary">{t("Source code")}</p>
+            <Textarea
+              data-testid="document-source"
+              aria-label={t("Source code")}
+              value={value}
+              readOnly={readOnly}
+              spellCheck={false}
+              onChange={(event) => onChange(event.target.value)}
+              className="muse-doc-source min-h-[60vh] font-mono text-[13px] leading-6"
+            />
           </div>
-        ) : null}
-        <EditableSurface
-          key={`${documentKey}-${revision}`}
-          initialHtml={initialHtml.current}
-          readOnly={readOnly}
-          onInput={onChange}
-        />
+        ) : (
+          <EditableSurface
+            key={`${documentKey}-${revision}-${visualRevision}`}
+            initialHtml={visualHtml}
+            readOnly={readOnly}
+            contentRef={surfaceRef}
+            onInput={onChange}
+          />
+        )}
       </div>
     </div>
   );

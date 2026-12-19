@@ -1,0 +1,92 @@
+[
+  {
+    "id": "26-btn",
+    "name": "文本按钮基线为 14px/20px/500",
+    "pass": false,
+    "detail": "{\"fontSize\":\"11.5px\",\"lineHeight\":\"17.25px\",\"fontWeight\":\"600\",\"text\":\"保存阈值\"}"
+  },
+  {
+    "id": "26-swatch-count",
+    "name": "8 个强调色色块存在",
+    "pass": true,
+    "detail": "accent-blue,accent-indigo,accent-violet,accent-emerald,accent-rose,accent-amber,accent-sand,accent-charcoal"
+  },
+  {
+    "id": "26-accent-sync",
+    "name": "强调色切换与 --color-accent 同步",
+    "pass": true,
+    "detail": "[{\"id\":\"blue\",\"accent\":\"blue\",\"colorAccent\":\"#0064d4\",\"legacy\":\"#0064d4\",\"ok\":true},{\"id\":\"indigo\",\"accent\":\"indigo\",\"colorAccent\":\"#4F46E5\",\"legacy\":\"#4F46E5\",\"ok\":true},{\"id\":\"violet\",\"accent\":\"violet\",\"colorAccent\":\"#7C3AED\",\"legacy\":\"#7C3AED\",\"ok\":true},{\"id\":\"emerald\",\"accent\":\"emerald\",\"colorAccent\":\"#059669\",\"legacy\":\"#059669\",\"ok\":true},{\"id\":\"rose\",\"accent\":\"rose\",\"colorAccent\":\"#E11D48\",\"legacy\":\"#E11D48\",\"ok\":true},{\"id\":\"amber\",\"accent\":\"amber\",\"colorAccent\":\"#D97706\",\"legacy\":\"#D97706\",\"ok\":true},{\"id\":\"sand\",\"accent\":\"sand\",\"colorAccent\":\"#8D6E4C\",\"legacy\":\"#8D6E4C\",\"ok\":true},{\"id\":\"charcoal\",\"accent\":\"charcoal\",\"colorAccent\":\"#18181B\",\"legacy\":\"#18181B\",\"ok\":true}]"
+  },
+  {
+    "id": "26-passkey-zh",
+    "name": "通行密钥 IP 告警为简体中文",
+    "pass": true,
+    "detail": "ok"
+  },
+  {
+    "id": "26-usage-mainzh",
+    "name": "用量按对话显示主聊天而非 Main Chat",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "26-known-english",
+    "name": "设置页无已知英文残留",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "26-terminology-settings",
+    "name": "中文术语：消息渠道/安全存储/资源库等",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "26-rail-zh",
+    "name": "左侧栏术语：主聊天/搜索/动态/点子/目标/资源库",
+    "pass": true,
+    "detail": "收起侧边栏,Phoenix,主聊天,搜索,动态,点子,目标,资源库,创建空间,下载应用,菜单"
+  },
+  {
+    "id": "26-side-zh",
+    "name": "主聊天侧栏含旁聊/新建旁聊",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "26-library-terms",
+    "name": "资源库含 影音内容/播客/系统文件",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "26-goal-cats",
+    "name": "Goals 分类均为简体中文",
+    "pass": true,
+    "detail": "found=健康,人际关系,金融,职业,兴趣,效率提升,其他"
+  },
+  {
+    "id": "26-feed-guidance-zh",
+    "name": "Feed 提示词弹窗中文且默认提示词中文",
+    "pass": true,
+    "detail": "input=根据我的兴趣为我生成动态。语气清晰直接，内容便于快速扫读，尽量避免标题党。"
+  },
+  {
+    "id": "26-goal-quick-zh",
+    "name": "创建目标弹窗中文标题与 420×210 尺寸",
+    "pass": true,
+    "detail": "{\"w\":420,\"h\":210}"
+  },
+  {
+    "id": "26-english-scan",
+    "name": "页面可见文本英文句子扫描（人工复核清单已保存）",
+    "pass": false,
+    "detail": "109 suspicious lines"
+  },
+  {
+    "id": "26-dark-mainsettings",
+    "name": "深色模式主聊天与设置无白底回退",
+    "pass": true,
+    "detail": "{\"mainDark\":{\"isDark\":true,\"bodyBg\":\"rgb(17, 17, 18)\",\"composerBg\":\"rgba(28, 28, 30, 0.76)\",\"chatBg\":\"rgba(0, 0, 0, 0)\",\"htmlBg\":\"rgba(0, 0, 0, 0)\"},\"darkSettingsBg\":\"rgb(17, 17, 18)\"}"
+  }
+]

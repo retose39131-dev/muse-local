@@ -682,6 +682,49 @@ describe("Google Workspace BYO OAuth Connector", () => {
     await temp.cleanup();
   });
 
+  it("serves a read-only Gmail inbox that stays disconnected until Google is connected", async () => {
+    harness = await createHarness(temp);
+    const before = await fetch(
+      `${harness.server.url}/api/connectors/gmail/inbox`,
+      { headers: { cookie: harness.cookie } },
+    );
+    expect(before.status).toBe(200);
+    expect(await readJson(before)).toEqual({
+      connected: false,
+      accountEmail: null,
+      messages: [],
+    });
+
+    await connectGoogle(harness);
+    const response = await fetch(
+      `${harness.server.url}/api/connectors/gmail/inbox`,
+      { headers: { cookie: harness.cookie } },
+    );
+    expect(response.status).toBe(200);
+    const body = await readJson<{
+      connected: boolean;
+      accountEmail: string | null;
+      messages: Array<Record<string, unknown>>;
+    }>(response);
+    expect(body.connected).toBe(true);
+    expect(body.accountEmail).toBe("owner@example.com");
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages[0]).toMatchObject({
+      id: "msg-1",
+      sender: "Alice <alice@example.com>",
+      subject: "Welcome",
+      snippet: "Snippet for msg-1",
+      date: "Wed, 1 Apr 2026 08:00:00 +0000",
+    });
+    expect(
+      harness.google.requests.some(
+        (request) =>
+          request.method === "GET" &&
+          request.path === "/gmail/v1/users/me/messages",
+      ),
+    ).toBe(true);
+  });
+
   it("guides BYO OAuth credentials, encrypts client/token secrets in Vault, completes callback and revokes on disconnect", async () => {
     harness = await createHarness(temp);
     const initial = await getConnectors(harness);

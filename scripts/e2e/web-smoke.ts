@@ -22,10 +22,9 @@ import {
 } from "../../packages/control-plane/test/mcp-fixtures.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const TEST_MASTER_KEY_B64 = Buffer.from(
-  "0123456789abcdef0123456789abcdef",
-  "utf8",
-).toString("base64");
+const TEST_MASTER_KEY_B64 = Buffer.from("0123456789abcdef0123456789abcdef", "utf8").toString(
+  "base64",
+);
 const OWNER_PASSWORD = "correct-horse-battery-staple";
 const E2E_PNG_BYTES = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nS8AAAAASUVORK5CYII=",
@@ -105,7 +104,11 @@ async function startWebhookReceiver(): Promise<E2eWebhookReceiver> {
 
 interface E2eFakeModelProvider {
   url: string;
-  modelRequests: Array<{ path: string; authorization: string | undefined; apiKey: string | undefined }>;
+  modelRequests: Array<{
+    path: string;
+    authorization: string | undefined;
+    apiKey: string | undefined;
+  }>;
   close: () => Promise<void>;
 }
 
@@ -166,10 +169,7 @@ interface E2eFakeGoogle {
 
 function decodeBase64Url(value: string): string {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized.padEnd(
-    normalized.length + ((4 - (normalized.length % 4)) % 4),
-    "=",
-  );
+  const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");
   return Buffer.from(padded, "base64").toString("utf8");
 }
 
@@ -275,9 +275,7 @@ async function startFakeGoogle(): Promise<E2eFakeGoogle> {
         return;
       }
 
-      const gmailMessageMatch = path.match(
-        /^\/gmail\/v1\/users\/me\/messages\/([^/]+)$/,
-      );
+      const gmailMessageMatch = path.match(/^\/gmail\/v1\/users\/me\/messages\/([^/]+)$/);
       if (method === "GET" && gmailMessageMatch?.[1]) {
         const id = decodeURIComponent(gmailMessageMatch[1]);
         json(res, 200, {
@@ -347,10 +345,7 @@ async function startFakeGoogle(): Promise<E2eFakeGoogle> {
         return;
       }
 
-      if (
-        method === "POST" &&
-        path === "/calendar/v3/calendars/primary/events"
-      ) {
+      if (method === "POST" && path === "/calendar/v3/calendars/primary/events") {
         const parsed = JSON.parse(body || "{}") as Record<string, unknown>;
         calendarCreateBodies.push(parsed);
         json(res, 200, {
@@ -433,9 +428,7 @@ function startNodeProcess(
   options: { tsx?: boolean; cwd?: string } = {},
 ): ManagedProcess {
   let buffer = "";
-  const args = options.tsx
-    ? ["--import", "tsx", scriptPath]
-    : [scriptPath];
+  const args = options.tsx ? ["--import", "tsx", scriptPath] : [scriptPath];
   const child = spawn(process.execPath, args, {
     cwd: options.cwd ?? REPO_ROOT,
     env: { ...process.env, ...env },
@@ -674,11 +667,7 @@ async function main(): Promise<void> {
       },
       "sandbox",
     );
-    await waitForHttp(
-      `http://127.0.0.1:${sandboxPort}/health`,
-      sandboxProcess,
-      "sandbox",
-    );
+    await waitForHttp(`http://127.0.0.1:${sandboxPort}/health`, sandboxProcess, "sandbox");
 
     const sandboxUrlFile = path.join(tempDir, "sandbox.url");
     log(`starting control plane with deterministic LlmGateway stub on ${controlPort}`);
@@ -699,11 +688,7 @@ async function main(): Promise<void> {
       "control",
       { tsx: true },
     );
-    await waitForHttp(
-      `${baseUrl}/api/health`,
-      controlProcess,
-      "control plane",
-    );
+    await waitForHttp(`${baseUrl}/api/health`, controlProcess, "control plane");
     // Mirror up.sh: the Control Plane starts first and discovers the Sandbox
     // address dynamically once /data/sandbox.url is written.
     writeFileSync(sandboxUrlFile, `http://127.0.0.1:${sandboxPort}\n`, "utf8");
@@ -745,9 +730,8 @@ async function main(): Promise<void> {
           await page.getByTestId("sidebar-toggle").click();
           await page.waitForFunction(
             () =>
-              document
-                .querySelector('[data-testid="sidebar"]')
-                ?.getAttribute("data-collapsed") === "false",
+              document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+              "false",
           );
         }
         return;
@@ -757,18 +741,21 @@ async function main(): Promise<void> {
         await page.getByTestId("sidebar-toggle").click();
         await page.waitForFunction(
           () =>
-            document
-              .querySelector('[data-testid="sidebar"]')
-              ?.getAttribute("data-collapsed") === "false",
+            document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+            "false",
         );
       }
     };
     const closeSettingsIfOpen = async () => {
+      if ((await page.getByTestId("memory-manager-dialog").count()) > 0) {
+        await page.getByTestId("memory-manager-close").click();
+        await page.waitForFunction(
+          () => !document.querySelector('[data-testid="memory-manager-dialog"]'),
+        );
+      }
       if ((await page.getByTestId("settings-modal").count()) > 0) {
         await page.getByTestId("settings-close").click();
-        await page.waitForFunction(
-          () => !document.querySelector('[data-testid="settings-modal"]'),
-        );
+        await page.waitForFunction(() => !document.querySelector('[data-testid="settings-modal"]'));
       }
     };
     const openSettings = async (
@@ -780,8 +767,18 @@ async function main(): Promise<void> {
         | "vault"
         | "permissions"
         | "notifications"
-        | "data" = "general",
+        | "data"
+        | "wallet"
+        | "devices"
+        | "help"
+        | "legal" = "general",
     ) => {
+      if ((await page.getByTestId("memory-manager-dialog").count()) > 0) {
+        await page.getByTestId("memory-manager-close").click();
+        await page.waitForFunction(
+          () => !document.querySelector('[data-testid="memory-manager-dialog"]'),
+        );
+      }
       if ((await page.getByTestId("settings-modal").count()) === 0) {
         if (await isMobileViewport()) {
           if ((await page.getByTestId("mobile-menu-popover").count()) === 0) {
@@ -802,18 +799,22 @@ async function main(): Promise<void> {
       await page.waitForTimeout(200);
     };
     const navTo = async (testId: string) => {
+      if (testId === "nav-memory") {
+        await openSettings("data");
+        await page.getByTestId("memory-manage-open").click();
+        await page.getByTestId("memory-create-form").waitFor();
+        return;
+      }
       const settingsTab =
         testId === "nav-settings" || testId === "nav-usage"
           ? "general"
-          : testId === "nav-memory"
-            ? "data"
-            : testId === "nav-routines"
-              ? "notifications"
-              : testId === "nav-connectors"
-                ? "connectors"
-                : testId === "nav-sentinel"
-                  ? "permissions"
-                  : null;
+          : testId === "nav-routines"
+            ? "notifications"
+            : testId === "nav-connectors"
+              ? "connectors"
+              : testId === "nav-sentinel"
+                ? "permissions"
+                : null;
       if (settingsTab) {
         await openSettings(settingsTab as Parameters<typeof openSettings>[0]);
         return;
@@ -841,9 +842,8 @@ async function main(): Promise<void> {
       await page.getByTestId("floating-assistant-avatar").click();
       await page.waitForFunction(
         () =>
-          document
-            .querySelector('[data-testid="assistant-drawer"]')
-            ?.getAttribute("data-open") === "true",
+          document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+          "true",
       );
       await page.getByTestId(`assistant-tab-${tab}`).click();
     };
@@ -851,9 +851,8 @@ async function main(): Promise<void> {
       await page.getByTestId("assistant-drawer-close").click();
       await page.waitForFunction(
         () =>
-          document
-            .querySelector('[data-testid="assistant-drawer"]')
-            ?.getAttribute("data-open") === "false",
+          document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+          "false",
       );
     };
     const viewTitle = async () =>
@@ -891,7 +890,7 @@ async function main(): Promise<void> {
     await page.getByLabel("确认通行短语", { exact: true }).fill(OWNER_PASSWORD);
     await page.getByRole("button", { name: /创建主人并进入/ }).click();
     await page.getByTestId("view-title").waitFor();
-    assert.equal(await viewTitle(), "主对话");
+    assert.equal(await viewTitle(), "主聊天");
     await page.getByTestId("sidebar").waitFor();
     assert.equal(
       await page.getByTestId("sidebar").getAttribute("data-collapsed"),
@@ -903,10 +902,7 @@ async function main(): Promise<void> {
     assert.match(avatarPillText, /Phoenix/);
     await page.waitForFunction(() => {
       const el = document.querySelector('[data-testid="security-status"]');
-      return (
-        el?.textContent?.includes("凭证库已解锁") &&
-        el.textContent.includes("沙箱在线")
-      );
+      return el?.textContent?.includes("凭证库已解锁") && el.textContent.includes("沙箱在线");
     });
     const securityText = await page.getByTestId("security-status").textContent();
     assert.match(securityText ?? "", /凭证库已解锁/);
@@ -921,7 +917,9 @@ async function main(): Promise<void> {
       const scroller = document.querySelector('[data-testid="main-scroll"]');
       const avatarRect = avatar?.getBoundingClientRect();
       const scrollerRect = scroller?.getBoundingClientRect();
-      const drawer = document.querySelector('[data-testid="assistant-drawer"]')?.getBoundingClientRect();
+      const drawer = document
+        .querySelector('[data-testid="assistant-drawer"]')
+        ?.getBoundingClientRect();
       return {
         avatarCenter: avatarRect ? avatarRect.left + avatarRect.width / 2 : null,
         stageCenter: scrollerRect ? scrollerRect.left + scrollerRect.width / 2 : null,
@@ -957,7 +955,9 @@ async function main(): Promise<void> {
       path: path.join(verifyDir, "02-main-chat-empty-zh-light.png"),
       fullPage: true,
     });
-    log("owner setup completes in Chinese light mode with floating avatar and Vault + Sandbox status");
+    log(
+      "owner setup completes in Chinese light mode with floating avatar and Vault + Sandbox status",
+    );
 
     const anonRequest = await context.request.get(`${baseUrl}/api/system/overview`, {
       headers: { cookie: "" },
@@ -970,9 +970,8 @@ async function main(): Promise<void> {
     // Floating assistant avatar smoothly opens and closes the right Assistant Drawer
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="assistant-drawer"]')
-          ?.getAttribute("data-open") === "false",
+        document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+        "false",
     );
     const drawerTransition = await page.evaluate(() => {
       const drawer = document.querySelector('[data-testid="assistant-drawer"]');
@@ -989,16 +988,12 @@ async function main(): Promise<void> {
     await page.getByTestId("floating-assistant-avatar").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="assistant-drawer"]')
-          ?.getAttribute("data-open") === "true",
+        document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+        "true",
     );
     await page.waitForTimeout(400);
     const openedTranslate = await page.evaluate(
-      () =>
-        getComputedStyle(
-          document.querySelector('[data-testid="assistant-drawer"]')!,
-        ).translate,
+      () => getComputedStyle(document.querySelector('[data-testid="assistant-drawer"]')!).translate,
     );
     assert.notEqual(openedTranslate, drawerTransition.translate);
     assert.ok(
@@ -1006,8 +1001,12 @@ async function main(): Promise<void> {
       `drawer should slide to its resting position, got translate=${openedTranslate}`,
     );
     const reflow = await page.evaluate(() => {
-      const drawer = document.querySelector('[data-testid="assistant-drawer"]')?.getBoundingClientRect();
-      const scroller = document.querySelector('[data-testid="main-scroll"]')?.getBoundingClientRect();
+      const drawer = document
+        .querySelector('[data-testid="assistant-drawer"]')
+        ?.getBoundingClientRect();
+      const scroller = document
+        .querySelector('[data-testid="main-scroll"]')
+        ?.getBoundingClientRect();
       const avatarLayer = document.querySelector('[data-testid="floating-avatar-layer"]');
       return {
         drawerWidth: drawer?.width ?? 0,
@@ -1017,7 +1016,11 @@ async function main(): Promise<void> {
         avatarOpacity: avatarLayer ? getComputedStyle(avatarLayer).opacity : null,
       };
     });
-    assert.equal(reflow.avatarOpacity, "0", "floating Phoenix avatar fades out when the drawer opens");
+    assert.equal(
+      reflow.avatarOpacity,
+      "0",
+      "floating Phoenix avatar fades out when the drawer opens",
+    );
     assert.ok(
       Math.abs(reflow.drawerWidth - 360) <= 2,
       `right status drawer should take a 360px flex column, got ${reflow.drawerWidth}`,
@@ -1042,20 +1045,26 @@ async function main(): Promise<void> {
     });
     await page.getByTestId("assistant-avatar-edit").click();
     await page.getByTestId("assistant-name-input").fill("小凤凰");
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('[data-testid="assistant-name-input"]') as HTMLInputElement | null)
+          ?.value === "小凤凰",
+    );
     await page.getByTestId("assistant-profile-save").click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="assistant-name"]')
-        ?.textContent?.includes("小凤凰"),
+      document.querySelector('[data-testid="assistant-name"]')?.textContent?.includes("小凤凰"),
     );
     await page.getByTestId("assistant-name-input").waitFor({ state: "detached" });
     await page.getByTestId("assistant-avatar-edit").click();
     await page.getByTestId("assistant-name-input").fill("Phoenix");
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('[data-testid="assistant-name-input"]') as HTMLInputElement | null)
+          ?.value === "Phoenix",
+    );
     await page.getByTestId("assistant-profile-save").click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="assistant-name"]')
-        ?.textContent?.includes("Phoenix"),
+      document.querySelector('[data-testid="assistant-name"]')?.textContent?.includes("Phoenix"),
     );
     await page.getByTestId("assistant-name-input").waitFor({ state: "detached" });
     log("assistant profile name edits persist through the Assistant Profile API");
@@ -1066,19 +1075,20 @@ async function main(): Promise<void> {
       await page.getByTestId("floating-assistant-avatar").getAttribute("data-open"),
       "false",
     );
-    log("floating avatar smoothly slides open the right Assistant Drawer and collapses back to the avatar pill");
+    log(
+      "floating avatar smoothly slides open the right Assistant Drawer and collapses back to the avatar pill",
+    );
 
     // Slim collapsible left Side Chat drawer
     await openSidebar();
     const sideDrawerText = await page.getByTestId("sidebar").innerText();
-    assert.match(sideDrawerText, /侧边对话/);
-    assert.match(sideDrawerText, /主对话/);
+    assert.match(sideDrawerText, /旁聊/);
+    assert.match(sideDrawerText, /主聊天/);
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="sidebar"]')
-          ?.getAttribute("data-collapsed") === "true",
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
     );
     log("left edge slim Side Chat drawer opens and collapses cleanly");
 
@@ -1111,10 +1121,7 @@ async function main(): Promise<void> {
     await customProviderCard.waitFor({ timeout: 15_000 });
     const customProviderId = await customProviderCard.getAttribute("data-provider-id");
     assert.ok(customProviderId, "custom provider card should expose its id");
-    assert.match(
-      await page.getByTestId("settings-notice").innerText(),
-      /已添加/,
-    );
+    assert.match(await page.getByTestId("settings-notice").innerText(), /已添加/);
     assert.ok(
       !(await page.locator("body").innerText()).includes(customKey),
       "custom provider API key must never be echoed back in plain text",
@@ -1158,8 +1165,8 @@ async function main(): Promise<void> {
     await updatedCustomCard.getByTestId("custom-provider-model-input").fill("custom-manual");
     await updatedCustomCard.getByTestId("custom-provider-model-add").click();
     await page.waitForFunction(() =>
-      [...document.querySelectorAll('[data-testid="custom-provider-model"]')].some(
-        (chip) => chip.textContent?.includes("custom-manual"),
+      [...document.querySelectorAll('[data-testid="custom-provider-model"]')].some((chip) =>
+        chip.textContent?.includes("custom-manual"),
       ),
     );
     const reasoningRoute = page.getByTestId("model-route-reasoning");
@@ -1177,7 +1184,9 @@ async function main(): Promise<void> {
       path: path.join(verifyDir, "04-settings-custom-provider-zh-light.png"),
       fullPage: true,
     });
-    log("Chinese settings adds, edits, tests, fetches models and routes a custom OpenAI-compatible provider");
+    log(
+      "Chinese settings adds, edits, tests, fetches models and routes a custom OpenAI-compatible provider",
+    );
 
     // Chinese views snapshots across every workspace area
     await navTo("nav-memory");
@@ -1199,7 +1208,7 @@ async function main(): Promise<void> {
       fullPage: true,
     });
     await navTo("nav-library");
-    await page.getByTestId("library-search").waitFor();
+    await page.getByTestId("library-view").waitFor();
     await page.screenshot({
       path: path.join(verifyDir, "08-library-zh-light.png"),
       fullPage: true,
@@ -1220,12 +1229,11 @@ async function main(): Promise<void> {
 
     // Chinese chat flow (run in a temporary Side Chat so the fixed Main Chat stays clean for legacy tests)
     await navTo("nav-main");
-    assert.equal(await viewTitle(), "主对话");
+    assert.equal(await viewTitle(), "主聊天");
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="connection-status"]')
-          ?.getAttribute("data-state") === "online",
+        document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") ===
+        "online",
     );
     await openSidebar();
     await page.getByTestId("new-side-chat").click();
@@ -1241,31 +1249,18 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document.querySelectorAll('[data-testid="quick-option"]').length >= 3 &&
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("你选哪个？"),
       undefined,
       { timeout: 20_000 },
     );
-    const quickOptionText = await page
-      .locator('[data-testid="quick-option"]')
-      .first()
-      .innerText();
+    const quickOptionText = await page.locator('[data-testid="quick-option"]').first().innerText();
     assert.match(quickOptionText, /买 RackNerd/);
     const quickOptionStyle = await page
       .locator('[data-testid="quick-option"]')
       .first()
       .evaluate((el) => getComputedStyle(el).borderTopStyle);
     assert.equal(quickOptionStyle, "dashed");
-    const tokenStats = page.getByTestId("message-token-stats").first();
-    await tokenStats.waitFor();
-    assert.match(await tokenStats.innerText(), /\d+ in \/ \d+ out/);
-    assert.match(
-      await page.locator("body").innerText(),
-      /custom-fast/,
-      "chat reasoning should use the routed custom provider model",
-    );
     await page.screenshot({
       path: path.join(screenshotsDir, "main-chat.png"),
       fullPage: true,
@@ -1279,9 +1274,7 @@ async function main(): Promise<void> {
     await page.getByTestId("quick-option").filter({ hasText: "买 RackNerd" }).click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: 买 RackNerd $21.99/年 1核1G，帮我下单"),
       undefined,
       { timeout: 20_000 },
@@ -1292,11 +1285,8 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
-        document.body.innerText.includes("已完成 VPS 调研，推荐 RackNerd") &&
-        document.querySelector('[data-testid="run-step"][data-tool="spawn_subagent"]') !== null,
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        document.body.innerText.includes("已完成 VPS 调研，推荐 RackNerd"),
       undefined,
       { timeout: 30_000 },
     );
@@ -1306,9 +1296,8 @@ async function main(): Promise<void> {
     await page.getByTestId("floating-assistant-avatar").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="assistant-drawer"]')
-          ?.getAttribute("data-open") === "true",
+        document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+        "true",
     );
     await page.getByTestId("assistant-tab-0").click();
     await page.getByTestId("activity-card").first().waitFor({ timeout: 15_000 });
@@ -1345,11 +1334,11 @@ async function main(): Promise<void> {
         }
       }
     }
-    assert.ok(foundSubagentOutput, "clicking a sub-agent step should show its output in the right pane");
-    assert.match(
-      await page.getByTestId("task-detail-pane").innerText(),
-      /步骤输出/,
+    assert.ok(
+      foundSubagentOutput,
+      "clicking a sub-agent step should show its output in the right pane",
     );
+    assert.match(await page.getByTestId("task-detail-pane").innerText(), /步骤输出/);
     await page.screenshot({
       path: path.join(screenshotsDir, "task-detail-modal.png"),
       fullPage: false,
@@ -1362,7 +1351,9 @@ async function main(): Promise<void> {
     await page.getByTestId("task-modal-close").click();
     await page.getByTestId("task-detail-modal").waitFor({ state: "detached" });
     await closeAssistant();
-    log("activity cards open the two-column Task Detail modal with Summary, Sub-agent 01 timeline and step output");
+    log(
+      "activity cards open the two-column Task Detail modal with Summary, Sub-agent 01 timeline and step output",
+    );
 
     await openSidebar();
     const temporarySideChat = page.locator(
@@ -1371,19 +1362,16 @@ async function main(): Promise<void> {
     await temporarySideChat.hover();
     await temporarySideChat.getByTestId("side-chat-more").click();
     await page.getByTestId("side-chat-menu-delete").click();
+    await page.getByTestId("confirm-dialog-confirm").click();
     await page.waitForFunction(
-      (id) =>
-        !document.querySelector(
-          `[data-testid="side-chat-item"][data-thread-id="${id}"]`,
-        ),
+      (id) => !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
       chineseThreadId,
     );
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="sidebar"]')
-          ?.getAttribute("data-collapsed") === "true",
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
     );
 
     // Restore built-in route, delete custom provider and switch to English for legacy coverage
@@ -1410,7 +1398,11 @@ async function main(): Promise<void> {
 
     await openSettings("general");
     await page.getByTestId("settings-language-en").click();
-    await page.getByTestId("settings-modal").getByText("General", { exact: true }).first().waitFor();
+    await page
+      .getByTestId("settings-modal")
+      .getByText("General", { exact: true })
+      .first()
+      .waitFor();
     await page.reload({ waitUntil: "networkidle" });
     await page.getByTestId("view-title").waitFor();
     assert.equal(await viewTitle(), "Main Chat");
@@ -1420,15 +1412,22 @@ async function main(): Promise<void> {
     assert.equal(await sidebar.getAttribute("data-collapsed"), "false");
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(() => {
-      return document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "true";
+      return (
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "true"
+      );
     });
     await page.getByTestId("sidebar-toggle").click();
     await page.waitForFunction(() => {
-      return document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "false";
+      return (
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "false"
+      );
     });
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(() => {
-      return document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "true";
+      return (
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "true"
+      );
     });
     log("slim Side Chat drawer expand and collapse work");
 
@@ -1468,18 +1467,16 @@ async function main(): Promise<void> {
     );
     await page.getByTestId("memory-search").fill("");
     await memoryCard.getByTestId("memory-edit").click();
-    await page.getByTestId("memory-edit-content").fill("Owner prefers concise answers with next steps.");
+    await page
+      .getByTestId("memory-edit-content")
+      .fill("Owner prefers concise answers with next steps.");
     await page.getByTestId("memory-edit-save").click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="memory-content"]')
-        ?.textContent?.includes("next steps"),
+      document.querySelector('[data-testid="memory-content"]')?.textContent?.includes("next steps"),
     );
     await page.getByTestId("memory-export").click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="memory-notice"]')
-        ?.textContent?.includes("exported"),
+      document.querySelector('[data-testid="memory-notice"]')?.textContent?.includes("exported"),
     );
     await memoryCard.getByTestId("memory-delete").click();
     await page.waitForFunction(
@@ -1521,10 +1518,7 @@ async function main(): Promise<void> {
     );
 
     await page.getByLabel("Reasoning model", { exact: true }).selectOption("claude-haiku-4-5");
-    await page
-      .getByTestId("model-route-reasoning")
-      .getByRole("button", { name: "Save" })
-      .click();
+    await page.getByTestId("model-route-reasoning").getByRole("button", { name: "Save" }).click();
     await page.waitForFunction(() => {
       return document
         .querySelector('[data-testid="settings-notice"]')
@@ -1533,6 +1527,7 @@ async function main(): Promise<void> {
     log("settings page stores a masked Vault key and routes the reasoning model");
 
     await openSettings("data");
+    await page.getByTestId("memory-manage-open").click();
     await page.getByTestId("memory-settings-panel").waitFor();
     await page.getByTestId("memory-auto-extract-toggle").click();
     await page.waitForFunction(() =>
@@ -1588,9 +1583,8 @@ async function main(): Promise<void> {
     assert.equal(await page.getByTestId("view-title").textContent(), "Main Chat");
     await page.waitForFunction(() => {
       return (
-        document
-          .querySelector('[data-testid="connection-status"]')
-          ?.getAttribute("data-state") === "online"
+        document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") ===
+        "online"
       );
     });
 
@@ -1601,20 +1595,13 @@ async function main(): Promise<void> {
       return (
         document.querySelectorAll(
           '[data-testid="chat-message"][data-role="assistant"][data-status="complete"]',
-        ).length === 1 &&
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed"
+        ).length === 1 && !document.querySelector('[data-testid="composer-stop-run"]')
       );
     });
     const firstAssistant = page
       .locator('[data-testid="chat-message"][data-role="assistant"]')
       .first();
     assert.match(await firstAssistant.innerText(), /Echo: Hello from Playwright/);
-    assert.match(
-      (await page.getByTestId("run-status").textContent()) ?? "",
-      /anthropic\/claude-haiku-4-5/,
-    );
     log("Main Chat streams a Run over WebSocket and shows routed model activity");
 
     await composer.fill("slow stream about weekly plan");
@@ -1622,17 +1609,12 @@ async function main(): Promise<void> {
     await page.waitForFunction(() => {
       return (
         document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "running" &&
-        document.body.innerText.includes("Working")
+          .querySelector('[data-testid="run-status-minimal"]')
+          ?.getAttribute("data-status") === "running" && document.body.innerText.includes("Working")
       );
     });
     await page.getByTestId("main-active-run").waitFor();
-    assert.equal(
-      await page.getByTestId("topbar-active-runs").innerText(),
-      "1 active Run",
-    );
-    await page.getByTestId("run-layers").waitFor();
+    assert.equal(await page.getByTestId("topbar-active-runs").innerText(), "1 active Run");
     await page.screenshot({
       path: path.join(screenshotsDir, "active-run-layers.png"),
       fullPage: false,
@@ -1646,27 +1628,19 @@ async function main(): Promise<void> {
         );
         return (
           assistants.length >= 3 &&
-          document
-            .querySelector('[data-testid="run-status"]')
-            ?.getAttribute("data-status") === "completed" &&
+          !document.querySelector('[data-testid="composer-stop-run"]') &&
           document.body.innerText.includes("Echo: focus only on mornings")
         );
       },
       undefined,
       { timeout: 15_000 },
     );
-    await page.waitForFunction(
-      () => !document.querySelector('[data-testid="main-active-run"]'),
-    );
+    await page.waitForFunction(() => !document.querySelector('[data-testid="main-active-run"]'));
     const chatText = await page.locator("body").innerText();
     assert.ok(chatText.includes("Working through your weekly plan"));
     assert.ok(
       !chatText.includes("WorkingWorking"),
       "streamed first delta must not be duplicated in the browser transcript",
-    );
-    assert.match(
-      (await page.getByTestId("run-status").textContent()) ?? "",
-      /Steering/,
     );
     log("mid-Run steering reaches the next reasoning step without losing history");
 
@@ -1675,92 +1649,32 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () => {
         return (
-          document
-            .querySelector('[data-testid="run-status"]')
-            ?.getAttribute("data-status") === "completed" &&
-          document.querySelectorAll(
-            '[data-testid="run-step"][data-kind="tool"][data-status="completed"]',
-          ).length >= 2 &&
-          document.body.innerText.includes(
-            "Workspace report saved and verified.",
-          )
+          !document.querySelector('[data-testid="composer-stop-run"]') &&
+          document.body.innerText.includes("Workspace report saved and verified.")
         );
       },
       undefined,
       { timeout: 15_000 },
     );
-    const goalProgress = page.getByTestId("run-goal-progress");
-    assert.match(await goalProgress.innerText(), /Goal progress/i);
-    assert.match(await page.getByTestId("run-goal").innerText(), /Create a workspace report/);
-    assert.equal(
-      await goalProgress.getByRole("progressbar").getAttribute("aria-valuenow"),
-      "100",
-    );
-    const toolSteps = page.locator(
-      '[data-testid="run-step"][data-kind="tool"]',
-    );
-    assert.equal(await toolSteps.count(), 2);
-    assert.match(await toolSteps.nth(0).innerText(), /sandbox_write_file/);
-    assert.match(await toolSteps.nth(1).innerText(), /sandbox_run_command/);
     assert.match(
-      (await toolSteps.nth(1).getByTestId("run-step-output").innerText()) ?? "",
+      readFileSync(path.join(sandboxWorkspace, "notes", "report.md"), "utf8"),
       /Muse Local weekly report/,
     );
-    await page.getByTestId("toggle-run-steps").click();
-    assert.equal(
-      await page.getByTestId("toggle-run-steps").getAttribute("aria-expanded"),
-      "false",
-    );
-    assert.equal(await page.getByTestId("run-step-list").count(), 0);
-    await page.getByTestId("toggle-run-steps").click();
-    assert.equal(await page.getByTestId("run-step-list").count(), 1);
-    assert.match(
-      readFileSync(
-        path.join(sandboxWorkspace, "notes", "report.md"),
-        "utf8",
-      ),
-      /Muse Local weekly report/,
-    );
-    log("tool Run streams goal progress, live tool logs and persists Sandbox files");
-
-    await composer.fill("pause me mid-stream");
-    await page.getByTestId("send-message").click();
-    await page.waitForFunction(() => {
-      return (
-        document.querySelector('[data-testid="pause-run"]') !== null &&
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "running"
-      );
-    });
-    await page.getByTestId("pause-run").click();
-    await page.waitForFunction(() => {
-      return (
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "paused"
-      );
-    });
+    log("tool Run completes and persists Sandbox files");
 
     await composer.fill("cancel me mid-stream");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(() => {
       return (
-        document.querySelector('[data-testid="cancel-run"]') !== null &&
+        document.querySelector('[data-testid="composer-stop-run"]') !== null &&
         document
-          .querySelector('[data-testid="run-status"]')
+          .querySelector('[data-testid="run-status-minimal"]')
           ?.getAttribute("data-status") === "running"
       );
     });
-    await page.getByTestId("cancel-run").click();
-    await page.waitForFunction(() => {
-      return (
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "cancelled"
-      );
-    });
-    log("Owner can pause and cancel an in-flight Run from the chat UI");
+    await page.getByTestId("composer-stop-run").click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="composer-stop-run"]'));
+    log("Owner can stop an in-flight Run from the chat composer");
 
     const assistantCountBeforeReload = await page
       .locator('[data-testid="chat-message"][data-role="assistant"]')
@@ -1769,30 +1683,21 @@ async function main(): Promise<void> {
     await page.getByTestId("chat-messages").waitFor();
     await page.waitForFunction(() => {
       return (
-        document
-          .querySelector('[data-testid="connection-status"]')
-          ?.getAttribute("data-state") === "online"
+        document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") ===
+        "online"
       );
     });
     assert.equal(
-      await page
-        .locator('[data-testid="chat-message"][data-role="assistant"]')
-        .count(),
+      await page.locator('[data-testid="chat-message"][data-role="assistant"]').count(),
       assistantCountBeforeReload,
     );
-    assert.ok(
-      (await page.locator("body").innerText()).includes(
-        "Echo: Hello from Playwright",
-      ),
-    );
+    assert.ok((await page.locator("body").innerText()).includes("Echo: Hello from Playwright"));
 
     await page.getByTestId("chat-composer").fill("After reload message");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: After reload message"),
       undefined,
       { timeout: 15_000 },
@@ -1807,9 +1712,9 @@ async function main(): Promise<void> {
     const composer2 = page.getByTestId("chat-composer");
     const countAssistantWithDone = async (): Promise<number> =>
       page.evaluate(() => {
-        return [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')]
-          .filter((el) => el.textContent?.includes("Done:"))
-          .length;
+        return [
+          ...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]'),
+        ].filter((el) => el.textContent?.includes("Done:")).length;
       });
 
     await composer2.fill("send email to boss");
@@ -1830,9 +1735,7 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document.body.innerText.includes("Your calendar is clear.") &&
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed",
+        !document.querySelector('[data-testid="composer-stop-run"]'),
       undefined,
       { timeout: 15_000 },
     );
@@ -1848,9 +1751,9 @@ async function main(): Promise<void> {
     await page.locator('[data-testid="approval-card"][data-status="approved"]').waitFor();
     await page.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')]
-          .filter((el) => el.textContent?.includes("Done:"))
-          .length >= expected,
+        [
+          ...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]'),
+        ].filter((el) => el.textContent?.includes("Done:")).length >= expected,
       doneBeforeApprove + 1,
       { timeout: 15_000 },
     );
@@ -1864,7 +1767,6 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     const editCard = page.locator('[data-testid="approval-card"][data-status="pending"]');
     await editCard.waitFor({ timeout: 15_000 });
-    await editCard.getByTestId("approval-remember").check();
     await editCard.getByTestId("approval-edit-toggle").click();
     await editCard.getByTestId("approval-edit-params").fill(
       JSON.stringify({
@@ -1882,36 +1784,31 @@ async function main(): Promise<void> {
     );
     await page.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')]
-          .filter((el) => el.textContent?.includes("Done:"))
-          .length >= expected,
+        [
+          ...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]'),
+        ].filter((el) => el.textContent?.includes("Done:")).length >= expected,
       doneBeforeEdit + 1,
       { timeout: 15_000 },
     );
-    log("Edit & Approve validates and executes modified parameters and remembers the rule");
+    log("Edit & Approve validates and executes modified parameters");
 
-    const approvalsBeforeAuto = await page.locator('[data-testid="approval-card"]').count();
-    const doneBeforeAuto = await countAssistantWithDone();
+    const doneBeforeAlways = await countAssistantWithDone();
     await composer2.fill("send another email");
     await page.getByTestId("send-message").click();
+    const sensitiveCard = page.locator('[data-testid="approval-card"][data-status="pending"]');
+    await sensitiveCard.waitFor({ timeout: 15_000 });
+    await sensitiveCard.getByTestId("approval-always-disabled-note").waitFor();
+    assert.equal(await sensitiveCard.getByTestId("approval-allow-always").count(), 0);
+    await sensitiveCard.getByTestId("approval-allow-task").click();
     await page.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')]
-          .filter((el) => el.textContent?.includes("Done:"))
-          .length >= expected,
-      doneBeforeAuto + 1,
+        [
+          ...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]'),
+        ].filter((el) => el.textContent?.includes("Done:")).length >= expected,
+      doneBeforeAlways + 1,
       { timeout: 15_000 },
     );
-    assert.equal(
-      await page.locator('[data-testid="approval-card"][data-status="pending"]').count(),
-      0,
-      "remembered Allow rule must skip Approval for matching actions",
-    );
-    assert.equal(
-      await page.locator('[data-testid="approval-card"]').count(),
-      approvalsBeforeAuto,
-    );
-    log("remembered Allow policy auto-approves later matching connector actions");
+    log("Sensitive Write approvals always require the Owner and never offer Always allow");
 
     await composer2.fill("delete the dentist calendar event");
     await page.getByTestId("send-message").click();
@@ -1928,9 +1825,11 @@ async function main(): Promise<void> {
     );
     await page.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')]
-          .filter((el) => el.textContent?.includes("Done:") || el.textContent?.includes("Understood"))
-          .length >= expected,
+        [
+          ...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]'),
+        ].filter(
+          (el) => el.textContent?.includes("Done:") || el.textContent?.includes("Understood"),
+        ).length >= expected,
       doneBeforeDeny + 1,
       { timeout: 15_000 },
     );
@@ -1945,17 +1844,13 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () => document.querySelectorAll('[data-testid="audit-entry"]').length >= 4,
     );
-    const sentinelText = await page.getByTestId("policy-list").innerText();
-    assert.match(sentinelText, /Remembered: gmail:send_email/);
 
     await page.getByTestId("policy-name-input").fill("E2E allow example");
     await page.getByTestId("policy-effect-select").selectOption("allow");
     await page.getByTestId("policy-host-input").fill("example.com");
     await page.getByTestId("policy-submit").click();
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="sentinel-notice"]')
-        ?.textContent?.includes("created"),
+      document.querySelector('[data-testid="sentinel-notice"]')?.textContent?.includes("created"),
     );
     const createdPolicyCard = page
       .locator('[data-testid="policy-card"]')
@@ -2074,8 +1969,7 @@ async function main(): Promise<void> {
       (id) =>
         [...document.querySelectorAll('[data-testid="side-chat-item"]')].some(
           (item) =>
-            item.getAttribute("data-thread-id") === id &&
-            item.textContent?.includes("Tokyo trip"),
+            item.getAttribute("data-thread-id") === id && item.textContent?.includes("Tokyo trip"),
         ),
       sideThreadId,
     );
@@ -2116,30 +2010,24 @@ async function main(): Promise<void> {
           ?.getAttribute("data-pinned") === "true",
       sideThreadId,
     );
-    assert.equal(
-      await sideItemById(sideThreadId!).getByTestId("side-chat-pinned-icon").count(),
-      1,
-    );
+    assert.equal(await sideItemById(sideThreadId!).getByTestId("side-chat-pinned-icon").count(), 1);
     assert.match(
       await sideItemById(sideThreadId!).getByTestId("side-chat-relative-time").innerText(),
-      /\d+[mhd]/,
+      /\d+(分钟|小时|天|[mhd])/,
     );
 
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="sidebar"]')
-          ?.getAttribute("data-collapsed") === "true",
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
     );
     const sideComposer = page.getByTestId("chat-composer");
     await sideComposer.fill("Side chat hello");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: Side chat hello"),
       undefined,
       { timeout: 15_000 },
@@ -2162,13 +2050,10 @@ async function main(): Promise<void> {
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="sidebar"]')
-          ?.getAttribute("data-collapsed") === "true",
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
     );
-    await page.waitForFunction(() =>
-      document.body.innerText.includes("Echo: Side chat hello"),
-    );
+    await page.waitForFunction(() => document.body.innerText.includes("Echo: Side chat hello"));
     log("Side Chats create, rename, search, pin and keep parallel histories isolated");
 
     await page.getByTestId("attachment-input").setInputFiles({
@@ -2184,9 +2069,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Attachment ready at attachments/"),
       undefined,
       { timeout: 15_000 },
@@ -2212,9 +2095,7 @@ async function main(): Promise<void> {
       const form = document.querySelector('[data-testid="chat-composer-form"]');
       if (!form) throw new Error("Composer form missing");
       const transfer = new DataTransfer();
-      transfer.items.add(
-        new File(["packing list"], "packing-list.md", { type: "text/markdown" }),
-      );
+      transfer.items.add(new File(["packing list"], "packing-list.md", { type: "text/markdown" }));
       form.dispatchEvent(
         new DragEvent("dragover", {
           bubbles: true,
@@ -2244,9 +2125,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.querySelectorAll('[data-testid="rich-card"]').length >= 3,
       undefined,
       { timeout: 15_000 },
@@ -2264,9 +2143,7 @@ async function main(): Promise<void> {
       .last();
     await checklistCard.waitFor();
     assert.match(await checklistCard.innerText(), /Booking steps/);
-    const checklistDetails = checklistCard
-      .getByTestId("rich-card-checklist-details")
-      .first();
+    const checklistDetails = checklistCard.getByTestId("rich-card-checklist-details").first();
     await checklistDetails.locator("summary").click();
     await page.waitForFunction(
       () =>
@@ -2297,13 +2174,18 @@ async function main(): Promise<void> {
       path: path.join(screenshotsDir, "rich-cards-mobile.png"),
       fullPage: false,
     });
-    await page.setViewportSize({ width: 1440, height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900) });
+    await page.setViewportSize({
+      width: 1440,
+      height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900),
+    });
     await page.waitForTimeout(100);
     await page.screenshot({
       path: path.join(screenshotsDir, "rich-cards.png"),
       fullPage: true,
     });
-    log("assistant rich cards render comparison tables, expandable checklists and progress cards responsively");
+    log(
+      "assistant rich cards render comparison tables, expandable checklists and progress cards responsively",
+    );
 
     await openSidebar();
     await sideItemById(sideThreadId!).hover();
@@ -2349,13 +2231,17 @@ async function main(): Promise<void> {
     await sideItemById(sideThreadId!).hover();
     await sideItemById(sideThreadId!).getByTestId("side-chat-more").click();
     await page.getByTestId("side-chat-menu-delete").click();
+    await page.getByTestId("confirm-dialog-confirm").click();
     await page.waitForFunction(
-      (id) =>
-        !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
+      (id) => !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
       sideThreadId,
     );
     await page.getByTestId("sidebar-close").click();
-    await page.waitForFunction(() => document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") === "true");
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
+    );
     log("Side Chats archive, unarchive and delete without touching the fixed Main Chat");
 
     // --- Ticket 09: publish_artifact, Library multi-format preview and workspace reset ---
@@ -2367,12 +2253,8 @@ async function main(): Promise<void> {
     await chatArtifactCard.waitFor({ timeout: 15_000 });
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
-        document.body.innerText.includes(
-          "Published Library Demo Report to the Library.",
-        ),
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        document.body.innerText.includes("Published Library Demo Report to the Library."),
       undefined,
       { timeout: 15_000 },
     );
@@ -2381,33 +2263,33 @@ async function main(): Promise<void> {
     assert.ok(artifactId, "chat Artifact card should expose its Artifact id");
     await chatArtifactCard.getByTestId("chat-artifact-card-open").click();
     await page.getByTestId("artifact-preview-modal").waitFor();
-    const previewText = await page
-      .getByTestId("artifact-preview-markdown")
-      .innerText();
+    const previewText = await page.getByTestId("artifact-preview-markdown").innerText();
     assert.match(previewText, /Library Demo Report/);
     assert.match(previewText, /Weekly summary ready for preview/);
     await page.getByTestId("artifact-preview-close").click();
     await page.getByTestId("artifact-preview-modal").waitFor({ state: "detached" });
-    log("agent publish_artifact publishes a durable Artifact and surfaces a clickable preview card in the chat stream");
+    log(
+      "agent publish_artifact publishes a durable Artifact and surfaces a clickable preview card in the chat stream",
+    );
 
     await navTo("nav-library");
     await page.getByTestId("library-view").waitFor();
+    await openSidebar();
+    await page.getByTestId("library-filter-documents").click();
     const libraryCard = page.locator(
       `[data-testid="library-artifact-card"][data-artifact-id="${artifactId}"]`,
     );
     await libraryCard.waitFor();
     assert.equal(await page.getByTestId("library-artifact-card").count(), 1);
-    await page.getByTestId("library-kind-filter").selectOption("markdown");
-    await libraryCard.waitFor();
-    await page.getByTestId("library-kind-filter").selectOption("image");
+    await page.getByTestId("library-filter-images").click();
     await page.getByTestId("library-empty").waitFor();
-    await page.getByTestId("library-kind-filter").selectOption("");
+    await page.getByTestId("library-filter-documents").click();
     await libraryCard.waitFor();
-    await page.getByTestId("library-search").fill("library demo");
+    await page.getByTestId("library-sidebar-search").fill("library demo");
     await libraryCard.waitFor();
-    await page.getByTestId("library-search").fill("no-such-artifact");
+    await page.getByTestId("library-sidebar-search").fill("no-such-artifact");
     await page.getByTestId("library-empty").waitFor();
-    await page.getByTestId("library-search").fill("");
+    await page.getByTestId("library-sidebar-search").fill("");
     await libraryCard.waitFor();
     await page.screenshot({
       path: path.join(screenshotsDir, "library.png"),
@@ -2428,26 +2310,21 @@ async function main(): Promise<void> {
     assert.match(await downloaded.text(), /Weekly summary ready for preview/);
     await page.getByTestId("artifact-preview-close").click();
     await page.getByTestId("artifact-preview-modal").waitFor({ state: "detached" });
-    log("Library filters Artifacts by file type and keyword, previews Markdown and supports download");
+    log(
+      "Library filters Artifacts by file type and keyword, previews Markdown and supports download",
+    );
 
     const browserProfileDir = path.join(tempDir, "browser-profile");
     mkdirSync(path.join(browserProfileDir, "Default"), { recursive: true });
-    writeFileSync(
-      path.join(browserProfileDir, "Default", "Cookies"),
-      "e2e-cookie",
-      "utf8",
-    );
-    writeFileSync(
-      path.join(sandboxWorkspace, "reset-marker.txt"),
-      "temp-marker",
-      "utf8",
-    );
+    writeFileSync(path.join(browserProfileDir, "Default", "Cookies"), "e2e-cookie", "utf8");
+    writeFileSync(path.join(sandboxWorkspace, "reset-marker.txt"), "temp-marker", "utf8");
     await openSettings("data");
+    await page.getByTestId("data-privacy-card").waitFor();
+    await page.getByTestId("data-export-card").waitFor();
+    await page.getByTestId("data-reset-card").waitFor();
+    await page.getByTestId("sandbox-reset-toggle").click();
     await page.getByTestId("sandbox-reset-panel").waitFor();
-    assert.equal(
-      await page.getByTestId("sandbox-reset-clear-browser").isChecked(),
-      false,
-    );
+    assert.equal(await page.getByTestId("sandbox-reset-clear-browser").isChecked(), false);
     await page.getByTestId("sandbox-reset-submit").click();
     await page.waitForFunction(() =>
       document
@@ -2463,17 +2340,11 @@ async function main(): Promise<void> {
       readFileSync(path.join(browserProfileDir, "Default", "Cookies"), "utf8"),
       "e2e-cookie",
     );
-    let artifactResponse = await page.request.get(
-      `${baseUrl}/api/artifacts/${artifactId}/content`,
-    );
+    let artifactResponse = await page.request.get(`${baseUrl}/api/artifacts/${artifactId}/content`);
     assert.equal(artifactResponse.status(), 200);
     assert.match(await artifactResponse.text(), /Library Demo Report/);
 
-    writeFileSync(
-      path.join(sandboxWorkspace, "reset-marker-2.txt"),
-      "temp-marker-2",
-      "utf8",
-    );
+    writeFileSync(path.join(sandboxWorkspace, "reset-marker-2.txt"), "temp-marker-2", "utf8");
     await page.getByTestId("sandbox-reset-clear-browser").check();
     await page.getByTestId("sandbox-reset-submit").click();
     await page.waitForFunction(() =>
@@ -2481,22 +2352,21 @@ async function main(): Promise<void> {
         .querySelector('[data-testid="sandbox-reset-notice"]')
         ?.textContent?.includes("browser login state cleared"),
     );
-    assert.equal(
-      existsSync(path.join(sandboxWorkspace, "reset-marker-2.txt")),
-      false,
-    );
+    assert.equal(existsSync(path.join(sandboxWorkspace, "reset-marker-2.txt")), false);
     assert.equal(
       existsSync(path.join(browserProfileDir, "Default", "Cookies")),
       false,
       "opted-in reset clears the persistent browser profile",
     );
-    artifactResponse = await page.request.get(
-      `${baseUrl}/api/artifacts/${artifactId}/content`,
-    );
+    artifactResponse = await page.request.get(`${baseUrl}/api/artifacts/${artifactId}/content`);
     assert.equal(artifactResponse.status(), 200);
-    log("settings one-click Sandbox reset clears temp workspace and optional browser profile while preserving Artifacts");
+    log(
+      "settings one-click Sandbox reset clears temp workspace and optional browser profile while preserving Artifacts",
+    );
 
     await navTo("nav-library");
+    await openSidebar();
+    await page.getByTestId("library-filter-documents").click();
     const durableLibCard = page.locator(
       `[data-testid="library-artifact-card"][data-artifact-id="${artifactId}"]`,
     );
@@ -2522,13 +2392,9 @@ async function main(): Promise<void> {
     await monthBudget.waitFor();
     assert.match(await todayBudget.innerText(), /Within budget/);
     assert.equal(await todayBudget.getAttribute("data-exceeded"), "false");
-    assert.ok(
-      (await todayBudget.getByRole("progressbar").getAttribute("aria-valuenow")) !== null,
-    );
+    assert.ok((await todayBudget.getByRole("progressbar").getAttribute("aria-valuenow")) !== null);
     assert.equal(await todayBudget.getByRole("progressbar").getAttribute("aria-valuemax"), "100");
-    assert.ok(
-      (await page.getByTestId("usage-by-thread").innerText()).includes("Main Chat"),
-    );
+    assert.ok((await page.getByTestId("usage-by-thread").innerText()).includes("Main Chat"));
     await page.screenshot({
       path: path.join(screenshotsDir, "usage-dashboard.png"),
       fullPage: true,
@@ -2550,7 +2416,7 @@ async function main(): Promise<void> {
     await page.waitForFunction(() => {
       return (
         document
-          .querySelector('[data-testid="run-status"]')
+          .querySelector('[data-testid="run-status-minimal"]')
           ?.getAttribute("data-status") === "budget_exceeded" &&
         document.querySelector('[data-testid="relax-budget"]') !== null
       );
@@ -2562,14 +2428,14 @@ async function main(): Promise<void> {
     await page.getByTestId("relax-budget").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: budget gate check"),
       undefined,
       { timeout: 15_000 },
     );
-    log("Usage dashboard shows token/cost breakdowns and Owner can update hard budgets and relax a budget_exceeded Run");
+    log(
+      "Usage dashboard shows token/cost breakdowns and Owner can update hard budgets and relax a budget_exceeded Run",
+    );
 
     await navTo("nav-usage");
     await page.getByTestId("usage-dashboard").waitFor();
@@ -2605,15 +2471,11 @@ async function main(): Promise<void> {
     await page.getByTestId("floating-assistant-avatar").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="assistant-drawer"]')
-          ?.getAttribute("data-open") === "true",
+        document.querySelector('[data-testid="assistant-drawer"]')?.getAttribute("data-open") ===
+        "true",
     );
     await page.getByTestId("assistant-live-task").waitFor();
-    assert.match(
-      await page.getByTestId("assistant-live-task").innerText(),
-      /提交抽奖搜索/,
-    );
+    assert.match(await page.getByTestId("assistant-live-task").innerText(), /提交抽奖搜索/);
     await closeAssistant();
     await page.getByTestId("browser-floating-pill").waitFor();
 
@@ -2628,10 +2490,7 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 20_000 },
     );
-    assert.match(
-      await page.getByTestId("browser-page-title").innerText(),
-      /Target Live Page/,
-    );
+    assert.match(await page.getByTestId("browser-page-title").innerText(), /Target Live Page/);
     assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
     await page.getByTestId("browser-panel-close").click();
     await page.getByTestId("browser-panel").waitFor({ state: "detached" });
@@ -2645,7 +2504,7 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document
-          .querySelector('[data-testid="run-status"]')
+          .querySelector('[data-testid="run-status-minimal"]')
           ?.getAttribute("data-status") === "running",
       undefined,
       { timeout: 10_000 },
@@ -2656,15 +2515,12 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document
-          .querySelector('[data-testid="run-status"]')
+          .querySelector('[data-testid="run-status-minimal"]')
           ?.getAttribute("data-status") === "waiting_takeover",
       undefined,
       { timeout: 10_000 },
     );
-    assert.match(
-      await page.getByTestId("browser-mode-badge").innerText(),
-      /Takeover active/,
-    );
+    assert.match(await page.getByTestId("browser-mode-badge").innerText(), /Takeover active/);
     await page.getByTestId("browser-ime-input").waitFor();
     await page.screenshot({
       path: path.join(screenshotsDir, "live-browser-takeover.png"),
@@ -2674,9 +2530,7 @@ async function main(): Promise<void> {
     await page.getByTestId("browser-release").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Live page reviewed"),
       undefined,
       { timeout: 20_000 },
@@ -2689,10 +2543,7 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 10_000 },
     );
-    assert.equal(
-      await page.getByTestId("browser-page-title").innerText(),
-      "Slow Page",
-    );
+    assert.equal(await page.getByTestId("browser-page-title").innerText(), "Slow Page");
     assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
     await page.getByTestId("browser-panel-close").click();
     await page.getByTestId("browser-panel").waitFor({ state: "detached" });
@@ -2701,11 +2552,10 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 10_000 },
     );
-    assert.ok(
-      browserTarget.requests.includes("/page") &&
-        browserTarget.requests.includes("/slow"),
+    assert.ok(browserTarget.requests.includes("/page") && browserTarget.requests.includes("/slow"));
+    log(
+      "Floating browser pill opens the modal Live Browser, locks Takeover and disappears when the Run completes",
     );
-    log("Floating browser pill opens the modal Live Browser, locks Takeover and disappears when the Run completes");
 
     // --- Ticket 14: Generic MCP Connector, tool policy matrix and stdio lifecycle ---
     const stdioPidFile = path.join(tempDir, "e2e-mcp-stdio.pid");
@@ -2720,9 +2570,7 @@ async function main(): Promise<void> {
     await page.getByTestId("mcp-name-input").fill("E2E Remote MCP");
     await page.getByTestId("mcp-transport-select").selectOption("http");
     await page.getByTestId("mcp-url-input").fill(mcpServer!.url);
-    await page
-      .getByTestId("mcp-headers-input")
-      .fill("Authorization: Bearer e2e-mcp-secret-token");
+    await page.getByTestId("mcp-headers-input").fill("Authorization: Bearer e2e-mcp-secret-token");
     await page.getByTestId("mcp-submit").click();
     const remoteMcpCard = page
       .locator('[data-testid="mcp-server-card"]')
@@ -2762,10 +2610,7 @@ async function main(): Promise<void> {
       '[data-testid="mcp-tool-row"][data-tool-name="lookup_weather"]',
     );
     await weatherRow.locator("summary").click();
-    assert.match(
-      await weatherRow.getByTestId("mcp-tool-schema").innerText(),
-      /"city"/,
-    );
+    assert.match(await weatherRow.getByTestId("mcp-tool-schema").innerText(), /"city"/);
     await remoteMcpCard.getByTestId("mcp-server-test").click();
     await page.waitForFunction(() =>
       document
@@ -2774,8 +2619,7 @@ async function main(): Promise<void> {
     );
     assert.ok(
       mcpServer!.requests.some(
-        (request) =>
-          request.headers.authorization === "Bearer e2e-mcp-secret-token",
+        (request) => request.headers.authorization === "Bearer e2e-mcp-secret-token",
       ),
     );
     log("remote HTTP MCP server connects, discovers tools and injects Vault credentials");
@@ -2783,9 +2627,7 @@ async function main(): Promise<void> {
     await page.getByTestId("mcp-name-input").fill("E2E Stdio MCP");
     await page.getByTestId("mcp-transport-select").selectOption("stdio");
     await page.getByTestId("mcp-command-input").fill(process.execPath);
-    await page
-      .getByTestId("mcp-args-input")
-      .fill(`${stdioFixture}\n--pid-file\n${stdioPidFile}`);
+    await page.getByTestId("mcp-args-input").fill(`${stdioFixture}\n--pid-file\n${stdioPidFile}`);
     await page.getByTestId("mcp-env-input").fill("MCP_TEST_TOKEN=e2e-stdio-secret");
     await page.getByTestId("mcp-submit").click();
     const stdioMcpCard = page
@@ -2807,9 +2649,7 @@ async function main(): Promise<void> {
       "MCP stdio env secrets must never be echoed back in plain text",
     );
     assert.match(await stdioMcpCard.innerText(), /Vault env: MCP_TEST_TOKEN/);
-    await stdioMcpCard
-      .locator('[data-testid="mcp-tool-row"][data-tool-name="add_note"]')
-      .waitFor();
+    await stdioMcpCard.locator('[data-testid="mcp-tool-row"][data-tool-name="add_note"]').waitFor();
     assert.equal(
       await stdioMcpCard
         .locator('[data-testid="mcp-tool-row"][data-tool-name="add_note"]')
@@ -2828,9 +2668,7 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document
-          .querySelector(
-            '[data-testid="mcp-tool-row"][data-tool-name="add_note"]',
-          )
+          .querySelector('[data-testid="mcp-tool-row"][data-tool-name="add_note"]')
           ?.getAttribute("data-effect") === "allow",
     );
     await page.screenshot({
@@ -2846,9 +2684,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Done: Weather in Tokyo: sunny 22C"),
       undefined,
       { timeout: 15_000 },
@@ -2859,22 +2695,18 @@ async function main(): Promise<void> {
       "read-only MCP tool defaults to Allow without an Approval card",
     );
     assert.ok(
-      mcpServer!.calls.some(
-        (call) => call.name === "lookup_weather" && call.args.city === "Tokyo",
-      ),
+      mcpServer!.calls.some((call) => call.name === "lookup_weather" && call.args.city === "Tokyo"),
     );
 
     await mcpComposer.fill("mcp save note");
     await page.getByTestId("send-message").click();
-    const mcpPendingCard = page.locator(
-      '[data-testid="approval-card"][data-status="pending"]',
-    );
+    const mcpPendingCard = page.locator('[data-testid="approval-card"][data-status="pending"]');
     await mcpPendingCard.waitFor({ timeout: 15_000 });
     const mcpPendingText = await mcpPendingCard.innerText();
     assert.match(mcpPendingText, /mcp:/);
     assert.match(mcpPendingText, /save_note/);
     assert.match(mcpPendingText, /E2E Note/);
-    await mcpPendingCard.getByTestId("approval-approve").click();
+    await mcpPendingCard.getByTestId("approval-allow-always").click();
     await page.waitForFunction(() =>
       [...document.querySelectorAll('[data-testid="approval-card"]')].some(
         (card) =>
@@ -2884,19 +2716,13 @@ async function main(): Promise<void> {
     );
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
-        document.body.innerText.includes(
-          "Done: Saved note: E2E Note — Saved via MCP",
-        ),
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        document.body.innerText.includes("Done: Saved note: E2E Note — Saved via MCP"),
       undefined,
       { timeout: 15_000 },
     );
     assert.ok(
-      mcpServer!.calls.some(
-        (call) => call.name === "save_note" && call.args.title === "E2E Note",
-      ),
+      mcpServer!.calls.some((call) => call.name === "save_note" && call.args.title === "E2E Note"),
     );
     log("Ask MCP tool suspends the Run for inline Approval and executes after approval");
 
@@ -2904,9 +2730,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Done: Added note: Stdio E2E note"),
       undefined,
       { timeout: 15_000 },
@@ -2920,9 +2744,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Done: Notes: Stdio E2E note"),
       undefined,
       { timeout: 15_000 },
@@ -2941,23 +2763,17 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         document
-          .querySelector(
-            '[data-testid="mcp-tool-row"][data-tool-name="save_note"]',
-          )
+          .querySelector('[data-testid="mcp-tool-row"][data-tool-name="save_note"]')
           ?.getAttribute("data-effect") === "deny",
     );
-    const saveCallsBeforeDeny = mcpServer!.calls.filter(
-      (call) => call.name === "save_note",
-    ).length;
+    const saveCallsBeforeDeny = mcpServer!.calls.filter((call) => call.name === "save_note").length;
     await navTo("nav-main");
     await page.getByTestId("view-title").waitFor();
     await mcpComposer.fill("mcp save note again");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Sentinel denied"),
       undefined,
       { timeout: 15_000 },
@@ -2975,9 +2791,7 @@ async function main(): Promise<void> {
       const entries = [...document.querySelectorAll('[data-testid="audit-entry"]')];
       return (
         entries.length >= 4 &&
-        entries.every((entry) =>
-          entry.getAttribute("data-target")?.startsWith("mcp:"),
-        )
+        entries.every((entry) => entry.getAttribute("data-target")?.startsWith("mcp:"))
       );
     });
     const mcpDecisions = await page.evaluate(() =>
@@ -2996,22 +2810,20 @@ async function main(): Promise<void> {
       .locator('[data-testid="mcp-server-card"]')
       .filter({ hasText: "E2E Remote MCP" });
     await remoteCardForLifecycle.getByTestId("mcp-server-toggle").click();
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
-          (card) =>
-            card.textContent?.includes("E2E Remote MCP") &&
-            card.getAttribute("data-status") === "disconnected",
-        ),
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
+        (card) =>
+          card.textContent?.includes("E2E Remote MCP") &&
+          card.getAttribute("data-status") === "disconnected",
+      ),
     );
     await remoteCardForLifecycle.getByTestId("mcp-server-toggle").click();
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
-          (card) =>
-            card.textContent?.includes("E2E Remote MCP") &&
-            card.getAttribute("data-status") === "connected",
-        ),
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
+        (card) =>
+          card.textContent?.includes("E2E Remote MCP") &&
+          card.getAttribute("data-status") === "connected",
+      ),
     );
     const stdioCardForDelete = page
       .locator('[data-testid="mcp-server-card"]')
@@ -3019,8 +2831,8 @@ async function main(): Promise<void> {
     await stdioCardForDelete.getByTestId("mcp-server-delete").click();
     await page.waitForFunction(
       () =>
-        ![...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
-          (card) => card.textContent?.includes("E2E Stdio MCP"),
+        ![...document.querySelectorAll('[data-testid="mcp-server-card"]')].some((card) =>
+          card.textContent?.includes("E2E Stdio MCP"),
         ),
     );
     await waitForCondition(() => !isProcessAlive(firstStdioPid));
@@ -3030,8 +2842,8 @@ async function main(): Promise<void> {
     await remoteCardForDelete.getByTestId("mcp-server-delete").click();
     await page.waitForFunction(
       () =>
-        ![...document.querySelectorAll('[data-testid="mcp-server-card"]')].some(
-          (card) => card.textContent?.includes("E2E Remote MCP"),
+        ![...document.querySelectorAll('[data-testid="mcp-server-card"]')].some((card) =>
+          card.textContent?.includes("E2E Remote MCP"),
         ),
     );
     log("MCP servers disable, re-enable, remove and cleanly reclaim stdio child processes");
@@ -3042,10 +2854,7 @@ async function main(): Promise<void> {
     await page.getByTestId("notifications-panel").waitFor();
     await page.getByTestId("web-push-status").waitFor();
     await page.getByTestId("web-push-toggle").waitFor();
-    assert.match(
-      await page.getByTestId("notifications-panel").innerText(),
-      /Browser Web Push/i,
-    );
+    assert.match(await page.getByTestId("notifications-panel").innerText(), /Browser Web Push/i);
 
     await page.getByTestId("webhook-name-input").fill("E2E receiver");
     await page.getByTestId("webhook-url-input").fill(`${webhookReceiver.url}/events`);
@@ -3095,10 +2904,7 @@ async function main(): Promise<void> {
         .querySelector('[data-testid="notifications-notice"]')
         ?.textContent?.includes("Test webhook failed"),
     );
-    await page
-      .locator('[data-testid="notification-log"][data-status="failed"]')
-      .first()
-      .waitFor();
+    await page.locator('[data-testid="notification-log"][data-status="failed"]').first().waitFor();
     log("failing webhook delivery is logged as an error without blocking the UI");
 
     // Trigger a real Run completion notification and follow its deep link.
@@ -3107,9 +2913,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: notification deep link check"),
       undefined,
       { timeout: 15_000 },
@@ -3154,10 +2958,7 @@ async function main(): Promise<void> {
     const guideText = await page.getByTestId("google-oauth-guide").innerText();
     assert.match(guideText, /Gmail API/i);
     assert.match(guideText, /Google Calendar API/i);
-    assert.match(
-      await page.getByTestId("google-testing-mode-warning").innerText(),
-      /7 days/i,
-    );
+    assert.match(await page.getByTestId("google-testing-mode-warning").innerText(), /7 days/i);
     assert.match(
       await page.getByTestId("google-redirect-uri-display").innerText(),
       /\/api\/connectors\/google\/callback/,
@@ -3166,9 +2967,7 @@ async function main(): Promise<void> {
     await page
       .getByLabel("Google OAuth Client ID", { exact: true })
       .fill("e2e-google-client-id.apps.googleusercontent.com");
-    await page
-      .getByLabel("Google OAuth Client Secret", { exact: true })
-      .fill(e2eGoogleSecret);
+    await page.getByLabel("Google OAuth Client Secret", { exact: true }).fill(e2eGoogleSecret);
     await page.getByTestId("google-save-credentials").click();
     await page.waitForFunction(() =>
       document
@@ -3179,10 +2978,7 @@ async function main(): Promise<void> {
       !(await page.locator("body").innerText()).includes(e2eGoogleSecret),
       "Google client secret must never be echoed back in plain text",
     );
-    assert.match(
-      await page.getByTestId("google-connector-card").innerText(),
-      /••••|Configured/,
-    );
+    assert.match(await page.getByTestId("google-connector-card").innerText(), /••••|Configured/);
     await page.getByTestId("google-connect").click();
     await page.waitForURL(/view=connectors/);
     await page.getByTestId("connectors-view").waitFor();
@@ -3194,15 +2990,11 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 15_000 },
     );
-    assert.match(
-      await page.getByTestId("google-account-email").innerText(),
-      /owner@example\.com/,
+    assert.match(await page.getByTestId("google-account-email").innerText(), /owner@example\.com/);
+    assert.match(await page.getByTestId("connector-notice").innerText(), /connected/i);
+    log(
+      "Connector page saves BYO Google OAuth credentials into the Vault and completes the real OAuth callback",
     );
-    assert.match(
-      await page.getByTestId("connector-notice").innerText(),
-      /connected/i,
-    );
-    log("Connector page saves BYO Google OAuth credentials into the Vault and completes the real OAuth callback");
 
     await page.getByTestId("connector-permission-gmail-read").selectOption("ask");
     await page.waitForFunction(() =>
@@ -3224,9 +3016,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Welcome to Gmail"),
       undefined,
       { timeout: 15_000 },
@@ -3244,9 +3034,7 @@ async function main(): Promise<void> {
     await connectorApprovalCard.waitFor({ timeout: 15_000 });
     assert.match(await connectorApprovalCard.innerText(), /gmail/);
     assert.match(await connectorApprovalCard.innerText(), /create_draft/);
-    const connectorApprovalId = await connectorApprovalCard.getAttribute(
-      "data-approval-id",
-    );
+    const connectorApprovalId = await connectorApprovalCard.getAttribute("data-approval-id");
     assert.ok(connectorApprovalId, "pending approval card should expose its id");
     await connectorApprovalCard.getByTestId("approval-edit-toggle").click();
     await connectorApprovalCard
@@ -3260,9 +3048,7 @@ async function main(): Promise<void> {
       .waitFor();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("msg-draft-1"),
       undefined,
       { timeout: 15_000 },
@@ -3273,7 +3059,9 @@ async function main(): Promise<void> {
       ),
     );
     assert.ok(draftRequest);
-    log("inline Approval card edits the Gmail draft body before approving the real Connector write");
+    log(
+      "inline Approval card edits the Gmail draft body before approving the real Connector write",
+    );
 
     await page.getByTestId("chat-composer").fill("create a lunch event");
     await page.getByTestId("send-message").click();
@@ -3283,20 +3071,12 @@ async function main(): Promise<void> {
     await calendarApprovalCard.waitFor({ timeout: 15_000 });
     assert.match(await calendarApprovalCard.innerText(), /calendar/);
     assert.match(await calendarApprovalCard.innerText(), /create_event/);
-    const calendarApprovalId = await calendarApprovalCard.getAttribute(
-      "data-approval-id",
-    );
+    const calendarApprovalId = await calendarApprovalCard.getAttribute("data-approval-id");
     assert.ok(calendarApprovalId);
     await calendarApprovalCard.getByTestId("approval-edit-toggle").click();
-    await calendarApprovalCard
-      .getByTestId("approval-edit-calendar-summary")
-      .fill("Late lunch");
-    await calendarApprovalCard
-      .getByTestId("approval-edit-calendar-start")
-      .fill("2026-05-02T14:00");
-    await calendarApprovalCard
-      .getByTestId("approval-edit-calendar-end")
-      .fill("2026-05-02T15:00");
+    await calendarApprovalCard.getByTestId("approval-edit-calendar-summary").fill("Late lunch");
+    await calendarApprovalCard.getByTestId("approval-edit-calendar-start").fill("2026-05-02T14:00");
+    await calendarApprovalCard.getByTestId("approval-edit-calendar-end").fill("2026-05-02T15:00");
     await calendarApprovalCard.getByTestId("approval-edit-submit").click();
     await page
       .locator(
@@ -3305,32 +3085,28 @@ async function main(): Promise<void> {
       .waitFor();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("evt-created-1"),
       undefined,
       { timeout: 15_000 },
     );
     const calendarCreateRequest = await waitForCondition(() =>
-      fakeGoogle?.calendarCreateBodies.find(
-        (body) => body.summary === "Late lunch",
-      ),
+      fakeGoogle?.calendarCreateBodies.find((body) => body.summary === "Late lunch"),
     );
     assert.notEqual(
       (calendarCreateRequest.start as { dateTime?: string }).dateTime,
       "2026-05-02T12:00:00.000Z",
       "Owner-edited calendar start time must be sent to Google Calendar",
     );
-    log("inline Approval card edits Google Calendar timing before approving the real Connector write");
+    log(
+      "inline Approval card edits Google Calendar timing before approving the real Connector write",
+    );
 
     await page.getByTestId("chat-composer").fill("list my calendar events");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Team sync"),
       undefined,
       { timeout: 15_000 },
@@ -3352,14 +3128,14 @@ async function main(): Promise<void> {
           .querySelector('[data-testid="google-connector-card"]')
           ?.getAttribute("data-status") === "disconnected",
     );
-    await waitForCondition(() =>
-      fakeGoogle?.revokeTokens.includes("e2e-refresh-token-1"),
-    );
+    await waitForCondition(() => fakeGoogle?.revokeTokens.includes("e2e-refresh-token-1"));
     await page.screenshot({
       path: path.join(screenshotsDir, "connectors.png"),
       fullPage: true,
     });
-    log("Connector page lists Gmail/Calendar reads, edits approvals and revokes Google tokens on disconnect");
+    log(
+      "Connector page lists Gmail/Calendar reads, edits approvals and revokes Google tokens on disconnect",
+    );
 
     await openSettings("general");
     await page.getByTestId("settings-sign-out").click();
@@ -3401,7 +3177,7 @@ async function main(): Promise<void> {
     });
     assert.equal(manifestInfo.status, 200);
     assert.equal(manifestInfo.manifest.display, "standalone");
-    const iconSizes = (manifestInfo.manifest.icons as Array<{ sizes: string; purpose?: string }>);
+    const iconSizes = manifestInfo.manifest.icons as Array<{ sizes: string; purpose?: string }>;
     assert.ok(iconSizes.some((icon) => icon.sizes === "192x192"));
     assert.ok(iconSizes.some((icon) => icon.sizes === "512x512"));
     assert.ok(iconSizes.some((icon) => icon.purpose === "maskable"));
@@ -3479,13 +3255,20 @@ async function main(): Promise<void> {
       fullPage: false,
     });
     await openSettings("data");
+    await page.getByTestId("data-privacy-card").waitFor();
+    await page.getByTestId("memory-manage-open").click();
     await page.getByTestId("memory-create-form").waitFor();
     await page.waitForTimeout(150);
     await assertNoOverflow("mobile Memory");
     await closeSettingsIfOpen();
     await page.getByTestId("mobile-bottom-nav").waitFor();
-    await page.setViewportSize({ width: 1440, height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900) });
-    log("mobile viewport bottom capsule navigation, settings and core views stay responsive without horizontal overflow");
+    await page.setViewportSize({
+      width: 1440,
+      height: Number(process.env.MUSE_E2E_VIEWPORT_HEIGHT ?? 900),
+    });
+    log(
+      "mobile viewport bottom capsule navigation, settings and core views stay responsive without horizontal overflow",
+    );
 
     await navTo("nav-settings");
     await page.getByTestId("passkey-settings-panel").waitFor();
@@ -3499,9 +3282,7 @@ async function main(): Promise<void> {
         ?.textContent?.includes("0 registered"),
     );
     await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="passkey-notice"]')
-        ?.textContent?.includes("removed"),
+      document.querySelector('[data-testid="passkey-notice"]')?.textContent?.includes("removed"),
     );
     const availabilityAfterDelete = await context.request.get(
       `${baseUrl}/api/auth/passkeys/availability`,
@@ -3557,7 +3338,7 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () => document.documentElement.getAttribute("data-accent") === "blue",
     );
-    assert.equal(await page.locator('[data-testid^="accent-"]').count(), 6);
+    assert.equal(await page.locator('[data-testid^="accent-"]').count(), 8);
 
     await openSettings("browser");
     await page.getByTestId("settings-browser-panel").waitFor();
@@ -3589,41 +3370,80 @@ async function main(): Promise<void> {
     await page.getByTestId("notifications-panel").waitFor();
     await page.getByTestId("routines-view").waitFor();
     await openSettings("data");
-    await page.getByTestId("memory-create-form").waitFor();
+    await page.getByTestId("data-privacy-card").waitFor();
+    await page.getByTestId("data-memory-card").waitFor();
+    await page.getByTestId("data-export-card").waitFor();
+    await page.getByTestId("data-reset-card").waitFor();
+    await page.getByTestId("sandbox-reset-toggle").click();
     await page.getByTestId("sandbox-reset-panel").waitFor();
     await closeSettingsIfOpen();
-    log("Ticket 19 settings modal exposes all eight sections, 3-state theme, six accents and the 5-item browser matrix");
+    log(
+      "Ticket 19 settings modal exposes all eight sections, 3-state theme, eight accents and the 5-item browser matrix",
+    );
 
     await openAssistantTab(2);
     await page.getByTestId("identity-soul-card").waitFor();
     await page.getByTestId("identity-memory-card").waitFor();
     assert.match(
       (await page.getByTestId("identity-soul-card").getAttribute("class")) ?? "",
-      /aspect-\[3\/4\]/,
+      /aspect-square/,
     );
     assert.match(
       (await page.getByTestId("identity-memory-card").getAttribute("class")) ?? "",
-      /aspect-\[3\/4\]/,
+      /aspect-square/,
     );
+    const identityLayout = await page.evaluate(() => {
+      const grid = document
+        .querySelector('[data-testid="identity-gradient-grid"]')
+        ?.getBoundingClientRect();
+      const soul = document
+        .querySelector('[data-testid="identity-soul-card"]')
+        ?.getBoundingClientRect();
+      const memory = document
+        .querySelector('[data-testid="identity-memory-card"]')
+        ?.getBoundingClientRect();
+      const drawer = document
+        .querySelector('[data-testid="assistant-drawer"]')
+        ?.getBoundingClientRect();
+      return { grid, soul, memory, drawer };
+    });
+    assert.ok(
+      identityLayout.grid && identityLayout.soul && identityLayout.memory && identityLayout.drawer,
+    );
+    assert.ok(
+      Math.abs(identityLayout.drawer.width - 360) <= 2,
+      `right status drawer should be 360px wide, got ${identityLayout.drawer.width}`,
+    );
+    assert.ok(identityLayout.soul.left >= identityLayout.grid.left - 0.5);
+    assert.ok(identityLayout.memory.right <= identityLayout.grid.right + 0.5);
+    assert.ok(Math.abs(identityLayout.soul.width - identityLayout.memory.width) <= 1);
     await page.screenshot({
       path: path.join(verifyDir, "v12-drawer-identity.png"),
       fullPage: false,
     });
     await page.getByTestId("identity-soul-card").click();
-    await page.getByTestId("soul-editor").waitFor();
-    await page.getByTestId("soul-editor-textarea").fill("# E2E SOUL\nBe concise and kind.");
-    await page.getByTestId("soul-editor-save").click();
-    await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="soul-editor-notice"]')
-        ?.textContent?.includes("SOUL saved"),
+    await page.getByTestId("document-editor").waitFor();
+    assert.equal(await page.getByTestId("document-title").innerText(), "SOUL.md");
+    const soulContent = page.getByTestId("document-editor-content");
+    await soulContent.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("# E2E SOUL\nBe concise and kind.");
+    await page.getByTestId("document-save-button").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="document-save-status"]')
+          ?.textContent?.includes("已保存"),
+      undefined,
+      { timeout: 10_000 },
     );
     const soulResponse = await page.request.get(`${baseUrl}/api/assistant/soul`);
     assert.equal(soulResponse.status(), 200);
     assert.match(await soulResponse.text(), /E2E SOUL/);
-    await page.getByTestId("soul-editor-close").click();
-    await closeAssistant();
-    log("Identity tab renders SOUL and Memory gradient cards and persists SOUL markdown to the Control Plane");
+    await page.getByTestId("document-close").click();
+    log(
+      "Identity tab renders SOUL and Memory gradient cards and persists SOUL markdown to the Control Plane",
+    );
 
     await page.getByTestId("rail-goals").click();
     await page.getByTestId("goals-view").waitFor();
@@ -3647,7 +3467,9 @@ async function main(): Promise<void> {
     await page.getByTestId("goal-category-select").selectOption("health");
     await page.getByTestId("goal-checkin-input").fill("0 9 * * 1");
     await page.getByTestId("goal-submit").click();
-    const createdGoal = page.locator('[data-testid="goal-item"]').filter({ hasText: "E2E Running" });
+    const createdGoal = page
+      .locator('[data-testid="goal-item"]')
+      .filter({ hasText: "E2E Running" });
     await createdGoal.waitFor();
     assert.equal(await createdGoal.getAttribute("data-kind"), "tracking");
     assert.equal(
@@ -3661,18 +3483,24 @@ async function main(): Promise<void> {
     const goalsResponse = await page.request.get(`${baseUrl}/api/goals`);
     assert.equal(goalsResponse.status(), 200);
     assert.match(await goalsResponse.text(), /E2E Running/);
-    await createdGoal.getByTestId("goal-delete").click();
+    await createdGoal.getByTestId("goal-more").click();
+    await page.getByTestId("goal-menu-delete").click();
     await createdGoal.waitFor({ state: "detached" });
     await page.getByTestId("goal-category-finance").click();
-    await page.getByTestId("goal-create-form").waitFor();
-    assert.equal(await page.getByTestId("goal-category-select").inputValue(), "finance");
-    await page.getByTestId("goal-cancel").click();
-    log("Goals creates a Tracking item with check-in cron, lists it in Tracking and deletes it; quick categories prefill the form");
+    await page.getByTestId("goal-quick-start-dialog").waitFor();
+    await page.getByTestId("goal-quick-title-input").waitFor();
+    await page.getByTestId("goal-quick-advanced-toggle").click();
+    await page.getByTestId("goal-quick-cron-input").waitFor();
+    await page.getByTestId("goal-quick-cancel").click();
+    await page.getByTestId("goal-quick-start-dialog").waitFor({ state: "detached" });
+    log(
+      "Goals creates a Tracking item with check-in cron, lists it in Tracking and deletes it; quick categories open the quick-start dialog",
+    );
 
     await page.getByTestId("rail-ideas").click();
     await page.getByTestId("ideas-view").waitFor();
     await page.waitForTimeout(350);
-    assert.ok((await page.getByTestId("idea-card").count()) >= 8);
+    assert.ok((await page.getByTestId("idea-card").count()) >= 7);
     await page.screenshot({
       path: path.join(verifyDir, "v12-ideas.png"),
       fullPage: false,
@@ -3680,21 +3508,22 @@ async function main(): Promise<void> {
     await page.getByTestId("rail-feed").click();
     await page.getByTestId("feed-view").waitFor();
     await page.waitForTimeout(350);
-    await page.getByTestId("feed-prompt-card").waitFor();
-    await page.getByTestId("feed-prompt-edit").click();
-    await page.getByTestId("feed-prompt-input").fill("Highlight my goals and schedule each morning.");
+    await page.getByTestId("feed-guidance-open").click();
+    await page.getByTestId("feed-guidance-dialog").waitFor();
+    await page
+      .getByTestId("feed-prompt-input")
+      .fill("Highlight my goals and schedule each morning.");
     await page.getByTestId("feed-prompt-save").click();
-    await page.waitForFunction(() =>
-      document
-        .querySelector('[data-testid="feed-prompt-card"]')
-        ?.textContent?.includes("Highlight my goals"),
-    );
-    await page.getByTestId("feed-prompt-gotit").click();
+    await page.getByTestId("feed-guidance-dialog").waitFor({ state: "detached" });
+    const feedSettingsResponse = await page.request.get(`${baseUrl}/api/feed/settings`);
+    assert.match(await feedSettingsResponse.text(), /Highlight my goals/);
     await page.screenshot({
       path: path.join(verifyDir, "v12-feed.png"),
       fullPage: false,
     });
-    log("Ideas renders grouped one-click cards and Feed edits and persists its prompt instructions");
+    log(
+      "Ideas renders grouped one-click cards and Feed edits and persists its prompt instructions",
+    );
 
     await page.getByTestId("rail-library").click();
     await page.getByTestId("library-view").waitFor();
@@ -3717,17 +3546,14 @@ async function main(): Promise<void> {
     await closeSettingsIfOpen();
     await page.keyboard.press("Control+j");
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主对话",
+      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主聊天",
     );
     await page.getByTestId("chat-messages").waitFor();
 
     // Approval history in the Shield tab of the right Status Drawer
     await openAssistantTab(1);
     await page.getByTestId("approval-history-item").first().waitFor({ timeout: 15_000 });
-    assert.match(
-      await page.getByTestId("assistant-sentinel-panel").innerText(),
-      /批准记录/,
-    );
+    assert.match(await page.getByTestId("assistant-sentinel-panel").innerText(), /批准记录/);
     const alwaysApproval = page.locator(
       '[data-testid="approval-history-item"][data-decision="approved_always"]',
     );
@@ -3741,8 +3567,14 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       (id) =>
         document
-          .querySelector(`[data-testid="approval-history-item"][data-approval-id="${id}"] [data-testid="approval-history-details"]`)
-          ?.textContent?.includes("send_email") ?? false,
+          .querySelector(
+            `[data-testid="approval-history-item"][data-approval-id="${id}"] [data-testid="approval-history-details"]`,
+          )
+          ?.textContent && /save_note|mcp:/.test(
+            document.querySelector(
+              `[data-testid="approval-history-item"][data-approval-id="${id}"] [data-testid="approval-history-details"]`,
+            )?.textContent ?? "",
+          ),
       alwaysApprovalId,
     );
     await page.waitForTimeout(250);
@@ -3765,9 +3597,7 @@ async function main(): Promise<void> {
     const revokedPayload = (await approvalsAfterRevoke.json()) as {
       approvals: Array<{ id: string; policyRevoked: boolean }>;
     };
-    const revokedItem = revokedPayload.approvals.find(
-      (item) => item.id === alwaysApprovalId,
-    );
+    const revokedItem = revokedPayload.approvals.find((item) => item.id === alwaysApprovalId);
     assert.equal(revokedItem?.policyRevoked, true, "Revoke removes the persistent allow Policy");
     log("Shield drawer lists 批准记录 history with expandable details and one-click 撤销");
     await closeAssistant();
@@ -3776,9 +3606,7 @@ async function main(): Promise<void> {
     await openSidebar();
     const existingThreadIds = await page
       .locator('[data-testid="side-chat-item"]')
-      .evaluateAll((items) =>
-        items.map((item) => item.getAttribute("data-thread-id") ?? ""),
-      );
+      .evaluateAll((items) => items.map((item) => item.getAttribute("data-thread-id") ?? ""));
     await page.getByTestId("new-side-chat").click();
     await page.waitForFunction(
       (ids) =>
@@ -3798,9 +3626,7 @@ async function main(): Promise<void> {
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("Echo: 东京五日游行程怎么安排"),
       undefined,
       { timeout: 15_000 },
@@ -3818,7 +3644,7 @@ async function main(): Promise<void> {
     );
     assert.match(
       await autoTitleItem.getByTestId("side-chat-relative-time").innerText(),
-      /\d+[mhd]/,
+      /\d+(分钟|小时|天|[mhd])/,
     );
     await autoTitleItem.click({ button: "right" });
     await page.getByTestId("floating-menu").waitFor();
@@ -3839,16 +3665,13 @@ async function main(): Promise<void> {
           ?.getAttribute("data-pinned") === "true",
       autoTitleThreadId,
     );
-    assert.equal(
-      await autoTitleItem.getByTestId("side-chat-pinned-icon").count(),
-      1,
-    );
+    assert.equal(await autoTitleItem.getByTestId("side-chat-pinned-icon").count(), 1);
     await autoTitleItem.hover();
     await autoTitleItem.getByTestId("side-chat-more").click();
     await page.getByTestId("side-chat-menu-delete").click();
+    await page.getByTestId("confirm-dialog-confirm").click();
     await page.waitForFunction(
-      (id) =>
-        !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
+      (id) => !document.querySelector(`[data-testid="side-chat-item"][data-thread-id="${id}"]`),
       autoTitleThreadId,
     );
     // Leave one readable Side Chat in the sidebar for the final visual captures
@@ -3863,8 +3686,7 @@ async function main(): Promise<void> {
     const persistentSideId = await page.evaluate(
       (ids) => {
         const item = [...document.querySelectorAll('[data-testid="side-chat-item"]')].find(
-          (candidate) =>
-            !ids.includes(candidate.getAttribute("data-thread-id") ?? ""),
+          (candidate) => !ids.includes(candidate.getAttribute("data-thread-id") ?? ""),
         );
         return item?.getAttribute("data-thread-id") ?? null;
       },
@@ -3885,7 +3707,9 @@ async function main(): Promise<void> {
           ?.textContent?.includes("NodeSeek 每日签到") ?? false,
       persistentSideId,
     );
-    log("Side Chats auto-name from the first message, show relative time and expose right-click / hover context menus");
+    log(
+      "Side Chats auto-name from the first message, show relative time and expose right-click / hover context menus",
+    );
     await page.keyboard.press("Control+j");
     await page.waitForTimeout(200);
 
@@ -3908,16 +3732,13 @@ async function main(): Promise<void> {
       path.join(sandboxWorkspace, "archive.bin"),
       Buffer.from([0, 0, 1, 2, 3, 255, 254, 0, 64]),
     );
-    const seedHeartbeat = await page.request.put(
-      `${baseUrl}/api/system-files/content`,
-      {
-        data: {
-          path: "HEARTBEAT.md",
-          content:
-            "# HEARTBEAT.md\n\nRecurring checks for your heartbeat worker. Add one per line, and the next tick picks them up.\n",
-        },
+    const seedHeartbeat = await page.request.put(`${baseUrl}/api/system-files/content`, {
+      data: {
+        path: "HEARTBEAT.md",
+        content:
+          "# HEARTBEAT.md\n\nRecurring checks for your heartbeat worker. Add one per line, and the next tick picks them up.\n",
       },
-    );
+    });
     assert.equal(seedHeartbeat.status(), 200);
     await page.getByTestId("rail-library").click();
     await page.getByTestId("library-view").waitFor();
@@ -3927,19 +3748,14 @@ async function main(): Promise<void> {
     await page
       .locator('[data-testid="system-file-row"][data-path="HEARTBEAT.md"]')
       .waitFor({ timeout: 15_000 });
-    await page
-      .locator('[data-testid="system-file-row"][data-path="baidu_home.png"]')
-      .waitFor();
+    await page.locator('[data-testid="system-file-row"][data-path="baidu_home.png"]').waitFor();
     assert.equal(
-      await page.locator('[data-testid="system-file-row"][data-kind="directory"]').count() >= 5,
+      (await page.locator('[data-testid="system-file-row"][data-kind="directory"]').count()) >= 5,
       true,
       "System Files table lists workspace folders",
     );
     assert.equal(
-      await page
-        .locator('[data-testid="system-file-row"]')
-        .first()
-        .getAttribute("data-kind"),
+      await page.locator('[data-testid="system-file-row"]').first().getAttribute("data-kind"),
       "directory",
       "folders sort before files in the System Files table",
     );
@@ -3969,13 +3785,10 @@ async function main(): Promise<void> {
     await page.getByTestId("sidebar-close").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="sidebar"]')
-          ?.getAttribute("data-collapsed") === "true",
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        "true",
     );
-    await page
-      .locator('[data-testid="system-file-row"][data-path="HEARTBEAT.md"]')
-      .click();
+    await page.locator('[data-testid="system-file-row"][data-path="HEARTBEAT.md"]').click();
     await page.getByTestId("document-editor").waitFor();
     await page.getByTestId("document-editor-content").waitFor();
     const editorText = await page.getByTestId("document-editor").innerText();
@@ -4022,9 +3835,7 @@ async function main(): Promise<void> {
     await page.getByTestId("document-back").click();
     await page.getByTestId("system-files-browser").waitFor();
 
-    await page
-      .locator('[data-testid="system-file-row"][data-path="baidu_home.png"]')
-      .click();
+    await page.locator('[data-testid="system-file-row"][data-path="baidu_home.png"]').click();
     await page.getByTestId("system-file-image").waitFor();
     const imageInfo = await page.getByTestId("system-file-image").evaluate((img) => {
       const element = img as HTMLImageElement;
@@ -4037,7 +3848,9 @@ async function main(): Promise<void> {
     assert.match(imageInfo.src, /\/api\/sandbox\/files\/raw/);
     await page.waitForFunction(
       () => {
-        const img = document.querySelector('[data-testid="system-file-image"]') as HTMLImageElement | null;
+        const img = document.querySelector(
+          '[data-testid="system-file-image"]',
+        ) as HTMLImageElement | null;
         return Boolean(img && img.complete && img.naturalWidth > 0);
       },
       undefined,
@@ -4046,9 +3859,7 @@ async function main(): Promise<void> {
     await page.getByTestId("system-file-binary-back").click();
     await page.getByTestId("system-files-browser").waitFor();
 
-    await page
-      .locator('[data-testid="system-file-row"][data-path="archive.bin"]')
-      .click();
+    await page.locator('[data-testid="system-file-row"][data-path="archive.bin"]').click();
     await page.getByTestId("system-file-binary").waitFor();
     const binaryText = await page.getByTestId("system-file-binary").innerText();
     assert.match(binaryText, /application\/octet-stream/);
@@ -4056,7 +3867,9 @@ async function main(): Promise<void> {
     await page.getByTestId("system-file-binary-download").waitFor();
     await page.getByTestId("system-file-binary-back").click();
     await page.getByTestId("system-files-browser").waitFor();
-    log("Library System Files shows a full-width table, inline Markdown editor with ⌘S save, crisp raw images and binary metadata");
+    log(
+      "Library System Files shows a full-width table, inline Markdown editor with ⌘S save, crisp raw images and binary metadata",
+    );
     await page.keyboard.press("Control+j");
     await page.waitForTimeout(250);
 
@@ -4066,18 +3879,27 @@ async function main(): Promise<void> {
     await page.getByTestId("chat-composer").fill("Publish a Library demo artifact");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
-      (before) =>
-        document.querySelectorAll('[data-testid="chat-artifact-card"]').length > before,
+      (before) => document.querySelectorAll('[data-testid="chat-artifact-card"]').length > before,
       artifactsBefore,
       { timeout: 20_000 },
     );
-    assert.equal(await page.getByTestId("chat-artifacts").count(), 0, "artifacts are no longer pinned at the bottom");
+    assert.equal(
+      await page.getByTestId("chat-artifacts").count(),
+      0,
+      "artifacts are no longer pinned at the bottom",
+    );
     assert.ok(
-      (await page.locator('[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]').count()) >= 1,
+      (await page
+        .locator(
+          '[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]',
+        )
+        .count()) >= 1,
       "Artifact cards render inline beneath their owning assistant message",
     );
     const inlineArtifact = page
-      .locator('[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]')
+      .locator(
+        '[data-testid="chat-message"] [data-testid="message-artifacts"] [data-testid="chat-artifact-card"]',
+      )
       .last();
     await inlineArtifact.click({ button: "right" });
     await page.getByTestId("floating-menu").waitFor();
@@ -4091,22 +3913,26 @@ async function main(): Promise<void> {
     });
     await page.keyboard.press("Escape");
     await page.getByTestId("floating-menu").waitFor({ state: "detached" });
-    log("Artifacts are grouped by runId beneath the producing assistant message with preview/download/delete context menus");
+    log(
+      "Artifacts are grouped by runId beneath the producing assistant message with preview/download/delete context menus",
+    );
 
     // Task Detail modal shows real reasoning / decision output and hides empty model turns by default
     await page.getByTestId("chat-composer").fill("reasoning detail check");
     await page.getByTestId("send-message").click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed" &&
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
         document.body.innerText.includes("已核对：等待开奖结果。"),
       undefined,
       { timeout: 15_000 },
     );
     await openAssistantTab(0);
-    await page.getByTestId("activity-card").filter({ hasText: "reasoning detail check" }).first().click();
+    await page
+      .getByTestId("activity-card")
+      .filter({ hasText: "reasoning detail check" })
+      .first()
+      .click();
     await page.getByTestId("task-detail-modal").waitFor({ timeout: 15_000 });
     await page.getByTestId("task-timeline-step").first().click();
     await page.getByTestId("task-step-reasoning").waitFor({ timeout: 10_000 });
@@ -4135,10 +3961,7 @@ async function main(): Promise<void> {
       () =>
         [...document.querySelectorAll('[data-testid="chat-message"][data-role="owner"]')].some(
           (message) => message.textContent?.includes("empty model turn"),
-        ) &&
-        document
-          .querySelector('[data-testid="run-status"]')
-          ?.getAttribute("data-status") === "completed",
+        ) && !document.querySelector('[data-testid="composer-stop-run"]'),
       undefined,
       { timeout: 15_000 },
     );
@@ -4162,13 +3985,17 @@ async function main(): Promise<void> {
     await page.getByTestId("task-modal-close").click();
     await page.getByTestId("task-detail-modal").waitFor({ state: "detached" });
     await closeAssistant();
-    log("Task Detail modal renders reasoning and decision output, hiding empty internal model turns behind a toggle");
+    log(
+      "Task Detail modal renders reasoning and decision output, hiding empty internal model turns behind a toggle",
+    );
 
     // Final ticket 21 visual captures with populated chat, drawer closed/open reflow
     await page.keyboard.press("Control+j");
     await openSidebar();
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") === "online",
+      () =>
+        document.querySelector('[data-testid="connection-status"]')?.getAttribute("data-state") ===
+        "online",
     );
     await page.evaluate(() => {
       const scroller = document.querySelector('[data-testid="main-scroll"]');
@@ -4192,6 +4019,286 @@ async function main(): Promise<void> {
     });
     await closeAssistant();
 
+    // --- Ticket 25: GFM markdown, white-on-blue button contrast, Chinese settings/search, Space preview and realtime built-ins ---
+    await page.keyboard.press("Control+j");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主聊天",
+    );
+    await page.getByTestId("chat-messages").waitFor();
+    await page.getByTestId("chat-composer").fill("E2E GFM markdown table");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        [...document.querySelectorAll('[data-testid="chat-message"][data-role="assistant"]')].some(
+          (node) =>
+            node.querySelector('[data-testid="markdown-table"]') &&
+            node.textContent?.includes("以后都用中文回复你。"),
+        ),
+      undefined,
+      { timeout: 20_000 },
+    );
+    const gfmBubble = page
+      .locator('[data-testid="chat-message"][data-role="assistant"]')
+      .filter({ has: page.locator('[data-testid="markdown-table"]') })
+      .last();
+    assert.equal(
+      await gfmBubble.locator('table[data-testid="markdown-table"] tbody tr').count(),
+      2,
+    );
+    const strongTexts = await gfmBubble.locator("strong").allInnerTexts();
+    assert.ok(strongTexts.includes("以后都用中文回复你。"));
+    assert.ok(strongTexts.includes("Routine (定时任务)"));
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-10-gfm-markdown.png"),
+      fullPage: false,
+    });
+    log("Ticket 25: chat renders GFM tables and CJK bold markdown");
+
+    // Create a Space artifact through the built-in create_space tool and verify sandboxed iframe previews
+    await page.getByTestId("chat-composer").fill("E2E space artifact");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        document.body.innerText.includes("已创建 E2E Space 空间并发布到产物库。"),
+      undefined,
+      { timeout: 20_000 },
+    );
+    await page.getByTestId("rail-library").click();
+    await page.getByTestId("library-view").waitFor();
+    await openSidebar();
+    await page.getByTestId("library-filter-web").click();
+    const spaceCard = page
+      .locator('[data-testid="library-artifact-card"]')
+      .filter({ hasText: "E2E Space" })
+      .first();
+    await spaceCard.waitFor({ timeout: 15_000 });
+    const cardFrame = spaceCard.getByTestId("library-artifact-card-iframe");
+    await cardFrame.waitFor();
+    assert.equal(await cardFrame.getAttribute("sandbox"), "allow-scripts");
+    await page.waitForFunction(
+      () => {
+        const card = [...document.querySelectorAll('[data-testid="library-artifact-card"]')].find(
+          (candidate) => candidate.textContent?.includes("E2E Space"),
+        );
+        return (
+          card
+            ?.querySelector('[data-testid="library-artifact-card-iframe"]')
+            ?.getAttribute("srcdoc")
+            ?.includes("E2E Space") ?? false
+        );
+      },
+      undefined,
+      { timeout: 10_000 },
+    );
+    await spaceCard.getByTestId("library-artifact-card-open").click();
+    await page.getByTestId("artifact-preview-modal").waitFor();
+    const previewFrame = page.getByTestId("artifact-preview-html");
+    await previewFrame.waitFor();
+    assert.equal(await previewFrame.getAttribute("sandbox"), "allow-scripts");
+    assert.match((await previewFrame.getAttribute("srcdoc")) ?? "", /E2E Space/);
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-11-space-preview.png"),
+      fullPage: false,
+    });
+    await page.getByTestId("artifact-preview-close").click();
+    await page.getByTestId("artifact-preview-modal").waitFor({ state: "detached" });
+    log("Ticket 25: Space artifacts publish with sandboxed iframe previews in Library and modal");
+
+    // Settings: white-on-blue sm primary button, live search config, Chinese tabs without English leftovers
+    await openSettings("general");
+    await page.getByTestId("search-settings-card").waitFor();
+    const searchButtonStyle = await page.getByTestId("search-settings-save").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { color: style.color, backgroundColor: style.backgroundColor };
+    });
+    assert.equal(searchButtonStyle.color, "rgb(255, 255, 255)");
+    assert.equal(searchButtonStyle.backgroundColor, "rgb(0, 90, 191)");
+    await page.getByTestId("search-provider").selectOption("tavily");
+    await page.getByTestId("search-api-key").fill("tvly-e2e-secret-1234");
+    await page.getByTestId("search-settings-save").click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="search-settings-notice"]')
+          ?.textContent?.includes("搜索设置已保存") ?? false,
+      undefined,
+      { timeout: 10_000 },
+    );
+    const searchSettingsResponse = await page.request.get(`${baseUrl}/api/settings/search`);
+    const searchSettingsJson = (await searchSettingsResponse.json()) as {
+      provider: string;
+      keys: { tavily: { configured: boolean } };
+    };
+    assert.equal(searchSettingsJson.provider, "tavily");
+    assert.equal(searchSettingsJson.keys.tavily.configured, true);
+    await page.getByTestId("search-provider").selectOption("duckduckgo");
+    await page.getByTestId("search-settings-save").click();
+    await page.waitForTimeout(200);
+    for (const [tab, expected, forbidden] of [
+      ["devices", "当前已登录此自托管", "Devices currently signed in"],
+      ["wallet", "无需支付方式", "Payment methods are not required"],
+      ["help", "用于运行和排查", "Resources for running"],
+      ["legal", "回复由 AI 生成", "Replies are generated by AI"],
+    ] as const) {
+      await page.getByTestId(`settings-nav-${tab}`).click();
+      await page.waitForFunction(
+        (text) =>
+          document.querySelector('[data-testid="settings-modal"]')?.textContent?.includes(text) ??
+          false,
+        expected,
+      );
+      const modalText = await page.getByTestId("settings-modal").innerText();
+      assert.ok(modalText.includes(expected), `${tab} tab should be Chinese`);
+      assert.ok(!modalText.includes(forbidden), `${tab} tab must not contain English leftovers`);
+    }
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-12-settings-legal-zh.png"),
+      fullPage: false,
+    });
+    await closeSettingsIfOpen();
+    log(
+      "Ticket 25: search settings save, sm primary buttons keep white-on-blue contrast and Chinese settings tabs have zero English leftovers",
+    );
+
+    // Realtime WebSocket refreshes without page reload for thread.created, memory.updated, goal.* and feed.*
+    await page.keyboard.press("Control+j");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主聊天",
+    );
+    await openSidebar();
+    await page.getByTestId("chat-composer").fill("请执行内置工具实时检查 E2E-SIDE");
+    await page.getByTestId("send-message").click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('[data-testid="composer-stop-run"]') &&
+        [...document.querySelectorAll('[data-testid="side-chat-item"]')].some((item) =>
+          item.textContent?.includes("E2E-SIDE"),
+        ),
+      undefined,
+      { timeout: 20_000 },
+    );
+
+    await openSettings("data");
+    await page.getByTestId("memory-manage-open").click();
+    await page.getByTestId("memory-create-form").waitFor();
+    const memoryRun = await page.request.post(`${baseUrl}/api/threads/main/messages`, {
+      data: { content: "请执行内置工具实时检查 E2E-MEM" },
+    });
+    assert.ok(memoryRun.ok(), `memory realtime run failed: ${memoryRun.status()}`);
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="memory-card"]')].some((card) =>
+          card.textContent?.includes("E2E-MEM"),
+        ),
+      undefined,
+      { timeout: 20_000 },
+    );
+    await page.waitForFunction(
+      async (tag) => {
+        const response = await fetch("/api/threads/main", {
+          credentials: "same-origin",
+        });
+        if (!response.ok) return false;
+        const data = (await response.json()) as {
+          messages?: Array<{ role?: string; content?: string }>;
+        };
+        return (
+          data.messages?.some(
+            (message) =>
+              message.role === "assistant" &&
+              message.content?.includes(`已完成内置工具实时检查 ${tag}`),
+          ) ?? false
+        );
+      },
+      "E2E-MEM",
+      { timeout: 20_000 },
+    );
+    await closeSettingsIfOpen();
+
+    await page.getByTestId("rail-goals").click();
+    await page.getByTestId("goals-view").waitFor();
+    await page.getByTestId("goals-tracking-section").waitFor();
+    const goalRun = await page.request.post(`${baseUrl}/api/threads/main/messages`, {
+      data: { content: "请执行内置工具实时检查 E2E-GOAL" },
+    });
+    assert.ok(goalRun.ok(), `goal realtime run failed: ${goalRun.status()}`);
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="goal-item"]')].some((item) =>
+          item.textContent?.includes("E2E-GOAL"),
+        ),
+      undefined,
+      { timeout: 20_000 },
+    );
+    await page.waitForFunction(
+      async (tag) => {
+        const response = await fetch("/api/threads/main", {
+          credentials: "same-origin",
+        });
+        if (!response.ok) return false;
+        const data = (await response.json()) as {
+          messages?: Array<{ role?: string; content?: string }>;
+        };
+        return (
+          data.messages?.some(
+            (message) =>
+              message.role === "assistant" &&
+              message.content?.includes(`已完成内置工具实时检查 ${tag}`),
+          ) ?? false
+        );
+      },
+      "E2E-GOAL",
+      { timeout: 20_000 },
+    );
+
+    await page.getByTestId("rail-feed").click();
+    await page.getByTestId("feed-view").waitFor();
+    const feedRun = await page.request.post(`${baseUrl}/api/threads/main/messages`, {
+      data: { content: "请执行内置工具实时检查 E2E-FEED" },
+    });
+    assert.ok(feedRun.ok(), `feed realtime run failed: ${feedRun.status()}`);
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="feed-card"]')].some((card) =>
+          card.textContent?.includes("E2E-FEED"),
+        ) && document.querySelectorAll('[data-testid="feed-empty-post"]').length === 0,
+      undefined,
+      { timeout: 20_000 },
+    );
+    await page.waitForFunction(
+      async (tag) => {
+        const response = await fetch("/api/threads/main", {
+          credentials: "same-origin",
+        });
+        if (!response.ok) return false;
+        const data = (await response.json()) as {
+          messages?: Array<{ role?: string; content?: string }>;
+        };
+        return (
+          data.messages?.some(
+            (message) =>
+              message.role === "assistant" &&
+              message.content?.includes(`已完成内置工具实时检查 ${tag}`),
+          ) ?? false
+        );
+      },
+      "E2E-FEED",
+      { timeout: 20_000 },
+    );
+    await page.screenshot({
+      path: path.join(verifyDirV13, "v13-13-realtime-feed.png"),
+      fullPage: false,
+    });
+    log(
+      "Ticket 25: thread.created, memory.updated, goal.* and feed.* refresh the UI in realtime over WebSocket",
+    );
+
+    await page.keyboard.press("Control+j");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="view-title"]')?.textContent === "主聊天",
+    );
     await openSettings("general");
     await page.getByTestId("settings-language-en").click();
     await page.waitForFunction(() => document.documentElement.lang === "en");
@@ -4199,18 +4306,63 @@ async function main(): Promise<void> {
 
     await page.keyboard.press("Control+k");
     await page.getByTestId("command-palette").waitFor();
-    await page.getByTestId("command-palette-input").fill("E2E");
+    await page.locator('[data-testid="command-palette-result"]').first().waitFor();
+    assert.ok(
+      (await page.locator('[data-testid="command-palette-result"]').count()) >= 1,
+      "empty palette query should list recent chats",
+    );
+    const paletteInput = page.getByTestId("command-palette-input");
+    await paletteInput.fill("E2E");
     await page.waitForTimeout(150);
     await page.screenshot({
       path: path.join(verifyDir, "v12-command-palette.png"),
       fullPage: false,
     });
+    await paletteInput.fill("HEARTBEAT");
+    const heartbeatResult = page
+      .locator('[data-testid="command-palette-result"][data-kind="system_file"]')
+      .first();
+    await heartbeatResult.waitFor();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Enter");
+    await page.getByTestId("command-palette").waitFor({ state: "detached" });
+    await page.getByTestId("document-editor").waitFor();
+    assert.equal(await page.getByTestId("document-title").innerText(), "HEARTBEAT.md");
+    await page.getByTestId("document-back").click();
+    await page.getByTestId("system-files-browser").waitFor();
+    await page.keyboard.press("Control+k");
+    await page.getByTestId("command-palette").waitFor();
+    await page.getByTestId("command-palette-input").fill("no-such-result-xyz");
+    await page.getByTestId("command-palette-empty").waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("command-palette").waitFor();
     await page.keyboard.press("Escape");
     await page.getByTestId("command-palette").waitFor({ state: "detached" });
     await page.keyboard.press("Control+/");
     await page.getByTestId("shortcuts-modal").waitFor();
+    const shortcutsText = await page.getByTestId("shortcuts-modal").innerText();
+    assert.match(shortcutsText, /⌘B/);
+    assert.ok(!/Media|Space|⌘A/.test(shortcutsText), "shortcuts modal must only list real shortcuts");
     await page.getByTestId("shortcuts-close").click();
     await page.getByTestId("shortcuts-modal").waitFor({ state: "detached" });
+    const sidebarBeforeShortcut = await page
+      .getByTestId("sidebar")
+      .getAttribute("data-collapsed");
+    await page.keyboard.press("Control+b");
+    await page.waitForFunction(
+      (previous) =>
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") !==
+        previous,
+      sidebarBeforeShortcut,
+    );
+    await page.keyboard.press("Control+b");
+    await page.waitForFunction(
+      (previous) =>
+        document.querySelector('[data-testid="sidebar"]')?.getAttribute("data-collapsed") ===
+        previous,
+      sidebarBeforeShortcut,
+    );
     await page.keyboard.press("Control+j");
     await page.waitForFunction(
       () => document.querySelector('[data-testid="view-title"]')?.textContent === "Main Chat",
@@ -4219,7 +4371,51 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () => document.activeElement?.getAttribute("data-testid") === "chat-composer",
     );
-    log("Cmd+K command palette, shortcuts modal, Cmd+J and Shift+Esc work globally");
+    log("Cmd+K command palette, shortcuts modal, Cmd+B, Cmd+J and Shift+Esc work globally");
+
+    const paletteGoal = await page.request.post(`${baseUrl}/api/goals`, {
+      data: { title: "E2E Palette Goal", description: "Palette routing goal", kind: "goal" },
+    });
+    assert.ok(paletteGoal.ok(), `palette goal seed failed: ${paletteGoal.status()}`);
+    const paletteMemory = await page.request.post(`${baseUrl}/api/memories`, {
+      data: { content: "E2E Palette Memory", category: "fact" },
+    });
+    assert.ok(paletteMemory.ok(), `palette memory seed failed: ${paletteMemory.status()}`);
+    await page.keyboard.press("Control+k");
+    await page.getByTestId("command-palette").waitFor();
+    const paletteInputGoal = page.getByTestId("command-palette-input");
+    await paletteInputGoal.fill("E2E Palette Goal");
+    await page
+      .locator('[data-testid="command-palette-result"][data-kind="goal"]')
+      .first()
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("command-palette").waitFor({ state: "detached" });
+    await page.getByTestId("goals-view").waitFor();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="goal-item"]')].some((item) =>
+          item.textContent?.includes("E2E Palette Goal"),
+        ),
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.keyboard.press("Control+k");
+    await page.getByTestId("command-palette").waitFor();
+    const paletteInputMemory = page.getByTestId("command-palette-input");
+    await paletteInputMemory.fill("E2E Palette Memory");
+    await page
+      .locator('[data-testid="command-palette-result"][data-kind="memory"]')
+      .first()
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("command-palette").waitFor({ state: "detached" });
+    await page.getByTestId("memory-manager-dialog").waitFor();
+    await page.getByTestId("memory-create-form").waitFor();
+    await page.getByTestId("memory-manager-close").click();
+    await page.getByTestId("memory-manager-dialog").waitFor({ state: "detached" });
+    await closeSettingsIfOpen();
+    log("Ticket 34 command palette routes Goals and Memory directly to their live views");
 
     await page.getByTestId("rail-ideas").click();
     await page.getByTestId("ideas-view").waitFor();
@@ -4228,12 +4424,173 @@ async function main(): Promise<void> {
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll('[data-testid="chat-message"][data-role="owner"]')].some(
-          (message) => message.textContent?.includes("Track my flights"),
+          (message) => message.textContent?.includes("帮我把本周的账单"),
         ),
       undefined,
       { timeout: 15_000 },
     );
     log("Ideas one-click card sends its prompt into Main Chat and renders the Owner message");
+
+    // --- Ticket 34: unified Connectors catalog, real Devices/Help/Legal/Wallet, full export and Reset Muse ---
+    for (const name of ["E2E Catalog MCP A", "E2E Catalog MCP B"]) {
+      const catalogMcp = await page.request.post(`${baseUrl}/api/connectors/mcp`, {
+        data: {
+          name,
+          transport: "http",
+          url: mcpServer!.url,
+          headers: { Authorization: "Bearer e2e-mcp-secret-token" },
+        },
+      });
+      assert.ok(catalogMcp.ok(), `catalog MCP seed failed: ${catalogMcp.status()}`);
+    }
+    await openSettings("connectors");
+    await page.getByTestId("connector-search").waitFor();
+    await page.getByTestId("connectors-tab-connected").click();
+    const viewAll = page.getByTestId("connector-view-all");
+    await viewAll.waitFor();
+    assert.equal(await viewAll.getAttribute("aria-expanded"), "false");
+    await viewAll.click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="connector-view-all"]')?.getAttribute("aria-expanded") ===
+        "true",
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid="connector-catalog-row"]').length >= 2,
+    );
+    await page.getByTestId("mcp-server-form").waitFor();
+    await page.getByTestId("mcp-name-input").waitFor();
+    log("Ticket 34 unified Connectors catalog exposes search, tabs, View all and real MCP management");
+
+    const secondLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "E2E Second Device",
+      },
+      body: JSON.stringify({ password: OWNER_PASSWORD }),
+    });
+    assert.equal(secondLogin.status, 200);
+    const secondCookie = (secondLogin.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    assert.ok(secondCookie.startsWith("muse_session="), "second login should set a session cookie");
+    await openSettings("devices");
+    await page.getByTestId("settings-devices-panel").waitFor();
+    const otherSessionRow = page.locator(
+      '[data-testid="session-row"][data-current="false"]',
+    );
+    await otherSessionRow.first().waitFor();
+    assert.match(await otherSessionRow.first().innerText(), /E2E Second Device/);
+    await otherSessionRow.first().getByTestId("session-revoke").click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid="session-row"][data-current="false"]').length === 0,
+    );
+    const secondMe = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { cookie: secondCookie },
+    });
+    assert.equal(secondMe.status, 401, "revoked device session must be rejected");
+
+    await openSettings("wallet");
+    await page.getByTestId("wallet-month-spend").waitFor();
+    await page.getByTestId("wallet-open-usage").click();
+    await page.getByTestId("usage-dashboard").waitFor();
+    assert.match(await page.getByTestId("settings-general-panel").innerText(), /Usage & budget/);
+
+    await openSettings("help");
+    await page.getByTestId("settings-help-panel").waitFor();
+    await page.getByTestId("help-security-architecture").click();
+    await page.getByTestId("settings-info-modal").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("settings-info-modal").waitFor({ state: "detached" });
+    await page.getByTestId("settings-modal").waitFor();
+    const docsLink = page.getByTestId("help-docs-link");
+    assert.equal(await docsLink.getAttribute("target"), "_blank");
+    assert.match((await docsLink.getAttribute("href")) ?? "", /github\.com/);
+
+    await openSettings("legal");
+    await page.getByTestId("settings-legal-panel").waitFor();
+    await page.getByTestId("legal-row-terms").click();
+    await page.getByTestId("settings-info-modal").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("settings-info-modal").waitFor({ state: "detached" });
+    assert.equal(await page.getByTestId("legal-docs-link").getAttribute("target"), "_blank");
+    log(
+      "Ticket 34 Devices revokes real sessions, Wallet jumps to Usage & Budget, and Help/Legal rows are interactive",
+    );
+
+    await openSettings("data");
+    const exportDownloadPromise = page.waitForEvent("download");
+    await page.getByTestId("data-export-all").click();
+    const exportDownload = await exportDownloadPromise;
+    const exportPath = await exportDownload.path();
+    assert.ok(exportPath, "Export all data should download a JSON bundle");
+    const exportedBundle = JSON.parse(readFileSync(exportPath, "utf8")) as {
+      schemaVersion: number;
+      threads: unknown[];
+      messages: unknown[];
+      systemFiles: Array<{ path: string }>;
+    };
+    assert.equal(exportedBundle.schemaVersion, 1);
+    assert.ok(exportedBundle.threads.length >= 1);
+    assert.ok(exportedBundle.messages.length >= 1);
+    assert.ok(
+      exportedBundle.systemFiles.some((file) => file.path === "HEARTBEAT.md"),
+      "export should include System Files",
+    );
+    const serializedExport = JSON.stringify(exportedBundle);
+    for (const secret of [
+      "sk-ant-e2e-secret-key-7788",
+      "e2e-mcp-secret-token",
+      "e2e-stdio-secret",
+      "e2e-google-client-secret",
+      "tvly-e2e-secret-1234",
+      OWNER_PASSWORD,
+    ]) {
+      assert.ok(!serializedExport.includes(secret), `export must not leak secret ${secret}`);
+    }
+    await page.getByTestId("data-controls-notice").waitFor();
+    const resetButton = page.getByTestId("data-reset-submit");
+    assert.equal(await resetButton.isDisabled(), true);
+    await page.getByTestId("data-reset-confirmation").fill("nope");
+    assert.equal(await resetButton.isDisabled(), true);
+    await page.getByTestId("data-reset-confirmation").fill("RESET");
+    assert.equal(await resetButton.isDisabled(), false);
+    await resetButton.click();
+    await page.getByTestId("settings-modal").waitFor({ state: "detached" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="view-title"]')?.textContent === "Main Chat",
+    );
+    const afterResetResponse = await page.request.get(`${baseUrl}/api/data/export`);
+    assert.equal(afterResetResponse.status(), 200);
+    const afterReset = (await afterResetResponse.json()) as {
+      threads: Array<{ id: string }>;
+      messages: unknown[];
+      memories: unknown[];
+      goals: unknown[];
+      ideas: unknown[];
+      feed: unknown[];
+      routines: unknown[];
+      artifacts: unknown[];
+      systemFiles: unknown[];
+    };
+    assert.deepEqual(afterReset.threads.map((thread) => thread.id), ["main"]);
+    for (const key of [
+      "messages",
+      "memories",
+      "goals",
+      "ideas",
+      "feed",
+      "routines",
+      "artifacts",
+      "systemFiles",
+    ] as const) {
+      assert.equal(afterReset[key].length, 0, `${key} should be cleared by Reset Muse`);
+    }
+    const meAfterReset = await page.request.get(`${baseUrl}/api/auth/me`);
+    assert.equal(meAfterReset.status(), 200, "Owner session must survive Reset Muse");
+    log(
+      "Ticket 34 exports all data as secret-free JSON and Reset Muse wipes user data while preserving Owner login",
+    );
 
     log("E2E smoke test passed.");
   } finally {

@@ -45,6 +45,7 @@ export function ContextPanel({
     <aside
       aria-label={ariaLabel}
       data-testid={testId}
+      data-print-hidden
       data-collapsed={collapsed ? "true" : "false"}
       className={cn(
         "muse-context-sidebar fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[86vw] flex-col border-r border-fill-divider bg-bg-primary text-text-primary transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:static md:z-auto md:max-w-none",

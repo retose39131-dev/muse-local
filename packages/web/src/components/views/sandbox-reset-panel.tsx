@@ -1,7 +1,4 @@
-import {
-  RotateCcw,
-  Server,
-} from "lucide-react";
+import { RotateCcw, Server } from "lucide-react";
 import { useSandboxReset } from "../../hooks/use-sandbox-reset";
 import { AlertBanner } from "../ui/alert-banner";
 import { useI18n } from "../../lib/i18n";
@@ -9,13 +6,8 @@ import { Button } from "../ui/button";
 
 export function SandboxResetPanel() {
   const { t } = useI18n();
-  const {
-    clearBrowserProfile,
-    setClearBrowserProfile,
-    busy,
-    notice,
-    handleReset,
-  } = useSandboxReset();
+  const { clearBrowserProfile, setClearBrowserProfile, busy, notice, handleReset } =
+    useSandboxReset();
 
   return (
     <section
@@ -24,31 +16,33 @@ export function SandboxResetPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Server className="size-4 text-zinc-400" />
+        <Server className="size-4 text-text-tertiary" />
         <h2
           id="sandbox-reset-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
         >
           {t("Sandbox workspace reset")}
         </h2>
       </div>
 
-      <div className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-        <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+        <h3 className="text-[13.5px] font-semibold text-text-primary">
           {t("One-click clean temporary workspace")}
         </h3>
-        <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-          {t("Clears temporary files and leftover processes in the Sandbox workspace. Published Artifacts in the persistent artifacts area and the persistent browser login profile are kept unless you opt in to clearing the browser profile below.")}
+        <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-text-secondary">
+          {t(
+            "Clears temporary files and leftover processes in the Sandbox workspace. Published Artifacts in the persistent artifacts area and the persistent browser login profile are kept unless you opt in to clearing the browser profile below.",
+          )}
         </p>
 
-        <label className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-zinc-600 dark:text-zinc-300">
+        <label className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-text-secondary">
           <input
             type="checkbox"
             data-testid="sandbox-reset-clear-browser"
             checked={clearBrowserProfile}
             disabled={busy}
             onChange={(event) => setClearBrowserProfile(event.target.checked)}
-            className="size-3.5 accent-violet-600"
+            className="size-3.5 accent-accent"
           />
           {t("Also clear browser login state (persistent browser profile)")}
         </label>
@@ -69,7 +63,7 @@ export function SandboxResetPanel() {
             )}
             {t("Reset Sandbox workspace")}
           </Button>
-          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+          <span className="text-[11px] text-text-tertiary">
             {t(
               clearBrowserProfile
                 ? "Workspace and browser login state will be cleared; Artifacts stay."
@@ -79,11 +73,7 @@ export function SandboxResetPanel() {
         </div>
 
         {notice ? (
-          <AlertBanner
-            tone={notice.kind}
-            testId="sandbox-reset-notice"
-            className="mt-3"
-          >
+          <AlertBanner tone={notice.kind} testId="sandbox-reset-notice" className="mt-3">
             {t(notice.text)}
           </AlertBanner>
         ) : null}

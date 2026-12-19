@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ComponentType } from "react";
-import { createPortal } from "react-dom";
+import type { ComponentType } from "react";
 import { cn } from "../../lib/utils";
+import { AnchoredPopover } from "./anchored-popover";
 
 export interface FloatingMenuItem {
   id: string;
@@ -22,8 +22,18 @@ interface FloatingMenuProps {
   width?: number;
 }
 
-const MENU_WIDTH = 224;
+export const FLOATING_MENU_WIDTH = 224;
+const MENU_WIDTH = FLOATING_MENU_WIDTH;
 const MENU_ITEM_HEIGHT = 36;
+
+/** Anchors a FloatingMenu below a trigger element's right edge. */
+export function menuPositionFromTrigger(
+  trigger: { getBoundingClientRect(): DOMRect },
+  width = FLOATING_MENU_WIDTH,
+): { x: number; y: number } {
+  const rect = trigger.getBoundingClientRect();
+  return { x: rect.right - width, y: rect.bottom + 4 };
+}
 
 export function FloatingMenu({
   position,
@@ -33,54 +43,21 @@ export function FloatingMenu({
   testId = "floating-menu",
   width = MENU_WIDTH,
 }: FloatingMenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!position) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onClose();
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [position, onClose]);
-
-  if (!position) return null;
-  const viewportWidth =
-    typeof window !== "undefined" ? window.innerWidth : 1440;
-  const viewportHeight =
-    typeof window !== "undefined" ? window.innerHeight : 900;
   const estimatedHeight = items.length * MENU_ITEM_HEIGHT + 16;
-  const left = Math.max(8, Math.min(position.x, viewportWidth - width - 8));
-  const top = Math.max(
-    8,
-    Math.min(position.y, viewportHeight - estimatedHeight - 8),
-  );
-
-  const menu = (
-    <div
-      ref={menuRef}
-      data-testid={testId}
+  return (
+    <AnchoredPopover
+      position={position}
+      width={width}
+      height={estimatedHeight}
+      onClose={onClose}
+      testId={testId}
       role="menu"
-      style={{ left, top, width }}
-      className="muse-backdrop-in fixed z-[90] flex flex-col rounded-16 bg-fill-blur-thick p-1.5 text-text-primary shadow-elevation-3 backdrop-blur-[36px]"
-      onContextMenu={(event) => event.preventDefault()}
+      className="flex flex-col rounded-16 p-1.5"
     >
       {items.map((item) => {
         const Icon = item.icon;
         return (
-          <div key={item.id}>
+          <div key={item.id} onContextMenu={(event) => event.preventDefault()}>
             {item.separatorBefore ? (
               <div className="my-1 h-px bg-fill-divider" role="separator" />
             ) : null}
@@ -101,21 +78,15 @@ export function FloatingMenu({
                   : "text-text-primary",
               )}
             >
-              {Icon ? (
-                <Icon className="size-[15px] shrink-0" aria-hidden />
-              ) : null}
+              {Icon ? <Icon className="size-[15px] shrink-0" aria-hidden /> : null}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.shortcut ? (
-                <span className="shrink-0 text-caption-1 text-text-secondary">
-                  {item.shortcut}
-                </span>
+                <span className="shrink-0 text-caption-1 text-text-secondary">{item.shortcut}</span>
               ) : null}
             </button>
           </div>
         );
       })}
-    </div>
+    </AnchoredPopover>
   );
-  if (typeof document === "undefined") return menu;
-  return createPortal(menu, document.body);
 }

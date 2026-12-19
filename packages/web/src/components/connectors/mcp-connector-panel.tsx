@@ -4,6 +4,7 @@ import { Select } from "../ui/select";
 import {
   AlertCircle,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -11,10 +12,7 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
-import type {
-  McpServerDto,
-  McpTransportKind,
-} from "@muse/shared";
+import type { McpServerDto, McpTransportKind } from "@muse/shared";
 import { mcpEffectLabel, useMcpConnectors } from "../../hooks/use-mcp-connectors";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
@@ -24,13 +22,13 @@ import { Input } from "../ui/input";
 function statusBadge(status: McpServerDto["status"]): string {
   switch (status) {
     case "connected":
-      return "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300";
+      return "border-transparent bg-status-success-tint text-text-success";
     case "error":
-      return "border-red-200/80 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300";
+      return "border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive";
     case "starting":
-      return "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
+      return "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning";
     default:
-      return "border-zinc-200/80 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300";
+      return "border-fill-divider bg-fill-secondary text-text-secondary";
   }
 }
 
@@ -39,20 +37,36 @@ const effectLabel = mcpEffectLabel;
 function effectBadge(effect: "allow" | "ask" | "deny"): string {
   switch (effect) {
     case "allow":
-      return "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300";
+      return "border-transparent bg-status-success-tint text-text-success";
     case "deny":
-      return "border-red-200/80 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300";
+      return "border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive";
     default:
-      return "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
+      return "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning";
   }
 }
 
-export function McpConnectorPanel() {
+export type McpConnectorsController = ReturnType<typeof useMcpConnectors>;
+
+export function McpConnectorPanel({ controller }: { controller?: McpConnectorsController } = {}) {
+  return controller ? (
+    <McpConnectorPanelView controller={controller} />
+  ) : (
+    <McpConnectorPanelConnected />
+  );
+}
+
+function McpConnectorPanelConnected() {
+  const controller = useMcpConnectors();
+  return <McpConnectorPanelView controller={controller} />;
+}
+
+export function McpConnectorPanelView({ controller }: { controller: McpConnectorsController }) {
   const { t } = useI18n();
   const {
     servers,
     loading,
     busy,
+    editingId,
     notice,
     name,
     setName,
@@ -69,13 +83,16 @@ export function McpConnectorPanel() {
     envText,
     setEnvText,
     load,
+    beginEdit,
+    cancelEdit,
     handleCreate,
+    handleUpdate,
     handleTest,
     handleToggle,
     handleRefresh,
     handleDelete,
     handlePolicyChange,
-  } = useMcpConnectors();
+  } = controller;
 
   return (
     <section
@@ -85,12 +102,12 @@ export function McpConnectorPanel() {
     >
       <div className="flex flex-wrap items-center gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
             {t("Generic MCP Connector")}
           </p>
           <h2
             id="mcp-connector-heading"
-            className="mt-1 text-[22px] font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+            className="mt-1 text-[22px] font-semibold tracking-[-0.03em] text-text-primary"
           >
             {t("MCP services & tool policy matrix")}
           </h2>
@@ -106,8 +123,10 @@ export function McpConnectorPanel() {
           {t("Refresh")}
         </Button>
       </div>
-      <p className="mt-2 max-w-2xl text-[13.5px] leading-6 text-zinc-500 dark:text-zinc-400">
-        {t("Connect remote HTTP/SSE MCP servers or Control Plane-hosted local stdio MCP processes. Credentials are encrypted into the Vault and never enter the Sandbox. Every discovered tool is registered into the Agent orchestrator and governed by Sentinel.")}
+      <p className="mt-2 max-w-2xl text-[13.5px] leading-6 text-text-secondary">
+        {t(
+          "Connect remote HTTP/SSE MCP servers or Control Plane-hosted local stdio MCP processes. Credentials are encrypted into the Vault and never enter the Sandbox. Every discovered tool is registered into the Agent orchestrator and governed by Sentinel.",
+        )}
       </p>
 
       {notice ? (
@@ -118,18 +137,19 @@ export function McpConnectorPanel() {
 
       <form
         data-testid="mcp-server-form"
-        onSubmit={handleCreate}
-        className="mt-6 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+        data-editing={editingId ? "true" : "false"}
+        onSubmit={editingId ? handleUpdate : handleCreate}
+        className="mt-6 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
       >
         <div className="flex items-center gap-2">
-          <Plus className="size-3.5 text-zinc-400" />
-          <h3 className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
-            {t("Add MCP server")}
+          <Plus className="size-3.5 text-text-tertiary" />
+          <h3 className="text-[12.5px] font-semibold text-text-primary">
+            {t(editingId ? "Edit MCP server" : "Add MCP server")}
           </h3>
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="mb-1 block text-[11px] font-medium text-text-secondary">
               {t("Name")}
             </span>
             <Input
@@ -142,17 +162,15 @@ export function McpConnectorPanel() {
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="mb-1 block text-[11px] font-medium text-text-secondary">
               {t("Transport")}
             </span>
             <Select
               data-testid="mcp-transport-select"
               aria-label={t("MCP transport")}
               value={transport}
-              onChange={(event) =>
-                setTransport(event.target.value as McpTransportKind)
-              }
-              className="flex h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+              onChange={(event) => setTransport(event.target.value as McpTransportKind)}
+              className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
             >
               <option value="http">{t("Remote HTTP (Streamable HTTP)")}</option>
               <option value="sse">{t("Remote HTTP/SSE (legacy SSE)")}</option>
@@ -162,7 +180,7 @@ export function McpConnectorPanel() {
           {transport === "stdio" ? (
             <>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                   {t("Command")}
                 </span>
                 <Input
@@ -175,7 +193,7 @@ export function McpConnectorPanel() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                   {t("Arguments (one per line or JSON array)")}
                 </span>
                 <Textarea
@@ -185,11 +203,11 @@ export function McpConnectorPanel() {
                   onChange={(event) => setArgsText(event.target.value)}
                   rows={2}
                   placeholder="/path/to/mcp-server.mjs"
-                  className="muse-scrollbar w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-[12px] text-zinc-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
               </label>
               <label className="block sm:col-span-2">
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                   {t("Environment secrets (KEY=VALUE per line, encrypted in Vault)")}
                 </span>
                 <Textarea
@@ -199,14 +217,14 @@ export function McpConnectorPanel() {
                   onChange={(event) => setEnvText(event.target.value)}
                   rows={2}
                   placeholder="MCP_API_TOKEN=secret-value"
-                  className="muse-scrollbar w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-[12px] text-zinc-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
               </label>
             </>
           ) : (
             <>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                   {t("Endpoint URL")}
                 </span>
                 <Input
@@ -219,7 +237,7 @@ export function McpConnectorPanel() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                   {t("Auth headers (Name: Value per line, encrypted in Vault)")}
                 </span>
                 <Textarea
@@ -229,13 +247,26 @@ export function McpConnectorPanel() {
                   onChange={(event) => setHeadersText(event.target.value)}
                   rows={2}
                   placeholder="Authorization: Bearer secret-token"
-                  className="muse-scrollbar w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-[12px] text-zinc-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
               </label>
             </>
           )}
         </div>
-        <div className="mt-3 flex items-center justify-end">
+        <div className="mt-3 flex items-center justify-end gap-2">
+          {editingId ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="mcp-edit-cancel"
+              disabled={busy !== null}
+              onClick={cancelEdit}
+              className="h-8 rounded-lg"
+            >
+              {t("Cancel")}
+            </Button>
+          ) : null}
           <Button
             type="submit"
             size="sm"
@@ -243,17 +274,19 @@ export function McpConnectorPanel() {
             disabled={busy !== null}
             className="h-8 rounded-lg"
           >
-            {t("Add MCP server")}
+            {t(editingId ? "Save changes" : "Add MCP server")}
           </Button>
         </div>
       </form>
 
       <div data-testid="mcp-server-list" className="mt-5 flex flex-col gap-3">
         {loading ? (
-          <p className="text-xs text-zinc-400">{t("Loading MCP servers…")}</p>
+          <p className="text-xs text-text-tertiary">{t("Loading MCP servers…")}</p>
         ) : servers.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-5 text-[12.5px] text-zinc-400 dark:border-white/10 dark:text-zinc-500">
-            {t("No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.")}
+          <div className="rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
+            {t(
+              "No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.",
+            )}
           </div>
         ) : (
           servers.map((server) => (
@@ -264,20 +297,20 @@ export function McpConnectorPanel() {
               data-status={server.status}
               data-transport={server.transport}
               className={cn(
-                "rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]",
+                "rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur",
                 !server.enabled && "opacity-75",
               )}
             >
               <div className="flex flex-wrap items-start gap-2">
-                <span className="inline-flex size-8 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300">
+                <span className="inline-flex size-8 items-center justify-center rounded-xl border border-fill-divider bg-fill-primary text-text-secondary">
                   <Server className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
+                    <h3 className="truncate text-[14px] font-semibold text-text-primary">
                       {server.name}
                     </h3>
-                    <span className="rounded-full border border-zinc-200 px-2 py-0.5 font-mono text-[10px] uppercase text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+                    <span className="rounded-full border border-fill-divider px-2 py-0.5 font-mono text-[10px] uppercase text-text-secondary">
                       {server.transport}
                     </span>
                     <span
@@ -289,17 +322,17 @@ export function McpConnectorPanel() {
                       {t(server.status)}
                     </span>
                     {!server.enabled ? (
-                      <span className="rounded-full border border-zinc-200 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+                      <span className="rounded-full border border-fill-divider px-2 py-0.5 text-[10px] font-medium text-text-secondary">
                         {t("Disabled")}
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 break-all font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">
                     {server.transport === "stdio"
                       ? [server.command, ...server.args].filter(Boolean).join(" ")
                       : server.url}
                   </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-text-tertiary">
                     {server.serverName ? (
                       <span>
                         {server.serverName}
@@ -307,7 +340,9 @@ export function McpConnectorPanel() {
                       </span>
                     ) : null}
                     {server.protocolVersion ? (
-                      <span>{t("protocol")} {server.protocolVersion}</span>
+                      <span>
+                        {t("protocol")} {server.protocolVersion}
+                      </span>
                     ) : null}
                     {server.headerNames.length > 0 ? (
                       <span data-testid="mcp-vault-header-names">
@@ -320,11 +355,25 @@ export function McpConnectorPanel() {
                       </span>
                     ) : null}
                     {server.restartCount > 0 ? (
-                      <span>{t("restarts")}: {server.restartCount}</span>
+                      <span>
+                        {t("restarts")}: {server.restartCount}
+                      </span>
                     ) : null}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="mcp-server-edit"
+                    disabled={busy !== null}
+                    onClick={() => beginEdit(server)}
+                    className="h-8 rounded-lg"
+                  >
+                    <Pencil className="size-3.5" />
+                    {t("Edit")}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -371,7 +420,7 @@ export function McpConnectorPanel() {
                     data-testid="mcp-server-delete"
                     disabled={busy !== null}
                     onClick={() => void handleDelete(server)}
-                    className="h-8 rounded-lg text-red-500"
+                    className="h-8 rounded-lg text-text-destructive"
                   >
                     <Trash2 className="size-3.5" />
                     {t("Remove")}
@@ -383,7 +432,7 @@ export function McpConnectorPanel() {
                 <p
                   role="alert"
                   data-testid="mcp-server-error"
-                  className="mt-3 flex items-start gap-2 rounded-xl border border-red-200/80 bg-red-50/80 px-3 py-2 text-[11.5px] text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
+                  className="mt-3 flex items-start gap-2 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3 py-2 text-[11.5px] text-text-destructive"
                 >
                   <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                   {translateError(server.lastError)}
@@ -392,17 +441,19 @@ export function McpConnectorPanel() {
 
               <div className="mt-4">
                 <div className="flex items-center gap-2">
-                  <Wrench className="size-3.5 text-zinc-400" />
-                  <h4 className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+                  <Wrench className="size-3.5 text-text-tertiary" />
+                  <h4 className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
                     {t("Tool policy matrix")}
                   </h4>
-                  <span className="ml-auto text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                  <span className="ml-auto text-[10.5px] text-text-tertiary">
                     {t("{count} tool(s)", { count: server.tools.length })}
                   </span>
                 </div>
                 {server.tools.length === 0 ? (
-                  <p className="mt-2 rounded-xl border border-dashed border-zinc-200 px-3 py-3 text-[11.5px] text-zinc-400 dark:border-white/10 dark:text-zinc-500">
-                    {t("No tools discovered. Test the connection or refresh after enabling this server.")}
+                  <p className="mt-2 rounded-xl border border-dashed border-fill-divider px-3 py-3 text-[11.5px] text-text-tertiary">
+                    {t(
+                      "No tools discovered. Test the connection or refresh after enabling this server.",
+                    )}
                   </p>
                 ) : (
                   <div className="mt-2 flex flex-col gap-2">
@@ -412,12 +463,12 @@ export function McpConnectorPanel() {
                         data-testid="mcp-tool-row"
                         data-tool-name={tool.name}
                         data-effect={tool.effect}
-                        className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-white/[0.07] dark:bg-white/[0.025]"
+                        className="rounded-xl border border-fill-divider bg-fill-secondary p-3"
                       >
                         <div className="flex flex-wrap items-start gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <code className="text-[12px] font-semibold text-zinc-800 dark:text-zinc-100">
+                              <code className="text-[12px] font-semibold text-text-primary">
                                 {tool.name}
                               </code>
                               <span
@@ -428,26 +479,26 @@ export function McpConnectorPanel() {
                               >
                                 {t(effectLabel(tool.effect))}
                               </span>
-                              <span className="rounded-full border border-zinc-200 px-2 py-0.5 text-[10px] text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+                              <span className="rounded-full border border-fill-divider px-2 py-0.5 text-[10px] text-text-secondary">
                                 {t(tool.readOnly ? "Read-only hint" : "Write / unknown")}
                               </span>
                               {tool.isOverride ? (
-                                <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:border-violet-500/20 dark:bg-violet-500/10 dark:text-violet-300">
+                                <span className="rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent">
                                   {t("Overridden (default {effect})", {
                                     effect: t(effectLabel(tool.defaultEffect)),
                                   })}
                                 </span>
                               ) : null}
                             </div>
-                            <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
+                            <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
                               {tool.description ?? t("No description provided.")}
                             </p>
-                            <p className="mt-1 font-mono text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                            <p className="mt-1 font-mono text-[10.5px] text-text-tertiary">
                               {t("Agent tool")}: {tool.agentToolName}
                             </p>
                           </div>
                           <label className="block shrink-0">
-                            <span className="mb-1 block text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                            <span className="mb-1 block text-[10.5px] font-medium text-text-secondary">
                               {t("Policy")}
                             </span>
                             <Select
@@ -462,7 +513,7 @@ export function McpConnectorPanel() {
                                   event.target.value as "allow" | "ask" | "deny",
                                 )
                               }
-                              className="flex h-8 w-28 rounded-lg border border-zinc-200 bg-white px-2 text-[12px] text-zinc-900 outline-none focus:border-violet-400 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                              className="flex h-8 w-28 rounded-lg border border-fill-divider bg-fill-primary px-2 text-[12px] text-text-primary outline-none focus:border-accent"
                             >
                               <option value="allow">{t("Allow")}</option>
                               <option value="ask">{t("Ask")}</option>
@@ -471,12 +522,12 @@ export function McpConnectorPanel() {
                           </label>
                         </div>
                         <details className="mt-2">
-                          <summary className="cursor-pointer text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                          <summary className="cursor-pointer text-[10.5px] font-medium text-text-secondary">
                             {t("Input schema")}
                           </summary>
                           <pre
                             data-testid="mcp-tool-schema"
-                            className="muse-scrollbar mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-zinc-600 dark:bg-white/[0.03] dark:text-zinc-300"
+                            className="muse-scrollbar mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-primary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary"
                           >
                             {JSON.stringify(tool.inputSchema, null, 2)}
                           </pre>

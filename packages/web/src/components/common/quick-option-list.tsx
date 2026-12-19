@@ -17,7 +17,8 @@ export interface QuickOptionListProps {
 
 /**
  * Live Muse quick options: dashed 1px border when unselected, and a 2px solid
- * #111112 border with a black circular check when selected.
+ * #111112 border with a black circular check when selected. Answered groups
+ * are locked so the Owner cannot accidentally submit an option twice.
  */
 export function QuickOptionList({
   options,
@@ -29,6 +30,7 @@ export function QuickOptionList({
   return (
     <div
       data-testid="quick-options"
+      data-answered={disabled ? "true" : "false"}
       className={cn("flex w-full flex-col gap-2", className)}
     >
       {options.map((option, index) => {
@@ -44,7 +46,8 @@ export function QuickOptionList({
             disabled={disabled}
             onClick={() => onSelect(option.sendText)}
             className={cn(
-              "flex w-full items-center gap-2 rounded-10 px-2.5 py-2 text-left text-[15px] leading-6 text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated disabled:cursor-not-allowed disabled:opacity-50",
+              "flex w-full items-center gap-2 rounded-10 px-2.5 py-2 text-left text-[15px] leading-6 text-text-primary transition-colors duration-150 disabled:cursor-not-allowed",
+              disabled ? !selected && "opacity-50" : "hover:bg-fill-secondary-elevated",
               selected
                 ? "border-2 border-solid border-text-primary"
                 : "border border-dashed border-text-quaternary",

@@ -255,7 +255,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
       consecutiveFailures: 0,
       failureThreshold: 2,
       pausedReason: null,
-      nextRunAt: "2026-03-15T08:00:00.000Z",
+      nextRunAt: "2026-03-16T00:00:00.000Z",
     });
 
     const list = await apiJson<RoutineListResponse>(
@@ -315,7 +315,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
     expect(resumed.body.routine).toMatchObject({
       enabled: true,
       pausedReason: null,
-      nextRunAt: "2026-03-15T19:30:00.000Z",
+      nextRunAt: "2026-03-15T11:30:00.000Z",
     });
 
     const deleted = await apiJson<null>(
@@ -337,7 +337,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
     const receiver = await startWebhookReceiver();
     receivers.push(receiver);
     harness = await createHarness(temp, {
-      start: "2026-03-15T07:59:00.000Z",
+      start: "2026-03-15T23:59:00.000Z",
     });
     await apiJson(harness.server.url, harness.cookie, "/api/notifications/webhooks", {
       method: "POST",
@@ -404,7 +404,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
       enabled: true,
       consecutiveFailures: 0,
       lastStatus: "completed",
-      nextRunAt: "2026-03-16T08:00:00.000Z",
+      nextRunAt: "2026-03-17T00:00:00.000Z",
     });
 
     await waitUntil(() => {
@@ -435,7 +435,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
     expect(manual.body.runId).toBeTruthy();
     await waitForRun(harness, manual.body.runId, "completed");
     expect((await getRoutine(harness, routine.id)).nextRunAt).toBe(
-      "2026-03-16T08:00:00.000Z",
+      "2026-03-17T00:00:00.000Z",
     );
   });
 
@@ -488,14 +488,14 @@ describe("Routines scheduler, recovery and automatic pause", () => {
       cronExpression: "0 9 * * *",
       instruction: "Prepare standup notes.",
     });
-    expect(routine.nextRunAt).toBe("2026-03-15T09:00:00.000Z");
+    expect(routine.nextRunAt).toBe("2026-03-16T01:00:00.000Z");
 
     await harness.server.close();
     harness.cp.close();
     harness = null;
 
-    // Control Plane is down across the 09:00 trigger.
-    clock.set("2026-03-15T10:15:00.000Z");
+    // Control Plane is down across the 09:00 Asia/Shanghai trigger (01:00Z).
+    clock.set("2026-03-16T02:15:00.000Z");
     harness = await createHarness(temp, {
       clock,
       gateway,
@@ -503,7 +503,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
     });
     const recovered = await getRoutine(harness, routine.id);
     expect(recovered.enabled).toBe(true);
-    expect(recovered.nextRunAt).toBe("2026-03-16T09:00:00.000Z");
+    expect(recovered.nextRunAt).toBe("2026-03-17T01:00:00.000Z");
     expect(harness.cp.routines.tick()).toEqual([]);
     const listAfterRestart = await apiJson<RoutineListResponse>(
       harness.server.url,
@@ -513,7 +513,7 @@ describe("Routines scheduler, recovery and automatic pause", () => {
     expect(listAfterRestart.body.routines[0]?.lastRunId).toBeNull();
 
     gateway.enqueue(streamText(["Standup notes ready."]));
-    clock.set("2026-03-16T09:00:00.000Z");
+    clock.set("2026-03-17T01:00:00.000Z");
     const triggered = harness.cp.routines.tick();
     expect(triggered).toHaveLength(1);
     expect(triggered[0]?.id).toBe(routine.id);

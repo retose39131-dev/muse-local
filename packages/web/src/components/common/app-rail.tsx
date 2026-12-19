@@ -91,6 +91,7 @@ export function AppRail({
   return (
     <nav
       data-testid="icon-rail"
+      data-print-hidden
       aria-label={ariaLabel}
       className="hidden w-[72px] shrink-0 flex-col items-center bg-transparent py-3 text-text-primary md:flex"
     >
@@ -129,7 +130,10 @@ export function AppRail({
                 >
                   <Icon className="size-8" strokeWidth={1.7} />
                   {item.badge ? (
-                    <span className="absolute right-2 top-2 size-1.5 rounded-full bg-accent" />
+                    <span
+                      data-testid={`${item.testId}-badge`}
+                      className="absolute right-2 top-2 size-1.5 rounded-full bg-accent"
+                    />
                   ) : null}
                 </span>
               </button>

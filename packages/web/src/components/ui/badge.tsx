@@ -20,10 +20,15 @@ const badgeVariants = cva(
         sm: "px-2 py-0.5 text-caption-2",
         md: "px-2.5 py-1 text-caption-1",
       },
+      framed: {
+        true: "border border-[color-mix(in_srgb,currentColor_25%,transparent)]",
+        false: "",
+      },
     },
     defaultVariants: {
       tone: "neutral",
       size: "sm",
+      framed: false,
     },
   },
 );
@@ -36,11 +41,12 @@ export function Badge({
   className,
   tone,
   size,
+  framed,
   ...props
 }: BadgeProps) {
   return (
     <span
-      className={cn(badgeVariants({ tone, size }), className)}
+      className={cn(badgeVariants({ tone, size, framed }), className)}
       {...props}
     />
   );

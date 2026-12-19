@@ -1,0 +1,276 @@
+{
+  "results": [
+    {
+      "name": "GFM table + CJK strong + code block rendered in live chat bubble",
+      "pass": true,
+      "detail": {
+        "tableTag": "TABLE",
+        "headerCells": [
+          "项目",
+          "价格"
+        ],
+        "bodyRows": 2,
+        "strongs": [
+          "以后都用中文回复你。"
+        ],
+        "codeLanguage": "ts",
+        "hasCodeCopy": true,
+        "tableOverflowX": "auto"
+      }
+    },
+    {
+      "name": "Fenced code block copy button works in real browser",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "Search settings Save button is crisp white on #005abf",
+      "pass": true,
+      "detail": {
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(0, 90, 191)",
+        "text": "保存搜索设置"
+      }
+    },
+    {
+      "name": "Models Save key sm primary button is crisp white on #005abf",
+      "pass": true,
+      "detail": {
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(0, 90, 191)",
+        "text": "保存密钥",
+        "height": "32px"
+      }
+    },
+    {
+      "name": "Settings tabs have no known English leftovers",
+      "pass": true,
+      "detail": {
+        "foundForbidden": [],
+        "texts": {
+          "general": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n通用\n主人账号\n通行密钥、账号安全与个人资料\n用量与预算\n当日用量\n预算内\n已使用 2%\n\n每日上限将于 2026-12-18 重置 · 已用 $0.5582 / $25.0000\n\n当月用量\n已使用 0%（$0.5582 / $200.0000）\n\n本月 · 2026-12 · 50 次调用\n\n2026-12-18\n50 次调用 · 520976 Token\n$0.5582\ncustom_abef0b5dcea38f0a/deepseek-v4.1-flash\n50 次调用\n$0.5582\nMain Chat\n26 次调用\n$0.2898\n未归属\n22 次调用\n$0.2504\nQA-V15-临时验证\n1 次调用\n$0.0106\n单次任务最大步数\n单次任务最高成本（USD）\n每日预算（USD）\n每月预算（USD）\n保存阈值\n由控制面强制执行。\n语言\n简体中文\nEnglish\n外观\n模式\n主题颜色\n联网搜索\n\nMuse 可通过哨兵搜索公开网络。DuckDuckGo 开箱即用且无需 API 密钥；也可选择配置 Tavily、Brave 或自托管的 SearXNG 端点。\n\n已配置\n搜索引擎\nDuckDuckGo\nTavily\nBrave Search\nSearXNG\n\n无需 API 密钥\n\n保存搜索设置\n测试连接\n搜索密钥会加密保存在凭证库中，绝不进入沙箱。\n安全与访问\n通行密钥（WebAuthn）\n\n注册平台或硬件通行密钥以启用无密码登录。私钥保存在认证器内，绝不传到控制面。主人通行短语始终可作为后备方式。\n\n已注册 0 个\n\nPasskeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address Relying Party IDs.\n\n通行密钥名称\n注册通行密钥\n\n尚未注册通行密钥。在上方添加一个，即可用设备生物识别解锁 Muse。",
+          "search": "联网搜索\n\nMuse 可通过哨兵搜索公开网络。DuckDuckGo 开箱即用且无需 API 密钥；也可选择配置 Tavily、Brave 或自托管的 SearXNG 端点。\n\n已配置\n搜索引擎\nDuckDuckGo\nTavily\nBrave Search\nSearXNG\n\n无需 API 密钥\n\n保存搜索设置\n测试连接\n搜索密钥会加密保存在凭证库中，绝不进入沙箱。",
+          "models": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n模型与服务商\n内置服务商 API 密钥\nAnthropic\n未配置\n\n未存储密钥\n\nAnthropic API 密钥\n保存密钥\nOpenAI\n未配置\n\n未存储密钥\n\nOpenAI API 密钥\n保存密钥\nGemini\n未配置\n\n未存储密钥\n\nGemini API 密钥\n保存密钥\nOpenRouter\n未配置\n\n未存储密钥\n\nOpenRouter API 密钥\n保存密钥\n自定义云端服务商\n\n可添加任意 OpenAI 兼容或 Anthropic 兼容端点，自定义 Base URL、API 密钥、可选请求头和任意模型 ID。拉取或手动添加的模型可在各模型角色中选用。\n\n添加自定义服务商\n服务商名称\n协议\nOpenAI 兼容\nAnthropic 兼容\nBase URL\nAPI 密钥\n额外请求头（每行 Name: Value 或 JSON，加密存入凭证库）\n添加服务商\nAPI 密钥与请求头均加密保存在凭证库中，绝不会回显。\noc\nOpenAI 兼容\n已配置\n\nhttps://opencode.ai/zen/go/v1\n\n••••••••7ov5 · 凭证库请求头： x-opencode-session\n\n测试\n拉取模型\n编辑\n删除\n模型 ID\n37 个可用\n添加\ndeepseek-v4.1-flash\n×\ndeepseek-v4-pro\n×\nglm-5.3\n×\ngrok-4.7\n×\nglm-5.3-flash\n×\ngpt-5.6-luna\n×\ngpt-6-luna\n×\nclaude-haiku-5-5\n×\nkimi-k3\n×\nmimo-v2.6-flash\n×\nmimo-v2.6-pro\n×\nminimax-m3\n×\nminimax-m3.1-flash\n×\nqwen3.8-max\n×\nqwen3.8-flash\n×\nqwen3.7-plus\n×\nkimi-k3.1-pro\n×\niceman-contributor-free\n×\ngemini-4-argon\n×\nhy4\n×\nqwen4-max\n×\nlongcat-2.5\n×\nstep-5\n×\njev-1.14\n×\ngemini-decision-1\n×\ngpt-6-luna-decision\n×\ntext-embedding-3-small\n×\nqwen3-embedding-8b\n×\ngemini-embedding-2\n×\nhy4-flash\n×\nbeam-contributor\n×\nglm-5.4\n×\nminimax-m4\n×\nsubq-savant-1.4-free\n×\nmuse-ember-1.1\n×\ndeepseek-v4.1-flash-fast\n×\ngemini-decision-2\n×\n按角色路由模型\n推理\n\n驱动主对话与核心智能体推理\n\n启用中\n推理服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n推理模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n推理自定义模型 ID\n保存\n浏览器视觉\n\n理解实时浏览器截图\n\n启用中\n浏览器视觉服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n浏览器视觉模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n浏览器视觉自定义模型 ID\n保存\n记忆提炼\n\n在后台提炼新的记忆条目\n\n启用中\n记忆提炼服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n记忆提炼模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n记忆提炼自定义模型 ID\n保存",
+          "help": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n帮助与支持\n\n用于运行和排查自托管 Muse 本地实例的资源。\n\n帮助与支持\nMuse 帮助中心\n提交反馈\n报告问题",
+          "devices": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n设备\n\n当前已登录此自托管 Muse 本地实例的设备。\n\n手机和电脑\n这台设备\n当前浏览器\n已登录",
+          "legal": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n法律信息\n\n回复由 AI 生成，可能不准确或不恰当。Muse 本地自托管于你自己的基础设施上。\n\n法律信息\nMuse 隐私政策\nMuse 补充条款\n服务条款\n隐私政策"
+        }
+      }
+    },
+    {
+      "name": "Identity gradient cards fit inside 360px drawer without clipping",
+      "pass": true,
+      "detail": {
+        "viewportWidth": 1440,
+        "docScrollWidth": 1440,
+        "drawer": {
+          "left": 1080,
+          "right": 1440,
+          "top": 0,
+          "bottom": 1000,
+          "width": 360,
+          "height": 1000
+        },
+        "grid": {
+          "left": 1097,
+          "right": 1425,
+          "top": 408,
+          "bottom": 618.65625,
+          "width": 328,
+          "height": 210.65625
+        },
+        "soul": {
+          "left": 1097,
+          "right": 1255,
+          "top": 408,
+          "bottom": 618.65625,
+          "width": 158,
+          "height": 210.65625
+        },
+        "memory": {
+          "left": 1267,
+          "right": 1425,
+          "top": 408,
+          "bottom": 618.65625,
+          "width": 158,
+          "height": 210.65625
+        },
+        "gridScrollWidth": 328,
+        "gridClientWidth": 328,
+        "drawerScrollWidth": 360,
+        "drawerClientWidth": 359
+      }
+    },
+    {
+      "name": "Memory 添加记忆 sm primary button is crisp white on #005abf",
+      "pass": true,
+      "detail": {
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(0, 90, 191)",
+        "text": "添加记忆"
+      }
+    },
+    {
+      "name": "memory_save persists + updates open Memory modal live",
+      "pass": true,
+      "detail": {
+        "memoryLive": true,
+        "runId": "8f73d442-5e70-4a07-8036-a6624a84a1c3"
+      }
+    },
+    {
+      "name": "create_side_chat persists + appears in sidebar live",
+      "pass": true,
+      "detail": {
+        "runId": "4ce204ba-74ea-4be1-9e96-22307e9dc6b0",
+        "threadId": "side-566b1ef9-a3fe-4fd3-9a78-4bee11513cf2"
+      }
+    },
+    {
+      "name": "create_goal persists + appears in Goals view live",
+      "pass": true,
+      "detail": {
+        "runId": "244ce5a8-edec-4e4e-83e8-02f5ad21745d",
+        "goalId": "goal_f01a66aa8b1c4e78"
+      }
+    },
+    {
+      "name": "publish_feed_post persists + appears in Feed view live",
+      "pass": true,
+      "detail": {
+        "runId": "c301c37c-8aeb-4f46-81d5-2cf7fbf71b3d",
+        "postId": "feed_a8c21161125541af"
+      }
+    },
+    {
+      "name": "create_space persists + renders live sandboxed iframe in Library",
+      "pass": true,
+      "detail": {
+        "runId": "e50c7820-8ecc-4700-bd44-81619590ec4c",
+        "artifactId": "7cb6cf3a-f33c-4ae2-9c95-392dbe5fd887",
+        "cardSandbox": "allow-scripts"
+      }
+    },
+    {
+      "name": "Space preview modal runs sandboxed interactive HTML",
+      "pass": true,
+      "detail": {
+        "previewSandbox": "allow-scripts",
+        "beforeValue": "0",
+        "counterValue": "1",
+        "clickError": null,
+        "htmlPreview": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>QA-V15 空间</title>\n<style>\n  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif; background:#0f172a; color:#e2e8f0; }\n  .card { background:#1e293b; border:1px solid #334155; border-radius:16px; padding:32px 40px; text-align:center; box-shadow:0 12px 32px rgba(0,0,0,.35); }\n  h1 { font-size:22px; margin:0 0 20px; }\n  #value { font-size:48px; font-weight:700; color:#38bdf8; display:block; margin-bottom:20px; }\n  #counter { font-size:16px; padding:12px 24px; border:none; border-radius:10px; background:#38bdf8; color:#0f172a; font-weight:600; cursor:pointer; transition:transform .1s, background .2s; }\n  #counter:hover { background:#7dd3fc; }\n  #counter:active { transform:scale(.96); }\n</style>\n</head>\n<body>\n  <div class=\"card\">\n    <h1>QA-V15 空间</h1>\n    <span id=\"value\">0</span>\n    <button id=\"counter\">点击 +1</button>\n  </div>\n  <script>\n    let count = 0;\n    const valueEl = document.getElementById('value');\n    document.getElementById('counter').addEventListener('click', function () {\n      count += 1;\n      valueEl.textContent = count;\n    });\n  </script>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "name": "create_document persists + appears in Library live",
+      "pass": true,
+      "detail": {
+        "runId": "cfe158e8-2a48-40c5-961d-d59889a436f9",
+        "artifactId": "10cb0d13-d569-4737-9bd1-f43552bf11c4",
+        "mimeType": "text/markdown"
+      }
+    },
+    {
+      "name": "update_system_file persists + visible in System Files UI",
+      "pass": true,
+      "detail": {
+        "runId": "82c52314-bc99-4615-902d-513ac3ac2f38",
+        "apiContains": true,
+        "uiContains": true,
+        "liveRefreshed": false
+      }
+    },
+    {
+      "name": "web_search executes end-to-end with Chinese timeline summary",
+      "pass": true,
+      "detail": {
+        "runId": "edd5e3d6-d5d0-4889-8615-49d507f5be06",
+        "toolStep": "找到 3 个网页结果：Muse: Meta's personal AI agent, features & capabilities、Muse — Your Personal AI Agent from Meta、The Muse AI Agent Wowed Us at First. After Two Months, We're Less ...",
+        "status": "completed",
+        "error": null
+      }
+    },
+    {
+      "name": "Task Detail modal shows live web_search step",
+      "pass": true,
+      "detail": {
+        "cardTexts": [
+          "请调用 web_search 工具搜索「Muse Local AI agent」，maxResults 为 3，然后用一句话告诉我前几条结果的标题。只调用 w…\n搜索到 3 条结果，前几条标题分别是：**Muse: Meta's perso"
+        ],
+        "targetIndex": 0,
+        "timelineCount": 2,
+        "webStepClicked": true
+      }
+    },
+    {
+      "name": "Library + 创建空间 sends clean Chinese create_space prompt",
+      "pass": true,
+      "detail": {
+        "captured": "请在我的产物库中创建一个新的空间（Space），并直接调用 create_space 工具发布到产物库的「空间」。"
+      }
+    }
+  ],
+  "settingsTexts": {
+    "general": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n通用\n主人账号\n通行密钥、账号安全与个人资料\n用量与预算\n当日用量\n预算内\n已使用 2%\n\n每日上限将于 2026-12-18 重置 · 已用 $0.5582 / $25.0000\n\n当月用量\n已使用 0%（$0.5582 / $200.0000）\n\n本月 · 2026-12 · 50 次调用\n\n2026-12-18\n50 次调用 · 520976 Token\n$0.5582\ncustom_abef0b5dcea38f0a/deepseek-v4.1-flash\n50 次调用\n$0.5582\nMain Chat\n26 次调用\n$0.2898\n未归属\n22 次调用\n$0.2504\nQA-V15-临时验证\n1 次调用\n$0.0106\n单次任务最大步数\n单次任务最高成本（USD）\n每日预算（USD）\n每月预算（USD）\n保存阈值\n由控制面强制执行。\n语言\n简体中文\nEnglish\n外观\n模式\n主题颜色\n联网搜索\n\nMuse 可通过哨兵搜索公开网络。DuckDuckGo 开箱即用且无需 API 密钥；也可选择配置 Tavily、Brave 或自托管的 SearXNG 端点。\n\n已配置\n搜索引擎\nDuckDuckGo\nTavily\nBrave Search\nSearXNG\n\n无需 API 密钥\n\n保存搜索设置\n测试连接\n搜索密钥会加密保存在凭证库中，绝不进入沙箱。\n安全与访问\n通行密钥（WebAuthn）\n\n注册平台或硬件通行密钥以启用无密码登录。私钥保存在认证器内，绝不传到控制面。主人通行短语始终可作为后备方式。\n\n已注册 0 个\n\nPasskeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address Relying Party IDs.\n\n通行密钥名称\n注册通行密钥\n\n尚未注册通行密钥。在上方添加一个，即可用设备生物识别解锁 Muse。",
+    "search": "联网搜索\n\nMuse 可通过哨兵搜索公开网络。DuckDuckGo 开箱即用且无需 API 密钥；也可选择配置 Tavily、Brave 或自托管的 SearXNG 端点。\n\n已配置\n搜索引擎\nDuckDuckGo\nTavily\nBrave Search\nSearXNG\n\n无需 API 密钥\n\n保存搜索设置\n测试连接\n搜索密钥会加密保存在凭证库中，绝不进入沙箱。",
+    "models": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n模型与服务商\n内置服务商 API 密钥\nAnthropic\n未配置\n\n未存储密钥\n\nAnthropic API 密钥\n保存密钥\nOpenAI\n未配置\n\n未存储密钥\n\nOpenAI API 密钥\n保存密钥\nGemini\n未配置\n\n未存储密钥\n\nGemini API 密钥\n保存密钥\nOpenRouter\n未配置\n\n未存储密钥\n\nOpenRouter API 密钥\n保存密钥\n自定义云端服务商\n\n可添加任意 OpenAI 兼容或 Anthropic 兼容端点，自定义 Base URL、API 密钥、可选请求头和任意模型 ID。拉取或手动添加的模型可在各模型角色中选用。\n\n添加自定义服务商\n服务商名称\n协议\nOpenAI 兼容\nAnthropic 兼容\nBase URL\nAPI 密钥\n额外请求头（每行 Name: Value 或 JSON，加密存入凭证库）\n添加服务商\nAPI 密钥与请求头均加密保存在凭证库中，绝不会回显。\noc\nOpenAI 兼容\n已配置\n\nhttps://opencode.ai/zen/go/v1\n\n••••••••7ov5 · 凭证库请求头： x-opencode-session\n\n测试\n拉取模型\n编辑\n删除\n模型 ID\n37 个可用\n添加\ndeepseek-v4.1-flash\n×\ndeepseek-v4-pro\n×\nglm-5.3\n×\ngrok-4.7\n×\nglm-5.3-flash\n×\ngpt-5.6-luna\n×\ngpt-6-luna\n×\nclaude-haiku-5-5\n×\nkimi-k3\n×\nmimo-v2.6-flash\n×\nmimo-v2.6-pro\n×\nminimax-m3\n×\nminimax-m3.1-flash\n×\nqwen3.8-max\n×\nqwen3.8-flash\n×\nqwen3.7-plus\n×\nkimi-k3.1-pro\n×\niceman-contributor-free\n×\ngemini-4-argon\n×\nhy4\n×\nqwen4-max\n×\nlongcat-2.5\n×\nstep-5\n×\njev-1.14\n×\ngemini-decision-1\n×\ngpt-6-luna-decision\n×\ntext-embedding-3-small\n×\nqwen3-embedding-8b\n×\ngemini-embedding-2\n×\nhy4-flash\n×\nbeam-contributor\n×\nglm-5.4\n×\nminimax-m4\n×\nsubq-savant-1.4-free\n×\nmuse-ember-1.1\n×\ndeepseek-v4.1-flash-fast\n×\ngemini-decision-2\n×\n按角色路由模型\n推理\n\n驱动主对话与核心智能体推理\n\n启用中\n推理服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n推理模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n推理自定义模型 ID\n保存\n浏览器视觉\n\n理解实时浏览器截图\n\n启用中\n浏览器视觉服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n浏览器视觉模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n浏览器视觉自定义模型 ID\n保存\n记忆提炼\n\n在后台提炼新的记忆条目\n\n启用中\n记忆提炼服务商\nAnthropic (未配置密钥)\nOpenAI (未配置密钥)\nGemini (未配置密钥)\nOpenRouter (未配置密钥)\noc\n记忆提炼模型\ndeepseek-v4.1-flash\ndeepseek-v4-pro\nglm-5.3\ngrok-4.7\nglm-5.3-flash\ngpt-5.6-luna\ngpt-6-luna\nclaude-haiku-5-5\nkimi-k3\nmimo-v2.6-flash\nmimo-v2.6-pro\nminimax-m3\nminimax-m3.1-flash\nqwen3.8-max\nqwen3.8-flash\nqwen3.7-plus\nkimi-k3.1-pro\niceman-contributor-free\ngemini-4-argon\nhy4\nqwen4-max\nlongcat-2.5\nstep-5\njev-1.14\ngemini-decision-1\ngpt-6-luna-decision\ntext-embedding-3-small\nqwen3-embedding-8b\ngemini-embedding-2\nhy4-flash\nbeam-contributor\nglm-5.4\nminimax-m4\nsubq-savant-1.4-free\nmuse-ember-1.1\ndeepseek-v4.1-flash-fast\ngemini-decision-2\n记忆提炼自定义模型 ID\n保存",
+    "help": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n帮助与支持\n\n用于运行和排查自托管 Muse 本地实例的资源。\n\n帮助与支持\nMuse 帮助中心\n提交反馈\n报告问题",
+    "devices": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n设备\n\n当前已登录此自托管 Muse 本地实例的设备。\n\n手机和电脑\n这台设备\n当前浏览器\n已登录",
+    "legal": "设置\n设置\n通用\n模型与服务商\n浏览器\n连接器\n钱包\n安全存储\n权限\n消息渠道\n设备\n数据控制\n帮助与支持\n法律信息\n退出登录\n法律信息\n\n回复由 AI 生成，可能不准确或不恰当。Muse 本地自托管于你自己的基础设施上。\n\n法律信息\nMuse 隐私政策\nMuse 补充条款\n服务条款\n隐私政策"
+  },
+  "gfmInfo": {
+    "tableTag": "TABLE",
+    "headerCells": [
+      "项目",
+      "价格"
+    ],
+    "bodyRows": 2,
+    "strongs": [
+      "以后都用中文回复你。"
+    ],
+    "codeLanguage": "ts",
+    "hasCodeCopy": true,
+    "tableOverflowX": "auto"
+  },
+  "identity": {
+    "viewportWidth": 1440,
+    "docScrollWidth": 1440,
+    "drawer": {
+      "left": 1080,
+      "right": 1440,
+      "top": 0,
+      "bottom": 1000,
+      "width": 360,
+      "height": 1000
+    },
+    "grid": {
+      "left": 1097,
+      "right": 1425,
+      "top": 408,
+      "bottom": 618.65625,
+      "width": 328,
+      "height": 210.65625
+    },
+    "soul": {
+      "left": 1097,
+      "right": 1255,
+      "top": 408,
+      "bottom": 618.65625,
+      "width": 158,
+      "height": 210.65625
+    },
+    "memory": {
+      "left": 1267,
+      "right": 1425,
+      "top": 408,
+      "bottom": 618.65625,
+      "width": 158,
+      "height": 210.65625
+    },
+    "gridScrollWidth": 328,
+    "gridClientWidth": 328,
+    "drawerScrollWidth": 360,
+    "drawerClientWidth": 359
+  }
+}

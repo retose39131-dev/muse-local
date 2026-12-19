@@ -1,75 +1,101 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Brain, CheckSquare, Clock, FileText, MessageSquare, Search } from "lucide-react";
 import {
-  CheckSquare,
-  FileText,
-  Keyboard,
-  LayoutGrid,
-  Lightbulb,
-  MessageSquare,
-  Newspaper,
-  Search,
-  Send,
-  Settings,
-} from "lucide-react";
-import type { ArtifactDto, GoalDto, ThreadDto } from "@muse/shared";
+  MEMORY_CATEGORY_LABELS,
+  type ArtifactDto,
+  type GoalDto,
+  type MemoryDto,
+  type RoutineDto,
+  type SystemFileEntryDto,
+  type ThreadDto,
+} from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
-import type { ViewId } from "../lib/navigation";
+import { formatRelativeShort, formatRelativeZh } from "../lib/time";
 
 export interface PaletteResult {
   id: string;
-  kind: "send" | "thread" | "artifact" | "goal" | "view" | "action";
+  kind: "thread" | "artifact" | "goal" | "system_file" | "memory" | "routine";
   title: string;
   subtitle: string;
   icon: typeof Search;
   action: () => void;
+  timeLabel?: string;
 }
 
 export interface CommandPaletteOptions {
   open: boolean;
   threads: ThreadDto[];
-  activeThreadId: string;
   onClose: () => void;
-  onNavigate: (view: ViewId) => void;
   onSelectThread: (threadId: string) => void;
-  onSendPrompt: (prompt: string, threadId?: string) => void;
-  onOpenSettings: () => void;
-  onOpenShortcuts: () => void;
+  onOpenSystemFile: (path: string) => void;
+  onOpenArtifact: (artifact: ArtifactDto) => void;
+  onOpenGoal: (goalId: string) => void;
+  onOpenRoutine: (routineId: string) => void;
+  onOpenMemory: () => void;
+}
+
+function threadTitle(thread: ThreadDto, t: (key: string) => string): string {
+  return thread.title?.trim() || (thread.kind === "main" ? t("Main Chat") : t("New side chat"));
 }
 
 export function useCommandPalette({
   open,
   threads,
-  activeThreadId,
   onClose,
-  onNavigate,
   onSelectThread,
-  onSendPrompt,
-  onOpenSettings,
-  onOpenShortcuts,
+  onOpenSystemFile,
+  onOpenArtifact,
+  onOpenGoal,
+  onOpenRoutine,
+  onOpenMemory,
 }: CommandPaletteOptions) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
+  const relativeTime = (iso: string) =>
+    locale === "zh-CN" ? formatRelativeZh(iso) : formatRelativeShort(iso, new Date(), locale);
   const [artifacts, setArtifacts] = useState<ArtifactDto[]>([]);
   const [goals, setGoals] = useState<GoalDto[]>([]);
+  const [systemFiles, setSystemFiles] = useState<SystemFileEntryDto[]>([]);
+  const [memories, setMemories] = useState<MemoryDto[]>([]);
+  const [routines, setRoutines] = useState<RoutineDto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const inputRef: RefObject<HTMLInputElement | null> =
-    useRef<HTMLInputElement>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef: RefObject<HTMLInputElement | null> = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setError(null);
+    setActiveIndex(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
-    Promise.all([api.artifacts(), api.goals()])
-      .then(([artifactResult, goalResult]) => {
-        setArtifacts(artifactResult.artifacts);
-        setGoals(goalResult.goals);
-      })
-      .catch((caught) => {
-        setError(errorMessage(caught));
-      });
+    Promise.allSettled([
+      api.artifacts(),
+      api.goals(),
+      api.systemFiles(),
+      api.memories(),
+      api.routines(),
+    ]).then((outcomes) => {
+      const [artifactOutcome, goalOutcome, filesOutcome, memoryOutcome, routineOutcome] = outcomes;
+      if (artifactOutcome?.status === "fulfilled") {
+        setArtifacts(artifactOutcome.value.artifacts);
+      } else if (artifactOutcome?.status === "rejected") {
+        setError(errorMessage(artifactOutcome.reason));
+      }
+      if (goalOutcome?.status === "fulfilled") {
+        setGoals(goalOutcome.value.goals);
+      }
+      if (filesOutcome?.status === "fulfilled") {
+        setSystemFiles(filesOutcome.value.files);
+      }
+      if (memoryOutcome?.status === "fulfilled") {
+        setMemories(memoryOutcome.value.memories);
+      }
+      if (routineOutcome?.status === "fulfilled") {
+        setRoutines(routineOutcome.value.routines);
+      }
+    });
     return () => window.clearTimeout(timer);
   }, [open]);
 
@@ -77,77 +103,49 @@ export function useCommandPalette({
     if (!open) return [];
     const needle = query.trim().toLowerCase();
     const items: PaletteResult[] = [];
-    if (needle) {
-      items.push({
-        id: "send-current",
-        kind: "send",
-        title: t('Send to Muse: "{query}"', { query: query.trim() }),
-        subtitle: activeThreadId === "main" ? t("Main Chat") : t("Side Chat"),
-        icon: Send,
-        action: () => {
-          onSendPrompt(query.trim(), activeThreadId);
-          onClose();
-        },
+    const matches = (text: string | null | undefined) =>
+      !needle || (text ?? "").toLowerCase().includes(needle);
+
+    const sortedThreads = [...threads]
+      .filter((thread) => !thread.archived)
+      .sort((a, b) => {
+        if (a.updatedAt !== b.updatedAt) {
+          return a.updatedAt < b.updatedAt ? 1 : -1;
+        }
+        return a.id.localeCompare(b.id);
       });
-    } else {
-      const quick: Array<[ViewId, string, typeof Search]> = [
-        ["main", t("Chat"), MessageSquare],
-        ["feed", t("Feed"), Newspaper],
-        ["ideas", t("Ideas"), Lightbulb],
-        ["goals", t("Goals"), CheckSquare],
-        ["library", t("Library"), LayoutGrid],
-      ];
-      for (const [view, title, icon] of quick) {
+
+    if (!needle) {
+      for (const thread of sortedThreads.slice(0, 10)) {
+        const title = threadTitle(thread, t);
         items.push({
-          id: `view-${view}`,
-          kind: "view",
+          id: `thread-${thread.id}`,
+          kind: "thread",
           title,
-          subtitle: t("Jump to view"),
-          icon,
+          subtitle:
+            thread.preview?.trim() || (thread.kind === "main" ? t("Main Chat") : t("Side Chat")),
+          icon: MessageSquare,
+          timeLabel: relativeTime(thread.updatedAt),
           action: () => {
-            onNavigate(view);
+            onSelectThread(thread.id);
             onClose();
           },
         });
       }
-      items.push(
-        {
-          id: "action-settings",
-          kind: "action",
-          title: t("Settings"),
-          subtitle: "⌘,",
-          icon: Settings,
-          action: () => {
-            onOpenSettings();
-            onClose();
-          },
-        },
-        {
-          id: "action-shortcuts",
-          kind: "action",
-          title: t("Keyboard shortcuts"),
-          subtitle: "⌘/",
-          icon: Keyboard,
-          action: () => {
-            onOpenShortcuts();
-            onClose();
-          },
-        },
-      );
+      return items;
     }
 
-    const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
-    for (const thread of threads) {
-      const title =
-        thread.title?.trim() ||
-        (thread.kind === "main" ? t("Main Chat") : t("New side chat"));
-      if (!matches(title)) continue;
+    for (const thread of sortedThreads) {
+      const title = threadTitle(thread, t);
+      if (!matches(`${title} ${thread.preview ?? ""}`)) continue;
       items.push({
         id: `thread-${thread.id}`,
         kind: "thread",
         title,
-        subtitle: thread.kind === "main" ? t("Main Chat") : t("Side Chat"),
+        subtitle:
+          thread.preview?.trim() || (thread.kind === "main" ? t("Main Chat") : t("Side Chat")),
         icon: MessageSquare,
+        timeLabel: relativeTime(thread.updatedAt),
         action: () => {
           onSelectThread(thread.id);
           onClose();
@@ -163,7 +161,7 @@ export function useCommandPalette({
         subtitle: t("Artifact · {file}", { file: artifact.fileName }),
         icon: FileText,
         action: () => {
-          onNavigate("library");
+          onOpenArtifact(artifact);
           onClose();
         },
       });
@@ -174,41 +172,139 @@ export function useCommandPalette({
         id: `goal-${goal.id}`,
         kind: "goal",
         title: goal.title,
-        subtitle:
-          goal.description ||
-          t(goal.kind === "tracking" ? "Tracking" : "Long-term goal"),
+        subtitle: goal.description || t(goal.kind === "tracking" ? "Tracking" : "Long-term goal"),
         icon: CheckSquare,
         action: () => {
-          onNavigate("goals");
+          onOpenGoal(goal.id);
           onClose();
         },
       });
     }
-    return items.slice(0, 20);
+    for (const file of systemFiles) {
+      if (
+        file.kind === "directory" ||
+        !matches(`${file.name} ${file.path} ${file.description ?? ""}`)
+      ) {
+        continue;
+      }
+      items.push({
+        id: `system-file-${file.path}`,
+        kind: "system_file",
+        title: file.name,
+        subtitle: t("System File · {path}", { path: file.path }),
+        icon: FileText,
+        action: () => {
+          onOpenSystemFile(file.path);
+          onClose();
+        },
+      });
+    }
+    for (const memory of memories) {
+      if (!matches(memory.content)) continue;
+      items.push({
+        id: `memory-${memory.id}`,
+        kind: "memory",
+        title: memory.content,
+        subtitle: t("Memory · {category}", {
+          category: t(MEMORY_CATEGORY_LABELS[memory.category]),
+        }),
+        icon: Brain,
+        action: () => {
+          onOpenMemory();
+          onClose();
+        },
+      });
+    }
+    for (const routine of routines) {
+      if (!matches(`${routine.name} ${routine.instruction}`)) continue;
+      items.push({
+        id: `routine-${routine.id}`,
+        kind: "routine",
+        title: routine.name,
+        subtitle: t("Routine · {schedule}", {
+          schedule:
+            routine.scheduleType === "once"
+              ? t("One-time")
+              : (routine.cronExpression ?? t("Recurring")),
+        }),
+        icon: Clock,
+        action: () => {
+          onOpenRoutine(routine.id);
+          onClose();
+        },
+      });
+    }
+    return items.slice(0, 30);
   }, [
-    activeThreadId,
     artifacts,
     goals,
+    memories,
     onClose,
-    onNavigate,
-    onOpenSettings,
-    onOpenShortcuts,
+    onOpenArtifact,
+    onOpenGoal,
+    onOpenMemory,
+    onOpenRoutine,
+    onOpenSystemFile,
     onSelectThread,
-    onSendPrompt,
+    locale,
     open,
     query,
+    routines,
+    systemFiles,
     t,
     threads,
   ]);
 
-  const runFirst = () => {
-    const first = results[0];
-    if (first) first.action();
-    else if (query.trim()) {
-      onSendPrompt(query.trim(), activeThreadId);
-      onClose();
-    }
-  };
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
 
-  return { query, setQuery, error, inputRef, results, runFirst };
+  useEffect(() => {
+    setActiveIndex((current) => {
+      if (results.length === 0) return 0;
+      return Math.max(0, Math.min(results.length - 1, current));
+    });
+  }, [results.length]);
+
+  const moveSelection = useCallback(
+    (delta: number) => {
+      setActiveIndex((current) => {
+        if (results.length === 0) return 0;
+        return Math.max(0, Math.min(results.length - 1, current + delta));
+      });
+    },
+    [results.length],
+  );
+
+  const moveToStart = useCallback(() => setActiveIndex(0), []);
+
+  const moveToEnd = useCallback(() => {
+    setActiveIndex(Math.max(0, results.length - 1));
+  }, [results.length]);
+
+  const runIndex = useCallback(
+    (index: number) => {
+      const item = results[index];
+      if (item) item.action();
+    },
+    [results],
+  );
+
+  const runActive = useCallback(() => {
+    runIndex(activeIndex);
+  }, [activeIndex, runIndex]);
+
+  return {
+    query,
+    setQuery,
+    error,
+    inputRef,
+    results,
+    activeIndex,
+    setActiveIndex,
+    moveSelection,
+    moveToStart,
+    moveToEnd,
+    runActive,
+  };
 }

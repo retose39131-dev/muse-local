@@ -1,0 +1,25 @@
+{
+  "preCreds": {
+    "credentials": []
+  },
+  "preBrowser": {
+    "permissions": {
+      "visit": "allow",
+      "form": "ask",
+      "download": "allow",
+      "upload": "ask",
+      "credentials": "ask"
+    }
+  },
+  "prePresets": {
+    "presets": {
+      "connectorDefault": "partial",
+      "networkDefault": "partial"
+    }
+  },
+  "preCounts": {
+    "website_credentials": 0,
+    "browser_permission_settings": 0,
+    "permission_preset_settings": 0
+  }
+}

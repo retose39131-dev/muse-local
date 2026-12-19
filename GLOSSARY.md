@@ -23,7 +23,7 @@ _Avoid_: Proxy、Firewall、Middleware、Gateway
 ## 对话与执行
 
 **Thread（对话）**:
-**Owner** 与代理持续交流的上下文流，分为全局唯一的 **Main Chat** 和按主题拆分的多个 **Side Chat**；支持在 **Run** 进行中途随时插话纠偏。
+**Owner** 与代理持续交流的上下文流，分为全局唯一的 **Main Chat（主聊天）** 和按主题拆分的多个 **Side Chat（旁聊）**；支持在 **Run** 进行中途随时插话纠偏。
 _Avoid_: Session、Conversation、Room、Channel
 
 **Run（任务执行）**:
@@ -33,6 +33,18 @@ _Avoid_: Job、Task、Workflow、Execution
 **Routine（例程）**:
 按时间周期或事件条件自动触发的后台自动化规则，每次触发会创建一次 **Run**，并将进度、产物或待审批事项回推到指定 **Thread**。
 _Avoid_: Cron、Schedule、Automation、Trigger
+
+**Reminder（一次性提醒）**:
+仅触发一次的 **Routine** 特例，持有绝对 `runAt` 时间点；到点创建一次 **Run** 后自动标记完成并停用，不再重复触发。
+_Avoid_: Alarm、Timer、Cron job
+
+**Heartbeat（心跳巡检）**:
+按 **Owner** 配置的间隔唤醒并解析 `HEARTBEAT.md` 中显式未勾选清单项（`- [ ]`）的主动调度机制；启用状态、间隔与下次巡检时间持久化在 **Control Plane**，空清单或 `[NO_ACTION]` 巡检不打扰 **Owner**。
+_Avoid_: Polling、Watcher、Cron
+
+**Anti-noise（防打扰门控）**:
+**Control Plane** 通知引擎在投递前执行的门控：按 **Owner** 本地时区静默时段、短时去重冷却窗口与实质进展判定抑制噪音；高风险 **Approval** 与 **Takeover** 可绕过静默时段。
+_Avoid_: Rate Limit、Mute、Filter
 
 **Takeover（人工接管）**:
 **Owner** 临时接管 **Sandbox** 内实时浏览器交互权的状态，用于在需要输入网站密码、完成验证码或人工确认页面操作时，确保敏感输入不经过模型上下文。
@@ -45,14 +57,30 @@ _Avoid_: Remote Control、Screen Share、Manual Mode
 _Avoid_: Note、Fact、Context、Knowledge
 
 **Artifact（产物）**:
-**Run** 在 **Sandbox** 中生成并沉淀到产物库（Library）的可交付文件或结构化结果（如文档、表格、PDF、截图），供 **Owner** 浏览、预览与下载。
+**Run** 在 **Sandbox** 中生成并沉淀到资源库（Library）的可交付文件或结构化结果（如文档、表格、PDF、截图），供 **Owner** 浏览、预览与下载。
 _Avoid_: Output、Attachment、Asset、Blob
 
 **System File（系统文件）**:
-由 **Control Plane** 与 **Sandbox** 协同维护、**Owner** 可在产物库直接浏览与在线编辑的核心配置与认知文档（如 `SOUL.md`、`IDENTITY.md`、`USER.md`、`PROACTIVE_PREFERENCES.md`、`MEMORY.md`、`HEARTBEAT.md`、`AGENTS.md`、`TOOLS.md`），直接驱动代理的人格边界、记忆视图与周期性巡检行为。
+由 **Control Plane** 与 **Sandbox** 协同维护、**Owner** 可在资源库直接浏览与在线编辑的核心配置与认知文档（如 `SOUL.md`、`IDENTITY.md`、`USER.md`、`PROACTIVE_PREFERENCES.md`、`MEMORY.md`、`HEARTBEAT.md`、`AGENTS.md`、`TOOLS.md`），直接驱动代理的人格边界、记忆视图与周期性巡检行为。
 _Avoid_: Config File、Dotfile、Prompt File、System Asset
 
+**Goal（目标）**:
+**Owner** 设定并交由代理长期推进或持续追踪（Tracking）的个人事项，可关联 **Routine** 定时巡检并在状态变化时主动汇报。
+_Avoid_: Todo、Objective、KPI、Tracker
+
+**Feed（动态）**:
+由代理或 **Routine** 后台研究、汇总并主动推送给 **Owner** 的结构化简报与进展流，支持点赞、阅读与一键拉起停靠讨论。
+_Avoid_: Timeline、Newsfeed、Digest、Stream
+
+**Idea（点子）**:
+由代理结合 **Memory** 与 **Goal** 主动提出、或由 **Owner** 保留的个性化可执行建议，支持开始、忽略与持久化过滤。
+_Avoid_: Suggestion、Template、Prompt Idea
+
 ## 安全与连接器
+
+**Built-in Tool（内置工具）**:
+由 **Control Plane** 直接提供、面向代理自身工作台与受控联网能力的一等工具（如管理 **Thread**、**Memory**、**Goal**、**System File**、**Feed**、**Artifact**、**Routine** 及经 **Sentinel** 管控的轻量网页检索/抓取），区别于对接第三方账号或协议的 **Connector**。
+_Avoid_: Internal Plugin、Native Action、Function
 
 **Connector（连接器）**:
 面向外部服务（如邮件、日历或外部工具协议）的能力抽象，按读/写维度划分细粒度权限，并始终受 **Sentinel** 约束。

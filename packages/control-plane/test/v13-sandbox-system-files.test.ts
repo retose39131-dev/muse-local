@@ -31,6 +31,7 @@ import {
   streamText,
 } from "./scripted-gateway.js";
 import { createFakeClock, type FakeClock } from "./sentinel-helpers.js";
+import { connectRealtime } from "./ws-helpers.js";
 
 async function translateWorkspaceError<T>(promise: Promise<T>): Promise<T> {
   try {
@@ -504,6 +505,67 @@ Owner plays piano.
       expect(systemMessages).toContain(content);
     }
     expect(systemMessages).not.toContain("HEARTBEAT.md");
+  });
+
+  it("broadcasts system_file.updated when REST saves a core or workspace file", async () => {
+    harness = await createHarness(temp, { configureModel: false });
+    const socket = await connectRealtime(harness.server.url, harness.cookie);
+    try {
+      const created = await api<SystemFileContentResponse>(
+        harness,
+        "/api/system-files/content",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            path: "notes.md",
+            content: "# Notes\n\nCreated from the Document Editor.",
+          }),
+        },
+      );
+      expect(created).toMatchObject({
+        path: "notes.md",
+        name: "notes.md",
+        isCore: false,
+        content: "# Notes\n\nCreated from the Document Editor.",
+      });
+      const workspaceEvent = await socket.waitFor(
+        (event) =>
+          event.type === "system_file.updated" && event.path === "notes.md",
+      );
+      expect(workspaceEvent).toMatchObject({
+        type: "system_file.updated",
+        path: "notes.md",
+        name: "notes.md",
+        isCore: false,
+      });
+
+      socket.events.length = 0;
+      await api<SystemFileContentResponse>(
+        harness,
+        "/api/system-files/content",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            path: "HEARTBEAT.md",
+            content: "# Heartbeat\n\n- [ ] Check mail\n",
+          }),
+        },
+      );
+      const coreEvent = await socket.waitFor(
+        (event) =>
+          event.type === "system_file.updated" &&
+          event.path === "HEARTBEAT.md",
+      );
+      expect(coreEvent).toMatchObject({
+        type: "system_file.updated",
+        path: "HEARTBEAT.md",
+        name: "HEARTBEAT.md",
+        isCore: true,
+        updatedAt: expect.any(String),
+      });
+    } finally {
+      await socket.close();
+    }
   });
 
   it("skips empty HEARTBEAT.md silently and runs the checklist into Main Chat when present", async () => {

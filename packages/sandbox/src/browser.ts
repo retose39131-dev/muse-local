@@ -1,5 +1,5 @@
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, stat } from "node:fs/promises";
+import { access, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   chromium,
@@ -8,13 +8,16 @@ import {
 } from "playwright-core";
 import {
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
+  type SandboxBrowserClearCookiesResult,
   type SandboxBrowserCloseTabResult,
   type SandboxBrowserScreenshotResult,
   type SandboxBrowserSnapshotResult,
   type SandboxBrowserStateResult,
   type SandboxBrowserTabState,
+  type SandboxBrowserTabsResult,
   type SandboxBrowserTakeoverLockResult,
   type SandboxBrowserTakeoverReleaseResult,
+  type SandboxBrowserThumbnailResult,
 } from "@muse/shared";
 
 export class SandboxBrowserError extends Error {
@@ -434,6 +437,206 @@ export class SandboxBrowser {
         url: snapshot.url,
         title: snapshot.title,
       };
+    });
+  }
+
+  async scroll(input: {
+    runId: string;
+    deltaX?: number;
+    deltaY?: number;
+    selector?: string;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const timeout = this.timeoutMs(input.timeoutMs);
+      if (input.selector) {
+        await page.locator(input.selector).first().scrollIntoViewIfNeeded({ timeout });
+      } else {
+        await page.mouse.move(400, 400);
+        await page.mouse.wheel(input.deltaX ?? 0, input.deltaY ?? 600);
+      }
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async back(input: {
+    runId: string;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      await page.goBack({
+        waitUntil: "domcontentloaded",
+        timeout: this.timeoutMs(input.timeoutMs),
+      });
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async tabs(input: {
+    runId: string;
+    action: "list" | "switch" | "close";
+    targetRunId?: string;
+  }): Promise<SandboxBrowserTabsResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const target = input.targetRunId ?? input.runId;
+      if (input.action === "switch") {
+        const page = this.pages.get(target);
+        if (!page || page.isClosed()) {
+          throw new SandboxBrowserError(
+            "BROWSER_TAB_NOT_FOUND",
+            `No open browser tab for Run ${target}`,
+            404,
+          );
+        }
+        this.lastActiveRunId = target;
+        return {
+          action: input.action,
+          activeRunId: target,
+          tabs: this.buildState().tabs,
+          snapshot: await this.snapshot(target, page),
+        };
+      }
+      if (input.action === "close") {
+        const page = this.pages.get(target);
+        if (page) {
+          this.pages.delete(target);
+          this.lastTitles.delete(target);
+          if (this.lastActiveRunId === target) {
+            this.lastActiveRunId = this.pages.keys().next().value ?? null;
+          }
+          if (!page.isClosed()) await page.close().catch(() => undefined);
+        }
+        const active = this.activePage();
+        return {
+          action: input.action,
+          activeRunId: this.lastActiveRunId,
+          tabs: this.buildState().tabs,
+          snapshot:
+            active && this.lastActiveRunId
+              ? await this.snapshot(this.lastActiveRunId, active)
+              : null,
+        };
+      }
+      const page = this.pages.get(input.runId);
+      const snapshot =
+        page && !page.isClosed()
+          ? await this.snapshot(input.runId, page)
+          : null;
+      return {
+        action: "list",
+        activeRunId: this.lastActiveRunId,
+        tabs: this.buildState().tabs,
+        snapshot,
+      };
+    });
+  }
+
+  async wait(input: {
+    runId: string;
+    ms?: number;
+    selector?: string;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const timeout = this.timeoutMs(input.timeoutMs);
+      if (input.selector) {
+        await page.waitForSelector(input.selector, { timeout });
+      } else if (input.ms && input.ms > 0) {
+        await page.waitForTimeout(Math.min(input.ms, timeout));
+      }
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async keyboard(input: {
+    runId: string;
+    key?: string;
+    text?: string;
+    selector?: string;
+    timeoutMs?: number;
+  }): Promise<SandboxBrowserSnapshotResult> {
+    this.assertAgentAccess();
+    return this.withLock(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(input.runId);
+      const timeout = this.timeoutMs(input.timeoutMs);
+      if (input.selector) {
+        await page.locator(input.selector).first().focus({ timeout }).catch(() => undefined);
+        await page.click(input.selector, { timeout }).catch(() => undefined);
+      }
+      if (input.text) {
+        await page.keyboard.type(input.text, { delay: 0 });
+      }
+      if (input.key) {
+        await page.keyboard.press(input.key);
+      }
+      await page
+        .waitForLoadState("domcontentloaded", {
+          timeout: Math.min(timeout, 5_000),
+        })
+        .catch(() => undefined);
+      return this.snapshot(input.runId, page);
+    });
+  }
+
+  async thumbnail(input: { runId?: string } = {}): Promise<SandboxBrowserThumbnailResult> {
+    return this.withLock(async () => {
+      const page =
+        (input.runId ? this.pages.get(input.runId) : null) ?? this.activePage();
+      if (!page || page.isClosed()) {
+        throw new SandboxBrowserError(
+          "BROWSER_NOT_RUNNING",
+          "No active Sandbox browser page to capture a thumbnail from",
+          409,
+        );
+      }
+      const runId = this.lastActiveRunId ?? input.runId ?? "active";
+      const title = await page.title().catch(() => "");
+      const buffer = await page.screenshot({
+        type: "jpeg",
+        quality: 45,
+        fullPage: false,
+      });
+      return {
+        runId,
+        url: page.url(),
+        title,
+        mimeType: "image/jpeg",
+        base64: buffer.toString("base64"),
+      };
+    });
+  }
+
+  async clearCookies(): Promise<SandboxBrowserClearCookiesResult> {
+    return this.withLock(async () => {
+      const context = this.context;
+      this.context = null;
+      this.pages.clear();
+      this.lastTitles.clear();
+      this.lastActiveRunId = null;
+      if (context) {
+        await context.close().catch(() => undefined);
+      }
+      await mkdir(this.options.profileDir, { recursive: true });
+      const entries = await readdir(this.options.profileDir);
+      for (const entry of entries) {
+        await rm(path.join(this.options.profileDir, entry), {
+          recursive: true,
+          force: true,
+        });
+      }
+      return { cleared: true, closed: context !== null };
     });
   }
 

@@ -108,6 +108,7 @@ export const APPROVAL_HISTORY_FILTERS = [
   "resolved",
   "approved_once",
   "approved_task",
+  "approved_site",
   "approved_always",
   "denied",
   "expired",
@@ -120,6 +121,7 @@ export const APPROVAL_DECISION_KINDS = [
   "pending",
   "approved_once",
   "approved_task",
+  "approved_site",
   "approved_always",
   "denied",
   "expired",
@@ -141,14 +143,37 @@ export type ApprovalIconKind = (typeof APPROVAL_ICON_KINDS)[number];
 export const APPROVAL_DECISIONS = ["approve", "edit_approve", "deny"] as const;
 export type ApprovalDecisionAction = (typeof APPROVAL_DECISIONS)[number];
 
+export const APPROVAL_DECISION_SCOPES = [
+  "once",
+  "task",
+  "site",
+  "always",
+] as const;
+export type ApprovalDecisionScope = (typeof APPROVAL_DECISION_SCOPES)[number];
+
+export const APPROVAL_RISK_LEVELS = ["normal", "sensitive_write"] as const;
+export type ApprovalRiskLevel = (typeof APPROVAL_RISK_LEVELS)[number];
+
+export const SENSITIVE_WRITE_CATEGORIES = [
+  "credential_fill",
+  "protected_system_file",
+  "email_send",
+  "destructive_delete",
+  "payment_submit",
+] as const;
+export type SensitiveWriteCategory =
+  (typeof SENSITIVE_WRITE_CATEGORIES)[number];
+
 export const approvalDecisionRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("approve"),
+    scope: z.enum(APPROVAL_DECISION_SCOPES).optional(),
     remember: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("edit_approve"),
     params: z.record(z.string(), z.unknown()),
+    scope: z.enum(APPROVAL_DECISION_SCOPES).optional(),
     remember: z.boolean().optional(),
   }),
   z.object({
@@ -176,6 +201,11 @@ export interface ApprovalDto {
   status: ApprovalStatus;
   decisionKind: ApprovalDecisionKind;
   decision: ApprovalDecisionKind;
+  decisionScope: ApprovalDecisionScope;
+  riskLevel: ApprovalRiskLevel;
+  riskCategory: SensitiveWriteCategory | null;
+  canAlwaysAllow: boolean;
+  site: string | null;
   feedback: string | null;
   remember: boolean;
   policyId: string | null;

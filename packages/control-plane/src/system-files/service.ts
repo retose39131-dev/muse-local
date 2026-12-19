@@ -14,6 +14,7 @@ import type { MuseDatabase } from "../db/client.js";
 import { memories, systemFiles } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { MemoryService } from "../memory/service.js";
+import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import {
   detectFileKind,
@@ -28,6 +29,7 @@ export interface SystemFilesServiceOptions {
   sandboxClient?: SandboxClientLike;
   assistant?: AssistantService;
   memory?: MemoryService;
+  realtime?: Pick<RealtimeHub, "broadcast">;
 }
 
 function baseName(filePath: string): string {
@@ -40,6 +42,7 @@ export class SystemFilesService {
   private readonly sandboxClient?: SandboxClientLike;
   private readonly assistant?: AssistantService;
   private readonly memory?: MemoryService;
+  private readonly realtime?: Pick<RealtimeHub, "broadcast">;
 
   constructor(options: SystemFilesServiceOptions) {
     this.db = options.db;
@@ -47,7 +50,23 @@ export class SystemFilesService {
     this.sandboxClient = options.sandboxClient;
     this.assistant = options.assistant;
     this.memory = options.memory;
+    this.realtime = options.realtime;
     this.ensureCoreRows();
+  }
+
+  private emitUpdated(file: {
+    name: string;
+    path: string;
+    updatedAt: string | null;
+    isCore: boolean;
+  }): void {
+    this.realtime?.broadcast({
+      type: "system_file.updated",
+      path: file.path,
+      name: file.name,
+      updatedAt: file.updatedAt ?? new Date(this.nowMs()).toISOString(),
+      isCore: file.isCore,
+    });
   }
 
   private nowMs(): number {
@@ -125,7 +144,14 @@ export class SystemFilesService {
     const soul = this.assistant.getSoulMarkdown();
     const existing = this.getRow("SOUL.md");
     if (!existing || existing.content !== soul) {
-      this.writeRow("SOUL.md", soul, this.nowMs());
+      const updatedAt = this.nowMs();
+      this.writeRow("SOUL.md", soul, updatedAt);
+      this.emitUpdated({
+        name: "SOUL.md",
+        path: "SOUL.md",
+        updatedAt: new Date(updatedAt).toISOString(),
+        isCore: true,
+      });
     }
   }
 
@@ -280,17 +306,23 @@ export class SystemFilesService {
       if (normalized === "SOUL.md") {
         this.assistant?.updateSoul(content);
         this.writeRow(normalized, content, this.nowMs());
-        return this.coreContentResponse(normalized);
+        const saved = await this.coreContentResponse(normalized);
+        this.emitUpdated(saved);
+        return saved;
       }
       if (normalized === "MEMORY.md") {
         if (this.memory) {
           this.memory.importMarkdown(content, { replace: true });
         }
         this.writeRow(normalized, content, this.nowMs());
-        return this.coreContentResponse(normalized);
+        const saved = await this.coreContentResponse(normalized);
+        this.emitUpdated(saved);
+        return saved;
       }
       this.writeRow(normalized, content, this.nowMs());
-      return this.coreContentResponse(normalized);
+      const saved = await this.coreContentResponse(normalized);
+      this.emitUpdated(saved);
+      return saved;
     }
     if (!this.sandboxClient?.isConfigured()) {
       throw new AppError(
@@ -300,7 +332,9 @@ export class SystemFilesService {
       );
     }
     await this.sandboxClient.writeFile(normalized, content);
-    return this.getContent(normalized);
+    const saved = await this.getContent(normalized);
+    this.emitUpdated(saved);
+    return saved;
   }
 }
 

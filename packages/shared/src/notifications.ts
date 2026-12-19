@@ -29,16 +29,34 @@ const eventPreferenceShape = {
   routinePaused: z.boolean().optional(),
 };
 
+const clockTimeSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must use HH:MM (00:00-23:59)");
+
 export const notificationSettingsUpdateRequestSchema = z
   .object({
     enabled: z.boolean().optional(),
     webPushEnabled: z.boolean().optional(),
     webhookEnabled: z.boolean().optional(),
     events: z.object(eventPreferenceShape).optional(),
+    quietHoursEnabled: z.boolean().optional(),
+    quietStart: clockTimeSchema.optional(),
+    quietEnd: clockTimeSchema.optional(),
+    dedupWindowMinutes: z.number().int().min(0).max(1440).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
-    message: "At least one notification setting must be provided",
-  });
+  .refine(
+    (value) =>
+      value.enabled !== undefined ||
+      value.webPushEnabled !== undefined ||
+      value.webhookEnabled !== undefined ||
+      value.events !== undefined ||
+      value.quietHoursEnabled !== undefined ||
+      value.quietStart !== undefined ||
+      value.quietEnd !== undefined ||
+      value.dedupWindowMinutes !== undefined,
+    { message: "At least one notification setting must be provided" },
+  );
 
 export type NotificationSettingsUpdateRequest = z.infer<
   typeof notificationSettingsUpdateRequestSchema
@@ -57,6 +75,10 @@ export interface NotificationSettingsDto {
   webPushEnabled: boolean;
   webhookEnabled: boolean;
   events: NotificationEventPreferencesDto;
+  quietHoursEnabled: boolean;
+  quietStart: string;
+  quietEnd: string;
+  dedupWindowMinutes: number;
   updatedAt: string;
 }
 

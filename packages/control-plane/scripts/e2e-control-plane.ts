@@ -86,6 +86,141 @@ class DeterministicE2eGateway implements LlmGateway {
       return;
     }
 
+    // Ticket 25: GFM markdown table + CJK bold rendering in chat
+    if (/gfm markdown|e2e gfm|表格渲染测试/i.test(lastUser)) {
+      yield {
+        type: "text-delta",
+        text: [
+          "**以后都用中文回复你。** 以及 **Routine (定时任务) **",
+          "",
+          "| 项目 | 状态 | 备注 |",
+          "| --- | --- | --- |",
+          "| 聊天表格 | 已渲染 | 支持横向滚动 |",
+          "| 加粗标题 | 已完成 | **含税** |",
+        ].join("\n"),
+      };
+      yield {
+        type: "done",
+        usage: { inputTokens: 26, outputTokens: 18 },
+        finishReason: "stop",
+      };
+      return;
+    }
+
+    // Ticket 25: create an interactive HTML Space Artifact through create_space
+    if (/e2e space artifact|创建空间测试/i.test(lastUser)) {
+      let lastUserIndex = -1;
+      for (let index = request.messages.length - 1; index >= 0; index -= 1) {
+        if (request.messages[index]?.role === "user") {
+          lastUserIndex = index;
+          break;
+        }
+      }
+      const toolResults = request.messages
+        .slice(lastUserIndex + 1)
+        .filter((message) => message.role === "tool");
+      if (toolResults.length === 0) {
+        yield {
+          type: "tool-call",
+          toolCallId: `e2e-space-${Date.now()}`,
+          toolName: "create_space",
+          input: {
+            title: "E2E Space",
+            fileName: "e2e-space.html",
+            html: "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>E2E Space</title></head><body><h1>E2E Space</h1><button id='counter'>点击 +1</button><p id='value'>0</p><script>let n=0;document.getElementById('counter').addEventListener('click',()=>{n+=1;document.getElementById('value').textContent=String(n);});</script></body></html>",
+          },
+        };
+        yield {
+          type: "done",
+          usage: { inputTokens: 30, outputTokens: 20 },
+          finishReason: "tool-calls",
+        };
+        return;
+      }
+      yield { type: "text-delta", text: "已创建 E2E Space 空间并发布到产物库。" };
+      yield {
+        type: "done",
+        usage: { inputTokens: 18, outputTokens: 9 },
+        finishReason: "stop",
+      };
+      return;
+    }
+
+    // Ticket 25: built-in tools realtime UI refresh check
+    if (/builtin tools realtime|内置工具实时/i.test(lastUser)) {
+      const tag = /E2E-[A-Za-z0-9_-]+/.exec(lastUser)?.[0] ?? "E2E-REALTIME";
+      let lastUserIndex = -1;
+      for (let index = request.messages.length - 1; index >= 0; index -= 1) {
+        if (request.messages[index]?.role === "user") {
+          lastUserIndex = index;
+          break;
+        }
+      }
+      const toolResults = request.messages
+        .slice(lastUserIndex + 1)
+        .filter((message) => message.role === "tool");
+      const step = toolResults.length;
+      if (step === 0) {
+        yield {
+          type: "tool-call",
+          toolCallId: `e2e-realtime-side-${tag}-${Date.now()}`,
+          toolName: "create_side_chat",
+          input: { title: `旁聊 ${tag}`, pinned: false },
+        };
+      } else if (step === 1) {
+        yield {
+          type: "tool-call",
+          toolCallId: `e2e-realtime-memory-${tag}-${Date.now()}`,
+          toolName: "memory_save",
+          input: {
+            content: `E2E 记忆 ${tag}：主人偏好简体中文回复。`,
+            category: "preference",
+            pinned: false,
+          },
+        };
+      } else if (step === 2) {
+        yield {
+          type: "tool-call",
+          toolCallId: `e2e-realtime-goal-${tag}-${Date.now()}`,
+          toolName: "create_goal",
+          input: {
+            title: `目标 ${tag}`,
+            description: "来自内置工具的实时目标",
+            kind: "goal",
+            category: "productivity",
+          },
+        };
+      } else if (step === 3) {
+        yield {
+          type: "tool-call",
+          toolCallId: `e2e-realtime-feed-${tag}-${Date.now()}`,
+          toolName: "publish_feed_post",
+          input: {
+            title: `动态 ${tag}`,
+            content: `来自内置工具的实时动态 ${tag}`,
+            summary: "实时发布的动态摘要",
+          },
+        };
+      } else {
+        yield {
+          type: "text-delta",
+          text: `已完成内置工具实时检查 ${tag}。`,
+        };
+        yield {
+          type: "done",
+          usage: { inputTokens: 20, outputTokens: 10 },
+          finishReason: "stop",
+        };
+        return;
+      }
+      yield {
+        type: "done",
+        usage: { inputTokens: 24, outputTokens: 12 },
+        finishReason: "tool-calls",
+      };
+      return;
+    }
+
     // Ticket 18 UI flows: interactive quick options (present_options)
     if (/vps options|quick options/i.test(lastUser)) {
       if (lastMessage?.role === "tool" && lastMessage.toolName === "present_options") {

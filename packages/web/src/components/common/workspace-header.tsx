@@ -19,7 +19,10 @@ export function WorkspaceHeader({
   return (
     <header
       data-testid={testId}
-      className={cn("flex items-start gap-3", className)}
+      className={cn(
+        "flex flex-col gap-3 sm:flex-row sm:items-start",
+        className,
+      )}
     >
       <div className="min-w-0 flex-1">
         <h1 className="text-page-title text-text-primary">{title}</h1>
@@ -30,7 +33,9 @@ export function WorkspaceHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 items-center gap-2 pt-1">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:pt-1">
+          {actions}
+        </div>
       ) : null}
     </header>
   );

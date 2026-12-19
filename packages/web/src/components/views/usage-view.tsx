@@ -1,16 +1,12 @@
 import { AlertBanner } from "../ui/alert-banner";
 import { type ReactNode } from "react";
-import {
-  Gauge,
-  RefreshCw,
-  Save,
-  TrendingUp,
-} from "lucide-react";
+import { Gauge, RefreshCw, Save, TrendingUp } from "lucide-react";
 import { useUsage } from "../../hooks/use-usage";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Progress } from "../ui/progress";
 
 function formatUsd(value: number): string {
   if (value === 0) return "$0.00";
@@ -56,27 +52,23 @@ function ProgressCard({
       data-testid={testId}
       data-exceeded={exceeded ? "true" : "false"}
       className={cn(
-        "rounded-2xl border bg-white/75 p-4 backdrop-blur dark:bg-white/[0.03]",
+        "rounded-2xl border bg-fill-primary p-4 backdrop-blur",
         exceeded
-          ? "border-amber-300/80 dark:border-amber-500/30"
-          : "border-zinc-200/80 dark:border-white/[0.08]",
+          ? "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)]"
+          : "border-fill-divider",
       )}
     >
       <div className="flex items-start gap-2">
         <div>
-          <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-            {title}
-          </h2>
-          <p className="mt-0.5 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-            {subtitle}
-          </p>
+          <h2 className="text-[13.5px] font-semibold text-text-primary">{title}</h2>
+          <p className="mt-0.5 text-[11.5px] text-text-tertiary">{subtitle}</p>
         </div>
         <span
           className={cn(
             "ml-auto inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
             exceeded
-              ? "border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-              : "border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300",
+              ? "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning"
+              : "border-transparent bg-status-success-tint text-text-success",
           )}
         >
           {t(exceeded ? "Hard stop reached" : "Within budget")}
@@ -84,37 +76,25 @@ function ProgressCard({
       </div>
 
       <div className="mt-3 flex items-baseline gap-2">
-        <span className="font-mono text-[22px] font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white">
+        <span className="font-mono text-[22px] font-semibold tracking-[-0.03em] text-text-primary">
           {formatUsd(spentUsd)}
         </span>
-        <span className="text-[12px] text-zinc-400 dark:text-zinc-500">
+        <span className="text-[12px] text-text-tertiary">
           {t("of")} {formatUsd(limitUsd)}
         </span>
-        <span className="ml-auto font-mono text-[11.5px] text-zinc-500 dark:text-zinc-400">
+        <span className="ml-auto font-mono text-[11.5px] text-text-secondary">
           {formatPercent(ratio)}
         </span>
       </div>
 
-      <div
-        role="progressbar"
-        aria-label={title}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className="mt-2.5 h-2 overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]"
-      >
-        <div
-          style={{ width: `${percent}%` }}
-          className={cn(
-            "h-full rounded-full transition-all duration-500",
-            exceeded
-              ? "bg-amber-500"
-              : "bg-gradient-to-r from-violet-500 via-fuchsia-500 to-emerald-400",
-          )}
-        />
-      </div>
+      <Progress
+        value={percent}
+        label={title}
+        tone={exceeded ? "warning" : "default"}
+        className="mt-2.5"
+      />
 
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-text-secondary">
         <span>{t("{count} input tokens", { count: formatTokens(inputTokens) })}</span>
         <span>{t("{count} output tokens", { count: formatTokens(outputTokens) })}</span>
         <span>{t("{count} calls", { count: calls })}</span>
@@ -125,21 +105,13 @@ function ProgressCard({
 
 export function UsageView() {
   const { t } = useI18n();
-  const {
-    overview,
-    draft,
-    setDraft,
-    loading,
-    saving,
-    notice,
-    load,
-    handleSaveBudgets,
-  } = useUsage();
+  const { overview, draft, setDraft, loading, saving, notice, load, handleSaveBudgets } =
+    useUsage();
 
   if (loading) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-16 text-sm text-zinc-500 sm:px-8 dark:text-zinc-400">
-        <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
+      <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-16 text-sm text-text-secondary sm:px-8">
+        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
         {t("Loading usage and budgets…")}
       </div>
     );
@@ -150,7 +122,7 @@ export function UsageView() {
       <div className="mx-auto w-full max-w-5xl px-5 py-16 sm:px-8">
         <div
           role="alert"
-          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
+          className="rounded-2xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-4 py-3 text-sm text-text-destructive"
         >
           {notice?.text ?? t("Unable to load usage overview.")}
         </div>
@@ -164,25 +136,27 @@ export function UsageView() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden"
       >
-        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-gradient-to-br from-violet-200/35 via-fuchsia-100/20 to-transparent blur-3xl dark:from-violet-700/12 dark:via-fuchsia-800/8" />
+        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
       </div>
 
       <div className="animate-fade-up relative mx-auto w-full max-w-5xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
           {t("Self-hosted metering")}
         </p>
-        <h1 className="mt-2 text-[30px] font-semibold tracking-[-0.035em] text-zinc-950 sm:text-[36px] dark:text-white">
+        <h1 className="mt-2 text-[30px] font-semibold tracking-[-0.035em] text-text-primary sm:text-[36px]">
           {t("Token usage & budget guardrails")}
         </h1>
-        <p className="mt-3 max-w-2xl text-[14.5px] leading-7 text-zinc-500 dark:text-zinc-400">
-          {t("Every cloud model call — reasoning, browser vision, Memory distillation and embeddings — is metered in the Control Plane with an estimated cost. Hard ceilings stop the next model call before spend can run away.")}
+        <p className="mt-3 max-w-2xl text-[14.5px] leading-7 text-text-secondary">
+          {t(
+            "Every cloud model call — reasoning, browser vision, Memory distillation and embeddings — is metered in the Control Plane with an estimated cost. Hard ceilings stop the next model call before spend can run away.",
+          )}
         </p>
 
         {notice ? (
-        <AlertBanner tone={notice.kind} testId="usage-notice">
-          {t(notice.text)}
-        </AlertBanner>
-      ) : null}
+          <AlertBanner tone={notice.kind} testId="usage-notice">
+            {t(notice.text)}
+          </AlertBanner>
+        ) : null}
 
         <section className="mt-8 grid gap-3 sm:grid-cols-2" aria-label={t("Budget progress")}>
           <ProgressCard
@@ -211,40 +185,37 @@ export function UsageView() {
           />
         </section>
 
-        <section
-          aria-label={t("All-time totals")}
-          className="mt-4 grid gap-3 sm:grid-cols-4"
-        >
-          <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
+        <section aria-label={t("All-time totals")} className="mt-4 grid gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
               <TrendingUp className="size-3.5" />
               {t("Estimated spend")}
             </div>
-            <p className="mt-2 font-mono text-[20px] font-semibold text-zinc-950 dark:text-white">
+            <p className="mt-2 font-mono text-[20px] font-semibold text-text-primary">
               {formatUsd(overview.totals.costUsd)}
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
+          <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
               {t("Total calls")}
             </div>
-            <p className="mt-2 font-mono text-[20px] font-semibold text-zinc-950 dark:text-white">
+            <p className="mt-2 font-mono text-[20px] font-semibold text-text-primary">
               {formatTokens(overview.totals.calls)}
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
+          <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
               {t("Input tokens")}
             </div>
-            <p className="mt-2 font-mono text-[20px] font-semibold text-zinc-950 dark:text-white">
+            <p className="mt-2 font-mono text-[20px] font-semibold text-text-primary">
               {formatTokens(overview.totals.inputTokens)}
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
+          <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
               {t("Output tokens")}
             </div>
-            <p className="mt-2 font-mono text-[20px] font-semibold text-zinc-950 dark:text-white">
+            <p className="mt-2 font-mono text-[20px] font-semibold text-text-primary">
               {formatTokens(overview.totals.outputTokens)}
             </p>
           </div>
@@ -252,10 +223,10 @@ export function UsageView() {
 
         <section className="mt-9" aria-labelledby="budget-settings-heading">
           <div className="flex items-center gap-2">
-            <Gauge className="size-4 text-zinc-400" />
+            <Gauge className="size-4 text-text-tertiary" />
             <h2
               id="budget-settings-heading"
-              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
             >
               {t("Hard budget thresholds")}
             </h2>
@@ -263,10 +234,10 @@ export function UsageView() {
           <form
             data-testid="usage-budget-form"
             onSubmit={(event) => void handleSaveBudgets(event)}
-            className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+            className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur"
           >
             <div className="grid gap-3 sm:grid-cols-4">
-              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="block text-[12px] font-medium text-text-secondary">
                 {t("Max steps per Run")}
                 <Input
                   data-testid="budget-max-steps"
@@ -275,13 +246,11 @@ export function UsageView() {
                   step={1}
                   value={draft.maxStepsPerRun}
                   disabled={saving}
-                  onChange={(event) =>
-                    setDraft({ ...draft, maxStepsPerRun: event.target.value })
-                  }
+                  onChange={(event) => setDraft({ ...draft, maxStepsPerRun: event.target.value })}
                   className="mt-1.5 h-10 rounded-xl font-mono text-[13px]"
                 />
               </label>
-              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="block text-[12px] font-medium text-text-secondary">
                 {t("Max cost per Run (USD)")}
                 <Input
                   data-testid="budget-max-cost-run"
@@ -299,7 +268,7 @@ export function UsageView() {
                   className="mt-1.5 h-10 rounded-xl font-mono text-[13px]"
                 />
               </label>
-              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="block text-[12px] font-medium text-text-secondary">
                 {t("Daily budget (USD)")}
                 <Input
                   data-testid="budget-daily"
@@ -308,13 +277,11 @@ export function UsageView() {
                   step="0.000001"
                   value={draft.dailyBudgetUsd}
                   disabled={saving}
-                  onChange={(event) =>
-                    setDraft({ ...draft, dailyBudgetUsd: event.target.value })
-                  }
+                  onChange={(event) => setDraft({ ...draft, dailyBudgetUsd: event.target.value })}
                   className="mt-1.5 h-10 rounded-xl font-mono text-[13px]"
                 />
               </label>
-              <label className="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="block text-[12px] font-medium text-text-secondary">
                 {t("Monthly budget (USD)")}
                 <Input
                   data-testid="budget-monthly"
@@ -323,9 +290,7 @@ export function UsageView() {
                   step="0.000001"
                   value={draft.monthlyBudgetUsd}
                   disabled={saving}
-                  onChange={(event) =>
-                    setDraft({ ...draft, monthlyBudgetUsd: event.target.value })
-                  }
+                  onChange={(event) => setDraft({ ...draft, monthlyBudgetUsd: event.target.value })}
                   className="mt-1.5 h-10 rounded-xl font-mono text-[13px]"
                 />
               </label>
@@ -356,8 +321,10 @@ export function UsageView() {
                 <RefreshCw className="size-3.5" />
                 {t("Refresh")}
               </Button>
-              <span className="text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                {t("Ceilings are enforced in the Control Plane and cannot be changed from inside the Sandbox.")}
+              <span className="text-[11.5px] text-text-tertiary">
+                {t(
+                  "Ceilings are enforced in the Control Plane and cannot be changed from inside the Sandbox.",
+                )}
               </span>
             </div>
           </form>
@@ -373,16 +340,16 @@ export function UsageView() {
                   key={row.date}
                   data-testid="usage-by-day-row"
                   data-date={row.date}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-[12px] last:border-0 dark:border-white/[0.05]"
+                  className="flex items-center gap-3 border-b border-fill-divider px-3 py-2 text-[12px] last:border-0"
                 >
-                  <span className="font-mono text-zinc-700 dark:text-zinc-200">
-                    {row.date}
-                  </span>
-                  <span className="text-zinc-400 dark:text-zinc-500">
+                  <span className="font-mono text-text-secondary">{row.date}</span>
+                  <span className="text-text-tertiary">
                     {t("{count} calls", { count: row.calls })} ·{" "}
-                    {t("{count} tokens", { count: formatTokens(row.inputTokens + row.outputTokens) })}
+                    {t("{count} tokens", {
+                      count: formatTokens(row.inputTokens + row.outputTokens),
+                    })}
                   </span>
-                  <span className="ml-auto font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="ml-auto font-mono text-text-secondary">
                     {formatUsd(row.costUsd)}
                   </span>
                 </div>
@@ -399,16 +366,18 @@ export function UsageView() {
                   key={`${row.provider}:${row.model}`}
                   data-testid="usage-by-model-row"
                   data-model={`${row.provider}/${row.model}`}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-[12px] last:border-0 dark:border-white/[0.05]"
+                  className="flex items-center gap-3 border-b border-fill-divider px-3 py-2 text-[12px] last:border-0"
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="min-w-0 flex-1 truncate font-mono text-text-secondary">
                     {row.provider}/{row.model}
                   </span>
-                  <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+                  <span className="shrink-0 text-text-tertiary">
                     {t("{count} calls", { count: row.calls })} ·{" "}
-                    {t("{count} tokens", { count: formatTokens(row.inputTokens + row.outputTokens) })}
+                    {t("{count} tokens", {
+                      count: formatTokens(row.inputTokens + row.outputTokens),
+                    })}
                   </span>
-                  <span className="shrink-0 font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="shrink-0 font-mono text-text-secondary">
                     {formatUsd(row.costUsd)}
                   </span>
                 </div>
@@ -425,17 +394,20 @@ export function UsageView() {
                   key={row.threadId ?? "unattributed"}
                   data-testid="usage-by-thread-row"
                   data-thread-id={row.threadId ?? ""}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-[12px] last:border-0 dark:border-white/[0.05]"
+                  className="flex items-center gap-3 border-b border-fill-divider px-3 py-2 text-[12px] last:border-0"
                 >
-                  <span className="min-w-0 flex-1 truncate text-zinc-700 dark:text-zinc-200">
-                    {row.threadTitle ??
-                      (row.threadId === "main" ? t("Main Chat") : row.threadId ?? t("Unattributed"))}
+                  <span className="min-w-0 flex-1 truncate text-text-secondary">
+                    {row.threadId === "main"
+                      ? t("Main Chat")
+                      : (row.threadTitle ?? row.threadId ?? t("Unattributed"))}
                   </span>
-                  <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+                  <span className="shrink-0 text-text-tertiary">
                     {t("{count} calls", { count: row.calls })} ·{" "}
-                    {t("{count} tokens", { count: formatTokens(row.inputTokens + row.outputTokens) })}
+                    {t("{count} tokens", {
+                      count: formatTokens(row.inputTokens + row.outputTokens),
+                    })}
                   </span>
-                  <span className="shrink-0 font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="shrink-0 font-mono text-text-secondary">
                     {formatUsd(row.costUsd)}
                   </span>
                 </div>
@@ -452,16 +424,18 @@ export function UsageView() {
                   key={row.routineId ?? "unattributed"}
                   data-testid="usage-by-routine-row"
                   data-routine-id={row.routineId ?? ""}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-[12px] last:border-0 dark:border-white/[0.05]"
+                  className="flex items-center gap-3 border-b border-fill-divider px-3 py-2 text-[12px] last:border-0"
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="min-w-0 flex-1 truncate font-mono text-text-secondary">
                     {row.routineId}
                   </span>
-                  <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+                  <span className="shrink-0 text-text-tertiary">
                     {t("{count} calls", { count: row.calls })} ·{" "}
-                    {t("{count} tokens", { count: formatTokens(row.inputTokens + row.outputTokens) })}
+                    {t("{count} tokens", {
+                      count: formatTokens(row.inputTokens + row.outputTokens),
+                    })}
                   </span>
-                  <span className="shrink-0 font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="shrink-0 font-mono text-text-secondary">
                     {formatUsd(row.costUsd)}
                   </span>
                 </div>
@@ -480,16 +454,16 @@ export function UsageView() {
                   key={row.role}
                   data-testid="usage-by-role-row"
                   data-role={row.role}
-                  className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-[12px] last:border-0 dark:border-white/[0.05]"
+                  className="flex items-center gap-3 border-b border-fill-divider px-3 py-2 text-[12px] last:border-0"
                 >
-                  <span className="capitalize text-zinc-700 dark:text-zinc-200">
-                    {t(row.role)}
-                  </span>
-                  <span className="text-zinc-400 dark:text-zinc-500">
+                  <span className="capitalize text-text-secondary">{t(row.role)}</span>
+                  <span className="text-text-tertiary">
                     {t("{count} calls", { count: row.calls })} ·{" "}
-                    {t("{count} tokens", { count: formatTokens(row.inputTokens + row.outputTokens) })}
+                    {t("{count} tokens", {
+                      count: formatTokens(row.inputTokens + row.outputTokens),
+                    })}
                   </span>
-                  <span className="ml-auto font-mono text-zinc-700 dark:text-zinc-200">
+                  <span className="ml-auto font-mono text-text-secondary">
                     {formatUsd(row.costUsd)}
                   </span>
                 </div>
@@ -514,10 +488,10 @@ function BreakdownCard({
   return (
     <div
       data-testid={testId}
-      className="min-w-0 rounded-2xl border border-zinc-200/80 bg-white/75 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+      className="min-w-0 rounded-2xl border border-fill-divider bg-fill-primary backdrop-blur"
     >
-      <div className="border-b border-zinc-100 px-3 py-2.5 dark:border-white/[0.06]">
-        <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+      <div className="border-b border-fill-divider px-3 py-2.5">
+        <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
           {title}
         </h2>
       </div>
@@ -527,9 +501,5 @@ function BreakdownCard({
 }
 
 function EmptyRow({ text }: { text: string }) {
-  return (
-    <p className="px-3 py-4 text-[12px] text-zinc-400 dark:text-zinc-500">
-      {text}
-    </p>
-  );
+  return <p className="px-3 py-4 text-[12px] text-text-tertiary">{text}</p>;
 }

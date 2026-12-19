@@ -16,10 +16,19 @@ export * from "./browser.js";
 export * from "./notifications.js";
 export * from "./artifacts.js";
 export * from "./routines.js";
+export * from "./settings.js";
+export * from "./timezone.js";
+export * from "./heartbeat.js";
 export * from "./connectors.js";
 export * from "./mcp.js";
 export * from "./activities.js";
 export * from "./goals.js";
+export * from "./feed.js";
+export * from "./ideas.js";
+export * from "./search.js";
+export * from "./credentials.js";
+export * from "./tool-status.js";
+export * from "./data-controls.js";
 
 export const SERVICE_NAMES = {
   controlPlane: "muse-control",
@@ -172,10 +181,15 @@ export const ACTIVITY_RUN_STATUSES: readonly RunStatus[] = [
   "budget_exceeded",
 ];
 
+export function isActiveRunStatus(status: RunStatus | string): boolean {
+  return (ACTIVITY_RUN_STATUSES as readonly string[]).includes(status);
+}
+
 export interface ActiveRunSummary {
   threadId: string;
   runId: string;
   status: RunStatus;
+  statusPhrase: string | null;
   createdAt: string;
 }
 

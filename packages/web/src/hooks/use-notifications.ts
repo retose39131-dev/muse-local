@@ -84,11 +84,21 @@ export function useNotifications() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const [antiNoiseNotice, setAntiNoiseNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
 
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [template, setTemplate] = useState("");
   const [headersText, setHeadersText] = useState("");
+  const [antiNoiseDraft, setAntiNoiseDraft] = useState({
+    quietHoursEnabled: false,
+    quietStart: "23:00",
+    quietEnd: "08:00",
+    dedupWindowMinutes: "5",
+  });
 
   const load = useCallback(async () => {
     try {
@@ -98,6 +108,17 @@ export function useNotifications() {
         api.notificationLogs({ limit: 20 }),
       ]);
       setSettings(nextSettings);
+      setAntiNoiseDraft((current) => ({
+        quietHoursEnabled:
+          nextSettings.settings.quietHoursEnabled ??
+          current.quietHoursEnabled,
+        quietStart: nextSettings.settings.quietStart ?? current.quietStart,
+        quietEnd: nextSettings.settings.quietEnd ?? current.quietEnd,
+        dedupWindowMinutes: String(
+          nextSettings.settings.dedupWindowMinutes ??
+            current.dedupWindowMinutes,
+        ),
+      }));
       setWebhooks(nextWebhooks.webhooks);
       setLogs(nextLogs.logs);
       const supported = browserPushSupported();
@@ -150,6 +171,58 @@ export function useNotifications() {
       }
     },
     [],
+  );
+
+  const handleSaveAntiNoise = useCallback(
+    async (event?: FormEvent<HTMLFormElement>) => {
+      event?.preventDefault();
+      if (busy) return;
+      const quietStart = antiNoiseDraft.quietStart.trim();
+      const quietEnd = antiNoiseDraft.quietEnd.trim();
+      const clockPattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (!clockPattern.test(quietStart) || !clockPattern.test(quietEnd)) {
+        setAntiNoiseNotice({
+          kind: "error",
+          text: t("Quiet hours must use HH:MM between 00:00 and 23:59."),
+        });
+        return;
+      }
+      const dedupWindowMinutes = Number(antiNoiseDraft.dedupWindowMinutes);
+      if (
+        !Number.isInteger(dedupWindowMinutes) ||
+        dedupWindowMinutes < 0 ||
+        dedupWindowMinutes > 1440
+      ) {
+        setAntiNoiseNotice({
+          kind: "error",
+          text: t("Dedup window must be an integer between 0 and 1440 minutes."),
+        });
+        return;
+      }
+      setBusy("anti-noise");
+      setAntiNoiseNotice(null);
+      try {
+        const next = await api.updateNotificationSettings({
+          quietHoursEnabled: antiNoiseDraft.quietHoursEnabled,
+          quietStart,
+          quietEnd,
+          dedupWindowMinutes,
+        });
+        setSettings(next);
+        setAntiNoiseDraft({
+          quietHoursEnabled: next.settings.quietHoursEnabled,
+          quietStart: next.settings.quietStart,
+          quietEnd: next.settings.quietEnd,
+          dedupWindowMinutes: String(next.settings.dedupWindowMinutes),
+        });
+        setAntiNoiseNotice({ kind: "ok", text: t("Anti-noise settings saved.") });
+      } catch (error) {
+        setAntiNoiseNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [antiNoiseDraft, busy, t],
   );
 
   const enablePush = useCallback(async () => {
@@ -396,6 +469,7 @@ export function useNotifications() {
     loading,
     busy,
     notice,
+    antiNoiseNotice,
     name,
     setName,
     url,
@@ -404,9 +478,12 @@ export function useNotifications() {
     setTemplate,
     headersText,
     setHeadersText,
+    antiNoiseDraft,
+    setAntiNoiseDraft,
     load,
     refreshLogs,
     updateSettings,
+    handleSaveAntiNoise,
     enablePush,
     disablePush,
     sendTestPush,

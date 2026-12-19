@@ -401,19 +401,33 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
       subject: "Updated subject",
       body: "Edited body content",
     };
-    const response = await decide(harness, approval.id, {
+    const rejectedRemember = await decide(harness, approval.id, {
       action: "edit_approve",
       params: editedParams,
       remember: true,
+    });
+    expect(rejectedRemember.status).toBe(400);
+    const rejectedBody = await readJson<{ error: { code: string } }>(
+      rejectedRemember,
+    );
+    expect(rejectedBody.error.code).toBe("SENSITIVE_WRITE_NOT_REMEMBERABLE");
+
+    const response = await decide(harness, approval.id, {
+      action: "edit_approve",
+      params: editedParams,
+      scope: "once",
     });
     expect(response.status).toBe(200);
     const decided = await readJson<ApprovalResponse>(response);
     expect(decided.approval).toMatchObject({
       status: "edited",
       editedParams,
-      remember: true,
+      remember: false,
+      decisionKind: "approved_once",
+      riskLevel: "sensitive_write",
+      canAlwaysAllow: false,
     });
-    expect(decided.approval.policyId).toBeTruthy();
+    expect(decided.approval.policyId).toBeNull();
 
     await waitUntil(async () => {
       const run = await getRun(harness!, first.run.id);
@@ -426,18 +440,22 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
       { headers: { cookie: harness.cookie } },
     );
     const policies = await readJson<PolicyListResponse>(policyResponse);
-    const remembered = policies.policies.find(
-      (policy) => policy.id === decided.approval.policyId,
-    );
-    expect(remembered).toMatchObject({
-      effect: "allow",
-      connector: "gmail",
-      action: "send_email",
-      enabled: true,
-    });
+    expect(policies.policies).toHaveLength(0);
 
-    // The remembered rule lets the next matching action run without Approval.
+    // Sensitive Write approvals cannot create a persistent Always allow rule.
     const second = await sendMessage(harness, "Send another email");
+    const secondApproval = await waitUntil(async () => {
+      const pending = await listApprovals(harness!, "?status=pending");
+      return pending.approvals.find(
+        (item) => item.runId === second.run.id && item.status === "pending",
+      );
+    });
+    expect(secondApproval.toolName).toBe("gmail_send_email");
+    const secondDecision = await decide(harness, secondApproval.id, {
+      action: "approve",
+      scope: "once",
+    });
+    expect(secondDecision.status).toBe(200);
     await waitUntil(async () => {
       const run = await getRun(harness!, second.run.id);
       return run.status === "completed" ? run : null;
@@ -446,19 +464,13 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
     expect(harness.recorder.calls[1]).toMatchObject({
       to: "second@example.com",
     });
-    const approvalsAfter = await listApprovals(harness);
-    expect(approvalsAfter.approvals).toHaveLength(1);
-
     const audit = await getAudit(harness);
-    const allowedEntry = audit.entries.find(
+    const secondEntry = audit.entries.find(
       (entry) => entry.runId === second.run.id,
     );
-    expect(allowedEntry).toMatchObject({
-      decision: "allow",
-      source: "rule",
-      policyId: remembered?.id,
-      policyName: remembered?.name,
-      approvalId: null,
+    expect(secondEntry).toMatchObject({
+      decision: "ask",
+      approvalId: secondApproval.id,
     });
   });
 

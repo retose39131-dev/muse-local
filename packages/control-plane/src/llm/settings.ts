@@ -601,13 +601,15 @@ export class ModelSettingsService {
     providerRaw: string,
     model: string,
   ): ModelRouteStatus {
-    if (!isModelRole(roleRaw)) {
+    const isMemoryExtractAlias = roleRaw === "memory_extract";
+    if (!isModelRole(roleRaw) && !isMemoryExtractAlias) {
       throw new AppError(
         400,
         "UNKNOWN_MODEL_ROLE",
         `Unsupported model role: ${roleRaw}`,
       );
     }
+    const storedRole = isMemoryExtractAlias ? "memory_extract" : roleRaw;
     const provider = providerRaw.trim();
     if (!this.providerExists(provider)) {
       throw new AppError(
@@ -630,7 +632,7 @@ export class ModelSettingsService {
     this.db
       .insert(modelRoutes)
       .values({
-        role: roleRaw,
+        role: storedRole,
         provider,
         model: trimmedModel,
         updatedAt: this.nowMs(),
@@ -644,6 +646,14 @@ export class ModelSettingsService {
         },
       })
       .run();
+    if (isMemoryExtractAlias) {
+      return {
+        role: "memory",
+        provider,
+        model: trimmedModel,
+        configured: true,
+      };
+    }
     return this.getRoute(roleRaw);
   }
 

@@ -7,6 +7,8 @@ export interface SettingRowProps {
   icon?: ReactNode;
   control?: ReactNode;
   onClick?: () => void;
+  href?: string;
+  external?: boolean;
   testId?: string;
   className?: string;
   danger?: boolean;
@@ -18,10 +20,14 @@ export function SettingRow({
   icon,
   control,
   onClick,
+  href,
+  external = false,
   testId,
   className,
   danger = false,
 }: SettingRowProps) {
+  const rowClass =
+    "flex min-h-[54px] w-full items-center gap-3 rounded-12 px-3 py-2 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated";
   const content = (
     <>
       {icon ? <span className="shrink-0">{icon}</span> : null}
@@ -43,16 +49,27 @@ export function SettingRow({
       {control ? <span className="shrink-0">{control}</span> : null}
     </>
   );
+  if (href) {
+    return (
+      <a
+        data-testid={testId}
+        href={href}
+        {...(external
+          ? { target: "_blank", rel: "noreferrer noopener" }
+          : {})}
+        className={cn(rowClass, className)}
+      >
+        {content}
+      </a>
+    );
+  }
   if (onClick) {
     return (
       <button
         type="button"
         data-testid={testId}
         onClick={onClick}
-        className={cn(
-          "flex min-h-[54px] w-full items-center gap-3 rounded-12 px-3 py-2 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated",
-          className,
-        )}
+        className={cn(rowClass, className)}
       >
         {content}
       </button>

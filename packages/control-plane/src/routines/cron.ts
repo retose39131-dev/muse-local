@@ -1,8 +1,17 @@
 /**
- * Small, dependency-free UTC Cron parser used by the Routine scheduler.
+ * Small, dependency-free Cron parser used by the Routine scheduler.
  * Supports standard five-field expressions, named months/weekdays and the
- * common @hourly/@daily/@weekly/@monthly macros.
+ * common @hourly/@daily/@weekly/@monthly macros. Occurrences are evaluated in
+ * an IANA timezone using Intl.DateTimeFormat so daylight-saving transitions and
+ * non-hour offsets are handled without external dependencies.
  */
+
+import {
+  getTimeZoneOffsetsForCivilDay,
+  getZonedDateTimeParts,
+  isValidIanaTimeZone,
+  resolveZonedWallTime,
+} from "@muse/shared";
 
 export class CronExpressionError extends Error {
   constructor(message: string) {
@@ -186,17 +195,21 @@ function parseCron(expression: string): ParsedCron {
   };
 }
 
-export function validateCronExpression(expression: string): void {
-  const parsed = parseCron(expression);
-  if (nextCronOccurrenceFromParsed(parsed, new Date()) === null) {
-    throw new CronExpressionError("Cron expression never matches a calendar date");
+function assertValidTimeZone(timeZone: string): void {
+  if (!isValidIanaTimeZone(timeZone)) {
+    throw new CronExpressionError(`Invalid IANA timezone: ${timeZone}`);
   }
 }
 
-function dayMatches(parsed: ParsedCron, date: Date): boolean {
-  if (!parsed.months.has(date.getUTCMonth() + 1)) return false;
-  const domMatch = parsed.daysOfMonth.has(date.getUTCDate());
-  const dowMatch = parsed.daysOfWeek.has(date.getUTCDay());
+function dayMatchesLocal(
+  parsed: ParsedCron,
+  month: number,
+  day: number,
+  weekday: number,
+): boolean {
+  if (!parsed.months.has(month)) return false;
+  const domMatch = parsed.daysOfMonth.has(day);
+  const dowMatch = parsed.daysOfWeek.has(weekday);
   if (parsed.domWildcard && parsed.dowWildcard) return true;
   if (parsed.domWildcard) return dowMatch;
   if (parsed.dowWildcard) return domMatch;
@@ -205,36 +218,60 @@ function dayMatches(parsed: ParsedCron, date: Date): boolean {
   return domMatch || dowMatch;
 }
 
+export function validateCronExpression(
+  expression: string,
+  timeZone = "UTC",
+): void {
+  const parsed = parseCron(expression);
+  assertValidTimeZone(timeZone);
+  if (nextCronOccurrenceFromParsed(parsed, new Date(), timeZone) === null) {
+    throw new CronExpressionError("Cron expression never matches a calendar date");
+  }
+}
+
 function nextCronOccurrenceFromParsed(
   parsed: ParsedCron,
   after: Date,
+  timeZone: string,
 ): Date | null {
-  const start = new Date(after.getTime());
-  start.setUTCSeconds(0, 0);
-  start.setUTCMinutes(start.getUTCMinutes() + 1);
+  const afterMs = after.getTime();
+  if (Number.isNaN(afterMs)) {
+    throw new CronExpressionError("Invalid reference date");
+  }
+  assertValidTimeZone(timeZone);
+  const threshold = Math.floor(afterMs / 60_000) * 60_000 + 60_000;
+  const startParts = getZonedDateTimeParts(after, timeZone);
+  const sortedMinutes = [...parsed.minutes].sort((a, b) => a - b);
+  const sortedHours = [...parsed.hours].sort((a, b) => a - b);
+  const limitYear = startParts.year + 8;
 
-  const limitYear = start.getUTCFullYear() + 8;
-  const cursor = new Date(start.getTime());
-  // Iterate calendar days and only scan matching hours/minutes to stay fast
-  // even for sparse schedules such as yearly jobs.
-  while (cursor.getUTCFullYear() <= limitYear) {
-    if (dayMatches(parsed, cursor)) {
-      const dayStart = Date.UTC(
-        cursor.getUTCFullYear(),
-        cursor.getUTCMonth(),
-        cursor.getUTCDate(),
-      );
-      for (let hour = cursor.getUTCHours(); hour < 24; hour += 1) {
-        if (!parsed.hours.has(hour)) continue;
-        for (const minute of [...parsed.minutes].sort((a, b) => a - b)) {
-          const candidateMs = dayStart + hour * 3_600_000 + minute * 60_000;
-          if (candidateMs < start.getTime()) continue;
-          return new Date(candidateMs);
+  let cursor = Date.UTC(startParts.year, startParts.month - 1, startParts.day);
+  while (true) {
+    const civil = new Date(cursor);
+    const year = civil.getUTCFullYear();
+    if (year > limitYear) break;
+    const month = civil.getUTCMonth() + 1;
+    const day = civil.getUTCDate();
+    const weekday = civil.getUTCDay();
+    if (dayMatchesLocal(parsed, month, day, weekday)) {
+      const offsets = getTimeZoneOffsetsForCivilDay(year, month, day, timeZone);
+      const minOffset = Math.min(...offsets);
+      for (const hour of sortedHours) {
+        for (const minute of sortedMinutes) {
+          const wallMs = Date.UTC(year, month - 1, day, hour, minute, 0);
+          if (wallMs - minOffset < threshold) continue;
+          const candidate = resolveZonedWallTime(
+            { year, month, day, hour, minute, second: 0 },
+            timeZone,
+            offsets,
+          );
+          if (candidate !== null && candidate.getTime() >= threshold) {
+            return candidate;
+          }
         }
       }
     }
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-    cursor.setUTCHours(0, 0, 0, 0);
+    cursor += 86_400_000;
   }
   return null;
 }
@@ -242,8 +279,9 @@ function nextCronOccurrenceFromParsed(
 export function nextCronOccurrence(
   expression: string,
   after: Date,
+  timeZone = "UTC",
 ): Date | null {
-  return nextCronOccurrenceFromParsed(parseCron(expression), after);
+  return nextCronOccurrenceFromParsed(parseCron(expression), after, timeZone);
 }
 
 export interface CronScheduleDescription {
@@ -254,9 +292,10 @@ export interface CronScheduleDescription {
 
 export function describeCronExpression(
   expression: string,
+  timeZone = "UTC",
 ): CronScheduleDescription {
   try {
-    validateCronExpression(expression);
+    validateCronExpression(expression, timeZone);
     return { expression: expression.trim(), valid: true };
   } catch (error) {
     return {

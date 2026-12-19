@@ -13,6 +13,20 @@ const AUTH_TAG_LENGTH = 16;
 const KEY_LENGTH = 32;
 const KEY_VERSION = 1;
 
+export interface SealedSecret {
+  ciphertext: string;
+  iv: string;
+  authTag: string;
+  keyVersion: number;
+}
+
+export interface SealedSecretInput {
+  ciphertext: string;
+  iv: string;
+  authTag: string;
+  keyVersion?: number;
+}
+
 export class VaultDecryptionError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -45,44 +59,75 @@ export class Vault {
     );
   }
 
+  seal(scope: string, name: string, value: string): SealedSecret {
+    const iv = randomBytes(IV_LENGTH);
+    const cipher = createCipheriv(ALGORITHM, this.key, iv, {
+      authTagLength: AUTH_TAG_LENGTH,
+    });
+    cipher.setAAD(this.aad(scope, name, KEY_VERSION));
+    const ciphertext = Buffer.concat([
+      cipher.update(value, "utf8"),
+      cipher.final(),
+    ]);
+    return {
+      ciphertext: ciphertext.toString("base64"),
+      iv: iv.toString("base64"),
+      authTag: cipher.getAuthTag().toString("base64"),
+      keyVersion: KEY_VERSION,
+    };
+  }
+
+  open(scope: string, name: string, sealed: SealedSecretInput): string {
+    try {
+      const keyVersion = sealed.keyVersion ?? KEY_VERSION;
+      const decipher = createDecipheriv(
+        ALGORITHM,
+        this.key,
+        Buffer.from(sealed.iv, "base64"),
+        { authTagLength: AUTH_TAG_LENGTH },
+      );
+      decipher.setAAD(this.aad(scope, name, keyVersion));
+      decipher.setAuthTag(Buffer.from(sealed.authTag, "base64"));
+      const plaintext = Buffer.concat([
+        decipher.update(Buffer.from(sealed.ciphertext, "base64")),
+        decipher.final(),
+      ]);
+      return plaintext.toString("utf8");
+    } catch (error) {
+      throw new VaultDecryptionError(
+        `Unable to decrypt sealed secret "${scope}/${name}"`,
+        { cause: error },
+      );
+    }
+  }
+
   putSecret(scope: string, name: string, value: string): void {
     const trimmedScope = scope.trim();
     const trimmedName = name.trim();
     if (!trimmedScope || !trimmedName) {
       throw new Error("Vault secret scope and name must be non-empty");
     }
-
-    const iv = randomBytes(IV_LENGTH);
-    const cipher = createCipheriv(ALGORITHM, this.key, iv, {
-      authTagLength: AUTH_TAG_LENGTH,
-    });
-    cipher.setAAD(this.aad(trimmedScope, trimmedName, KEY_VERSION));
-    const ciphertext = Buffer.concat([
-      cipher.update(value, "utf8"),
-      cipher.final(),
-    ]);
-    const authTag = cipher.getAuthTag();
+    const sealed = this.seal(trimmedScope, trimmedName, value);
     const now = this.clock().getTime();
-
     this.db
       .insert(vaultSecrets)
       .values({
         scope: trimmedScope,
         name: trimmedName,
-        ciphertext: ciphertext.toString("base64"),
-        iv: iv.toString("base64"),
-        authTag: authTag.toString("base64"),
-        keyVersion: KEY_VERSION,
+        ciphertext: sealed.ciphertext,
+        iv: sealed.iv,
+        authTag: sealed.authTag,
+        keyVersion: sealed.keyVersion,
         createdAt: now,
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: [vaultSecrets.scope, vaultSecrets.name],
         set: {
-          ciphertext: ciphertext.toString("base64"),
-          iv: iv.toString("base64"),
-          authTag: authTag.toString("base64"),
-          keyVersion: KEY_VERSION,
+          ciphertext: sealed.ciphertext,
+          iv: sealed.iv,
+          authTag: sealed.authTag,
+          keyVersion: sealed.keyVersion,
           updatedAt: now,
         },
       })
@@ -101,26 +146,21 @@ export class Vault {
       )
       .get();
     if (!row) return null;
-
     try {
-      const decipher = createDecipheriv(
-        ALGORITHM,
-        this.key,
-        Buffer.from(row.iv, "base64"),
-        { authTagLength: AUTH_TAG_LENGTH },
-      );
-      decipher.setAAD(this.aad(row.scope, row.name, row.keyVersion));
-      decipher.setAuthTag(Buffer.from(row.authTag, "base64"));
-      const plaintext = Buffer.concat([
-        decipher.update(Buffer.from(row.ciphertext, "base64")),
-        decipher.final(),
-      ]);
-      return plaintext.toString("utf8");
+      return this.open(row.scope, row.name, {
+        ciphertext: row.ciphertext,
+        iv: row.iv,
+        authTag: row.authTag,
+        keyVersion: row.keyVersion,
+      });
     } catch (error) {
-      throw new VaultDecryptionError(
-        `Unable to decrypt Vault secret "${row.scope}/${row.name}"`,
-        { cause: error },
-      );
+      if (error instanceof VaultDecryptionError) {
+        throw new VaultDecryptionError(
+          `Unable to decrypt Vault secret "${row.scope}/${row.name}"`,
+          { cause: error.cause ?? error },
+        );
+      }
+      throw error;
     }
   }
 

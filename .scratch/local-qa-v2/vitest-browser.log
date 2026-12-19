@@ -1,0 +1,12 @@
+$ vitest run --config vitest.browser.config.ts
+
+ RUN  v4.1.12 /Users/whethertsmile/Documents/muse-local/packages/web
+
+
+ Test Files  13 passed (13)
+      Tests  33 passed (33)
+   Start at  04:18:21
+   Duration  4.10s (transform 0ms, setup 2.08s, import 9.06s, tests 2.82s, environment 0ms)
+
+✘ [ERROR] The build was canceled
+

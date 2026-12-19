@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import type {
-  GoalCategory,
-  GoalDto,
-  GoalKind,
-  GoalStatus,
-  RoutineDto,
+import {
+  GOAL_DEFAULT_CHECK_IN_CRON,
+  type GoalCategory,
+  type GoalDto,
+  type GoalKind,
+  type GoalStatus,
+  type RoutineDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import { useRealtimeEvents } from "./use-realtime-events";
 
 export interface GoalFormState {
   id: string | null;
@@ -47,6 +49,7 @@ export function useGoals() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const clearNotice = useCallback(() => setNotice(null), []);
   const [form, setForm] = useState<GoalFormState | null>(null);
 
   const load = useCallback(async () => {
@@ -68,6 +71,13 @@ export function useGoals() {
     void load();
   }, [load]);
 
+  useRealtimeEvents(
+    ["goal.created", "goal.updated", "goal.deleted", "routine.created", "routine.updated", "routine.deleted"],
+    () => {
+      void load();
+    },
+  );
+
   const tracking = useMemo(
     () =>
       goals.filter(
@@ -80,58 +90,57 @@ export function useGoals() {
     [goals],
   );
 
-  const handleSubmit = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (!form || busyId) return;
-      const title = form.title.trim();
+  const submitGoal = useCallback(
+    async (formState: GoalFormState): Promise<GoalDto | null> => {
+      if (busyId) return null;
+      const title = formState.title.trim();
       if (!title) {
         setNotice({ kind: "error", text: t("Goal title is required") });
-        return;
+        return null;
       }
       setBusyId("form");
       setNotice(null);
       try {
-        let routineId = form.routineId || null;
-        if (form.createRoutine && !routineId) {
-          const routine = await api.createRoutine({
-            name: t("Track: {title}", { title }),
-            cronExpression: form.checkInCron.trim() || "0 9 * * 1",
-            instruction: `追踪目标「${title}」的进展，并汇总最新情况。${form.description.trim()}`,
-            threadId: "main",
-          });
-          routineId = routine.routine.id;
-        }
+        const checkInCron =
+          formState.checkInCron.trim() ||
+          (formState.createRoutine && !formState.routineId
+            ? GOAL_DEFAULT_CHECK_IN_CRON
+            : null);
         const body = {
           title,
-          description: form.description.trim() || null,
-          kind: form.kind,
-          category: form.category,
-          checkInCron: form.checkInCron.trim() || null,
-          routineId,
+          description: formState.description.trim() || null,
+          kind: formState.kind,
+          category: formState.category,
+          checkInCron,
+          routineId: formState.routineId || null,
         };
-        if (form.id) {
-          const result = await api.updateGoal(form.id, body);
-          setGoals((current) =>
-            current.map((goal) =>
-              goal.id === result.goal.id ? result.goal : goal,
-            ),
-          );
-          setNotice({ kind: "ok", text: t("Goal updated.") });
-        } else {
-          const result = await api.createGoal(body);
-          setGoals((current) => [result.goal, ...current]);
-          setNotice({ kind: "ok", text: t("Goal created.") });
-        }
-        setForm(null);
+        const result = formState.id
+          ? await api.updateGoal(formState.id, body)
+          : await api.createGoal(body);
+        setNotice({
+          kind: "ok",
+          text: t(formState.id ? "Goal updated." : "Goal created."),
+        });
         await load();
+        return result.goal;
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
+        return null;
       } finally {
         setBusyId(null);
       }
     },
-    [busyId, form, load, t],
+    [busyId, load, t],
+  );
+
+  const handleSubmit = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!form) return;
+      const saved = await submitGoal(form);
+      if (saved) setForm(null);
+    },
+    [form, submitGoal],
   );
 
   const toggleStatus = useCallback(
@@ -142,17 +151,34 @@ export function useGoals() {
       try {
         const nextStatus: GoalStatus =
           goal.status === "completed" ? "active" : "completed";
-        const result = await api.updateGoal(goal.id, { status: nextStatus });
-        setGoals((current) =>
-          current.map((item) => (item.id === goal.id ? result.goal : item)),
-        );
+        await api.updateGoal(goal.id, { status: nextStatus });
+        await load();
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
         setBusyId(null);
       }
     },
-    [busyId],
+    [busyId, load],
+  );
+
+  const togglePause = useCallback(
+    async (goal: GoalDto) => {
+      if (busyId) return;
+      setBusyId(goal.id);
+      setNotice(null);
+      try {
+        const nextStatus: GoalStatus =
+          goal.status === "paused" ? "active" : "paused";
+        await api.updateGoal(goal.id, { status: nextStatus });
+        await load();
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, load],
   );
 
   const handleDelete = useCallback(
@@ -162,15 +188,15 @@ export function useGoals() {
       setNotice(null);
       try {
         await api.deleteGoal(goal.id);
-        setGoals((current) => current.filter((item) => item.id !== goal.id));
         setNotice({ kind: "ok", text: t("Goal deleted.") });
+        await load();
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
         setBusyId(null);
       }
     },
-    [busyId, t],
+    [busyId, load, t],
   );
 
   const linkRoutine = useCallback(
@@ -179,22 +205,16 @@ export function useGoals() {
       setBusyId(goal.id);
       setNotice(null);
       try {
-        const routine = await api.createRoutine({
-          name: t("Track: {title}", { title: goal.title }),
-          cronExpression: goal.checkInCron || "0 9 * * 1",
-          instruction: `追踪目标「${goal.title}」的进展，并汇总最新情况。${goal.description ?? ""}`,
-          threadId: "main",
-        });
         const result = await api.updateGoal(goal.id, {
-          routineId: routine.routine.id,
+          checkInCron: goal.checkInCron || GOAL_DEFAULT_CHECK_IN_CRON,
+          ...(goal.status === "paused" ? { status: "active" as const } : {}),
         });
-        setGoals((current) =>
-          current.map((item) => (item.id === goal.id ? result.goal : item)),
-        );
-        setRoutines((current) => [routine.routine, ...current]);
+        await load();
         setNotice({
-          kind: "ok",
-          text: t("Tracking Routine created and linked."),
+          kind: result.goal.routineId ? "ok" : "error",
+          text: result.goal.routineId
+            ? t("Tracking Routine created and linked.")
+            : t("Unable to create tracking Routine"),
         });
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -202,7 +222,7 @@ export function useGoals() {
         setBusyId(null);
       }
     },
-    [busyId, t],
+    [busyId, load, t],
   );
 
   return {
@@ -213,10 +233,13 @@ export function useGoals() {
     notice,
     form,
     setForm,
+    clearNotice,
     tracking,
     longGoals,
+    submitGoal,
     handleSubmit,
     toggleStatus,
+    togglePause,
     handleDelete,
     linkRoutine,
   };

@@ -3,15 +3,18 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   ACTIVE_RUN_STATUSES,
   ACTIVITY_RUN_STATUSES,
+  isActiveRunStatus,
   DEFAULT_SIDE_THREAD_TITLE,
   MAIN_THREAD_ID,
   MAX_THREAD_TITLE_LENGTH,
+  RUN_KINDS,
   SENTINEL_PROXY_TOOL_NAME,
   type ActiveRunSummary,
   type ActivitiesResponse,
   type ActivityDto,
   type ActivityGroupDto,
   type ApprovalDecisionRequest,
+  type ApprovalDecisionScope,
   type ApprovalDto,
   type ArtifactDto,
   type BrowserReleaseResponse,
@@ -22,9 +25,12 @@ import {
   type ChatMessageDto,
   type ChatMessageStatus,
   type MainChatStateResponse,
+  type MessageReactionDto,
   type PresentedOptionDto,
+  type ReplyPreviewDto,
   type RunDetailResponse,
   type RunDto,
+  type RunKind,
   type RunStepDetailDto,
   type ApprovalRevokeResponse,
   type RunStatus,
@@ -52,8 +58,10 @@ import {
   formatAttachmentManifest,
   type AttachmentService,
 } from "./attachment-service.js";
+import { prepareVisionAttachments } from "./vision.js";
 import type { MuseDatabase } from "../db/client.js";
 import {
+  messageReactions,
   messages,
   routines,
   runSteering,
@@ -63,19 +71,27 @@ import {
   threads,
 } from "../db/schema.js";
 import {
+  MAX_ACTIVITY_SUMMARY_LENGTH,
+  MAX_ACTIVITY_TITLE_LENGTH,
+  deriveActivitySummary,
+  deriveModelStatusPhrase,
   deriveRunTitle,
+  deriveSubagentStatusPhrase,
+  deriveToolStatusPhrase,
   extractPublishedArtifactId,
   parseBrowserSnapshot,
   parsePresentedOptions,
   resolveStepIconKind,
   serializePresentedOptions,
   summarizeRunText,
+  truncateChars,
 } from "./presentation.js";
 import { AppError } from "../errors.js";
-import type {
-  LlmConversationMessage,
-  LlmGateway,
-  LlmToolCall,
+import {
+  llmContentText,
+  type LlmConversationMessage,
+  type LlmGateway,
+  type LlmToolCall,
 } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { MemoryService } from "../memory/service.js";
@@ -87,7 +103,10 @@ import {
   MAX_TOOL_OUTPUT_CHARS,
   summarizeToolInput,
 } from "../sandbox/tools.js";
-import type { SentinelAction } from "../sentinel/policy.js";
+import {
+  normalizeAction,
+  type SentinelAction,
+} from "../sentinel/policy.js";
 import {
   buildProxyActionFromParams,
   proxyApprovalParamsSchema,
@@ -108,6 +127,16 @@ interface SubagentRuntime {
   allowedTools: Set<string>;
 }
 
+interface RunActivitySummaryInput {
+  runId: string;
+  threadId: string;
+  routineId: string | null;
+  ownerContent: string;
+  assistantContent: string;
+  fallbackTitle: string;
+  heuristicSummary: string;
+}
+
 interface SubagentExecutionResult {
   subagentIndex: number;
   number: string;
@@ -119,6 +148,8 @@ interface SubagentExecutionResult {
 }
 
 const MAX_TOOL_RESULT_LENGTH = 20_000;
+const ACTIVITY_SUMMARY_TIMEOUT_MS = 8_000;
+const ACTIVITY_SUMMARY_CONTEXT_CHARS = 1_200;
 
 export type RunTerminalStatus =
   | "completed"
@@ -131,6 +162,7 @@ export interface RunTerminalEvent {
   runId: string;
   threadId: string;
   routineId: string | null;
+  runKind: RunKind;
   status: RunTerminalStatus;
   error: string | null;
   budgetKind: BudgetExceededKind | null;
@@ -157,9 +189,19 @@ export interface ChatOrchestratorOptions {
   approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
   systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
+  ownerTimezoneProvider?: () => string;
+  feedGuidanceProvider?: () => string | null;
 }
 
-function toThreadDto(row: ThreadRow): ThreadDto {
+function resolveRunKind(value: string, routineId: string | null): RunKind {
+  if ((RUN_KINDS as readonly string[]).includes(value) && value !== "chat") {
+    return value as RunKind;
+  }
+  if (routineId) return "routine";
+  return "chat";
+}
+
+function toThreadDto(row: ThreadRow, unreadCount = 0): ThreadDto {
   return {
     id: row.id,
     kind: row.kind === "side" ? "side" : "main",
@@ -167,14 +209,24 @@ function toThreadDto(row: ThreadRow): ThreadDto {
     pinned: row.pinned,
     titleManuallySet: row.titleManuallySet ?? false,
     archived: row.archived,
+    lastReadAt:
+      row.lastReadAt !== null ? new Date(row.lastReadAt).toISOString() : null,
+    unreadCount,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
 }
 
+function replySnippet(content: string): string {
+  const clean = content.replace(/\s+/g, " ").trim();
+  return clean.length > 160 ? `${clean.slice(0, 159)}…` : clean;
+}
+
 function toMessageDto(
   row: MessageRow,
   attachmentList: AttachmentDto[] = [],
+  reactions: MessageReactionDto[] = [],
+  replyTo: ReplyPreviewDto | null = null,
 ): ChatMessageDto {
   return {
     id: row.id,
@@ -191,6 +243,14 @@ function toMessageDto(
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     options: parsePresentedOptions(row.options),
+    selectedOption: row.selectedOption ?? null,
+    selectedOptionAt:
+      row.selectedOptionAt !== null && row.selectedOptionAt !== undefined
+        ? new Date(row.selectedOptionAt).toISOString()
+        : null,
+    replyToMessageId: row.replyToMessageId ?? null,
+    replyTo,
+    reactions,
     attachments: attachmentList,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
@@ -327,7 +387,17 @@ function clampStoredOutput(output: string): string | null {
 function toolStepDetail(
   toolName: string,
   params: Record<string, unknown>,
+  tool?: { describeStep?: (params: Record<string, unknown>, result?: unknown) => string },
+  result?: unknown,
 ): string {
+  if (tool?.describeStep) {
+    try {
+      const described = tool.describeStep(params, result);
+      if (described.trim().length > 0) return described;
+    } catch {
+      // Fall back to the generic tool summary when a custom label fails.
+    }
+  }
   return `${toolName} ${summarizeToolInput(params)}`;
 }
 
@@ -429,6 +499,20 @@ const SYSTEM_PROMPT_FILE_LABELS: Array<{
   { name: "TOOLS.md", label: (content) => `TOOLS (available capabilities):\n${content}` },
 ];
 
+const BASE_SYSTEM_PROMPT = `You are Muse, the Owner's personal AI assistant running inside Muse Local.
+You have first-class Built-in Tools that persist across every Thread. Use them directly instead of claiming a capability is missing:
+- Threads: create_side_chat, list_threads, post_to_thread, update_thread.
+- Durable Memory（跨对话持久记忆 / 长期记忆）: memory_search, memory_save, memory_forget. When the Owner asks you to remember, states a preference, or says "from now on / 以后都…", you MUST call memory_save (or update_system_file for USER.md). 绝不随意在 Sandbox 写零散备忘文件，也绝不声称自己没有长期记忆。
+- Goals: list_goals, create_goal, update_goal, delete_goal.
+- Ideas: list_ideas, create_idea, dismiss_idea. Proactively propose personalized Ideas grounded in Memory and Goals.
+- System Files: list_system_files, read_system_file, update_system_file (replace/append). Core persona/boundary System Files require Owner approval via Sentinel; preference and routine System Files are allowed and audited.
+- Feed: publish_feed_post, list_feed_posts, delete_feed_post. Always follow the Owner's Feed guidance (动态版块说明) when researching or publishing Feed posts.
+- Artifacts & Library: list_artifacts, read_artifact, publish_artifact, delete_artifact, create_space, create_document, update_artifact. When the Owner clicks "+ Create space / + 创建空间" (or sends "Create a new spaces in my Library") or asks you to build a Space/web app, you MUST call create_space (title + complete interactive HTML) so it is published as a text/html Artifact in Library → Spaces（空间）. When the Owner clicks "+ Create document / + 创建文档" (or sends "Create a new documents in my Library") or asks for a document/report saved to Library, you MUST call create_document (title + Markdown content) so it is published as a text/markdown Artifact in Library → Documents（文档）. To revise an existing Document or Space in place, call update_artifact (artifactId + optional title/content). Never say you have no tool to create a Space or document.
+- Routines & Reminders: routine_list, routine_create, create_reminder, routine_update, routine_delete, routine_enable, routine_pause, routine_run. Use create_reminder (or routine_create with runAt) for one-shot reminders.
+- Lightweight web access (Sentinel-governed): web_search, web_fetch.
+- Sub-agents: spawn_subagent.
+Prefer these Built-in Tools for personal memory, conversations, goals, system files, feed posts, artifacts, spaces and documents over ad-hoc Sandbox files.`;
+
 const DEFAULT_LOCALIZED_SIDE_TITLES = new Set([
   DEFAULT_SIDE_THREAD_TITLE,
   "新侧边对话",
@@ -470,6 +554,135 @@ function sanitizeGeneratedSideTitle(raw: string): string | null {
   return chars.join("");
 }
 
+function normalizeComparable(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
+}
+
+function cleanGeneratedActivityTitle(
+  raw: string,
+  ownerContent: string,
+): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  text = text
+    .replace(/^(?:标题|title)\s*[:：]\s*/i, "")
+    .replace(/^["'“”‘’`《》「」『』]+|["'“”‘’`《》「」『』]+$/g, "")
+    .replace(/^[-*#>\d.\s]+/, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  text = text.replace(/[。.!！?？,，;；:：]+$/g, "").trim();
+  if (!text) return null;
+  if (!/[\u4e00-\u9fff]/.test(text)) return null;
+  if (
+    ownerContent.trim().length > 0 &&
+    normalizeComparable(text) === normalizeComparable(ownerContent)
+  ) {
+    return null;
+  }
+  return truncateChars(text, MAX_ACTIVITY_TITLE_LENGTH);
+}
+
+function cleanGeneratedActivitySummary(
+  raw: string,
+  ownerContent: string,
+): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  text = text
+    .replace(/^(?:摘要|summary|活动摘要|结果摘要)\s*[:：]\s*/i, "")
+    .replace(/```[a-zA-Z0-9_-]*/g, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  text = text.replace(/^["'“”‘’`「」『』]+|["'“”‘’`「」『』]+$/g, "").trim();
+  text = text.replace(/^[-*+#>\s]+/, "").trim();
+  if (!text) return null;
+  if (!/[\u4e00-\u9fff]/.test(text)) return null;
+  if (
+    ownerContent.trim().length > 0 &&
+    normalizeComparable(text) === normalizeComparable(ownerContent)
+  ) {
+    return null;
+  }
+  return truncateChars(text, MAX_ACTIVITY_SUMMARY_LENGTH);
+}
+
+function parseGeneratedActivitySummary(
+  raw: string,
+  options: { ownerContent: string; fallbackTitle: string },
+): { title: string | null; summary: string | null } | null {
+  let text = raw.trim();
+  if (!text) return null;
+  const fenced = text.match(/```(?:json|\w+)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) text = fenced[1].trim();
+  let titleRaw: string | null = null;
+  let summaryRaw: string | null = null;
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1)) as Record<
+        string,
+        unknown
+      >;
+      if (typeof parsed.title === "string") titleRaw = parsed.title;
+      else if (typeof parsed.activityTitle === "string") {
+        titleRaw = parsed.activityTitle;
+      }
+      if (typeof parsed.summary === "string") summaryRaw = parsed.summary;
+      else if (typeof parsed.activitySummary === "string") {
+        summaryRaw = parsed.activitySummary;
+      }
+    } catch {
+      // Fall through to line-based extraction below.
+    }
+  }
+  if (titleRaw === null && summaryRaw === null) {
+    const lines = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    for (const line of lines) {
+      const titleMatch = /^(?:标题|title)\s*[:：]\s*(.+)$/i.exec(line);
+      if (titleMatch?.[1]) {
+        titleRaw = titleMatch[1];
+        continue;
+      }
+      const summaryMatch = /^(?:摘要|summary|结果|成果)\s*[:：]\s*(.+)$/i.exec(
+        line,
+      );
+      if (summaryMatch?.[1]) {
+        summaryRaw = summaryMatch[1];
+      }
+    }
+    if (titleRaw === null && summaryRaw === null) {
+      if (lines.length >= 2) {
+        titleRaw = lines[0] ?? null;
+        summaryRaw = lines.slice(1).join(" ");
+      } else if (lines.length === 1) {
+        titleRaw = lines[0] ?? null;
+      }
+    }
+  }
+  const title = titleRaw
+    ? cleanGeneratedActivityTitle(titleRaw, options.ownerContent)
+    : null;
+  const summary = summaryRaw
+    ? cleanGeneratedActivitySummary(summaryRaw, options.ownerContent)
+    : null;
+  if (title === null && summary === null) return null;
+  if (
+    title !== null &&
+    title === options.fallbackTitle &&
+    summary === null
+  ) {
+    return null;
+  }
+  return { title, summary };
+}
+
 function approvalToAction(approval: ApprovalDto): SentinelAction {
   const params = approval.editedParams ?? approval.params;
   if (
@@ -509,7 +722,11 @@ export class ChatOrchestrator {
   private readonly systemFilesProvider?: () => Partial<
     Record<SystemFileName, string>
   >;
+  private readonly ownerTimezoneProvider?: () => string;
+  private readonly feedGuidanceProvider?: () => string | null;
   private readonly pendingTitleRefinements = new Set<Promise<void>>();
+  private readonly pendingActivitySummaries = new Set<Promise<void>>();
+  private readonly stepIndexAllocators = new Map<string, number>();
   private readonly takeoverWaiters = new Map<string, () => void>();
   private readonly pendingTakeoverSync = new Map<
     string,
@@ -543,6 +760,8 @@ export class ChatOrchestrator {
     this.artifacts = options.artifacts;
     this.soulProvider = options.soulProvider;
     this.systemFilesProvider = options.systemFilesProvider;
+    this.ownerTimezoneProvider = options.ownerTimezoneProvider;
+    this.feedGuidanceProvider = options.feedGuidanceProvider;
     this.approvalTimeoutMs =
       options.approvalTimeoutMs ?? 24 * 60 * 60 * 1000;
     const sweepMs = options.approvalSweepIntervalMs ?? 5_000;
@@ -582,6 +801,7 @@ export class ChatOrchestrator {
       runId,
       threadId: row.threadId,
       routineId: row.routineId,
+      runKind: resolveRunKind(row.runKind, row.routineId),
       status: details.status,
       error: row.error,
       budgetKind: details.budgetKind ?? null,
@@ -601,7 +821,7 @@ export class ChatOrchestrator {
 
   ensureMainThread(): ThreadDto {
     const existing = this.getThreadRow(MAIN_THREAD_ID);
-    if (existing) return toThreadDto(existing);
+    if (existing) return this.threadDto(existing);
     const now = this.nowMs();
     this.db
       .insert(threads)
@@ -621,24 +841,126 @@ export class ChatOrchestrator {
     if (!row) {
       throw new Error("Unable to create Main Chat thread");
     }
-    return toThreadDto(row);
+    return this.threadDto(row);
   }
 
   private getThreadRow(id: string): ThreadRow | undefined {
     return this.db.select().from(threads).where(eq(threads.id, id)).get();
   }
 
-  private broadcastThreadUpdated(threadId: string, now: number): void {
-    this.db
-      .update(threads)
-      .set({ updatedAt: now })
-      .where(eq(threads.id, threadId))
-      .run();
+  private unreadCountFor(row: ThreadRow): number {
+    const cutoff = row.lastReadAt ?? 0;
+    const result = this.db
+      .select({ value: sql<number>`count(*)` })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.threadId, row.id),
+          eq(messages.role, "assistant"),
+          sql`${messages.createdAt} > ${cutoff}`,
+          sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
+        ),
+      )
+      .get();
+    return Number(result?.value ?? 0);
+  }
+
+  private threadDto(row: ThreadRow): ThreadDto {
+    return toThreadDto(row, this.unreadCountFor(row));
+  }
+
+  private reactionsFor(messageId: number): MessageReactionDto[] {
+    return this.db
+      .select()
+      .from(messageReactions)
+      .where(eq(messageReactions.messageId, messageId))
+      .orderBy(asc(messageReactions.createdAt), asc(messageReactions.emoji))
+      .all()
+      .map((reaction) => ({
+        emoji: reaction.emoji,
+        createdAt: new Date(reaction.createdAt).toISOString(),
+      }));
+  }
+
+  private replyPreviewFor(row: MessageRow): ReplyPreviewDto | null {
+    if (row.replyToMessageId === null || row.replyToMessageId === undefined) {
+      return null;
+    }
+    const target = this.db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, row.replyToMessageId),
+          eq(messages.threadId, row.threadId),
+        ),
+      )
+      .get();
+    if (!target) return null;
+    return {
+      id: target.id,
+      role: target.role === "assistant" ? "assistant" : "owner",
+      content: replySnippet(target.content),
+    };
+  }
+
+  private serializeMessage(
+    row: MessageRow,
+    attachmentList: AttachmentDto[] = [],
+  ): ChatMessageDto {
+    return toMessageDto(
+      row,
+      attachmentList,
+      this.reactionsFor(row.id),
+      this.replyPreviewFor(row),
+    );
+  }
+
+  private getMessageRow(threadId: string, messageId: number): MessageRow | undefined {
+    return this.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.threadId, threadId)))
+      .get();
+  }
+
+  private requireThreadRow(threadId: string): ThreadRow {
+    const row = this.getThreadRow(threadId);
+    if (!row) {
+      throw new AppError(
+        404,
+        "THREAD_NOT_FOUND",
+        `Thread ${threadId} was not found`,
+      );
+    }
+    return row;
+  }
+
+  private requireMessageRow(threadId: string, messageId: number): MessageRow {
+    const row = this.getMessageRow(threadId, messageId);
+    if (!row) {
+      throw new AppError(
+        404,
+        "MESSAGE_NOT_FOUND",
+        `Message ${messageId} was not found in this Thread`,
+      );
+    }
+    return row;
+  }
+
+  private broadcastThreadUpdated(threadId: string, now?: number): void {
+    if (now !== undefined) {
+      this.db
+        .update(threads)
+        .set({ updatedAt: now })
+        .where(eq(threads.id, threadId))
+        .run();
+    }
     const row = this.getThreadRow(threadId);
     if (row) {
       this.realtime.broadcast({
         type: "thread.updated",
-        thread: toThreadDto(row),
+        thread: this.threadDto(row),
       });
     }
   }
@@ -681,7 +1003,7 @@ export class ChatOrchestrator {
       return this.threadMatchesQuery(row, query);
     });
     return filtered
-      .map(toThreadDto)
+      .map((row) => this.threadDto(row))
       .sort((a, b) => {
         if (a.kind !== b.kind) return a.kind === "main" ? -1 : 1;
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -702,6 +1024,7 @@ export class ChatOrchestrator {
         threadId: runs.threadId,
         runId: runs.id,
         status: runs.status,
+        statusPhrase: runs.statusPhrase,
         createdAt: runs.createdAt,
       })
       .from(runs)
@@ -712,11 +1035,15 @@ export class ChatOrchestrator {
         threadId: row.threadId,
         runId: row.runId,
         status: row.status as RunStatus,
+        statusPhrase: row.statusPhrase ?? null,
         createdAt: new Date(row.createdAt).toISOString(),
       }));
   }
 
-  createSideThread(title?: string): ThreadDto {
+  createSideThread(
+    title?: string,
+    options: { pinned?: boolean } = {},
+  ): ThreadDto {
     this.ensureMainThread();
     const normalized = title?.trim();
     if (normalized && normalized.length > MAX_THREAD_TITLE_LENGTH) {
@@ -733,7 +1060,7 @@ export class ChatOrchestrator {
         id: `side-${randomUUID()}`,
         kind: "side",
         title: normalized || DEFAULT_SIDE_THREAD_TITLE,
-        pinned: false,
+        pinned: options.pinned ?? false,
         titleManuallySet: Boolean(normalized),
         archived: false,
         createdAt: now,
@@ -741,9 +1068,68 @@ export class ChatOrchestrator {
       })
       .returning()
       .get();
-    const dto = toThreadDto(row);
+    const dto = this.threadDto(row);
     this.realtime.broadcast({ type: "thread.created", thread: dto });
     return dto;
+  }
+
+  /**
+   * Appends a standalone message to any Thread without creating a Run. Used by
+   * the built-in thread tools to post updates or seed a Side Chat.
+   */
+  appendMessageToThread(input: {
+    threadId: string;
+    content: string;
+    role: "owner" | "assistant";
+  }): { thread: ThreadDto; message: ChatMessageDto } {
+    this.ensureMainThread();
+    const thread = this.getThreadRow(input.threadId);
+    if (!thread) {
+      throw new AppError(
+        404,
+        "THREAD_NOT_FOUND",
+        `Thread ${input.threadId} was not found`,
+      );
+    }
+    const content = input.content.trim();
+    if (!content) {
+      throw new AppError(400, "VALIDATION_ERROR", "Message cannot be empty");
+    }
+    const now = this.nowMs();
+    const inserted = this.db
+      .insert(messages)
+      .values({
+        threadId: input.threadId,
+        role: input.role,
+        content,
+        status: "complete",
+        runId: null,
+        toolCallId: null,
+        toolName: null,
+        toolCalls: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+    this.db
+      .update(threads)
+      .set({ updatedAt: now })
+      .where(eq(threads.id, input.threadId))
+      .run();
+    const updatedThread = this.getThreadRow(input.threadId) ?? thread;
+    const message = this.serializeMessage(inserted);
+    this.realtime.broadcast({
+      type: "thread.message.created",
+      threadId: input.threadId,
+      runId: null,
+      message,
+    });
+    this.realtime.broadcast({
+      type: "thread.updated",
+      thread: this.threadDto(updatedThread),
+    });
+    return { thread: this.threadDto(updatedThread), message };
   }
 
   updateThread(threadId: string, request: ThreadUpdateRequest): ThreadDto {
@@ -791,7 +1177,7 @@ export class ChatOrchestrator {
       .where(eq(threads.id, threadId))
       .returning()
       .get();
-    const dto = toThreadDto(updated);
+    const dto = this.threadDto(updated);
     this.realtime.broadcast({ type: "thread.updated", thread: dto });
     return dto;
   }
@@ -834,6 +1220,144 @@ export class ChatOrchestrator {
     }
     this.db.delete(threads).where(eq(threads.id, threadId)).run();
     this.realtime.broadcast({ type: "thread.deleted", threadId });
+  }
+
+  markThreadRead(threadId: string): ThreadDto {
+    this.ensureMainThread();
+    const row = this.requireThreadRow(threadId);
+    const now = this.nowMs();
+    this.db
+      .update(threads)
+      .set({ lastReadAt: now })
+      .where(eq(threads.id, threadId))
+      .run();
+    const updated = this.getThreadRow(threadId) ?? row;
+    this.realtime.broadcast({
+      type: "thread.updated",
+      thread: this.threadDto(updated),
+    });
+    return this.threadDto(updated);
+  }
+
+  selectMessageOption(
+    threadId: string,
+    messageId: number,
+    option: string,
+  ): { message: ChatMessageDto; selected: boolean } {
+    this.ensureMainThread();
+    this.requireThreadRow(threadId);
+    const row = this.requireMessageRow(threadId, messageId);
+    if (row.role !== "assistant") {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Only assistant option groups can be answered",
+      );
+    }
+    const options = parsePresentedOptions(row.options);
+    const normalized = option.trim();
+    if (!options.some((item) => item.sendText === normalized)) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Option does not belong to this message",
+      );
+    }
+    if (row.selectedOption) {
+      return { message: this.serializeMessage(row), selected: false };
+    }
+    const now = this.nowMs();
+    this.db
+      .update(messages)
+      .set({ selectedOption: normalized, selectedOptionAt: now, updatedAt: now })
+      .where(eq(messages.id, row.id))
+      .run();
+    const updated = this.getMessageRow(threadId, messageId) ?? row;
+    const dto = this.serializeMessage(updated);
+    this.realtime.broadcast({
+      type: "thread.message.updated",
+      threadId,
+      message: dto,
+    });
+    return { message: dto, selected: true };
+  }
+
+  addMessageReaction(
+    threadId: string,
+    messageId: number,
+    emoji: string,
+  ): ChatMessageDto {
+    this.ensureMainThread();
+    this.requireThreadRow(threadId);
+    const row = this.requireMessageRow(threadId, messageId);
+    const normalized = emoji.trim();
+    const now = this.nowMs();
+    this.db
+      .insert(messageReactions)
+      .values({ messageId, emoji: normalized, createdAt: now })
+      .onConflictDoNothing()
+      .run();
+    const reactions = this.reactionsFor(messageId);
+    this.realtime.broadcast({
+      type: "message.reaction.updated",
+      threadId,
+      messageId,
+      reactions,
+    });
+    return this.serializeMessage(row);
+  }
+
+  removeMessageReaction(
+    threadId: string,
+    messageId: number,
+    emoji: string,
+  ): ChatMessageDto {
+    this.ensureMainThread();
+    this.requireThreadRow(threadId);
+    const row = this.requireMessageRow(threadId, messageId);
+    const normalized = emoji.trim();
+    this.db
+      .delete(messageReactions)
+      .where(
+        and(
+          eq(messageReactions.messageId, messageId),
+          eq(messageReactions.emoji, normalized),
+        ),
+      )
+      .run();
+    const reactions = this.reactionsFor(messageId);
+    this.realtime.broadcast({
+      type: "message.reaction.updated",
+      threadId,
+      messageId,
+      reactions,
+    });
+    return this.serializeMessage(row);
+  }
+
+  deleteMessage(threadId: string, messageId: number): void {
+    this.ensureMainThread();
+    this.requireThreadRow(threadId);
+    const row = this.requireMessageRow(threadId, messageId);
+    if (row.status === "streaming") {
+      throw new AppError(
+        409,
+        "MESSAGE_STREAMING",
+        "A streaming message cannot be deleted while its Run is active",
+      );
+    }
+    this.db
+      .update(messages)
+      .set({ replyToMessageId: null })
+      .where(eq(messages.replyToMessageId, messageId))
+      .run();
+    this.db.delete(messages).where(eq(messages.id, messageId)).run();
+    this.realtime.broadcast({
+      type: "thread.message.deleted",
+      threadId,
+      messageId,
+    });
+    this.broadcastThreadUpdated(threadId);
   }
 
   private getRunRow(runId: string): RunRow | undefined {
@@ -899,6 +1423,7 @@ export class ChatOrchestrator {
       label: row.label,
       task: row.task,
       status,
+      statusPhrase: row.statusPhrase ?? null,
       summary: row.summary,
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
@@ -915,10 +1440,13 @@ export class ChatOrchestrator {
       id: row.id,
       threadId: row.threadId,
       title: this.runTitleForRow(row),
+      activitySummary: row.activitySummary ?? null,
+      statusPhrase: row.statusPhrase ?? null,
       summary: this.runSummaryForRow(row),
       status: row.status as RunStatus,
       triggerMessageId: row.triggerMessageId,
       routineId: row.routineId,
+      runKind: resolveRunKind(row.runKind, row.routineId),
       error: row.error,
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
@@ -1001,9 +1529,9 @@ export class ChatOrchestrator {
       ? this.attachments.listByMessageIds(threadId)
       : new Map<number, AttachmentDto[]>();
     return {
-      thread: toThreadDto(row),
+      thread: this.threadDto(row),
       messages: this.listDisplayMessages(threadId).map((message) =>
-        toMessageDto(message, attachmentMap.get(message.id) ?? []),
+        this.serializeMessage(message, attachmentMap.get(message.id) ?? []),
       ),
       activeRun: activeRow ? this.toRunDto(activeRow) : null,
       latestRun: latestRow ? this.toRunDto(latestRow) : null,
@@ -1046,26 +1574,10 @@ export class ChatOrchestrator {
     for (const row of rows) {
       const createdAt = new Date(row.createdAt);
       const date = createdAt.toISOString().slice(0, 10);
-      const activity: ActivityDto = {
-        runId: row.id,
-        threadId: row.threadId,
-        threadTitle: threadTitles.get(row.threadId) ?? null,
-        title: this.runTitleForRow(row),
-        summary: this.runSummaryForRow(row),
-        status: row.status as RunStatus,
-        routineId: row.routineId,
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        createdAt: createdAt.toISOString(),
-        startedAt:
-          row.startedAt !== null
-            ? new Date(row.startedAt).toISOString()
-            : null,
-        completedAt:
-          row.completedAt !== null
-            ? new Date(row.completedAt).toISOString()
-            : null,
-      };
+      const activity = this.toActivityDto(
+        row,
+        threadTitles.get(row.threadId) ?? null,
+      );
       const bucket = groups.get(date);
       if (bucket) bucket.push(activity);
       else groups.set(date, [activity]);
@@ -1162,9 +1674,12 @@ export class ChatOrchestrator {
       runId: row.id,
       threadId: row.threadId,
       title: run.title,
+      activitySummary: run.activitySummary,
+      statusPhrase: run.statusPhrase,
       summary: run.summary,
       status: run.status,
       routineId: row.routineId,
+      runKind: resolveRunKind(row.runKind, row.routineId),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       createdAt: run.createdAt,
@@ -1275,7 +1790,7 @@ export class ChatOrchestrator {
     if (updated) {
       this.realtime.broadcast({
         type: "thread.updated",
-        thread: toThreadDto(updated),
+        thread: this.threadDto(updated),
       });
     }
   }
@@ -1284,6 +1799,188 @@ export class ChatOrchestrator {
     while (this.pendingTitleRefinements.size > 0) {
       await Promise.all([...this.pendingTitleRefinements]);
     }
+  }
+
+  async waitForActivitySummaries(): Promise<void> {
+    while (this.pendingActivitySummaries.size > 0) {
+      await Promise.all([...this.pendingActivitySummaries]);
+    }
+  }
+
+  private updateRunStatusPhrase(runId: string, phrase: string): void {
+    const trimmed = phrase.trim();
+    if (!trimmed) return;
+    const row = this.getRunRow(runId);
+    if (!row) return;
+    if (!isActiveRunStatus(row.status)) return;
+    if (row.statusPhrase === trimmed) return;
+    this.db
+      .update(runs)
+      .set({ statusPhrase: trimmed })
+      .where(eq(runs.id, runId))
+      .run();
+    this.emitRunUpdated(runId);
+  }
+
+  private updateSubagentStatusPhrase(
+    runId: string,
+    subagentIndex: number,
+    phrase: string,
+  ): void {
+    const trimmed = phrase.trim();
+    if (!trimmed) return;
+    const row = this.db
+      .select()
+      .from(runSubagents)
+      .where(
+        and(
+          eq(runSubagents.runId, runId),
+          eq(runSubagents.subagentIndex, subagentIndex),
+        ),
+      )
+      .get();
+    if (!row) return;
+    if (row.status !== "running") return;
+    if (row.statusPhrase !== trimmed) {
+      this.db
+        .update(runSubagents)
+        .set({ statusPhrase: trimmed })
+        .where(eq(runSubagents.id, row.id))
+        .run();
+      const fresh = this.db
+        .select()
+        .from(runSubagents)
+        .where(eq(runSubagents.id, row.id))
+        .get();
+      if (fresh) this.emitSubagent(runId, fresh);
+    }
+    this.updateRunStatusPhrase(runId, trimmed);
+  }
+
+  private runOwnerContentForSummary(runId: string): string {
+    const row = this.getRunRow(runId);
+    if (!row || row.triggerMessageId === null) return "";
+    const trigger = this.db
+      .select({ content: messages.content })
+      .from(messages)
+      .where(eq(messages.id, row.triggerMessageId))
+      .get();
+    return trigger?.content ?? "";
+  }
+
+  private mainToolStepDetails(runId: string): string[] {
+    return this.getRunSteps(runId)
+      .filter(
+        (step) =>
+          step.subagentIndex === null &&
+          step.kind === "tool" &&
+          step.status === "completed" &&
+          Boolean(step.detail?.trim()),
+      )
+      .map((step) => step.detail ?? "");
+  }
+
+  private scheduleRunSummaryRefinement(input: RunActivitySummaryInput): void {
+    const promise = this.refineRunActivitySummary(input)
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingActivitySummaries.delete(promise);
+      });
+    this.pendingActivitySummaries.add(promise);
+  }
+
+  private async refineRunActivitySummary(
+    input: RunActivitySummaryInput,
+  ): Promise<void> {
+    if (this.closed) return;
+    const run = this.getRunRow(input.runId);
+    if (!run || run.status !== "completed") return;
+    let route: ReturnType<ModelSettingsService["resolveRoute"]>;
+    try {
+      const memoryRoute = this.models.getRoute("memory");
+      route = memoryRoute.configured
+        ? this.models.resolveRoute("memory")
+        : this.models.resolveRoute("reasoning");
+    } catch {
+      return;
+    }
+    const toolDetails = this.mainToolStepDetails(input.runId);
+    const timeout = new AbortController();
+    const timer = setTimeout(
+      () => timeout.abort(),
+      ACTIVITY_SUMMARY_TIMEOUT_MS,
+    );
+    timer.unref?.();
+    let raw = "";
+    try {
+      for await (const event of this.gateway.stream({
+        role: route.role,
+        provider: route.provider,
+        model: route.model,
+        threadId: input.threadId,
+        runId: input.runId,
+        routineId: input.routineId,
+        step: 0,
+        purpose: "activity_summary",
+        signal: timeout.signal,
+        messages: [
+          {
+            role: "system",
+            content:
+              'You create a concise Simplified Chinese Activity summary for a completed Run. Return ONLY a compact JSON object: {"title":"...","summary":"..."}. title: 6-16 Chinese characters, action-oriented task title, never copy the Owner\'s raw message verbatim. summary: one short sentence (max 60 Chinese characters) describing the concrete outcome or action performed, no markdown, no quotes.',
+          },
+          {
+            role: "user",
+            content: `Owner request:\n${input.ownerContent.slice(0, ACTIVITY_SUMMARY_CONTEXT_CHARS)}\n\nAssistant outcome:\n${input.assistantContent.slice(0, ACTIVITY_SUMMARY_CONTEXT_CHARS)}\n\nTool outcomes:\n${toolDetails.join("\n").slice(0, ACTIVITY_SUMMARY_CONTEXT_CHARS)}`,
+          },
+        ],
+      })) {
+        if (this.closed || timeout.signal.aborted) return;
+        if (event.type === "text-delta") {
+          raw += event.text;
+        } else if (event.type === "done") {
+          if (event.usage.inputTokens > 0 || event.usage.outputTokens > 0) {
+            this.usage.record({
+              provider: route.provider,
+              model: route.model,
+              role: route.role,
+              threadId: input.threadId,
+              runId: input.runId,
+              routineId: input.routineId,
+              inputTokens: event.usage.inputTokens,
+              outputTokens: event.usage.outputTokens,
+            });
+          }
+        }
+      }
+    } catch {
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (this.closed) return;
+    const parsed = parseGeneratedActivitySummary(raw, {
+      ownerContent: input.ownerContent,
+      fallbackTitle: input.fallbackTitle,
+    });
+    if (!parsed) return;
+    const fresh = this.getRunRow(input.runId);
+    if (!fresh || fresh.status !== "completed") return;
+    const nextTitle = parsed.title ?? fresh.title;
+    const nextSummary = parsed.summary ?? fresh.activitySummary ?? input.heuristicSummary;
+    if (nextTitle === fresh.title && nextSummary === fresh.activitySummary) {
+      return;
+    }
+    this.db
+      .update(runs)
+      .set({
+        title: nextTitle,
+        activitySummary: nextSummary,
+      })
+      .where(eq(runs.id, input.runId))
+      .run();
+    this.emitRunUpdated(input.runId);
+    this.emitActivityUpdated(input.runId);
   }
 
   hasActiveRun(threadId: string): boolean {
@@ -1295,6 +1992,7 @@ export class ChatOrchestrator {
     threadId: string,
     content: string,
     attachmentIds: string[] = [],
+    replyToMessageId: number | null = null,
   ): SendMessageResponse {
     this.ensureMainThread();
     const thread = this.getThreadRow(threadId);
@@ -1304,6 +2002,16 @@ export class ChatOrchestrator {
         "THREAD_NOT_FOUND",
         `Thread ${threadId} was not found`,
       );
+    }
+    if (replyToMessageId !== null) {
+      const replyTarget = this.getMessageRow(threadId, replyToMessageId);
+      if (!replyTarget) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Reply target was not found in this Thread",
+        );
+      }
     }
     let attachmentsToLink: AttachmentDto[] = [];
     if (attachmentIds.length > 0) {
@@ -1341,7 +2049,7 @@ export class ChatOrchestrator {
         if (titleRow) {
           this.realtime.broadcast({
             type: "thread.updated",
-            thread: toThreadDto(titleRow),
+            thread: this.threadDto(titleRow),
           });
         }
       }
@@ -1361,6 +2069,7 @@ export class ChatOrchestrator {
           toolCallId: null,
           toolName: null,
           toolCalls: null,
+          replyToMessageId,
           createdAt: now,
           updatedAt: now,
         })
@@ -1381,7 +2090,7 @@ export class ChatOrchestrator {
         })
         .run();
       this.broadcastThreadUpdated(threadId, now);
-      const message = toMessageDto(
+      const message = this.serializeMessage(
         inserted,
         this.attachments?.listForMessage(inserted.id) ?? [],
       );
@@ -1413,6 +2122,7 @@ export class ChatOrchestrator {
         toolCallId: null,
         toolName: null,
         toolCalls: null,
+        replyToMessageId,
         createdAt: now,
         updatedAt: now,
       })
@@ -1428,8 +2138,11 @@ export class ChatOrchestrator {
         threadId,
         status: "queued",
         title: deriveRunTitle(content),
+        activitySummary: null,
+        statusPhrase: "排队中…",
         summary: null,
         triggerMessageId: inserted.id,
+        runKind: "chat",
         error: null,
         inputTokens: 0,
         outputTokens: 0,
@@ -1440,7 +2153,7 @@ export class ChatOrchestrator {
       .run();
     this.broadcastThreadUpdated(threadId, now);
 
-    const message = toMessageDto(
+    const message = this.serializeMessage(
       inserted,
       this.attachments?.listForMessage(inserted.id) ?? [],
     );
@@ -1519,10 +2232,15 @@ export class ChatOrchestrator {
         id: runId,
         threadId: input.threadId,
         status: "queued",
-        title: deriveRunTitle(input.routineName.trim() || input.instruction),
+        title: deriveRunTitle(input.routineName.trim() || input.instruction, {
+          preserveExact: true,
+        }),
+        activitySummary: null,
+        statusPhrase: "排队中…",
         summary: null,
         triggerMessageId: inserted.id,
         routineId: input.routineId,
+        runKind: "routine",
         error: null,
         inputTokens: 0,
         outputTokens: 0,
@@ -1532,7 +2250,7 @@ export class ChatOrchestrator {
       })
       .run();
     this.broadcastThreadUpdated(input.threadId, now);
-    const message = toMessageDto(inserted);
+    const message = this.serializeMessage(inserted);
     const run = this.getRunDto(runId);
     this.realtime.broadcast({
       type: "thread.message.created",
@@ -1583,9 +2301,12 @@ export class ChatOrchestrator {
         threadId: MAIN_THREAD_ID,
         status: "queued",
         title: "Heartbeat",
+        activitySummary: null,
+        statusPhrase: "排队中…",
         summary: null,
         triggerMessageId: inserted.id,
         routineId: null,
+        runKind: "heartbeat",
         error: null,
         inputTokens: 0,
         outputTokens: 0,
@@ -1595,7 +2316,7 @@ export class ChatOrchestrator {
       })
       .run();
     this.broadcastThreadUpdated(MAIN_THREAD_ID, now);
-    const message = toMessageDto(inserted);
+    const message = this.serializeMessage(inserted);
     const run = this.getRunDto(runId);
     this.realtime.broadcast({
       type: "thread.message.created",
@@ -1817,6 +2538,9 @@ export class ChatOrchestrator {
       });
       this.resolveApprovalWaiter(approval.id, approval);
     }
+    if (target === "cancelled") {
+      this.stepIndexAllocators.delete(runId);
+    }
     const run = this.getRunDto(runId);
     this.realtime.broadcast({
       type: "run.updated",
@@ -1862,6 +2586,50 @@ export class ChatOrchestrator {
     });
   }
 
+  /**
+   * Waits while a sibling Sub-agent's approval holds the Run in
+   * waiting_approval so concurrent tool calls resume instead of dropping
+   * their pending tool result and corrupting the next model turn.
+   */
+  private waitForApprovalPhase(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const row = this.getRunRow(runId);
+    if (!row || row.status !== "waiting_approval") {
+      return Promise.resolve();
+    }
+    if (signal.aborted) return Promise.reject(createAbortError());
+    return new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let settled = false;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        signal.removeEventListener("abort", onAbort);
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(createAbortError());
+      };
+      const check = () => {
+        if (settled) return;
+        const current = this.getRunRow(runId);
+        if (!current || current.status !== "waiting_approval") {
+          settled = true;
+          cleanup();
+          resolve();
+          return;
+        }
+        timer = setTimeout(check, 25);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      check();
+    });
+  }
+
   private consumePendingTakeoverSync(
     runId: string,
     threadId: string,
@@ -1881,7 +2649,6 @@ export class ChatOrchestrator {
     });
     const step = this.insertRunStep({
       runId,
-      stepIndex: nextStepIndex,
       kind: "tool",
       status: "completed",
       provider: null,
@@ -1893,7 +2660,7 @@ export class ChatOrchestrator {
       completedAt: now,
     });
     this.emitRunStep(step);
-    return { consumed: true, nextStepIndex: nextStepIndex + 1 };
+    return { consumed: true, nextStepIndex: step.stepIndex + 1 };
   }
 
   private mapBrowserRpcError(error: unknown): AppError {
@@ -2174,7 +2941,7 @@ export class ChatOrchestrator {
       : this.tools.get(existing.toolName);
     let effectiveParams = existing.params;
     let status: "approved" | "edited" = "approved";
-    const remember = request.remember ?? false;
+    const legacyRemember = request.remember ?? false;
 
     if (request.action === "edit_approve") {
       if (tool) {
@@ -2218,14 +2985,43 @@ export class ChatOrchestrator {
       }
     }
 
+    const action = tool
+      ? tool.buildAction(effectiveParams)
+      : isProxyApproval
+        ? buildProxyActionFromParams(effectiveParams)
+        : approvalToAction(existing);
+    const scope: ApprovalDecisionScope =
+      request.scope ?? (legacyRemember ? "always" : "once");
+    if (scope === "task" && existing.runId === null) {
+      throw new AppError(
+        400,
+        "TASK_SCOPE_REQUIRES_RUN",
+        "Allow for this task requires an approval bound to a Run",
+      );
+    }
+
     let policyId: string | null = null;
-    if (remember) {
-      const action = tool
-        ? tool.buildAction(effectiveParams)
-        : isProxyApproval
-          ? buildProxyActionFromParams(effectiveParams)
-          : approvalToAction(existing);
+    if (scope === "always") {
       const policy = this.sentinel.policies.rememberAllowRule(action);
+      policyId = policy.id;
+    } else if (scope === "site") {
+      this.sentinel.policies.assertRememberable(action, "site");
+      const site =
+        normalizeAction(action).host ??
+        (existing.site ? existing.site.toLowerCase() : null);
+      if (!site) {
+        throw new AppError(
+          400,
+          "SITE_SCOPE_UNAVAILABLE",
+          "Allow for this site requires an action targeting a website host",
+        );
+      }
+      const policy = this.sentinel.policies.create({
+        name: `Remembered site: ${site}`,
+        effect: "allow",
+        host: site,
+        description: "Auto-created by Allow for this site",
+      });
       policyId = policy.id;
     }
 
@@ -2233,7 +3029,8 @@ export class ChatOrchestrator {
       status,
       editedParams: status === "edited" ? effectiveParams : null,
       feedback: null,
-      remember,
+      remember: scope !== "once",
+      decisionScope: scope,
       policyId,
       decidedAt: now,
     });
@@ -2379,20 +3176,36 @@ export class ChatOrchestrator {
     return row?.content ?? null;
   }
 
-  private buildConversation(threadId: string): LlmConversationMessage[] {
+  private async buildConversation(
+    threadId: string,
+    signal?: AbortSignal,
+  ): Promise<LlmConversationMessage[]> {
     const rows = this.listMessages(threadId);
-    const attachmentMap = this.attachments
-      ? this.attachments.listByMessageIds(threadId)
+    const attachmentsService = this.attachments;
+    const attachmentMap = attachmentsService
+      ? attachmentsService.listByMessageIds(threadId)
       : new Map<number, AttachmentDto[]>();
     const result: LlmConversationMessage[] = [];
     for (const row of rows) {
       if (row.role === "owner") {
-        const manifest = formatAttachmentManifest(
-          attachmentMap.get(row.id) ?? [],
-        );
-        const content = `${row.content}${manifest}`;
-        if (content.length > 0) {
-          result.push({ role: "user", content });
+        const threadAttachments = attachmentMap.get(row.id) ?? [];
+        const manifest = formatAttachmentManifest(threadAttachments);
+        const vision = attachmentsService
+          ? await prepareVisionAttachments(threadAttachments, (attachment) =>
+              attachmentsService.readBytesForAttachment(attachment, { signal }),
+            )
+          : { imageParts: [], notices: [] };
+        const notices = vision.notices.length
+          ? `\n${vision.notices.join("\n")}`
+          : "";
+        const text = `${row.content}${manifest}${notices}`;
+        if (vision.imageParts.length > 0) {
+          result.push({
+            role: "user",
+            content: [{ type: "text", text }, ...vision.imageParts],
+          });
+        } else if (text.length > 0) {
+          result.push({ role: "user", content: text });
         }
       } else if (row.role === "assistant") {
         const toolCalls = parseToolCalls(row.toolCalls);
@@ -2440,7 +3253,6 @@ export class ChatOrchestrator {
         .run();
       const step = this.insertRunStep({
         runId,
-        stepIndex: nextStepIndex++,
         kind: "steering",
         status: "completed",
         provider: null,
@@ -2450,11 +3262,12 @@ export class ChatOrchestrator {
         completedAt: now,
       });
       this.emitRunStep(step);
+      nextStepIndex = step.stepIndex + 1;
     }
     return { count: pending.length, nextStepIndex };
   }
 
-  private peekNextStepIndex(runId: string): number {
+  private dbNextStepIndex(runId: string): number {
     const row = this.db
       .select({ max: sql<number>`coalesce(max(${runSteps.stepIndex}), -1)` })
       .from(runSteps)
@@ -2463,9 +3276,25 @@ export class ChatOrchestrator {
     return Number(row?.max ?? -1) + 1;
   }
 
+  private peekNextStepIndex(runId: string): number {
+    const dbNext = this.dbNextStepIndex(runId);
+    const reserved = this.stepIndexAllocators.get(runId) ?? 0;
+    return Math.max(dbNext, reserved);
+  }
+
+  /**
+   * Synchronously reserves the next monotonically increasing step index for a
+   * Run. Concurrent Sub-agents share this allocator so interleaved step
+   * inserts can never duplicate or regress step order.
+   */
+  private allocateStepIndex(runId: string): number {
+    const next = this.peekNextStepIndex(runId);
+    this.stepIndexAllocators.set(runId, next + 1);
+    return next;
+  }
+
   private insertRunStep(input: {
     runId: string;
-    stepIndex: number;
     kind: RunStepKind;
     status: RunStepStatus;
     provider: string | null;
@@ -2482,11 +3311,12 @@ export class ChatOrchestrator {
     startedAt: number;
     completedAt?: number | null;
   }): RunStepRow {
+    const stepIndex = this.allocateStepIndex(input.runId);
     return this.db
       .insert(runSteps)
       .values({
         runId: input.runId,
-        stepIndex: input.stepIndex,
+        stepIndex,
         kind: input.kind,
         status: input.status,
         provider: input.provider,
@@ -2542,6 +3372,45 @@ export class ChatOrchestrator {
     });
   }
 
+  private toActivityDto(
+    row: RunRow,
+    threadTitle: string | null = null,
+  ): ActivityDto {
+    const createdAt = new Date(row.createdAt);
+    return {
+      runId: row.id,
+      threadId: row.threadId,
+      threadTitle,
+      title: this.runTitleForRow(row),
+      activitySummary: row.activitySummary ?? null,
+      statusPhrase: row.statusPhrase ?? null,
+      summary: this.runSummaryForRow(row),
+      status: row.status as RunStatus,
+      routineId: row.routineId,
+      runKind: resolveRunKind(row.runKind, row.routineId),
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      createdAt: createdAt.toISOString(),
+      startedAt:
+        row.startedAt !== null ? new Date(row.startedAt).toISOString() : null,
+      completedAt:
+        row.completedAt !== null
+          ? new Date(row.completedAt).toISOString()
+          : null,
+    };
+  }
+
+  private emitActivityUpdated(runId: string): void {
+    const row = this.getRunRow(runId);
+    if (!row) return;
+    const thread = this.getThreadRow(row.threadId);
+    this.realtime.broadcast({
+      type: "activity.updated",
+      threadId: row.threadId,
+      activity: this.toActivityDto(row, thread?.title ?? null),
+    });
+  }
+
   private emitRunUpdated(runId: string): void {
     const row = this.getRunRow(runId);
     if (!row) return;
@@ -2561,6 +3430,7 @@ export class ChatOrchestrator {
       .run();
     this.emitRunUpdated(runId);
     if (result.changes > 0) {
+      this.stepIndexAllocators.delete(runId);
       this.emitRunTerminal(runId, { status: "failed" });
     }
   }
@@ -2694,7 +3564,7 @@ export class ChatOrchestrator {
     this.realtime.broadcast({
       type: "thread.message.updated",
       threadId: input.threadId,
-      message: toMessageDto(row),
+      message: this.serializeMessage(row),
     });
   }
 
@@ -2706,7 +3576,10 @@ export class ChatOrchestrator {
     params: Record<string, unknown>;
     controller: AbortController;
     subagent?: SubagentRuntime;
-  }): Promise<{ ok: true; output: string } | { ok: false; error: string; output: string }> {
+  }): Promise<
+    | { ok: true; output: string; rawResult: unknown }
+    | { ok: false; error: string; output: string }
+  > {
     const tool = this.tools.get(input.toolName);
     if (!tool) {
       return {
@@ -2745,7 +3618,7 @@ export class ChatOrchestrator {
                 }),
             }),
       });
-      return { ok: true, output: serializeToolResult(result) };
+      return { ok: true, output: serializeToolResult(result), rawResult: result };
     } catch (error) {
       if (input.controller.signal.aborted) {
         return { ok: false, error: "Tool execution aborted", output: "" };
@@ -2775,7 +3648,7 @@ export class ChatOrchestrator {
     toolStep: RunStepRow;
     params: Record<string, unknown>;
     outcome:
-      | { ok: true; output: string }
+      | { ok: true; output: string; rawResult?: unknown }
       | { ok: false; error: string; output: string };
     subagent?: SubagentRuntime;
   }): { stopped: boolean } {
@@ -2811,7 +3684,12 @@ export class ChatOrchestrator {
       });
       const updated = this.updateRunStep(input.toolStep.id, {
         status: "completed",
-        detail: toolStepDetail(toolName, params),
+        detail: toolStepDetail(
+          toolName,
+          params,
+          this.tools.get(toolName),
+          outcome.rawResult,
+        ),
         output: storedOutput,
         error: null,
         completedAt: this.nowMs(),
@@ -2850,6 +3728,65 @@ export class ChatOrchestrator {
     controller: AbortController;
     subagent?: SubagentRuntime;
   }): Promise<{ nextStepIndex: number }> {
+    const spawnCount = input.toolCalls.filter(
+      (call) => call.name === SPAWN_SUBAGENT_TOOL_NAME,
+    ).length;
+    if (!input.subagent && spawnCount > 1) {
+      const calls = input.toolCalls;
+      const runOne = async (call: LlmToolCall): Promise<void> => {
+        try {
+          await this.handleToolCalls({
+            ...input,
+            toolCalls: [call],
+            nextStepIndex: this.peekNextStepIndex(input.runId),
+          });
+        } catch {
+          // Each tool call records its own failure step and result message.
+        }
+      };
+      const runIsRunning = (): boolean => {
+        const row = this.getRunRow(input.runId);
+        return Boolean(row && row.status === "running");
+      };
+      let index = 0;
+      while (index < calls.length) {
+        if (this.closed || input.controller.signal.aborted) break;
+        const call = calls[index]!;
+        if (call.name !== SPAWN_SUBAGENT_TOOL_NAME) {
+          await runOne(call);
+          index += 1;
+          if (!runIsRunning()) break;
+          continue;
+        }
+        const group: LlmToolCall[] = [];
+        while (
+          index < calls.length &&
+          calls[index]!.name === SPAWN_SUBAGENT_TOOL_NAME
+        ) {
+          group.push(calls[index]!);
+          index += 1;
+        }
+        if (group.length === 1) {
+          await runOne(group[0]!);
+          if (!runIsRunning()) break;
+          continue;
+        }
+        const queue = [...group];
+        let cursor = 0;
+        const concurrency = Math.min(3, queue.length);
+        const workers = Array.from({ length: concurrency }, async () => {
+          while (true) {
+            if (this.closed || input.controller.signal.aborted) return;
+            const next = cursor++;
+            if (next >= queue.length) return;
+            await runOne(queue[next]!);
+          }
+        });
+        await Promise.allSettled(workers);
+        if (!runIsRunning()) break;
+      }
+      return { nextStepIndex: this.peekNextStepIndex(input.runId) };
+    }
     let nextStepIndex = input.nextStepIndex;
     const { runId, threadId, controller, subagent } = input;
     const subagentFields = subagent
@@ -2865,7 +3802,15 @@ export class ChatOrchestrator {
       }
       let currentRun = this.getRunRow(runId);
       if (!currentRun) return { nextStepIndex };
-      if (currentRun.status === "waiting_takeover") {
+      if (currentRun.status === "waiting_approval") {
+        try {
+          await this.waitForApprovalPhase(runId, controller.signal);
+        } catch {
+          return { nextStepIndex };
+        }
+        currentRun = this.getRunRow(runId);
+      }
+      if (currentRun?.status === "waiting_takeover") {
         try {
           await this.waitForRunResume(runId, controller.signal);
         } catch {
@@ -2884,18 +3829,27 @@ export class ChatOrchestrator {
       const toolStepStartedAt = this.nowMs();
       let toolStep = this.insertRunStep({
         runId,
-        stepIndex: nextStepIndex++,
         kind: "tool",
         status: "running",
         provider: null,
         model: null,
         toolName: call.name,
-        detail: toolStepDetail(call.name, rawParams),
+        detail: toolStepDetail(call.name, rawParams, this.tools.get(call.name)),
         output: null,
         ...subagentFields,
         startedAt: toolStepStartedAt,
       });
       this.emitRunStep(toolStep);
+      const toolPhrase = deriveToolStatusPhrase(call.name);
+      if (subagent) {
+        this.updateSubagentStatusPhrase(
+          runId,
+          subagent.index,
+          `${subagent.label}：${toolPhrase}`,
+        );
+      } else {
+        this.updateRunStatusPhrase(runId, toolPhrase);
+      }
 
       if (
         subagent &&
@@ -2978,7 +3932,7 @@ export class ChatOrchestrator {
 
       const params = validation.data;
       const action = tool.buildAction(params);
-      const decision = this.sentinel.evaluate(action);
+      const decision = this.sentinel.evaluate(action, { runId });
 
       if (decision.effect === "deny") {
         this.sentinel.audit.append(action, decision, {
@@ -3104,7 +4058,11 @@ export class ChatOrchestrator {
           toolStep =
             this.updateRunStep(toolStep.id, {
               status: "running",
-              detail: toolStepDetail(call.name, effectiveParams),
+              detail: toolStepDetail(
+                call.name,
+                effectiveParams,
+                this.tools.get(call.name),
+              ),
             }) ?? toolStep;
           this.emitRunStep(toolStep);
           const outcome = await this.executeToolSafely({
@@ -3200,6 +4158,72 @@ export class ChatOrchestrator {
     return Number(row?.max ?? 0) + 1;
   }
 
+  private subagentAllowedToolNames(): Set<string> {
+    const allowed = new Set<string>();
+    const allowedPrefixes = [
+      "sandbox_",
+      "browser_",
+      "gmail_",
+      "calendar_",
+      "mcp_",
+      "mcporter_",
+    ];
+    const readOnlyOrFocused = new Set<string>([
+      "web_search",
+      "web_fetch",
+      "list_artifacts",
+      "read_artifact",
+      "delete_artifact",
+      "publish_artifact",
+      "create_space",
+      "create_document",
+      "memory_search",
+      "list_system_files",
+      "read_system_file",
+      "list_threads",
+      "list_goals",
+      "list_feed_posts",
+      "list_ideas",
+    ]);
+    const denied = new Set<string>([
+      SPAWN_SUBAGENT_TOOL_NAME,
+      PRESENT_OPTIONS_TOOL_NAME,
+    ]);
+    for (const tool of this.tools.list()) {
+      if (denied.has(tool.name)) continue;
+      if (allowedPrefixes.some((prefix) => tool.name.startsWith(prefix))) {
+        allowed.add(tool.name);
+        continue;
+      }
+      if (readOnlyOrFocused.has(tool.name)) {
+        allowed.add(tool.name);
+        continue;
+      }
+      // Focused custom execution tools are scoped by their Sentinel action
+      // target/access so top-level control-plane mutations stay out.
+      try {
+        const action = tool.buildAction({});
+        if (action.kind === "tool") {
+          if (
+            action.target === "sandbox" ||
+            action.target === "browser" ||
+            action.target === "artifact" ||
+            action.target === "gmail" ||
+            action.target === "calendar"
+          ) {
+            allowed.add(tool.name);
+          }
+        } else if (action.kind === "http" && action.access === "read") {
+          allowed.add(tool.name);
+        }
+      } catch {
+        // Tools that need structured params to describe their action stay
+        // unavailable unless explicitly allow-listed above.
+      }
+    }
+    return allowed;
+  }
+
   private async executeSubagent(input: {
     runId: string;
     threadId: string;
@@ -3213,6 +4237,7 @@ export class ChatOrchestrator {
     const number = String(index).padStart(2, "0");
     const label = input.label?.trim() || `子智能体 ${number}`;
     const startedAt = this.nowMs();
+    const startPhrase = deriveSubagentStatusPhrase(label, input.task);
     let subagentRow = this.db
       .insert(runSubagents)
       .values({
@@ -3221,6 +4246,7 @@ export class ChatOrchestrator {
         label,
         task: input.task,
         status: "running",
+        statusPhrase: startPhrase,
         summary: null,
         inputTokens: 0,
         outputTokens: 0,
@@ -3230,17 +4256,9 @@ export class ChatOrchestrator {
       .returning()
       .get();
     this.emitSubagent(input.runId, subagentRow);
+    this.updateRunStatusPhrase(input.runId, startPhrase);
 
-    const allowedTools = new Set(
-      this.tools
-        .list()
-        .map((tool) => tool.name)
-        .filter(
-          (name) =>
-            name !== SPAWN_SUBAGENT_TOOL_NAME &&
-            name !== PRESENT_OPTIONS_TOOL_NAME,
-        ),
-    );
+    const allowedTools = this.subagentAllowedToolNames();
     const descriptorList = this.tools
       .descriptors()
       .filter((descriptor) => allowedTools.has(descriptor.name));
@@ -3329,7 +4347,6 @@ export class ChatOrchestrator {
       const stepStartedAt = this.nowMs();
       const stepRow = this.insertRunStep({
         runId: input.runId,
-        stepIndex: nextStepIndex++,
         kind: "model",
         status: "running",
         provider: route.provider,
@@ -3340,6 +4357,11 @@ export class ChatOrchestrator {
         startedAt: stepStartedAt,
       });
       this.emitRunStep(stepRow);
+      this.updateSubagentStatusPhrase(
+        input.runId,
+        index,
+        `${label}：${deriveModelStatusPhrase()}`,
+      );
 
       let content = "";
       let reasoning = "";
@@ -3541,10 +4563,17 @@ export class ChatOrchestrator {
     }
 
     const completedAt = this.nowMs();
+    const finalPhrase =
+      status === "completed"
+        ? `${label}：已完成`
+        : status === "failed"
+          ? `${label}：执行失败`
+          : `${label}：已取消`;
     this.db
       .update(runSubagents)
       .set({
         status,
+        statusPhrase: finalPhrase,
         summary,
         inputTokens: totalInputTokens,
         outputTokens: totalOutputTokens,
@@ -3606,11 +4635,13 @@ export class ChatOrchestrator {
           startedAt: initial.startedAt ?? startedAt,
           completedAt: null,
           error: null,
+          statusPhrase: deriveModelStatusPhrase(),
         })
         .where(and(eq(runs.id, runId), eq(runs.status, "queued")))
         .run();
       if (startResult.changes === 0) return;
       this.emitRunUpdated(runId);
+      this.emitActivityUpdated(runId);
 
       const existingSteps = this.getRunSteps(runId);
       let nextStepIndex = existingSteps.reduce(
@@ -3697,7 +4728,10 @@ export class ChatOrchestrator {
           }
           if (this.closed) return;
         }
-        const baseConversation = this.buildConversation(threadId);
+        const baseConversation = await this.buildConversation(
+          threadId,
+          controller.signal,
+        );
         const systemMessages: LlmConversationMessage[] = [];
         const injectedFiles = this.systemFilesProvider?.() ?? {};
         for (const entry of SYSTEM_PROMPT_FILE_LABELS) {
@@ -3714,15 +4748,49 @@ export class ChatOrchestrator {
         if (memoryContext) {
           systemMessages.push({ role: "system", content: memoryContext });
         }
+        let ownerTimezone: string | null = null;
+        try {
+          ownerTimezone = this.ownerTimezoneProvider?.()?.trim() || null;
+        } catch {
+          ownerTimezone = null;
+        }
+        if (ownerTimezone) {
+          systemMessages.push({
+            role: "system",
+            content: `Owner timezone: ${ownerTimezone} (IANA). Evaluate and emit Cron expressions in this timezone. For one-shot reminders, emit runAt as a local datetime in ${ownerTimezone} (for example 2026-03-16T08:30) or an ISO 8601 timestamp with an explicit offset.`,
+          });
+        }
+        let feedGuidance: string | null = null;
+        try {
+          feedGuidance = this.feedGuidanceProvider?.()?.trim() || null;
+        } catch {
+          feedGuidance = null;
+        }
+        if (feedGuidance) {
+          systemMessages.push({
+            role: "system",
+            content:
+              "Feed guidance（动态版块说明）— follow these Owner instructions whenever researching, generating or publishing Feed posts:\n" +
+              feedGuidance,
+          });
+        }
+        if (systemMessages.length > 0) {
+          systemMessages[0] = {
+            ...systemMessages[0]!,
+            content: `${BASE_SYSTEM_PROMPT}\n\n${llmContentText(systemMessages[0]!.content)}`,
+          };
+        } else {
+          systemMessages.push({ role: "system", content: BASE_SYSTEM_PROMPT });
+        }
         const conversation: LlmConversationMessage[] = [
           ...systemMessages,
           ...baseConversation,
         ];
         const stepStartedAt = this.nowMs();
         nextStepIndex = Math.max(nextStepIndex, this.peekNextStepIndex(runId));
+        this.updateRunStatusPhrase(runId, deriveModelStatusPhrase());
         const stepRow = this.insertRunStep({
           runId,
-          stepIndex: nextStepIndex++,
           kind: "model",
           status: "running",
           provider: route.provider,
@@ -3793,11 +4861,12 @@ export class ChatOrchestrator {
                   // Announce the streaming assistant message with an empty
                   // body; the first chunk arrives in the delta right below so
                   // clients that append deltas never duplicate the first text.
+                  const createdMessage = this.serializeMessage(row);
                   this.realtime.broadcast({
                     type: "thread.message.created",
                     threadId,
                     runId,
-                    message: { ...toMessageDto(row), content: "" },
+                    message: { ...createdMessage, content: "" },
                   });
                 } else {
                   this.db
@@ -3878,9 +4947,10 @@ export class ChatOrchestrator {
               this.realtime.broadcast({
                 type: "thread.message.updated",
                 threadId,
-                message: toMessageDto(finalMessage),
+                message: this.serializeMessage(finalMessage),
               });
             }
+            this.broadcastThreadUpdated(threadId, completedAt);
           } else if (serializedCalls) {
             // Persist tool-only assistant turns for conversation replay
             // without surfacing an empty bubble in the chat transcript.
@@ -3992,9 +5062,10 @@ export class ChatOrchestrator {
                 this.realtime.broadcast({
                   type: "thread.message.updated",
                   threadId,
-                  message: toMessageDto(stoppedMessage),
+                  message: this.serializeMessage(stoppedMessage),
                 });
               }
+              this.broadcastThreadUpdated(threadId, stoppedAt);
             }
             this.emitRunUpdated(runId);
             return;
@@ -4041,7 +5112,7 @@ export class ChatOrchestrator {
             this.realtime.broadcast({
               type: "thread.message.updated",
               threadId,
-              message: toMessageDto(failedMessage),
+              message: this.serializeMessage(failedMessage),
             });
           }
           this.db
@@ -4103,17 +5174,37 @@ export class ChatOrchestrator {
         const completedAt = this.nowMs();
         const rawSummary = this.latestAssistantSummary(runId);
         const summary = rawSummary ? summarizeRunText(rawSummary) : null;
+        const ownerContent = this.runOwnerContentForSummary(runId);
+        const fallbackTitle = this.runTitleForRow(finalRow);
+        const activitySummary = deriveActivitySummary({
+          assistantContent: rawSummary,
+          stepDetails: this.mainToolStepDetails(runId),
+          title: fallbackTitle,
+          ownerContent,
+        });
         const result = this.db
           .update(runs)
           .set({
             status: "completed",
             completedAt,
             summary: summary ?? finalRow.summary,
+            activitySummary,
           })
           .where(and(eq(runs.id, runId), eq(runs.status, "running")))
           .run();
         this.emitRunUpdated(runId);
+        this.emitActivityUpdated(runId);
         if (result.changes > 0) {
+          this.stepIndexAllocators.delete(runId);
+          this.scheduleRunSummaryRefinement({
+            runId,
+            threadId,
+            routineId,
+            ownerContent,
+            assistantContent: rawSummary ?? "",
+            fallbackTitle,
+            heuristicSummary: activitySummary,
+          });
           this.memory?.triggerExtraction({ threadId, runId, routineId });
           if (this.notifications) {
             const routine = routineId
@@ -4130,6 +5221,7 @@ export class ChatOrchestrator {
                 summary: this.latestAssistantSummary(runId),
                 routineId: routine?.id ?? null,
                 routineName: routine?.name ?? null,
+                runKind: resolveRunKind(finalRow.runKind, finalRow.routineId),
               }),
             );
           }

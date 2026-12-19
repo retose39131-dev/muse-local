@@ -25,7 +25,7 @@ export function Progress({
       aria-valuenow={clamped}
       data-testid={testId}
       className={cn(
-        "h-1.5 w-full overflow-hidden rounded-full bg-fill-secondary",
+        "h-1.5 w-full overflow-hidden rounded-full bg-fill-divider",
         className,
       )}
     >

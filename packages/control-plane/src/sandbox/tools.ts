@@ -15,12 +15,18 @@ import { SandboxRpcError, type SandboxClientLike } from "./client.js";
 export const SANDBOX_TOOL_NAMES = {
   readFile: "sandbox_read_file",
   writeFile: "sandbox_write_file",
+  deleteFile: "sandbox_delete_file",
+  moveFile: "sandbox_move_file",
+  glob: "sandbox_glob",
   listDir: "sandbox_list_dir",
   runCommand: "sandbox_run_command",
 } as const;
 
 export const SANDBOX_READ_FILE_TOOL = SANDBOX_TOOL_NAMES.readFile;
 export const SANDBOX_WRITE_FILE_TOOL = SANDBOX_TOOL_NAMES.writeFile;
+export const SANDBOX_DELETE_FILE_TOOL = SANDBOX_TOOL_NAMES.deleteFile;
+export const SANDBOX_MOVE_FILE_TOOL = SANDBOX_TOOL_NAMES.moveFile;
+export const SANDBOX_GLOB_TOOL = SANDBOX_TOOL_NAMES.glob;
 export const SANDBOX_LIST_DIR_TOOL = SANDBOX_TOOL_NAMES.listDir;
 export const SANDBOX_RUN_COMMAND_TOOL = SANDBOX_TOOL_NAMES.runCommand;
 
@@ -36,6 +42,15 @@ const readArgsSchema = z.object({ path: pathArgument });
 const writeArgsSchema = z.object({
   path: pathArgument,
   content: z.string(),
+});
+const deleteArgsSchema = z.object({ path: pathArgument });
+const moveArgsSchema = z.object({
+  from: pathArgument,
+  to: pathArgument,
+});
+const globArgsSchema = z.object({
+  pattern: z.string().trim().min(1, "Pattern is required").max(1_024),
+  path: z.string().max(SANDBOX_MAX_PATH_LENGTH).optional().default("."),
 });
 const listArgsSchema = z.object({
   path: z.string().max(SANDBOX_MAX_PATH_LENGTH).optional().default("."),
@@ -98,6 +113,62 @@ export const SANDBOX_TOOL_DEFINITIONS: LlmToolDefinition[] = [
         },
       },
       required: ["path", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: SANDBOX_TOOL_NAMES.deleteFile,
+    description:
+      "Delete a file inside the isolated Sandbox workspace. Destructive deletes are Sensitive Write actions requiring Owner approval every time.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Workspace-relative file path to delete",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: SANDBOX_TOOL_NAMES.moveFile,
+    description:
+      "Move or rename a file inside the isolated Sandbox workspace.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: {
+          type: "string",
+          description: "Workspace-relative source file path",
+        },
+        to: {
+          type: "string",
+          description: "Workspace-relative destination path",
+        },
+      },
+      required: ["from", "to"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: SANDBOX_TOOL_NAMES.glob,
+    description:
+      "Find files in the Sandbox workspace matching a glob pattern such as **/*.md or reports/*.csv.",
+    parameters: {
+      type: "object",
+      properties: {
+        pattern: {
+          type: "string",
+          description: "Glob pattern relative to the search directory",
+        },
+        path: {
+          type: "string",
+          description: "Workspace-relative directory to search (defaults to '.')",
+        },
+      },
+      required: ["pattern"],
       additionalProperties: false,
     },
   },
@@ -249,6 +320,82 @@ export class SandboxToolRunner {
             error: null,
           };
         }
+        case SANDBOX_TOOL_NAMES.deleteFile: {
+          const parsed = deleteArgsSchema.safeParse(rawInput);
+          if (!parsed.success) {
+            return this.failure(
+              `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+            );
+          }
+          if (typeof this.sandbox.deleteFile !== "function") {
+            return this.failure(
+              "SANDBOX_UNAVAILABLE: Sandbox does not expose file delete",
+            );
+          }
+          const result = await this.sandbox.deleteFile(parsed.data.path, {
+            signal,
+          });
+          return {
+            ok: true,
+            output: result.deleted
+              ? `Deleted ${result.path}`
+              : `File ${result.path} was not found`,
+            error: null,
+          };
+        }
+        case SANDBOX_TOOL_NAMES.moveFile: {
+          const parsed = moveArgsSchema.safeParse(rawInput);
+          if (!parsed.success) {
+            return this.failure(
+              `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+            );
+          }
+          if (typeof this.sandbox.moveFile !== "function") {
+            return this.failure(
+              "SANDBOX_UNAVAILABLE: Sandbox does not expose file move",
+            );
+          }
+          const result = await this.sandbox.moveFile(
+            parsed.data.from,
+            parsed.data.to,
+            { signal },
+          );
+          return {
+            ok: true,
+            output: `Moved ${result.from} to ${result.to}`,
+            error: null,
+          };
+        }
+        case SANDBOX_TOOL_NAMES.glob: {
+          const parsed = globArgsSchema.safeParse(rawInput);
+          if (!parsed.success) {
+            return this.failure(
+              `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+            );
+          }
+          if (typeof this.sandbox.glob !== "function") {
+            return this.failure(
+              "SANDBOX_UNAVAILABLE: Sandbox does not expose glob",
+            );
+          }
+          const result = await this.sandbox.glob(
+            parsed.data.pattern,
+            parsed.data.path,
+            { signal },
+          );
+          return {
+            ok: true,
+            output: clampText(
+              [
+                `path: ${result.path}`,
+                `pattern: ${result.pattern}`,
+                `matches (${result.matches.length}):`,
+                ...result.matches,
+              ].join("\n"),
+            ),
+            error: null,
+          };
+        }
         case SANDBOX_TOOL_NAMES.runCommand: {
           const parsed = commandArgsSchema.safeParse(rawInput);
           if (!parsed.success) {
@@ -308,7 +455,8 @@ function createSandboxAction(
     params,
     access:
       toolName === SANDBOX_TOOL_NAMES.readFile ||
-      toolName === SANDBOX_TOOL_NAMES.listDir
+      toolName === SANDBOX_TOOL_NAMES.listDir ||
+      toolName === SANDBOX_TOOL_NAMES.glob
         ? "read"
         : "write",
   };
@@ -367,6 +515,21 @@ export function createSandboxAgentTools(
       SANDBOX_TOOL_NAMES.writeFile,
       descriptionFor(SANDBOX_TOOL_NAMES.writeFile),
       writeArgsSchema,
+    ),
+    wrap(
+      SANDBOX_TOOL_NAMES.deleteFile,
+      descriptionFor(SANDBOX_TOOL_NAMES.deleteFile),
+      deleteArgsSchema,
+    ),
+    wrap(
+      SANDBOX_TOOL_NAMES.moveFile,
+      descriptionFor(SANDBOX_TOOL_NAMES.moveFile),
+      moveArgsSchema,
+    ),
+    wrap(
+      SANDBOX_TOOL_NAMES.glob,
+      descriptionFor(SANDBOX_TOOL_NAMES.glob),
+      globArgsSchema,
     ),
     wrap(
       SANDBOX_TOOL_NAMES.runCommand,

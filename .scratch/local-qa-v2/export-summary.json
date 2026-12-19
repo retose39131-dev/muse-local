@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "keys": [
+    "schemaVersion",
+    "exportedAt",
+    "service",
+    "version",
+    "owner",
+    "threads",
+    "messages",
+    "memories",
+    "goals",
+    "ideas",
+    "feed",
+    "routines",
+    "artifacts",
+    "systemFiles",
+    "settings"
+  ],
+  "exportedAt": "2026-12-18T20:06:01.917Z",
+  "counts": {
+    "threads": 1,
+    "messages": 58,
+    "memories": 1,
+    "goals": 0,
+    "ideas": 7,
+    "feed": 0,
+    "routines": 0,
+    "artifacts": 1,
+    "systemFiles": 8
+  }
+}

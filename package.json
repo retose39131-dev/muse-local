@@ -10,6 +10,7 @@
     "build": "pnpm -r --workspace-concurrency=1 run build",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "test": "pnpm -r --workspace-concurrency=1 run test",
+    "test:browser": "pnpm --filter @muse/web run test:browser",
     "dev": "pnpm --parallel --filter @muse/control-plane --filter @muse/web run dev",
     "db:generate": "pnpm --filter @muse/control-plane run db:generate",
     "test:e2e": "pnpm build && tsx scripts/e2e/web-smoke.ts"

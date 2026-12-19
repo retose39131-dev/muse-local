@@ -22,10 +22,14 @@ import type {
 } from "@muse/shared";
 import { useTaskDetail } from "../hooks/use-task-detail";
 import { ModalDialog } from "./ui/modal-dialog";
+import { MarkdownContent } from "./ui/markdown-content";
 import { localeCode, useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
+import { stepDisplayTitle } from "../lib/activity-status";
 import { LiveBrowserPanel } from "./views/live-browser-panel";
 import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
+import { Switch } from "./ui/switch";
 
 interface TaskDetailModalProps {
   runId: string;
@@ -56,45 +60,29 @@ function iconForStep(kind: StepIconKind, toolName: string | null) {
   return Circle;
 }
 
-function statusPill(status: RunStatus): { label: string; className: string } {
+type StatusTone = "accent" | "success" | "danger" | "neutral" | "warning";
+
+function statusPill(status: RunStatus): { label: string; tone: StatusTone } {
   switch (status) {
     case "running":
     case "queued":
-      return {
-        label: "Running",
-        className: "bg-sky-50 text-sky-700 border-sky-200",
-      };
+      return { label: "Running", tone: "accent" };
     case "completed":
-      return {
-        label: "Completed",
-        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-      };
+      return { label: "Completed", tone: "success" };
     case "failed":
-      return {
-        label: "Failed",
-        className: "bg-red-50 text-red-700 border-red-200",
-      };
+      return { label: "Failed", tone: "danger" };
     case "cancelled":
     case "paused":
       return {
         label: status === "paused" ? "Paused" : "Cancelled",
-        className: "bg-zinc-100 text-zinc-600 border-zinc-200",
+        tone: "neutral",
       };
     case "waiting_approval":
-      return {
-        label: "Waiting for approval",
-        className: "bg-amber-50 text-amber-700 border-amber-200",
-      };
+      return { label: "Waiting for approval", tone: "warning" };
     case "waiting_takeover":
-      return {
-        label: "Waiting for takeover",
-        className: "bg-amber-50 text-amber-700 border-amber-200",
-      };
+      return { label: "Waiting for takeover", tone: "warning" };
     case "budget_exceeded":
-      return {
-        label: "Budget exceeded",
-        className: "bg-amber-50 text-amber-700 border-amber-200",
-      };
+      return { label: "Budget exceeded", tone: "warning" };
   }
 }
 
@@ -117,12 +105,6 @@ function stepStatusLabel(status: RunStepDetailDto["status"]): string {
     case "cancelled":
       return "Cancelled";
   }
-}
-
-function stepTitle(step: RunStepDetailDto): string {
-  if (step.kind === "steering") return "Owner steering";
-  if (step.kind === "tool") return step.toolName ?? "Tool call";
-  return "Reasoning";
 }
 
 export function TaskDetailModal({
@@ -160,24 +142,25 @@ export function TaskDetailModal({
   return (
     <ModalDialog
       title={t("Task details")}
+      size="xl"
       onClose={onClose}
       testId="task-detail-modal"
-      overlayClassName="z-[70] bg-zinc-950/25 p-3 backdrop-blur-[3px] sm:p-6"
-      panelClassName="flex h-[min(860px,92dvh)] w-[min(1240px,96vw)] flex-col overflow-hidden rounded-[24px] border-[var(--fill-divider)] shadow-[0_32px_90px_-30px_rgba(17,24,39,0.35)]"
+      overlayClassName="z-[70] p-3 backdrop-blur-[3px] sm:p-6"
+      panelClassName="muse-squircle flex h-[min(646px,90dvh)] w-full max-w-[960px] flex-col overflow-hidden rounded-[32px] border border-fill-divider shadow-[0_32px_90px_-30px_rgba(17,24,39,0.35)]"
     >
-        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--fill-divider)] px-5 py-4 sm:px-7">
+        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-fill-divider px-5 py-4 sm:px-7">
           {status ? (
-            <span
+            <Badge
               data-testid="task-modal-status"
-              className={cn(
-                "inline-flex items-center rounded-full border px-2.5 py-1 text-[11.5px] font-medium",
-                status.className,
-              )}
+              tone={status.tone}
+              framed
+              size="md"
+              className="text-[11.5px]"
             >
               {t(status.label)}
-            </span>
+            </Badge>
           ) : null}
-          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] sm:text-[19px]">
+          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.015em] text-text-primary sm:text-[19px]">
             {detail?.title ?? t("Task details")}
           </h2>
           {detail && onOpenThread ? (
@@ -187,7 +170,7 @@ export function TaskDetailModal({
               size="sm"
               data-testid="task-modal-open-thread"
               onClick={() => onOpenThread(detail.threadId)}
-              className="h-8 rounded-xl border-[var(--fill-divider)] bg-white px-2.5 text-[11.5px] text-zinc-600"
+              className="h-8 rounded-xl border-fill-divider bg-fill-primary px-2.5 text-[11.5px] text-text-secondary"
             >
               <ArrowUpRight className="size-3.5" />
               {t("Open in chat")}
@@ -198,21 +181,21 @@ export function TaskDetailModal({
             data-testid="task-modal-close"
             aria-label={t("Close")}
             onClick={onClose}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--fill-secondary)] text-zinc-500 transition hover:bg-[var(--fill-divider)] hover:text-zinc-900"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-secondary text-text-secondary transition hover:bg-[var(--fill-divider)] hover:text-text-primary"
           >
             <X className="size-4" />
           </button>
         </header>
 
         {loading ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-zinc-500">
+          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-text-secondary">
             <Loader2 className="size-4 animate-spin" />
             {t("Loading task details…")}
           </div>
         ) : error || !detail ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-            <AlertCircle className="size-6 text-red-500" />
-            <p className="text-sm text-zinc-600">
+            <AlertCircle className="size-6 text-text-destructive" />
+            <p className="text-sm text-text-secondary">
               {t("Unable to load task details")}: {error ? t(error) : ""}
             </p>
             <Button type="button" size="sm" onClick={load} className="rounded-xl">
@@ -223,7 +206,7 @@ export function TaskDetailModal({
           <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(250px,32%)_1fr]">
             <aside
               data-testid="task-timeline"
-              className="muse-scrollbar min-h-0 overflow-y-auto border-b border-[var(--fill-divider)] bg-[#fafafa] px-4 py-4 md:border-b-0 md:border-r"
+              className="muse-scrollbar min-h-0 overflow-y-auto border-b border-fill-divider bg-bg-secondary px-4 py-4 md:border-b-0 md:border-r"
             >
               <button
                 type="button"
@@ -232,11 +215,11 @@ export function TaskDetailModal({
                 className={cn(
                   "mb-3 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition",
                   selectedId === "summary"
-                    ? "bg-[var(--fill-divider)]/80 text-[var(--text-primary)] shadow-sm"
-                    : "text-zinc-600 hover:bg-[#f1f2f4]",
+                    ? "bg-[var(--fill-divider)]/80 text-text-primary shadow-sm"
+                    : "text-text-secondary hover:bg-fill-secondary-elevated-hover",
                 )}
               >
-                <span className="inline-flex size-6 items-center justify-center rounded-full bg-white text-zinc-700 ring-1 ring-black/5">
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-fill-primary text-text-primary ring-1 ring-fill-divider">
                   <FileText className="size-3.5" />
                 </span>
                 <span className="text-[13px] font-medium">{t("Summary")}</span>
@@ -248,7 +231,7 @@ export function TaskDetailModal({
                   className="absolute bottom-3 left-[15px] top-3 w-px bg-[var(--fill-divider)]"
                 />
                 {visibleMainSteps.length === 0 ? (
-                  <p className="px-2 py-3 text-[12px] text-zinc-400">
+                  <p className="px-2 py-3 text-[12px] text-text-tertiary">
                     {t("No steps yet.")}
                   </p>
                 ) : (
@@ -261,8 +244,8 @@ export function TaskDetailModal({
                         onClick={() => setSelectedId(`main-${step.id}`)}
                       />
                     ))}
-                    <li className="flex items-center gap-2.5 px-2.5 py-2 text-[12px] text-zinc-500">
-                      <span className="z-10 inline-flex size-6 items-center justify-center rounded-full bg-white text-emerald-600 ring-1 ring-[var(--fill-divider)]">
+                    <li className="flex items-center gap-2.5 px-2.5 py-2 text-[12px] text-text-secondary">
+                      <span className="z-10 inline-flex size-6 items-center justify-center rounded-full bg-fill-primary text-text-success ring-1 ring-[var(--fill-divider)]">
                         <Check className="size-3.5" />
                       </span>
                       {detail.status === "completed"
@@ -278,19 +261,28 @@ export function TaskDetailModal({
                   key={agent.index}
                   data-testid="task-subagent-group"
                   data-subagent-index={agent.index}
-                  className="mt-5 border-t border-[var(--fill-divider)] pt-4"
+                  className="mt-5 border-t border-fill-divider pt-4"
                 >
                   <div className="mb-2 flex items-center gap-2 px-2">
-                    <h3 className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    <h3 className="text-[12.5px] font-semibold text-text-primary">
                       {t("Sub-agent")} {agent.number}
                     </h3>
-                    <span className="text-[10.5px] text-zinc-400">
+                    <span className="text-[10.5px] text-text-tertiary">
                       {agent.label}
                     </span>
                   </div>
-                  <p className="mb-2 line-clamp-2 px-2 text-[11.5px] leading-5 text-zinc-500">
+                  <p className="mb-2 line-clamp-2 px-2 text-[11.5px] leading-5 text-text-secondary">
                     {agent.task}
                   </p>
+                  {agent.statusPhrase ? (
+                    <p
+                      data-testid="task-subagent-phrase"
+                      data-subagent-index={agent.index}
+                      className="mb-2 truncate px-2 text-[11px] leading-4 text-accent"
+                    >
+                      {agent.statusPhrase}
+                    </p>
+                  ) : null}
                   <ul className="relative flex flex-col gap-0.5">
                     {agent.steps
                       .filter(
@@ -310,81 +302,74 @@ export function TaskDetailModal({
                       ))}
                   </ul>
                   {agent.summary ? (
-                    <p className="mt-2 rounded-xl bg-white px-3 py-2 text-[11.5px] leading-5 text-zinc-500 ring-1 ring-[var(--fill-divider)]">
+                    <p className="mt-2 rounded-xl bg-fill-primary px-3 py-2 text-[11.5px] leading-5 text-text-secondary ring-1 ring-[var(--fill-divider)]">
                       {agent.summary}
                     </p>
                   ) : null}
                 </section>
               ))}
 
-              <button
-                type="button"
-                data-testid="task-toggle-model-turns"
-                aria-pressed={showModelTurns}
-                onClick={() => setShowModelTurns((value) => !value)}
-                className="mt-5 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium text-zinc-500 transition-colors duration-150 hover:bg-[#f1f2f4] hover:text-zinc-800"
-              >
-                <span
-                  className={cn(
-                    "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-150",
-                    showModelTurns ? "bg-zinc-900" : "bg-zinc-300",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "absolute size-3 rounded-full bg-white shadow-sm transition-transform duration-150",
-                      showModelTurns ? "translate-x-3.5" : "translate-x-0.5",
-                    )}
-                  />
-                </span>
-                {t("显示底层模型轮次")}
-              </button>
+              <div className="mt-5 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated-hover hover:text-text-primary">
+                <Switch
+                  checked={showModelTurns}
+                  onCheckedChange={setShowModelTurns}
+                  ariaLabel={t("显示底层模型轮次")}
+                  testId="task-toggle-model-turns"
+                  size="sm"
+                />
+                <span>{t("显示底层模型轮次")}</span>
+              </div>
             </aside>
 
             <section
               data-testid="task-detail-pane"
-              className="muse-scrollbar min-h-0 overflow-y-auto bg-white px-5 py-5 sm:px-8 sm:py-6"
+              className="muse-scrollbar min-h-0 overflow-y-auto bg-fill-primary px-5 py-5 sm:px-8 sm:py-6"
             >
               {selectedStep === null ? (
                 <div data-testid="task-detail-summary">
-                  <h3 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                  <h3 className="text-[18px] font-semibold tracking-[-0.015em] text-text-primary">
                     {t("Summary")}
                   </h3>
-                  <p className="mt-3 max-w-2xl whitespace-pre-wrap text-[13.5px] leading-7 text-zinc-600">
-                    {detail.summary ||
+                  <MarkdownContent
+                    content={
+                      detail.summary ||
+                      detail.activitySummary ||
                       (detail.status === "completed"
                         ? t("This Run finished successfully.")
-                        : t("This Run is still in progress."))}
-                  </p>
-                  <div className="mt-5 flex flex-wrap gap-2 text-[11.5px] text-zinc-500">
-                    <span className="rounded-full bg-[var(--fill-secondary)] px-2.5 py-1">
-                      {formatTokens(detail.inputTokens)} in /{" "}
-                      {formatTokens(detail.outputTokens)} out
+                        : t("This Run is still in progress."))
+                    }
+                    testId="task-detail-summary-markdown"
+                    className="mt-3 max-w-2xl text-[13.5px] leading-7 text-text-secondary"
+                  />
+                  <div className="mt-5 flex flex-wrap gap-2 text-[11.5px] text-text-secondary">
+                    <span className="rounded-full bg-fill-secondary px-2.5 py-1">
+                      {formatTokens(detail.inputTokens)} {t("Input")} /{" "}
+                      {formatTokens(detail.outputTokens)} {t("Output")}
                     </span>
-                    <span className="rounded-full bg-[var(--fill-secondary)] px-2.5 py-1">
+                    <span className="rounded-full bg-fill-secondary px-2.5 py-1">
                       {detail.mainSteps.length} {t("steps")}
                     </span>
                     {detail.subagents.length > 0 ? (
-                      <span className="rounded-full bg-[var(--fill-secondary)] px-2.5 py-1">
+                      <span className="rounded-full bg-fill-secondary px-2.5 py-1">
                         {detail.subagents.length} {t("sub-agents")}
                       </span>
                     ) : null}
-                    <span className="rounded-full bg-[var(--fill-secondary)] px-2.5 py-1">
+                    <span className="rounded-full bg-fill-secondary px-2.5 py-1">
                       {formatDateTime(detail.createdAt)}
                     </span>
                   </div>
                   {detail.artifacts.length > 0 ? (
                     <div className="mt-7">
-                      <h4 className="text-[12.5px] font-semibold text-zinc-700">
+                      <h4 className="text-[12.5px] font-semibold text-text-primary">
                         {t("Artifacts")}
                       </h4>
                       <ul className="mt-2 flex flex-col gap-2">
                         {detail.artifacts.map((artifact) => (
                           <li
                             key={artifact.id}
-                            className="flex items-center gap-2 rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3 py-2 text-[12.5px] text-zinc-700"
+                            className="flex items-center gap-2 rounded-xl border border-fill-divider bg-bg-secondary px-3 py-2 text-[12.5px] text-text-primary"
                           >
-                            <FileText className="size-3.5 text-zinc-400" />
+                            <FileText className="size-3.5 text-text-tertiary" />
                             <span className="truncate">{artifact.title}</span>
                           </li>
                         ))}
@@ -408,7 +393,7 @@ export function TaskDetailModal({
               ) : (
                 <div data-testid="task-detail-step" data-step-id={detailStep?.id}>
                   <div className="flex flex-wrap items-start gap-3">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--fill-secondary)] text-zinc-600">
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-fill-secondary text-text-secondary">
                       {(() => {
                         const Icon = iconForStep(
                           detailStep?.iconKind ?? "tool",
@@ -418,13 +403,13 @@ export function TaskDetailModal({
                       })()}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <h3 className="break-words text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                        {detailStep ? t(stepTitle(detailStep)) : ""}
+                      <h3 className="break-words text-[16px] font-semibold tracking-[-0.01em] text-text-primary">
+                        {detailStep ? stepDisplayTitle(detailStep, t) : ""}
                       </h3>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-zinc-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-text-secondary">
                         <span>{detailStep ? t(stepStatusLabel(detailStep.status)) : ""}</span>
                         {selectedStep?.subagentLabel ? (
-                          <span className="rounded-full bg-[var(--fill-secondary)] px-2 py-0.5">
+                          <span className="rounded-full bg-fill-secondary px-2 py-0.5">
                             {selectedStep.subagentLabel}
                           </span>
                         ) : null}
@@ -434,8 +419,8 @@ export function TaskDetailModal({
                         {detailStep?.inputTokens !== null &&
                         detailStep?.inputTokens !== undefined ? (
                           <span>
-                            {formatTokens(detailStep.inputTokens)} in /{" "}
-                            {formatTokens(detailStep.outputTokens ?? 0)} out
+                            {formatTokens(detailStep.inputTokens)} {t("Input")} /{" "}
+                            {formatTokens(detailStep.outputTokens ?? 0)} {t("Output")}
                           </span>
                         ) : null}
                       </div>
@@ -449,12 +434,12 @@ export function TaskDetailModal({
                     >
                       {detailStep.reasoning ? (
                         <section>
-                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                             {t("思考过程（Reasoning）")}
                           </h4>
                           <p
                             data-testid="task-step-reasoning"
-                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 text-[12.5px] leading-6 text-zinc-700"
+                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 text-[12.5px] leading-6 text-text-primary"
                           >
                             {detailStep.reasoning}
                           </p>
@@ -462,15 +447,14 @@ export function TaskDetailModal({
                       ) : null}
                       {detailStep.summaryText ? (
                         <section>
-                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                             {t("决策与输出")}
                           </h4>
-                          <p
-                            data-testid="task-step-summary"
-                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 text-[12.5px] leading-6 text-zinc-700"
-                          >
-                            {detailStep.summaryText}
-                          </p>
+                          <MarkdownContent
+                            content={detailStep.summaryText}
+                            testId="task-step-summary"
+                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 text-[12.5px] leading-6 text-text-primary"
+                          />
                         </section>
                       ) : null}
                       {!detailStep.summaryText &&
@@ -480,12 +464,12 @@ export function TaskDetailModal({
                       detailStep.detail?.trim() &&
                       !detailStep.detail.trim().startsWith("{") ? (
                         <section>
-                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                             {t("决策与输出")}
                           </h4>
                           <p
                             data-testid="task-step-summary"
-                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 text-[12.5px] leading-6 text-zinc-700"
+                            className="muse-scrollbar mt-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 text-[12.5px] leading-6 text-text-primary"
                           >
                             {detailStep.detail}
                           </p>
@@ -494,7 +478,7 @@ export function TaskDetailModal({
                       {detailStep.toolCalls.length > 0 ||
                       detailStep.toolCallSummary ? (
                         <section>
-                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                             {t("工具调用")}
                           </h4>
                           {detailStep.toolCalls.length > 0 ? (
@@ -505,13 +489,13 @@ export function TaskDetailModal({
                               {detailStep.toolCalls.map((call, index) => (
                                 <li
                                   key={`${call.name}-${index}`}
-                                  className="rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-2.5"
+                                  className="rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-2.5"
                                 >
-                                  <p className="font-mono text-[11.5px] font-semibold text-zinc-700">
+                                  <p className="font-mono text-[11.5px] font-semibold text-text-primary">
                                     {call.name}
                                   </p>
                                   {call.argumentsSummary ? (
-                                    <p className="mt-0.5 break-words font-mono text-[11px] leading-5 text-zinc-500">
+                                    <p className="mt-0.5 break-words font-mono text-[11px] leading-5 text-text-secondary">
                                       {call.argumentsSummary}
                                     </p>
                                   ) : null}
@@ -521,7 +505,7 @@ export function TaskDetailModal({
                           ) : (
                             <pre
                               data-testid="task-step-tool-calls"
-                              className="muse-scrollbar mt-2 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 font-mono text-[11.5px] leading-5 text-zinc-700"
+                              className="muse-scrollbar mt-2 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 font-mono text-[11.5px] leading-5 text-text-primary"
                             >
                               {detailStep.toolCallSummary}
                             </pre>
@@ -536,7 +520,7 @@ export function TaskDetailModal({
                         !detailStep.detail.trim().startsWith("{")) ? (
                         <p
                           data-testid="task-step-empty"
-                          className="rounded-xl border border-dashed border-[var(--fill-divider)] px-3.5 py-4 text-[12px] text-zinc-400"
+                          className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary"
                         >
                           {detailStep.isEmptyModelTurn
                             ? t("该轮为内部调度，无可见输出")
@@ -548,27 +532,27 @@ export function TaskDetailModal({
                     <>
                       {detailStep?.detail ? (
                         <div className="mt-5">
-                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                             {t("Input")}
                           </h4>
-                          <pre className="muse-scrollbar mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 font-mono text-[11.5px] leading-5 text-zinc-700">
+                          <pre className="muse-scrollbar mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 font-mono text-[11.5px] leading-5 text-text-primary">
                             {detailStep.detail}
                           </pre>
                         </div>
                       ) : null}
                       <div className="mt-5">
-                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                           {t("Step output")}
                         </h4>
                         {detailStep?.output ? (
                           <pre
                             data-testid="task-step-output"
-                            className="muse-scrollbar mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3.5 py-3 font-mono text-[11.5px] leading-5 text-zinc-700"
+                            className="muse-scrollbar mt-2 max-h-[320px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-fill-divider bg-bg-secondary px-3.5 py-3 font-mono text-[11.5px] leading-5 text-text-primary"
                           >
                             {detailStep.output}
                           </pre>
                         ) : (
-                          <p className="mt-2 rounded-xl border border-dashed border-[var(--fill-divider)] px-3.5 py-4 text-[12px] text-zinc-400">
+                          <p className="mt-2 rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary">
                             {t("No output for this step.")}
                           </p>
                         )}
@@ -577,23 +561,23 @@ export function TaskDetailModal({
                   )}
 
                   {detailStep?.error ? (
-                    <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-5 text-red-700">
+                    <p className="mt-4 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3.5 py-2.5 text-[12.5px] leading-5 text-text-destructive">
                       {detailStep.error}
                     </p>
                   ) : null}
 
                   {detailStep?.artifacts.length ? (
                     <div className="mt-5">
-                      <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                      <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                         {t("Artifacts")}
                       </h4>
                       <ul className="mt-2 flex flex-col gap-1.5">
                         {detailStep.artifacts.map((artifact) => (
                           <li
                             key={artifact.id}
-                            className="flex items-center gap-2 rounded-xl border border-[var(--fill-divider)] bg-[#fafafa] px-3 py-2 text-[12px] text-zinc-700"
+                            className="flex items-center gap-2 rounded-xl border border-fill-divider bg-bg-secondary px-3 py-2 text-[12px] text-text-primary"
                           >
-                            <FileText className="size-3.5 text-zinc-400" />
+                            <FileText className="size-3.5 text-text-tertiary" />
                             {artifact.title}
                           </li>
                         ))}
@@ -648,18 +632,18 @@ function TimelineStepButton({
         className={cn(
           "relative flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition",
           selected
-            ? "bg-[var(--fill-divider)]/80 text-[var(--text-primary)] shadow-sm"
-            : "text-zinc-600 hover:bg-[#f1f2f4]",
+            ? "bg-[var(--fill-divider)]/80 text-text-primary shadow-sm"
+            : "text-text-secondary hover:bg-fill-secondary-elevated-hover",
         )}
       >
         <span
           className={cn(
-            "z-10 mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-white ring-1",
+            "z-10 mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-primary ring-1",
             done
-              ? "text-emerald-600 ring-emerald-200"
+              ? "text-text-success ring-fill-divider"
               : failed
-                ? "text-red-500 ring-red-200"
-                : "text-zinc-500 ring-[var(--fill-divider)]",
+                ? "text-text-destructive ring-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)]"
+                : "text-text-secondary ring-[var(--fill-divider)]",
           )}
         >
           {done ? (
@@ -670,13 +654,9 @@ function TimelineStepButton({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[12.5px] leading-5 font-medium">
-            {step.kind === "tool"
-              ? (step.toolName ?? t("Tool call"))
-              : step.kind === "steering"
-                ? t("Steering")
-                : t("推理")}
+            {stepDisplayTitle(step, t)}
           </span>
-          <span className="mt-0.5 block text-[10.5px] text-zinc-400">
+          <span className="mt-0.5 block text-[10.5px] text-text-tertiary">
             {t(stepStatusLabel(step.status))}
           </span>
         </span>
@@ -706,7 +686,7 @@ function BrowserDetailBlock({
   const snapshot = detailStep?.browserSnapshot ?? null;
   if (!browser && !snapshot) {
     return (
-      <p className="rounded-xl border border-dashed border-[var(--fill-divider)] px-3.5 py-4 text-[12px] text-zinc-400">
+      <p className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary">
         {t("This step did not use the Live Browser.")}
       </p>
     );
@@ -714,26 +694,23 @@ function BrowserDetailBlock({
   return (
     <div data-testid="task-browser-block">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+        <h4 className="text-[12.5px] font-semibold text-text-primary">
           {t("Live Browser")}
         </h4>
-        <span
+        <Badge
           data-testid="task-browser-mode"
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
-            browser?.takeoverLocked
-              ? "border-amber-200 bg-amber-50 text-amber-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700",
-          )}
+          tone={browser?.takeoverLocked ? "warning" : "success"}
+          framed
+          className="gap-1 px-2 py-0.5 text-[10.5px]"
         >
           <span
             className={cn(
               "size-1.5 rounded-full",
-              browser?.takeoverLocked ? "bg-amber-500" : "bg-emerald-500",
+              browser?.takeoverLocked ? "bg-text-warning" : "bg-text-success",
             )}
           />
           {browser?.takeoverLocked ? t("Takeover active") : t("View only")}
-        </span>
+        </Badge>
         {browser ? (
           <div className="ml-auto flex items-center gap-2">
             {browser.takeoverLocked ? (
@@ -763,7 +740,7 @@ function BrowserDetailBlock({
         ) : null}
       </div>
       {browser?.available ? (
-        <div className="mt-3 overflow-hidden rounded-2xl border border-[var(--fill-divider)] bg-[#fafafa]">
+        <div className="mt-3 overflow-hidden rounded-2xl border border-fill-divider bg-bg-secondary">
           <LiveBrowserPanel
             browser={browser}
             modal={false}
@@ -783,28 +760,28 @@ function BrowserDetailBlock({
           />
         </div>
       ) : (
-        <div className="mt-3 rounded-2xl border border-[var(--fill-divider)] bg-[#fafafa] p-4">
-          <div className="flex items-center gap-2 text-[12.5px] font-medium text-zinc-700">
-            <Globe className="size-4 text-zinc-400" />
+        <div className="mt-3 rounded-2xl border border-fill-divider bg-bg-secondary p-4">
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-text-primary">
+            <Globe className="size-4 text-text-tertiary" />
             {snapshot?.title ?? browser?.title ?? t("No active page")}
           </div>
-          <p className="mt-1 break-all font-mono text-[11px] text-zinc-400">
+          <p className="mt-1 break-all font-mono text-[11px] text-text-tertiary">
             {snapshot?.url ?? browser?.url ?? "about:blank"}
           </p>
           {snapshot?.text ? (
-            <pre className="muse-scrollbar mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--fill-divider)] bg-white px-3 py-2.5 font-sans text-[12px] leading-5 text-zinc-600">
+            <pre className="muse-scrollbar mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-xl border border-fill-divider bg-fill-primary px-3 py-2.5 font-sans text-[12px] leading-5 text-text-secondary">
               {snapshot.text}
             </pre>
           ) : null}
           {!browser?.available ? (
-            <p className="mt-2 text-[11.5px] text-zinc-400">
+            <p className="mt-2 text-[11.5px] text-text-tertiary">
               {t("Live Browser unavailable")}
             </p>
           ) : null}
         </div>
       )}
       {browserError ? (
-        <p className="mt-2 text-[11.5px] text-red-600">{browserError}</p>
+        <p className="mt-2 text-[11.5px] text-text-destructive">{browserError}</p>
       ) : null}
     </div>
   );

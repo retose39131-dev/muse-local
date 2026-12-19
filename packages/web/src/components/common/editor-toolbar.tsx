@@ -71,7 +71,7 @@ export function EditorToolbar({
           onClick={() => onCommand("formatBlock", level)}
           className={button}
         >
-          <span className="text-caption-1 font-semibold">
+          <span className="text-caption-1 font-semibold!">
             {level.toUpperCase()}
           </span>
         </button>

@@ -9,7 +9,12 @@ import type {
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
-import { deriveRememberRule, type RememberRuleSpec, type SentinelAction } from "./policy.js";
+import {
+  classifyActionRisk,
+  deriveRememberRule,
+  type RememberRuleSpec,
+  type SentinelAction,
+} from "./policy.js";
 
 type PolicyRow = typeof sentinelPolicies.$inferSelect;
 
@@ -213,8 +218,32 @@ export class PolicyService {
     return this.list();
   }
 
+  assertRememberable(
+    action: SentinelAction,
+    scope: "always" | "site",
+  ): void {
+    const risk = classifyActionRisk(action);
+    if (risk.riskLevel === "sensitive_write") {
+      throw new AppError(
+        400,
+        "SENSITIVE_WRITE_NOT_REMEMBERABLE",
+        `Sensitive Write (${risk.category}) approvals cannot be remembered as Always allow${scope === "site" ? " or for a site" : ""}`,
+      );
+    }
+  }
+
   rememberAllowRule(action: SentinelAction): PolicyDto {
-    const spec: RememberRuleSpec = deriveRememberRule(action);
+    this.assertRememberable(action, "always");
+    let spec: RememberRuleSpec;
+    try {
+      spec = deriveRememberRule(action);
+    } catch (error) {
+      throw new AppError(
+        400,
+        "REMEMBER_RULE_UNBOUNDED",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     const constraints = normalizeConstraintFields(spec);
     const existing = this.db
       .select()

@@ -9,6 +9,9 @@ export interface ChatListItemProps {
   pinned?: boolean;
   archived?: boolean;
   activeRunStatus?: string | null;
+  activeRunPhrase?: string | null;
+  unreadCount?: number;
+  unreadLabel?: string;
   relativeTime: string;
   activityLabel?: string;
   renaming?: boolean;
@@ -33,6 +36,9 @@ export function ChatListItem({
   pinned = false,
   archived = false,
   activeRunStatus = null,
+  activeRunPhrase = null,
+  unreadCount = 0,
+  unreadLabel = "Unread",
   relativeTime,
   activityLabel,
   renaming = false,
@@ -58,6 +64,7 @@ export function ChatListItem({
       data-pinned={pinned ? "true" : "false"}
       data-archived={archived ? "true" : "false"}
       data-active-run={activeRunStatus ? "true" : "false"}
+      data-unread={unreadCount > 0 ? "true" : "false"}
       onContextMenu={onContextMenu}
       className={cn(
         "group flex h-9 items-center gap-0.5 rounded-12 px-1 text-subheadline transition-colors duration-150",
@@ -120,18 +127,45 @@ export function ChatListItem({
                 className="size-3 shrink-0 fill-current text-text-secondary"
               />
             ) : null}
-            <span className="truncate text-subheadline-medium">{title}</span>
+            <span
+              data-testid="side-chat-title"
+              className={cn(
+                "truncate",
+                unreadCount > 0 ? "font-semibold" : "text-subheadline-medium",
+              )}
+            >
+              {title}
+            </span>
+            {unreadCount > 0 ? (
+              <span
+                data-testid="side-chat-unread-dot"
+                aria-label={unreadLabel}
+                className={cn(
+                  "inline-flex size-1.5 shrink-0 rounded-full bg-accent",
+                  !activeRunStatus && "ml-auto",
+                )}
+              />
+            ) : null}
             {activeRunStatus ? (
               <span
                 data-testid="side-chat-active-run"
                 data-run-status={activeRunStatus}
-                title={`${activityLabel ?? "Activity"} · ${activeRunStatus}`}
+                data-status-phrase={activeRunPhrase ?? ""}
+                title={`${activityLabel ?? "Activity"} · ${activeRunPhrase ?? activeRunStatus}`}
                 className="ml-auto inline-flex size-4 shrink-0 items-center justify-center rounded-full text-accent"
               >
                 <Activity className="size-3.5 animate-pulse-soft" />
               </span>
             ) : null}
           </button>
+          {activeRunStatus && activeRunPhrase ? (
+            <span
+              data-testid="side-chat-active-run-phrase"
+              className="max-w-[72px] shrink-0 truncate text-caption-1 text-accent"
+            >
+              {activeRunPhrase}
+            </span>
+          ) : null}
           <span
             data-testid="side-chat-relative-time"
             className="shrink-0 text-caption-1 text-text-secondary opacity-80 transition-opacity duration-150 group-hover:opacity-100"

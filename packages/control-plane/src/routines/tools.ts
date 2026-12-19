@@ -4,7 +4,10 @@ import {
   MAX_ROUTINE_FAILURE_THRESHOLD,
   MAX_ROUTINE_INSTRUCTION_LENGTH,
   MAX_ROUTINE_NAME_LENGTH,
+  ROUTINE_SCHEDULE_TYPES,
   ROUTINE_TOOL_NAMES,
+  runAtSchema,
+  timezoneSchema,
   type RoutineCreateRequest,
   type RoutineUpdateRequest,
 } from "@muse/shared";
@@ -25,9 +28,18 @@ function routineAction(method: string, params: Record<string, unknown>): Sentine
 }
 
 export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
+  const timezoneParam = timezoneSchema.nullable().optional();
   const createParams = z.object({
     name: z.string().trim().min(1).max(MAX_ROUTINE_NAME_LENGTH),
-    cronExpression: z.string().trim().min(1).max(MAX_ROUTINE_CRON_LENGTH),
+    scheduleType: z.enum(ROUTINE_SCHEDULE_TYPES).optional(),
+    cronExpression: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_ROUTINE_CRON_LENGTH)
+      .optional(),
+    runAt: runAtSchema.optional(),
+    timezone: timezoneParam,
     instruction: z
       .string()
       .trim()
@@ -42,15 +54,30 @@ export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
       .max(MAX_ROUTINE_FAILURE_THRESHOLD)
       .optional(),
   });
+  const createReminderParams = z.object({
+    name: z.string().trim().min(1).max(MAX_ROUTINE_NAME_LENGTH),
+    runAt: runAtSchema,
+    timezone: timezoneParam,
+    instruction: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_ROUTINE_INSTRUCTION_LENGTH),
+    threadId: threadIdSchema.optional(),
+    enabled: z.boolean().optional(),
+  });
   const updateParams = z.object({
     routineId: z.string().trim().min(1).max(200),
     name: z.string().trim().min(1).max(MAX_ROUTINE_NAME_LENGTH).optional(),
+    scheduleType: z.enum(ROUTINE_SCHEDULE_TYPES).optional(),
     cronExpression: z
       .string()
       .trim()
       .min(1)
       .max(MAX_ROUTINE_CRON_LENGTH)
       .optional(),
+    runAt: runAtSchema.nullable().optional(),
+    timezone: timezoneParam,
     instruction: z
       .string()
       .trim()
@@ -71,7 +98,7 @@ export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
 
   const createTool = (name: string, alias = false): AgentTool => ({
     name,
-    description: `${alias ? "Alias for routine_create. " : ""}Create a scheduled Routine that triggers a background Run in a target Thread using a 5-field UTC Cron expression.`,
+    description: `${alias ? "Alias for routine_create. " : ""}Create a scheduled Routine that triggers a background Run in a target Thread. Use a 5-field Cron expression evaluated in the Owner's IANA timezone, or provide a one-shot runAt timestamp (ISO 8601; timezone-less local datetimes such as 2026-03-16T08:30 are interpreted in the Owner timezone).`,
     paramsSchema: createParams,
     buildAction(params) {
       return routineAction("create", params);
@@ -83,9 +110,26 @@ export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
     },
   });
 
+  const createReminderTool = (name: string, alias = false): AgentTool => ({
+    name,
+    description: `${alias ? "Alias for create_reminder. " : ""}Create a one-shot Reminder that triggers a single background Run at an ISO 8601 runAt timestamp (timezone-less local datetimes such as 2026-03-16T08:30 are interpreted in the Owner timezone) and completes after firing.`,
+    paramsSchema: createReminderParams,
+    buildAction(params) {
+      return routineAction("create", params);
+    },
+    async execute(params) {
+      return {
+        routine: service.create({
+          ...(params as Record<string, unknown>),
+          scheduleType: "once",
+        } as unknown as RoutineCreateRequest),
+      };
+    },
+  });
+
   const updateTool = (name: string, alias = false): AgentTool => ({
     name,
-    description: `${alias ? "Alias for routine_update. " : ""}Update a Routine's name, Cron schedule, instruction, target Thread or failure threshold.`,
+    description: `${alias ? "Alias for routine_update. " : ""}Update a Routine or one-shot Reminder: name, scheduleType, Cron expression, runAt timestamp, timezone, instruction, target Thread or failure threshold.`,
     paramsSchema: updateParams,
     buildAction(params) {
       return routineAction("update", params);
@@ -171,6 +215,8 @@ export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
 
   return [
     createTool(ROUTINE_TOOL_NAMES.create),
+    createReminderTool(ROUTINE_TOOL_NAMES.createReminder),
+    createReminderTool("reminder_create", true),
     updateTool(ROUTINE_TOOL_NAMES.update),
     deleteTool(ROUTINE_TOOL_NAMES.delete),
     enableTool(ROUTINE_TOOL_NAMES.enable),

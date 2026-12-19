@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import {
   BROWSER_VNC_PATH,
   type BrowserStateDto,
+  type SandboxBrowserClearCookiesResult,
   type SandboxBrowserStateResult,
+  type SandboxBrowserThumbnailResult,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { runs } from "../db/schema.js";
@@ -143,6 +145,22 @@ export class BrowserSessionService {
       return this.sandbox.vncUrl(this.vncPort);
     }
     return null;
+  }
+
+  async clearCookies(): Promise<SandboxBrowserClearCookiesResult> {
+    if (typeof this.sandbox.browserClearCookies !== "function") {
+      throw new Error("Sandbox browser cookie clearing is not available");
+    }
+    const result = await this.sandbox.browserClearCookies();
+    await this.broadcastState();
+    return result;
+  }
+
+  async thumbnail(runId?: string): Promise<SandboxBrowserThumbnailResult> {
+    if (typeof this.sandbox.browserThumbnail !== "function") {
+      throw new Error("Sandbox browser thumbnail capture is not available");
+    }
+    return this.sandbox.browserThumbnail(runId ? { runId } : {});
   }
 
   async lockTakeover() {

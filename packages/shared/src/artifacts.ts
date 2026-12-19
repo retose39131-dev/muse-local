@@ -3,6 +3,8 @@ import { z } from "zod";
 export const ARTIFACT_KINDS = [
   "markdown",
   "image",
+  "audio",
+  "video",
   "pdf",
   "csv",
   "code",
@@ -75,6 +77,15 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   webp: "image/webp",
   bmp: "image/bmp",
   svg: "image/svg+xml",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  aac: "audio/aac",
+  flac: "audio/flac",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
   pdf: "application/pdf",
 };
 
@@ -89,6 +100,15 @@ const KIND_BY_EXTENSION: Record<string, ArtifactKind> = {
   webp: "image",
   bmp: "image",
   svg: "image",
+  mp3: "audio",
+  wav: "audio",
+  m4a: "audio",
+  ogg: "audio",
+  aac: "audio",
+  flac: "audio",
+  mp4: "video",
+  webm: "video",
+  mov: "video",
   pdf: "pdf",
   csv: "csv",
   tsv: "csv",
@@ -132,15 +152,23 @@ export function mimeTypeForFileName(fileName: string): string {
   return MIME_BY_EXTENSION[extensionOf(fileName)] ?? "application/octet-stream";
 }
 
+export function normalizeMimeType(
+  mimeType: string | null | undefined,
+): string {
+  return (mimeType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
+}
+
 export function artifactKindForFileName(
   fileName: string,
   mimeType?: string | null,
 ): ArtifactKind {
   const byExtension = KIND_BY_EXTENSION[extensionOf(fileName)];
   if (byExtension) return byExtension;
-  const mime = (mimeType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
+  const mime = normalizeMimeType(mimeType);
   if (mime === "text/markdown") return "markdown";
   if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("video/")) return "video";
   if (mime === "application/pdf") return "pdf";
   if (mime === "text/csv") return "csv";
   if (mime.startsWith("text/") || mime === "application/json") return "code";

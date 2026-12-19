@@ -5,6 +5,13 @@ export function artifactContentUrl(
   return `/api/artifacts/${encodeURIComponent(artifactId)}/content${download ? "?download=1" : ""}`;
 }
 
+export function attachmentRawUrl(
+  attachmentId: string,
+  download = false,
+): string {
+  return `/api/attachments/${encodeURIComponent(attachmentId)}/raw${download ? "?download=1" : ""}`;
+}
+
 export function sandboxFileRawUrl(
   filePath: string,
   download = false,

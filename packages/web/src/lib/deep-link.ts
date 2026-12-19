@@ -15,10 +15,17 @@ export interface DeepLinkTarget {
   view: ViewId | null;
   approvalId: string | null;
   runId: string | null;
+  file: string | null;
 }
 
 function isWorkspaceView(value: string): value is WorkspaceViewId {
   return (WORKSPACE_VIEWS as readonly string[]).includes(value);
+}
+
+export function normalizeSystemFilePath(
+  raw: string | null | undefined,
+): string {
+  return (raw ?? "").trim().replace(/^\/+/, "");
 }
 
 /**
@@ -33,11 +40,18 @@ export function parseDeepLink(
   try {
     url = new URL(raw, base);
   } catch {
-    return { threadId: null, view: null, approvalId: null, runId: null };
+    return {
+      threadId: null,
+      view: null,
+      approvalId: null,
+      runId: null,
+      file: null,
+    };
   }
   const params = url.searchParams;
   const approvalId = params.get("approval");
   const runId = params.get("run");
+  const file = normalizeSystemFilePath(params.get("file")) || null;
   let threadId: string | null = null;
   let view: ViewId | null = null;
 
@@ -66,5 +80,5 @@ export function parseDeepLink(
     view = "sentinel";
   }
 
-  return { threadId, view, approvalId, runId };
+  return { threadId, view, approvalId, runId, file };
 }

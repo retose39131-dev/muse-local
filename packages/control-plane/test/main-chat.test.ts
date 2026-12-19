@@ -202,9 +202,19 @@ describe("Main Chat Run loop with WebSocket streaming", () => {
         runId: body.run.id,
         step: 0,
       });
-      expect(gateway.requests[0]?.messages).toEqual([
+      const firstPromptConversation = gateway.requests[0]?.messages.filter(
+        (message) => message.role !== "system",
+      );
+      expect(firstPromptConversation).toEqual([
         { role: "user", content: "First question" },
       ]);
+      expect(
+        gateway.requests[0]?.messages.some(
+          (message) =>
+            message.role === "system" &&
+            message.content.includes("memory_save"),
+        ),
+      ).toBe(true);
 
       const firstState = await getState(harness.server.url, harness.cookie);
       expect(firstState.activeRun).toBeNull();
@@ -257,7 +267,11 @@ describe("Main Chat Run loop with WebSocket streaming", () => {
             event.run.status === "completed",
         );
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1]?.messages).toEqual([
+        expect(
+          gateway.requests[1]?.messages.filter(
+            (message) => message.role !== "system",
+          ),
+        ).toEqual([
           { role: "user", content: "First question" },
           { role: "assistant", content: "Hello there" },
           { role: "user", content: "Second question" },
@@ -406,7 +420,11 @@ describe("Main Chat Run loop with WebSocket streaming", () => {
       );
 
       expect(gateway.requests).toHaveLength(2);
-      expect(gateway.requests[1]?.messages).toEqual([
+      expect(
+        gateway.requests[1]?.messages.filter(
+          (message) => message.role !== "system",
+        ),
+      ).toEqual([
         { role: "user", content: "Plan my week" },
         { role: "assistant", content: "Initial answer." },
         { role: "user", content: "Actually focus on my budget" },

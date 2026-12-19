@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, desc, eq, lt } from "drizzle-orm";
 import {
+  DEFAULT_OWNER_TIMEZONE,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_DELIVERY_STATUSES,
   NOTIFICATION_EVENTS,
@@ -17,6 +18,7 @@ import {
   type NotificationSettingsUpdateRequest,
   type NotificationTestResponse,
   type PushSubscriptionDto,
+  type RunKind,
   type PushSubscriptionRequest,
   type PushSubscriptionUpdateRequest,
   type VapidPublicKeyResponse,
@@ -27,6 +29,7 @@ import {
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import {
+  notificationDedups,
   notificationLogs,
   notificationSettings,
   notificationWebhooks,
@@ -57,6 +60,7 @@ export interface NotificationServiceOptions {
   clock: () => Date;
   fetchImpl?: typeof fetch;
   fetchTimeoutMs?: number;
+  getOwnerTimezone?: () => string;
 }
 
 export interface NotificationDispatchInput {
@@ -96,8 +100,79 @@ function toSettingsDto(row: SettingsRow): NotificationSettingsDto {
       runCompleted: row.runCompleted,
       routinePaused: row.routinePaused,
     },
+    quietHoursEnabled: row.quietHoursEnabled,
+    quietStart: row.quietStart,
+    quietEnd: row.quietEnd,
+    dedupWindowMinutes: row.dedupWindowMinutes,
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
+}
+
+const QUIET_HOURS_BYPASS_EVENTS = new Set<NotificationEventType>([
+  "approval_created",
+  "waiting_takeover",
+  "budget_exceeded",
+]);
+
+function parseClockMinutes(raw: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function clockMinutesInZone(now: Date, timezone: string): number {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  let hour = 0;
+  let minute = 0;
+  for (const part of formatter.formatToParts(now)) {
+    if (part.type === "hour") hour = Number(part.value) % 24;
+    else if (part.type === "minute") minute = Number(part.value);
+  }
+  return hour * 60 + minute;
+}
+
+/** Returns true when the given instant falls inside the local quiet window. */
+export function isWithinQuietHours(
+  now: Date,
+  timezone: string,
+  quietStart: string,
+  quietEnd: string,
+): boolean {
+  const start = parseClockMinutes(quietStart);
+  const end = parseClockMinutes(quietEnd);
+  if (start === null || end === null || start === end) return false;
+  let current: number;
+  try {
+    current = clockMinutesInZone(now, timezone);
+  } catch {
+    current = clockMinutesInZone(now, "UTC");
+  }
+  return start < end
+    ? current >= start && current < end
+    : current >= start || current < end;
+}
+
+/** Anti-noise gate for empty or explicit no-action background summaries. */
+export function isNoActionSummary(summary: string | null | undefined): boolean {
+  const text = (summary ?? "").trim();
+  if (!text) return true;
+  if (/\bNO_ACTION\b/i.test(text)) return true;
+  const stripped = text
+    .replace(/\[(?:NO_ACTION|NO_OP|SILENT)\]/gi, "")
+    .trim();
+  if (!stripped) return true;
+  const noActionBody =
+    "(?:no actionable (?:findings|items|updates|changes|progress)|nothing (?:to report|actionable|new)|no action (?:needed|required)|all clear|无实质进展|无需处理|暂无(?:实质)?(?:进展|更新|事项))";
+  const anchored = new RegExp(
+    `^(?:(?:heartbeat|routine|run|check-?in)\\s+(?:completed\\s+)?(?:with\\s+)?|(?:巡检|心跳)[^:：]{0,20}[:：]\\s*)?${noActionBody}(?:\\s*(?:today|right now|currently|for now|目前|现在))?[\\s.!。！]*$`,
+    "i",
+  );
+  return anchored.test(text);
 }
 
 function toSubscriptionDto(row: SubscriptionRow): PushSubscriptionDto {
@@ -238,6 +313,7 @@ export class NotificationService {
   private readonly clock: () => Date;
   private readonly fetchImpl?: typeof fetch;
   private readonly fetchTimeoutMs: number;
+  private readonly getOwnerTimezone: () => string;
   private readonly pending = new Set<Promise<unknown>>();
   private vapid: VapidKeyPair;
 
@@ -247,6 +323,8 @@ export class NotificationService {
     this.clock = options.clock;
     this.fetchImpl = options.fetchImpl;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
+    this.getOwnerTimezone =
+      options.getOwnerTimezone ?? (() => DEFAULT_OWNER_TIMEZONE);
     this.vapid = this.ensureVapidKeys();
   }
 
@@ -298,6 +376,10 @@ export class NotificationService {
         budgetExceeded: true,
         runCompleted: true,
         routinePaused: true,
+        quietHoursEnabled: false,
+        quietStart: "23:00",
+        quietEnd: "08:00",
+        dedupWindowMinutes: 5,
         updatedAt: now,
       })
       .onConflictDoNothing()
@@ -327,6 +409,18 @@ export class NotificationService {
   ): NotificationSettingsResponse {
     const current = this.getSettingsRow();
     const events = request.events ?? {};
+    for (const [label, value] of [
+      ["quietStart", request.quietStart],
+      ["quietEnd", request.quietEnd],
+    ] as const) {
+      if (value !== undefined && parseClockMinutes(value) === null) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          `${label} must use HH:MM between 00:00 and 23:59`,
+        );
+      }
+    }
     this.db
       .update(notificationSettings)
       .set({
@@ -340,6 +434,12 @@ export class NotificationService {
         budgetExceeded: events.budgetExceeded ?? current.budgetExceeded,
         runCompleted: events.runCompleted ?? current.runCompleted,
         routinePaused: events.routinePaused ?? current.routinePaused,
+        quietHoursEnabled:
+          request.quietHoursEnabled ?? current.quietHoursEnabled,
+        quietStart: request.quietStart?.trim() ?? current.quietStart,
+        quietEnd: request.quietEnd?.trim() ?? current.quietEnd,
+        dedupWindowMinutes:
+          request.dedupWindowMinutes ?? current.dedupWindowMinutes,
         updatedAt: this.nowMs(),
       })
       .where(eq(notificationSettings.id, 1))
@@ -881,6 +981,47 @@ export class NotificationService {
     }
   }
 
+  private dedupKey(input: NotificationDispatchInput): string {
+    const urgent =
+      input.event !== "test" && QUIET_HOURS_BYPASS_EVENTS.has(input.event);
+    const parts = [
+      input.event,
+      input.threadId ?? "",
+      urgent ? input.approvalId ?? "" : "",
+      urgent ? input.runId ?? "" : "",
+      input.title.trim(),
+      input.body.trim(),
+    ];
+    return createHash("sha256").update(parts.join("\u0000")).digest("hex");
+  }
+
+  private isDuplicateWithinWindow(key: string, windowMinutes: number): boolean {
+    if (windowMinutes <= 0) return false;
+    const row = this.db
+      .select()
+      .from(notificationDedups)
+      .where(eq(notificationDedups.key, key))
+      .get();
+    if (!row) return false;
+    return this.nowMs() - row.lastDispatchedAt < windowMinutes * 60_000;
+  }
+
+  private markDispatched(key: string): void {
+    const now = this.nowMs();
+    this.db
+      .delete(notificationDedups)
+      .where(lt(notificationDedups.updatedAt, now - 7 * 86_400_000))
+      .run();
+    this.db
+      .insert(notificationDedups)
+      .values({ key, lastDispatchedAt: now, updatedAt: now })
+      .onConflictDoUpdate({
+        target: notificationDedups.key,
+        set: { lastDispatchedAt: now, updatedAt: now },
+      })
+      .run();
+  }
+
   /**
    * Dispatches a notification to all configured channels. Failures are logged
    * and returned in the result; this method never rejects.
@@ -895,6 +1036,25 @@ export class NotificationService {
         const settings = this.getSettingsRow();
         if (!settings.enabled || !this.eventEnabled(settings, input.event)) {
           return { ok: true, deliveries, sent: 0, failed: 0 };
+        }
+        if (
+          settings.quietHoursEnabled &&
+          !QUIET_HOURS_BYPASS_EVENTS.has(input.event) &&
+          isWithinQuietHours(
+            this.clock(),
+            this.getOwnerTimezone(),
+            settings.quietStart,
+            settings.quietEnd,
+          )
+        ) {
+          return { ok: true, deliveries, sent: 0, failed: 0 };
+        }
+        if (settings.dedupWindowMinutes > 0) {
+          const key = this.dedupKey(input);
+          if (this.isDuplicateWithinWindow(key, settings.dedupWindowMinutes)) {
+            return { ok: true, deliveries, sent: 0, failed: 0 };
+          }
+          this.markDispatched(key);
         }
         if (settings.webPushEnabled) {
           const subscriptions = this.db
@@ -1082,8 +1242,16 @@ export class NotificationService {
     summary?: string | null;
     routineId?: string | null;
     routineName?: string | null;
+    runKind?: RunKind;
   }): Promise<NotificationTestResponse> {
     const summary = input.summary?.trim();
+    const background =
+      Boolean(input.routineId) ||
+      input.runKind === "routine" ||
+      input.runKind === "heartbeat";
+    if (background && isNoActionSummary(summary)) {
+      return { ok: true, deliveries: [], sent: 0, failed: 0 };
+    }
     const hasSummary = Boolean(summary && summary.length > 0);
     if (input.routineId) {
       const routineLabel = input.routineName?.trim() || input.routineId;
@@ -1104,7 +1272,10 @@ export class NotificationService {
     }
     return this.dispatch({
       event: "run_completed",
-      title: "Run completed",
+      title:
+        input.runKind === "heartbeat"
+          ? "Heartbeat completed"
+          : "Run completed",
       body: hasSummary
         ? summary!.slice(0, 240)
         : "Muse finished the background Run.",

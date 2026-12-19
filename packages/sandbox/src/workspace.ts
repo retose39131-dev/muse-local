@@ -8,6 +8,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   unlink,
@@ -27,7 +28,9 @@ import {
   type SandboxArtifactReadResult,
   type SandboxDeleteFileResult,
   type SandboxDirectoryEntry,
+  type SandboxGlobResult,
   type SandboxListDirectoryResult,
+  type SandboxMoveFileResult,
   type SandboxReadFileRawResult,
   type SandboxReadFileResult,
   type SandboxShellExecResult,
@@ -481,6 +484,142 @@ export class SandboxWorkspace {
       throw error;
     }
     return { path: relative, deleted: true };
+  }
+
+  async moveFile(
+    fromPath: string,
+    toPath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxMoveFileResult> {
+    if (options.signal?.aborted) throw createAbortError();
+    const source = await this.resolveSafePath(fromPath);
+    const destination = await this.resolveSafePath(toPath);
+    if (source.relative === "." || destination.relative === ".") {
+      throw new SandboxWorkspaceError(
+        "INVALID_PATH",
+        "Cannot move the workspace root",
+        400,
+      );
+    }
+    try {
+      const info = await lstat(source.absolute);
+      if (info.isDirectory()) {
+        throw new SandboxWorkspaceError(
+          "IS_DIRECTORY",
+          `Cannot move "${source.relative}" because it is a directory`,
+          400,
+        );
+      }
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new SandboxWorkspaceError(
+          "NOT_FOUND",
+          `File "${source.relative}" was not found`,
+          404,
+        );
+      }
+      throw error;
+    }
+    await mkdir(path.dirname(destination.absolute), { recursive: true });
+    await rename(source.absolute, destination.absolute);
+    return {
+      from: source.relative,
+      to: destination.relative,
+      moved: true,
+    };
+  }
+
+  private globToRegExp(pattern: string): RegExp {
+    const normalized = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
+    let regex = "^";
+    for (let index = 0; index < normalized.length; index += 1) {
+      const char = normalized[index]!;
+      if (char === "*") {
+        if (normalized[index + 1] === "*") {
+          index += 1;
+          if (normalized[index + 1] === "/") {
+            index += 1;
+            regex += "(?:.*/)?";
+          } else {
+            regex += ".*";
+          }
+        } else {
+          regex += "[^/]*";
+        }
+      } else if (char === "?") {
+        regex += "[^/]";
+      } else if ("\\^$+?.()|{}[]".includes(char)) {
+        regex += `\\${char}`;
+      } else {
+        regex += char;
+      }
+    }
+    regex += "$";
+    return new RegExp(regex);
+  }
+
+  async glob(
+    pattern: string,
+    inputPath = ".",
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxGlobResult> {
+    if (options.signal?.aborted) throw createAbortError();
+    const matcher = this.globToRegExp(pattern);
+    const base = await this.resolveSafePath(inputPath);
+    let baseInfo;
+    try {
+      baseInfo = await stat(base.absolute);
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new SandboxWorkspaceError(
+          "NOT_FOUND",
+          `Directory "${base.relative}" was not found`,
+          404,
+        );
+      }
+      throw error;
+    }
+    if (!baseInfo.isDirectory()) {
+      throw new SandboxWorkspaceError(
+        "NOT_A_DIRECTORY",
+        `Path "${base.relative}" is not a directory`,
+        400,
+      );
+    }
+    const matches: string[] = [];
+    const maxMatches = 2_000;
+    const walk = async (directory: string, prefix: string): Promise<void> => {
+      if (matches.length >= maxMatches) return;
+      if (options.signal?.aborted) throw createAbortError();
+      let dirents;
+      try {
+        dirents = await readdir(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const dirent of dirents) {
+        if (matches.length >= maxMatches) return;
+        if (dirent.isSymbolicLink()) continue;
+        const relative = prefix ? `${prefix}/${dirent.name}` : dirent.name;
+        const absolute = path.join(directory, dirent.name);
+        if (dirent.isDirectory()) {
+          await walk(absolute, relative);
+        } else if (dirent.isFile() && matcher.test(relative)) {
+          const workspaceRelative =
+            base.relative === "."
+              ? relative
+              : `${base.relative}/${relative}`;
+          matches.push(workspaceRelative);
+        }
+      }
+    };
+    await walk(base.absolute, "");
+    matches.sort();
+    return {
+      path: base.relative,
+      pattern,
+      matches,
+    };
   }
 
   async listDirectory(

@@ -187,6 +187,12 @@ export function createSandboxRuntime(
         case "fs.delete":
           result = await workspace.deleteFile(parsed.data.path);
           break;
+        case "fs.move":
+          result = await workspace.moveFile(parsed.data.from, parsed.data.to);
+          break;
+        case "fs.glob":
+          result = await workspace.glob(parsed.data.pattern, parsed.data.path);
+          break;
         case "fs.list":
           result = await workspace.listDirectory(parsed.data.path);
           break;
@@ -231,6 +237,75 @@ export function createSandboxRuntime(
               ? { timeoutMs: parsed.data.timeoutMs }
               : {}),
           });
+          break;
+        case "browser.scroll":
+          result = await browser.scroll({
+            runId: parsed.data.runId,
+            ...(parsed.data.deltaX !== undefined
+              ? { deltaX: parsed.data.deltaX }
+              : {}),
+            ...(parsed.data.deltaY !== undefined
+              ? { deltaY: parsed.data.deltaY }
+              : {}),
+            ...(parsed.data.selector !== undefined
+              ? { selector: parsed.data.selector }
+              : {}),
+            ...(parsed.data.timeoutMs !== undefined
+              ? { timeoutMs: parsed.data.timeoutMs }
+              : {}),
+          });
+          break;
+        case "browser.back":
+          result = await browser.back({
+            runId: parsed.data.runId,
+            ...(parsed.data.timeoutMs !== undefined
+              ? { timeoutMs: parsed.data.timeoutMs }
+              : {}),
+          });
+          break;
+        case "browser.tabs":
+          result = await browser.tabs({
+            runId: parsed.data.runId,
+            action: parsed.data.action,
+            ...(parsed.data.targetRunId !== undefined
+              ? { targetRunId: parsed.data.targetRunId }
+              : {}),
+          });
+          break;
+        case "browser.wait":
+          result = await browser.wait({
+            runId: parsed.data.runId,
+            ...(parsed.data.ms !== undefined ? { ms: parsed.data.ms } : {}),
+            ...(parsed.data.selector !== undefined
+              ? { selector: parsed.data.selector }
+              : {}),
+            ...(parsed.data.timeoutMs !== undefined
+              ? { timeoutMs: parsed.data.timeoutMs }
+              : {}),
+          });
+          break;
+        case "browser.keyboard":
+          result = await browser.keyboard({
+            runId: parsed.data.runId,
+            ...(parsed.data.key !== undefined ? { key: parsed.data.key } : {}),
+            ...(parsed.data.text !== undefined ? { text: parsed.data.text } : {}),
+            ...(parsed.data.selector !== undefined
+              ? { selector: parsed.data.selector }
+              : {}),
+            ...(parsed.data.timeoutMs !== undefined
+              ? { timeoutMs: parsed.data.timeoutMs }
+              : {}),
+          });
+          break;
+        case "browser.thumbnail":
+          result = await browser.thumbnail({
+            ...(parsed.data.runId !== undefined
+              ? { runId: parsed.data.runId }
+              : {}),
+          });
+          break;
+        case "browser.clearCookies":
+          result = await browser.clearCookies();
           break;
         case "browser.screenshot":
           result = await browser.screenshot({

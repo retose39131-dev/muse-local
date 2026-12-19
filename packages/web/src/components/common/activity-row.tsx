@@ -11,6 +11,7 @@ export interface ActivityRowProps {
   testId?: string;
   dataRunId?: string;
   dataStatus?: string;
+  dataRunKind?: string;
   trailing?: ReactNode;
   className?: string;
 }
@@ -28,6 +29,7 @@ export function ActivityRow({
   testId,
   dataRunId,
   dataStatus,
+  dataRunKind,
   trailing,
   className,
 }: ActivityRowProps) {
@@ -41,9 +43,7 @@ export function ActivityRow({
           {title}
         </span>
         {meta ? (
-          <span className="truncate text-footnote leading-[18px] text-text-secondary">
-            {meta}
-          </span>
+          <span className="truncate text-footnote leading-[18px] text-text-secondary">{meta}</span>
         ) : null}
         {timestamp ? (
           <span className="truncate text-caption-1 leading-4 tabular-nums text-text-secondary">
@@ -60,6 +60,7 @@ export function ActivityRow({
         data-testid={testId}
         data-run-id={dataRunId}
         data-status={dataStatus}
+        data-run-kind={dataRunKind}
         onClick={onClick}
         className={cn(
           "flex min-h-[74px] w-[calc(100%+16px)] items-center gap-2 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary",
@@ -69,9 +70,7 @@ export function ActivityRow({
         {content}
       </button>
       {trailing ? (
-        <div className="absolute right-1 top-1/2 -translate-y-1/2">
-          {trailing}
-        </div>
+        <div className="absolute right-1 top-1/2 -translate-y-1/2">{trailing}</div>
       ) : null}
     </div>
   );
@@ -82,6 +81,7 @@ export interface ScheduledTaskRowProps {
   relative: string;
   cadence: string;
   icon?: ReactNode;
+  scheduleType?: "cron" | "once";
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
 }
@@ -91,6 +91,7 @@ export function ScheduledTaskRow({
   relative,
   cadence,
   icon,
+  scheduleType = "cron",
   onClick,
   testId = "drawer-routine-item",
 }: ScheduledTaskRowProps) {
@@ -98,6 +99,7 @@ export function ScheduledTaskRow({
     <button
       type="button"
       data-testid={testId}
+      data-schedule-type={scheduleType}
       onClick={onClick}
       className="-mx-2 flex min-h-[74px] w-[calc(100%+16px)] items-center gap-2 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
     >
@@ -111,9 +113,7 @@ export function ScheduledTaskRow({
         <span className="truncate text-footnote leading-[18px] text-text-secondary">
           {relative}
         </span>
-        <span className="truncate text-caption-1 leading-4 text-text-secondary">
-          {cadence}
-        </span>
+        <span className="truncate text-caption-1 leading-4 text-text-secondary">{cadence}</span>
       </span>
     </button>
   );

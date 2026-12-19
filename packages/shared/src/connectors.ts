@@ -97,3 +97,18 @@ export interface ConnectorResponse {
 export interface ConnectorPermissionsResponse {
   permissions: ConnectorPermissionsDto;
 }
+
+export interface GmailInboxMessageDto {
+  id: string;
+  threadId: string | null;
+  sender: string;
+  subject: string;
+  snippet: string;
+  date: string | null;
+}
+
+export interface GmailInboxResponse {
+  connected: boolean;
+  accountEmail: string | null;
+  messages: GmailInboxMessageDto[];
+}

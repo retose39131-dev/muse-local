@@ -30,6 +30,9 @@ export const RUN_STATUSES = [
 
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
+export const RUN_KINDS = ["chat", "routine", "heartbeat"] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+
 export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = [
   "queued",
   "running",
@@ -105,6 +108,7 @@ export const sendMessageRequestSchema = z.object({
     .array(z.string().trim().min(1).max(120))
     .max(MAX_ATTACHMENTS_PER_MESSAGE)
     .optional(),
+  replyToMessageId: z.number().int().positive().nullable().optional(),
 });
 
 export type SendMessageRequest = z.infer<typeof sendMessageRequestSchema>;
@@ -147,6 +151,33 @@ export const threadArchiveFilterSchema = z
 
 export type ThreadArchiveFilter = z.infer<typeof threadArchiveFilterSchema>;
 
+export const messageOptionSelectionRequestSchema = z.object({
+  option: z.string().trim().min(1).max(2_000),
+});
+
+export type MessageOptionSelectionRequest = z.infer<
+  typeof messageOptionSelectionRequestSchema
+>;
+
+export const messageReactionRequestSchema = z.object({
+  emoji: z.string().trim().min(1).max(32),
+});
+
+export type MessageReactionRequest = z.infer<
+  typeof messageReactionRequestSchema
+>;
+
+export interface MessageReactionDto {
+  emoji: string;
+  createdAt: string;
+}
+
+export interface ReplyPreviewDto {
+  id: number;
+  role: ChatMessageRole;
+  content: string;
+}
+
 export interface ThreadDto {
   id: string;
   kind: ThreadKind;
@@ -154,8 +185,12 @@ export interface ThreadDto {
   pinned: boolean;
   titleManuallySet: boolean;
   archived: boolean;
+  lastReadAt: string | null;
+  unreadCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Optional latest message preview shown in Recent Chats search results. */
+  preview?: string | null;
 }
 
 export interface ThreadListResponse {
@@ -196,6 +231,12 @@ export interface ChatMessageDto {
   outputTokens: number;
   /** Quick-reply options persisted by the `present_options` tool. */
   options: PresentedOptionDto[];
+  /** Selected option (sendText) once the Owner answered this option group. */
+  selectedOption: string | null;
+  selectedOptionAt: string | null;
+  replyToMessageId: number | null;
+  replyTo: ReplyPreviewDto | null;
+  reactions: MessageReactionDto[];
   attachments?: AttachmentDto[];
   createdAt: string;
   updatedAt: string;
@@ -227,10 +268,13 @@ export interface RunDto {
   id: string;
   threadId: string;
   title: string;
+  activitySummary: string | null;
+  statusPhrase: string | null;
   summary: string | null;
   status: RunStatus;
   triggerMessageId: number | null;
   routineId: string | null;
+  runKind: RunKind;
   error: string | null;
   inputTokens: number;
   outputTokens: number;
@@ -253,4 +297,18 @@ export interface SendMessageResponse {
   message: ChatMessageDto;
   run: RunDto;
   steering: boolean;
+}
+
+export interface SelectMessageOptionResponse {
+  message: ChatMessageDto;
+  /** True when this request recorded the selection (and the option should be sent). */
+  selected: boolean;
+}
+
+export interface MessageResponse {
+  message: ChatMessageDto;
+}
+
+export interface MessageReactionResponse {
+  message: ChatMessageDto;
 }

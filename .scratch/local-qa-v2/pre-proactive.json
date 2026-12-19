@@ -1,0 +1,46 @@
+{
+  "owner_settings": [
+    {
+      "id": 1,
+      "timezone": "Asia/Shanghai",
+      "updated_at": 1797624738180
+    }
+  ],
+  "heartbeat_settings": [
+    {
+      "id": 1,
+      "enabled": 1,
+      "interval_minutes": 30,
+      "next_check_at": 1797626549201,
+      "last_checked_at": null,
+      "updated_at": 1797624749201
+    }
+  ],
+  "notification_settings": [
+    {
+      "id": 1,
+      "enabled": 1,
+      "web_push_enabled": 1,
+      "webhook_enabled": 1,
+      "approval_created": 1,
+      "waiting_takeover": 1,
+      "budget_exceeded": 1,
+      "run_completed": 1,
+      "updated_at": 1797624748796,
+      "routine_paused": 1,
+      "quiet_hours_enabled": 0,
+      "quiet_start": "23:00",
+      "quiet_end": "08:00",
+      "dedup_window_minutes": 5
+    }
+  ],
+  "feed_settings": [
+    {
+      "id": 1,
+      "guidance": "根据我的兴趣为我生成动态。语气清晰直接，内容便于快速扫读，尽量避免标题党。",
+      "updated_at": 1797624732147
+    }
+  ],
+  "routines": [],
+  "goals": []
+}

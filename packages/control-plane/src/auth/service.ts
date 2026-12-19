@@ -10,6 +10,7 @@ import {
 } from "@simplewebauthn/server";
 import type {
   OwnerProfile,
+  OwnerSessionDto,
   PasskeyDeviceType,
   PasskeyDto,
 } from "@muse/shared";
@@ -91,6 +92,7 @@ export class AuthService {
   private readonly clock: () => Date;
   private readonly sessionTtlMs: number;
   private readonly passkeyChallenges = new Map<string, PasskeyChallenge>();
+  private readonly sessionUserAgents = new Map<string, string>();
 
   constructor(db: MuseDatabase, options: AuthServiceOptions = {}) {
     this.db = db;
@@ -110,7 +112,7 @@ export class AuthService {
     return this.getOwner() === undefined;
   }
 
-  setupOwner(password: string): SessionBundle {
+  setupOwner(password: string, userAgent?: string): SessionBundle {
     if (this.getOwner()) {
       throw new AlreadySetupError();
     }
@@ -132,14 +134,14 @@ export class AuthService {
       throw error;
     }
 
-    return this.issueSession(owner);
+    return this.issueSession(owner, userAgent);
   }
 
-  login(password: string): SessionBundle | null {
+  login(password: string, userAgent?: string): SessionBundle | null {
     const owner = this.getOwner();
     if (!owner) return null;
     if (!verifyPassword(password, owner.passwordHash)) return null;
-    return this.issueSession(owner);
+    return this.issueSession(owner, userAgent);
   }
 
   private prunePasskeyChallenges(nowMs: number): void {
@@ -392,6 +394,7 @@ export class AuthService {
     response: AuthenticationResponseJSON;
     origin: string;
     rpID: string;
+    userAgent?: string;
   }): Promise<SessionBundle> {
     const challenge = this.consumePasskeyChallenge(
       input.flowId,
@@ -451,23 +454,26 @@ export class AuthService {
       })
       .where(eq(passkeys.id, row.id))
       .run();
-    return this.issueSession(owner);
+    return this.issueSession(owner, input.userAgent);
   }
 
-  private issueSession(owner: OwnerRecord): SessionBundle {
+  private issueSession(owner: OwnerRecord, userAgent?: string): SessionBundle {
     const token = randomBytes(SESSION_TOKEN_BYTES).toString("base64url");
     const now = this.nowMs();
     const expiresAt = now + this.sessionTtlMs;
+    const id = hashSessionToken(token);
     this.db
       .insert(sessions)
       .values({
-        id: hashSessionToken(token),
+        id,
         ownerId: owner.id,
         createdAt: now,
         expiresAt,
         lastSeenAt: now,
       })
       .run();
+    const trimmedAgent = userAgent?.trim();
+    if (trimmedAgent) this.sessionUserAgents.set(id, trimmedAgent);
     return { owner, token, expiresAt };
   }
 
@@ -493,17 +499,68 @@ export class AuthService {
     const now = this.nowMs();
     if (row.session.expiresAt <= now) {
       this.db.delete(sessions).where(eq(sessions.id, sessionId)).run();
+      this.sessionUserAgents.delete(sessionId);
       return null;
+    }
+    if (now - row.session.lastSeenAt >= 30_000) {
+      this.db
+        .update(sessions)
+        .set({ lastSeenAt: now })
+        .where(eq(sessions.id, sessionId))
+        .run();
+      row.session = { ...row.session, lastSeenAt: now };
     }
     return { owner: row.owner, session: row.session };
   }
 
-  revokeSession(token: string | undefined): boolean {
-    if (!token) return false;
+  listSessions(currentToken?: string): OwnerSessionDto[] {
+    const now = this.nowMs();
+    const currentId = currentToken ? hashSessionToken(currentToken) : null;
+    const rows = this.db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.ownerId, OWNER_ID))
+      .all();
+    for (const row of rows) {
+      if (row.expiresAt <= now) {
+        this.sessionUserAgents.delete(row.id);
+      }
+    }
+    return rows
+      .filter((row) => row.expiresAt > now)
+      .sort((a, b) => {
+        if (a.lastSeenAt !== b.lastSeenAt) return b.lastSeenAt - a.lastSeenAt;
+        return b.createdAt - a.createdAt;
+      })
+      .map((row) => ({
+        id: row.id,
+        createdAt: new Date(row.createdAt).toISOString(),
+        lastSeenAt: new Date(row.lastSeenAt).toISOString(),
+        expiresAt: new Date(row.expiresAt).toISOString(),
+        current: currentId !== null && row.id === currentId,
+        userAgent: this.sessionUserAgents.get(row.id) ?? null,
+      }));
+  }
+
+  revokeSessionById(sessionId: string): boolean {
     const result = this.db
       .delete(sessions)
-      .where(eq(sessions.id, hashSessionToken(token)))
+      .where(
+        and(eq(sessions.id, sessionId), eq(sessions.ownerId, OWNER_ID)),
+      )
       .run();
+    this.sessionUserAgents.delete(sessionId);
+    return result.changes > 0;
+  }
+
+  revokeSession(token: string | undefined): boolean {
+    if (!token) return false;
+    const sessionId = hashSessionToken(token);
+    const result = this.db
+      .delete(sessions)
+      .where(eq(sessions.id, sessionId))
+      .run();
+    this.sessionUserAgents.delete(sessionId);
     return result.changes > 0;
   }
 

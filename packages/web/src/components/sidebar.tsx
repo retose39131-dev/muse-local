@@ -21,10 +21,13 @@ import type {
   ThreadDto,
 } from "@muse/shared";
 import { useI18n } from "../lib/i18n";
+import { activeRunPhrase } from "../lib/activity-status";
 import type { ViewId } from "../lib/navigation";
 import { formatRelativeShort } from "../lib/time";
 import { cn } from "../lib/utils";
 import { useContextMenu } from "../hooks/use-context-menu";
+import { useThreadSearch } from "../hooks/use-thread-search";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 import { FloatingMenu, type FloatingMenuItem } from "./ui/floating-menu";
 import { ChatListItem } from "./common/chat-list-item";
 import { ContextPanel } from "./common/context-panel";
@@ -37,8 +40,14 @@ interface SidebarProps {
   threads: ThreadDto[];
   threadsError?: string | null;
   activeRuns: ActiveRunSummary[];
+  keepPanelOpen: boolean;
+  showArchived: boolean;
+  onKeepPanelOpenChange: (value: boolean) => void;
+  onShowArchivedChange: (value: boolean) => void;
   libraryFilter: LibraryFilter;
+  librarySearch?: string;
   onLibraryFilterChange: (filter: LibraryFilter) => void;
+  onLibrarySearchChange?: (value: string) => void;
   onClose: () => void;
   onSelect: (view: ViewId) => void;
   onSelectThread: (threadId: string) => void;
@@ -56,11 +65,26 @@ function displayTitle(thread: ThreadDto, t: (s: string) => string): string {
 }
 
 function activeRunLabel(status: RunStatus, t: (s: string) => string): string {
-  return t(
-    status
-      .replaceAll("_", " ")
-      .replace(/^./, (char) => char.toUpperCase()),
-  );
+  switch (status) {
+    case "queued":
+      return t("Queued");
+    case "running":
+      return t("Running");
+    case "waiting_approval":
+      return t("Waiting approval");
+    case "waiting_takeover":
+      return t("Waiting takeover");
+    case "budget_exceeded":
+      return t("Budget exceeded");
+    case "paused":
+      return t("Paused");
+    case "completed":
+      return t("Completed");
+    case "failed":
+      return t("Failed");
+    case "cancelled":
+      return t("Cancelled");
+  }
 }
 
 export function Sidebar({
@@ -70,8 +94,14 @@ export function Sidebar({
   threads,
   threadsError,
   activeRuns,
+  keepPanelOpen,
+  showArchived,
+  onKeepPanelOpenChange,
+  onShowArchivedChange,
   libraryFilter,
+  librarySearch,
   onLibraryFilterChange,
+  onLibrarySearchChange,
   onClose,
   onSelect,
   onSelectThread,
@@ -81,10 +111,13 @@ export function Sidebar({
   onArchiveThread,
   onDeleteThread,
 }: SidebarProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [search, setSearch] = useState("");
-  const [librarySearch, setLibrarySearch] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [localLibrarySearch, setLocalLibrarySearch] = useState("");
+  const activeLibrarySearch = librarySearch ?? localLibrarySearch;
+  const updateLibrarySearch = onLibrarySearchChange ?? setLocalLibrarySearch;
+  const [deleteTarget, setDeleteTarget] = useState<ThreadDto | null>(null);
+  const threadSearch = useThreadSearch(search);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [optionsPosition, setOptionsPosition] = useState<{ x: number; y: number } | null>(null);
@@ -95,19 +128,14 @@ export function Sidebar({
     activeRuns.map((run) => [run.threadId, run] as const),
   );
   const mainRun = activeRunByThread.get("main") ?? null;
+  const mainRunPhrase = mainRun ? activeRunPhrase(mainRun) : null;
 
-  const needle = search.trim().toLowerCase();
-  const sideThreads = threads.filter((thread) => thread.kind === "side");
-  const activeSideThreads = sideThreads.filter(
-    (thread) =>
-      !thread.archived &&
-      (!needle || displayTitle(thread, t).toLowerCase().includes(needle)),
-  );
-  const archivedSideThreads = sideThreads.filter(
-    (thread) =>
-      thread.archived &&
-      (!needle || displayTitle(thread, t).toLowerCase().includes(needle)),
-  );
+  const needle = search.trim();
+  const serverSearchActive = needle.length > 0;
+  const sourceThreads = serverSearchActive ? threadSearch.results : threads;
+  const sideThreads = sourceThreads.filter((thread) => thread.kind === "side");
+  const activeSideThreads = sideThreads.filter((thread) => !thread.archived);
+  const archivedSideThreads = sideThreads.filter((thread) => thread.archived);
 
   const startRename = (thread: ThreadDto) => {
     setRenamingId(thread.id);
@@ -122,12 +150,11 @@ export function Sidebar({
     setRenamingId(null);
   };
 
-  const actionClass =
-    "inline-flex h-8 shrink-0 items-center rounded-full px-2.5 text-footnote-medium text-accent transition-colors duration-150 hover:bg-fill-secondary-elevated";
-
   const renderItem = (thread: ThreadDto) => {
     const active = activeView === "main" && activeThreadId === thread.id;
-    const activeRunStatus = activeRunByThread.get(thread.id)?.status ?? null;
+    const activeRun = activeRunByThread.get(thread.id);
+    const activeRunStatus = activeRun?.status ?? null;
+    const phrase = activeRun ? activeRunPhrase(activeRun) : null;
     return (
       <ChatListItem
         key={thread.id}
@@ -137,7 +164,10 @@ export function Sidebar({
         pinned={thread.pinned}
         archived={thread.archived}
         activeRunStatus={activeRunStatus}
-        relativeTime={formatRelativeShort(thread.updatedAt)}
+        activeRunPhrase={phrase}
+        unreadCount={thread.unreadCount}
+        unreadLabel={t("Unread")}
+        relativeTime={formatRelativeShort(thread.updatedAt, new Date(), locale)}
         activityLabel={t("Activity")}
         renaming={renamingId === thread.id}
         renameDraft={renameDraft}
@@ -190,8 +220,8 @@ export function Sidebar({
         variant={isLibrary ? "library" : "chat"}
         collapsed={collapsed}
         ariaLabel={isLibrary ? t("Library") : t("Side Chats")}
-        searchValue={isLibrary ? librarySearch : search}
-        onSearchChange={isLibrary ? setLibrarySearch : setSearch}
+        searchValue={isLibrary ? activeLibrarySearch : search}
+        onSearchChange={isLibrary ? updateLibrarySearch : setSearch}
         searchPlaceholder={t("Search")}
         searchTestId={isLibrary ? "library-sidebar-search" : "side-chat-search"}
         searchAriaLabel={isLibrary ? t("Search") : t("Search side chats")}
@@ -302,13 +332,22 @@ export function Sidebar({
               >
                 <span className="truncate">{t("Main chat")}</span>
                 {mainRun ? (
-                  <span
-                    data-testid="main-active-run"
-                    data-run-status={mainRun.status}
-                    title={`${t("Activity")} · ${activeRunLabel(mainRun.status, t)}`}
-                    className="ml-auto inline-flex size-4 items-center justify-center rounded-full"
-                  >
-                    <Activity className="size-3.5 animate-pulse-soft" />
+                  <span className="ml-auto flex min-w-0 items-center gap-1">
+                    <span
+                      data-testid="main-active-run-phrase"
+                      className="max-w-[98px] truncate text-caption-1 text-accent"
+                    >
+                      {mainRunPhrase}
+                    </span>
+                    <span
+                      data-testid="main-active-run"
+                      data-run-status={mainRun.status}
+                      data-status-phrase={mainRunPhrase ?? ""}
+                      title={`${t("Activity")} · ${mainRunPhrase ?? ""} · ${activeRunLabel(mainRun.status, t)}`}
+                      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full"
+                    >
+                      <Activity className="size-3.5 animate-pulse-soft" />
+                    </span>
                   </span>
                 ) : null}
               </button>
@@ -318,7 +357,7 @@ export function Sidebar({
               <div className="flex h-9 items-center justify-between px-2">
                 <button
                   type="button"
-                  onClick={() => setShowArchived(false)}
+                  onClick={() => onShowArchivedChange(false)}
                   className="text-left text-subheadline text-text-secondary"
                 >
                   {t("Side chats")}
@@ -342,7 +381,14 @@ export function Sidebar({
               ) : null}
 
               <div data-testid="side-chat-list" className="flex flex-col gap-0.5">
-                {activeSideThreads.length > 0 ? (
+                {threadSearch.searching && activeSideThreads.length === 0 ? (
+                  <p
+                    data-testid="side-chat-search-loading"
+                    className="px-2 py-2 text-footnote leading-5 text-text-tertiary"
+                  >
+                    {t("Searching…")}
+                  </p>
+                ) : activeSideThreads.length > 0 ? (
                   activeSideThreads.map(renderItem)
                 ) : (
                   <p className="px-2 py-2 text-footnote leading-5 text-text-tertiary">
@@ -352,6 +398,11 @@ export function Sidebar({
                   </p>
                 )}
               </div>
+              {threadSearch.error ? (
+                <p className="mt-2 px-2 text-caption-1 leading-4 text-text-destructive">
+                  {threadSearch.error}
+                </p>
+              ) : null}
 
               {archivedSideThreads.length > 0 ? (
                 <div className="mt-3">
@@ -359,7 +410,7 @@ export function Sidebar({
                     type="button"
                     data-testid="toggle-archived-chats"
                     aria-expanded={showArchived}
-                    onClick={() => setShowArchived((value) => !value)}
+                    onClick={() => onShowArchivedChange(!showArchived)}
                     className="flex h-8 w-full items-center justify-between rounded-10 px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary"
                   >
                     <span>
@@ -402,7 +453,8 @@ export function Sidebar({
         ]}
         onSelect={(id) => {
           setOptionsPosition(null);
-          if (id === "show-archived") setShowArchived((value) => !value);
+          if (id === "keep-panel") onKeepPanelOpenChange(!keepPanelOpen);
+          if (id === "show-archived") onShowArchivedChange(!showArchived);
         }}
       />
 
@@ -447,8 +499,29 @@ export function Sidebar({
           if (id === "pin") onTogglePinThread(thread.id, !thread.pinned);
           else if (id === "rename") startRename(thread);
           else if (id === "archive") onArchiveThread(thread.id, !thread.archived);
-          else if (id === "delete") onDeleteThread(thread.id);
+          else if (id === "delete") setDeleteTarget(thread);
         }}
+      />
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={t("Delete Side Chat?")}
+        description={
+          deleteTarget
+            ? t(
+                "This permanently deletes {name}. This action cannot be undone.",
+                { name: displayTitle(deleteTarget, t) },
+              )
+            : undefined
+        }
+        confirmLabel={t("Delete")}
+        cancelLabel={t("Cancel")}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const targetId = deleteTarget.id;
+          setDeleteTarget(null);
+          onDeleteThread(targetId);
+        }}
+        onCancel={() => setDeleteTarget(null)}
       />
       {!collapsed && (
         <button

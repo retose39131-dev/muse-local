@@ -11,6 +11,8 @@ import {
   approvalDecisionRequestSchema,
   assistantProfileUpdateRequestSchema,
   assistantSoulUpdateRequestSchema,
+  dataResetRequestSchema,
+  DATA_RESET_CONFIRMATIONS,
   customProviderCreateRequestSchema,
   goalCreateRequestSchema,
   goalUpdateRequestSchema,
@@ -18,11 +20,17 @@ import {
   artifactListQuerySchema,
   budgetRelaxRequestSchema,
   budgetSettingsUpdateRequestSchema,
+  browserPermissionsUpdateRequestSchema,
   browserReleaseRequestSchema,
   browserTakeoverRequestSchema,
+  permissionPresetsUpdateRequestSchema,
+  websiteCredentialCreateRequestSchema,
+  websiteCredentialUpdateRequestSchema,
   connectorPermissionsUpdateRequestSchema,
   googleCredentialsRequestSchema,
   loginRequestSchema,
+  messageOptionSelectionRequestSchema,
+  messageReactionRequestSchema,
   passkeyLoginVerifyRequestSchema,
   passkeyRegisterVerifyRequestSchema,
   passkeyRenameRequestSchema,
@@ -35,6 +43,8 @@ import {
   memoryUpdateRequestSchema,
   modelRouteRequestSchema,
   notificationSettingsUpdateRequestSchema,
+  heartbeatSettingsUpdateRequestSchema,
+  ownerSettingsUpdateRequestSchema,
   POLICY_EFFECTS,
   policyCreateRequestSchema,
   policyReorderRequestSchema,
@@ -51,6 +61,7 @@ import {
   sandboxFileWriteRequestSchema,
   sandboxResetRequestSchema,
   sendMessageRequestSchema,
+  normalizeMimeType,
   SERVICE_NAMES,
   setupRequestSchema,
   systemFileWriteRequestSchema,
@@ -64,13 +75,15 @@ import {
   MAX_ATTACHMENT_BYTES,
   type ApiErrorBody,
   type ActiveRunSummary,
+  type DataExportResponse,
+  type DataResetResponse,
+  type SessionListResponse,
   type ActivitiesResponse,
   type ApprovalHistoryFilter,
   type ApprovalListResponse,
   type ApprovalResponse,
   type ApprovalRevokeResponse,
   type ApprovalStatus,
-  type ArtifactDto,
   type AssistantProfileResponse,
   type AssistantSoulResponse,
   type AssistantStatusResponse,
@@ -82,6 +95,8 @@ import {
   type AuditLogListResponse,
   type AuthStatusResponse,
   type BudgetSettingsResponse,
+  type BrowserClearCookiesResponse,
+  type BrowserPermissionsResponse,
   type BrowserReleaseResponse,
   type BrowserStateResponse,
   type BrowserTakeoverResponse,
@@ -90,7 +105,9 @@ import {
   type ConnectorResponse,
   type GoalListResponse,
   type GoalResponse,
+  type HeartbeatSettingsResponse,
   type MainChatStateResponse,
+  type MessageReactionResponse,
   type McpServerListResponse,
   type McpServerResponse,
   type McpServerTestResponse,
@@ -104,6 +121,7 @@ import {
   type NotificationLogListResponse,
   type NotificationSettingsResponse,
   type NotificationTestResponse,
+  type OwnerSettingsResponse,
   type PasskeyAvailabilityResponse,
   type PasskeyListResponse,
   type PasskeyOptionsResponse,
@@ -111,6 +129,9 @@ import {
   type PolicyEffect,
   type PassthroughDomainListResponse,
   type PassthroughDomainResponse,
+  type PermissionPresetsResponse,
+  type PermissionsOverviewResponse,
+  type PermissionsResetResponse,
   type PolicyListResponse,
   type PolicyResponse,
   type ProviderKeyResponse,
@@ -125,6 +146,7 @@ import {
   type SandboxFileContentResponse,
   type SandboxReachability,
   type SandboxResetResponse,
+  type SelectMessageOptionResponse,
   type SendMessageResponse,
   type SessionResponse,
   type StandInTokenListResponse,
@@ -141,6 +163,29 @@ import {
   type WebhookListResponse,
   type WebhookResponse,
   type WebhookTestResponse,
+  type WebsiteCredentialListResponse,
+  type WebsiteCredentialResponse,
+  type WebsiteCredentialRevealResponse,
+  feedPostCreateRequestSchema,
+  feedPostUpdateRequestSchema,
+  feedPostLikeRequestSchema,
+  feedSettingsUpdateRequestSchema,
+  ideaCreateRequestSchema,
+  ideaUpdateRequestSchema,
+  ideaGenerateRequestSchema,
+  ideaStatusFilterSchema,
+  searchSettingsUpdateRequestSchema,
+  searchTestRequestSchema,
+  type FeedPostListResponse,
+  type FeedPostResponse,
+  type FeedPostProvenanceResponse,
+  type FeedSettingsResponse,
+  type IdeaGenerateResponse,
+  type IdeaListResponse,
+  type IdeaResponse,
+  type GmailInboxResponse,
+  type SearchSettingsResponse,
+  type SearchTestResponse,
 } from "@muse/shared";
 import type { z } from "zod";
 import {
@@ -156,15 +201,32 @@ import {
 import { AgentToolRegistry, type AgentTool } from "./agent/tools.js";
 import { ArtifactService } from "./artifacts/service.js";
 import { AssistantService } from "./assistant/service.js";
+import { DataControlsService } from "./data-controls/service.js";
 import { McpConnectorService } from "./connectors/mcp/service.js";
 import { createPublishArtifactTool } from "./artifacts/tool.js";
+import { createArtifactLibraryTools } from "./artifacts/builtin-tools.js";
+import { createThreadAgentTools } from "./chat/thread-tools.js";
+import { FeedService } from "./feed/service.js";
+import { createFeedAgentTools } from "./feed/tools.js";
+import { createGoalAgentTools } from "./goals/tools.js";
+import { IdeasService } from "./ideas/service.js";
+import { createIdeaAgentTools } from "./ideas/tools.js";
+import { createMemoryAgentTools } from "./memory/tools.js";
+import { OwnerSettingsService } from "./settings/owner-settings.js";
+import { SearchSettingsService } from "./web/search-settings.js";
+import { createWebAgentTools } from "./web/tools.js";
+import { createSystemFileAgentTools } from "./system-files/tools.js";
 import { BrowserSessionService } from "./browser/service.js";
 import { VncWebSocketProxy } from "./browser/vnc-proxy.js";
 import { AttachmentService } from "./chat/attachment-service.js";
 import { GoalService } from "./goals/service.js";
 import { ChatOrchestrator } from "./chat/orchestrator.js";
 import { CONTROL_PLANE_VERSION, defaultWebDistDir, type CookieSecurePreference } from "./config.js";
-import { GoogleWorkspaceConnectorService } from "./connectors/service.js";
+import {
+  ConnectorError,
+  GoogleWorkspaceConnectorService,
+} from "./connectors/service.js";
+import { WebsiteCredentialService } from "./credentials/service.js";
 import { createGoogleConnectorTools } from "./connectors/tools.js";
 import type { GoogleWorkspaceEndpoints } from "./connectors/google-api.js";
 import { openDatabase, type MuseDatabase } from "./db/client.js";
@@ -280,8 +342,13 @@ export interface ControlPlane {
   mcp: McpConnectorService;
   assistant: AssistantService;
   goals: GoalService;
+  ideas: IdeasService;
   systemFiles: SystemFilesService;
   heartbeat: HeartbeatService;
+  feed: FeedService;
+  searchSettings: SearchSettingsService;
+  ownerSettings: OwnerSettingsService;
+  dataControls: DataControlsService;
   close: () => void;
 }
 
@@ -326,6 +393,48 @@ async function readValidatedBody<T>(
         "Request body must be valid JSON",
       ),
     };
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      response: apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        "Request validation failed",
+        {
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        },
+      ),
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
+
+async function readOptionalValidatedBody<T>(
+  c: Context,
+  schema: z.ZodType<T>,
+): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+  let raw: unknown = {};
+  const text = await c.req.text();
+  if (text.trim().length > 0) {
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        response: apiError(
+          c,
+          400,
+          "INVALID_JSON",
+          "Request body must be valid JSON",
+        ),
+      };
+    }
   }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
@@ -408,6 +517,11 @@ export function createControlPlane(
   const handle = openDatabase({ dbPath });
   const clock = options.clock ?? (() => new Date());
   const vault = new Vault(handle.db, options.masterKey, { clock });
+  const credentials = new WebsiteCredentialService({
+    db: handle.db,
+    vault,
+    clock,
+  });
   const auth = new AuthService(handle.db, {
     clock,
     sessionTtlMs: options.sessionTtlMs,
@@ -441,10 +555,15 @@ export function createControlPlane(
     connectorDefaultEffect: (connector, access) =>
       connectors.getAccessEffect(connector, access),
   });
+  const ownerSettings = new OwnerSettingsService({
+    db: handle.db,
+    clock,
+  });
   const notifications = new NotificationService({
     db: handle.db,
     vault,
     clock,
+    getOwnerTimezone: () => ownerSettings.getTimezone(),
     ...(options.notificationFetchTimeoutMs !== undefined
       ? { fetchTimeoutMs: options.notificationFetchTimeoutMs }
       : {}),
@@ -458,6 +577,7 @@ export function createControlPlane(
     models,
     gateway: llmGateway,
     usage,
+    realtime,
     clock,
   });
   const caDir = options.caDir ?? path.join(options.dataDir, "sentinel-ca");
@@ -497,6 +617,12 @@ export function createControlPlane(
     realtime,
     clock,
   });
+  const feed = new FeedService({ db: handle.db, realtime, clock });
+  const searchSettings = new SearchSettingsService({
+    db: handle.db,
+    vault,
+    clock,
+  });
   const tools =
     options.tools instanceof AgentToolRegistry
       ? options.tools
@@ -507,6 +633,7 @@ export function createControlPlane(
   if (supportsBrowserTools(sandboxClient)) {
     for (const tool of createBrowserAgentTools(sandboxClient, {
       browserSession,
+      credentials,
     })) {
       if (!tools.get(tool.name)) tools.register(tool);
     }
@@ -553,6 +680,7 @@ export function createControlPlane(
     sandboxClient,
     assistant,
     memory,
+    realtime,
   });
   const chat = new ChatOrchestrator({
     db: handle.db,
@@ -570,6 +698,8 @@ export function createControlPlane(
     artifacts,
     soulProvider: () => assistant.getSoulMarkdown(),
     systemFilesProvider: () => systemFiles.getPromptFiles(),
+    ownerTimezoneProvider: () => ownerSettings.getTimezone(),
+    feedGuidanceProvider: () => feed.getSettings().guidance,
     approvalTimeoutMs: options.approvalTimeoutMs,
     approvalSweepIntervalMs: options.approvalSweepIntervalMs,
   });
@@ -580,15 +710,50 @@ export function createControlPlane(
     orchestrator: chat,
     realtime,
     notifications,
+    getOwnerTimezone: () => ownerSettings.getTimezone(),
     ...(options.routineSweepIntervalMs !== undefined
       ? { sweepIntervalMs: options.routineSweepIntervalMs }
       : {}),
   });
+  const goals = new GoalService({
+    db: handle.db,
+    realtime,
+    clock,
+    routines,
+  });
+  chat.registerRunTerminalListener((event) => {
+    goals.handleRoutineTerminal({
+      routineId: event.routineId,
+      status: event.status,
+    });
+  });
+  const ideas = new IdeasService({
+    db: handle.db,
+    realtime,
+    clock,
+    models,
+    gateway: llmGateway,
+    usage,
+    memory,
+    goals,
+  });
+  for (const tool of [
+    ...createThreadAgentTools(chat),
+    ...createMemoryAgentTools(memory),
+    ...createGoalAgentTools(goals),
+    ...createFeedAgentTools(feed),
+    ...createIdeaAgentTools(ideas),
+    ...createSystemFileAgentTools(systemFiles),
+    ...createArtifactLibraryTools(artifacts, sandboxClient),
+    ...createWebAgentTools({ searchSettings, sentinel }),
+  ]) {
+    if (!tools.get(tool.name)) tools.register(tool);
+  }
   for (const tool of createRoutineAgentTools(routines)) {
     if (!tools.get(tool.name)) tools.register(tool);
   }
-  const goals = new GoalService({ db: handle.db, clock });
   const heartbeat = new HeartbeatService({
+    db: handle.db,
     clock,
     systemFiles,
     orchestrator: chat,
@@ -600,6 +765,25 @@ export function createControlPlane(
       : {}),
   });
   const version = options.version ?? CONTROL_PLANE_VERSION;
+  const dataControls = new DataControlsService({
+    db: handle.db,
+    clock,
+    serviceName: SERVICE_NAMES.controlPlane,
+    version,
+    chat,
+    memory,
+    goals,
+    routines,
+    artifacts,
+    assistant,
+    models,
+    ownerSettings,
+    notifications,
+    searchSettings,
+    sentinel,
+    sandboxClient,
+    realtime,
+  });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();
   const sessionMaxAgeSeconds = Math.max(
@@ -640,6 +824,7 @@ export function createControlPlane(
   });
 
   app.post("/api/auth/setup", async (c) => {
+    const userAgent = c.req.header("user-agent");
     if (!auth.isSetupRequired()) {
       return apiError(
         c,
@@ -652,7 +837,7 @@ export function createControlPlane(
     if (!parsed.ok) return parsed.response;
 
     try {
-      const bundle = auth.setupOwner(parsed.data.password);
+      const bundle = auth.setupOwner(parsed.data.password, userAgent);
       setCookie(c, SESSION_COOKIE_NAME, bundle.token, {
         httpOnly: true,
         sameSite: "Lax",
@@ -679,6 +864,7 @@ export function createControlPlane(
   });
 
   app.post("/api/auth/login", async (c) => {
+    const userAgent = c.req.header("user-agent");
     if (auth.isSetupRequired()) {
       return apiError(
         c,
@@ -690,7 +876,7 @@ export function createControlPlane(
     const parsed = await readValidatedBody(c, loginRequestSchema);
     if (!parsed.ok) return parsed.response;
 
-    const bundle = auth.login(parsed.data.password);
+    const bundle = auth.login(parsed.data.password, userAgent);
     if (!bundle) {
       return apiError(
         c,
@@ -752,6 +938,7 @@ export function createControlPlane(
       response: parsed.data.response as never,
       origin: requestOrigin(c),
       rpID: passkeyRpId(c),
+      userAgent: c.req.header("user-agent"),
     });
     setCookie(c, SESSION_COOKIE_NAME, bundle.token, {
       httpOnly: true,
@@ -796,6 +983,20 @@ export function createControlPlane(
       owner: auth.toProfile(owner),
     };
     return c.json(body, 200);
+  });
+
+  app.get("/api/auth/sessions", (c) => {
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    const body: SessionListResponse = { sessions: auth.listSessions(token) };
+    return c.json(body, 200);
+  });
+
+  app.delete("/api/auth/sessions/:sessionId", (c) => {
+    const revoked = auth.revokeSessionById(c.req.param("sessionId"));
+    if (!revoked) {
+      return apiError(c, 404, "SESSION_NOT_FOUND", "Session was not found");
+    }
+    return c.body(null, 204);
   });
 
   app.get("/api/auth/passkeys", (c) => {
@@ -1225,6 +1426,198 @@ export function createControlPlane(
     return c.body(null, 204);
   });
 
+  app.get("/api/feed", (c) => {
+    const limitRaw = Number(c.req.query("limit") ?? "100");
+    const body: FeedPostListResponse = {
+      posts: feed.list(Number.isFinite(limitRaw) ? limitRaw : 100),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/feed", async (c) => {
+    const parsed = await readValidatedBody(c, feedPostCreateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: FeedPostResponse = { post: feed.create(parsed.data) };
+    return c.json(body, 201);
+  });
+
+  app.delete("/api/feed/:postId", (c) => {
+    feed.delete(c.req.param("postId"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/feed/settings", (c) => {
+    const body: FeedSettingsResponse = { settings: feed.getSettings() };
+    return c.json(body, 200);
+  });
+
+  app.put("/api/feed/settings", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      feedSettingsUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: FeedSettingsResponse = {
+      settings: feed.updateSettings(parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.patch("/api/feed/:postId/like", async (c) => {
+    const parsed = await readValidatedBody(c, feedPostLikeRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: FeedPostResponse = {
+      post: feed.setLiked(c.req.param("postId"), parsed.data.liked),
+    };
+    return c.json(body, 200);
+  });
+
+  app.patch("/api/feed/:postId", async (c) => {
+    const parsed = await readValidatedBody(c, feedPostUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: FeedPostResponse = {
+      post: feed.update(c.req.param("postId"), parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.get("/api/feed/:postId/provenance", (c) => {
+    const body: FeedPostProvenanceResponse = {
+      provenance: feed.provenance(c.req.param("postId")),
+    };
+    return c.json(body, 200);
+  });
+
+  app.get("/api/ideas", (c) => {
+    const statusRaw = c.req.query("status");
+    if (!statusRaw) {
+      const body: IdeaListResponse = { ideas: ideas.list() };
+      return c.json(body, 200);
+    }
+    const parsed = ideaStatusFilterSchema.safeParse(statusRaw);
+    if (!parsed.success) {
+      return apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        "status must be active, dismissed, started or all",
+      );
+    }
+    const body: IdeaListResponse = {
+      ideas: ideas.list({ status: parsed.data }),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/ideas", async (c) => {
+    const parsed = await readValidatedBody(c, ideaCreateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: IdeaResponse = { idea: ideas.create(parsed.data) };
+    return c.json(body, 201);
+  });
+
+  const generateIdeas = async (c: Context): Promise<Response> => {
+    const parsed = await readOptionalValidatedBody(
+      c,
+      ideaGenerateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: IdeaGenerateResponse = await ideas.generate(parsed.data);
+    return c.json(body, 201);
+  };
+  app.post("/api/ideas/generate", generateIdeas);
+
+  app.patch("/api/ideas/:ideaId", async (c) => {
+    const parsed = await readValidatedBody(c, ideaUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: IdeaResponse = {
+      idea: ideas.update(c.req.param("ideaId"), parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.delete("/api/ideas/:ideaId", (c) => {
+    ideas.delete(c.req.param("ideaId"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/settings/search", (c) => {
+    const body: SearchSettingsResponse = searchSettings.getSettings();
+    return c.json(body, 200);
+  });
+
+  app.put("/api/settings/search", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      searchSettingsUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: SearchSettingsResponse = searchSettings.update(parsed.data);
+    return c.json(body, 200);
+  });
+
+  app.post("/api/settings/search/test", async (c) => {
+    let raw: unknown = {};
+    const text = await c.req.text();
+    if (text.trim().length > 0) {
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return apiError(
+          c,
+          400,
+          "INVALID_JSON",
+          "Request body must be valid JSON",
+        );
+      }
+    }
+    const parsed = searchTestRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return apiError(c, 400, "VALIDATION_ERROR", "Request validation failed", {
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+    const body: SearchTestResponse = await searchSettings.test(parsed.data);
+    return c.json(body, 200);
+  });
+
+  app.get("/api/settings/owner", (c) => {
+    const body: OwnerSettingsResponse = ownerSettings.getSettings();
+    return c.json(body, 200);
+  });
+
+  const updateOwnerSettings = async (c: Context): Promise<Response> => {
+    const parsed = await readValidatedBody(c, ownerSettingsUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const settings = ownerSettings.updateSettings(parsed.data);
+    routines.rescheduleAll();
+    const body: OwnerSettingsResponse = settings;
+    return c.json(body, 200);
+  };
+
+  app.put("/api/settings/owner", updateOwnerSettings);
+
+  const getHeartbeatSettings = (c: Context) => {
+    const body: HeartbeatSettingsResponse = heartbeat.getSettings();
+    return c.json(body, 200);
+  };
+
+  const updateHeartbeatSettings = async (c: Context) => {
+    const parsed = await readValidatedBody(
+      c,
+      heartbeatSettingsUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: HeartbeatSettingsResponse = heartbeat.updateSettings(parsed.data);
+    return c.json(body, 200);
+  };
+
+  app.get("/api/heartbeat/settings", getHeartbeatSettings);
+  app.put("/api/heartbeat/settings", updateHeartbeatSettings);
+
   app.put("/api/settings/models/routes/:role", async (c) => {
     const parsed = await readValidatedBody(c, modelRouteRequestSchema);
     if (!parsed.ok) return parsed.response;
@@ -1262,12 +1655,39 @@ export function createControlPlane(
       }
       kind = kindRaw;
     }
+    const listedThreads = chat.listThreads({
+      q: c.req.query("q") || undefined,
+      archived: archivedParsed.data,
+      kind,
+    });
+    const previews = new Map<string, string>();
+    if (listedThreads.length > 0) {
+      const placeholders = listedThreads.map(() => "?").join(",");
+      const rows = handle.sqlite
+        .prepare(
+          `SELECT m.thread_id AS threadId, m.content AS content
+           FROM messages m
+           JOIN (
+             SELECT thread_id, MAX(id) AS maxId
+             FROM messages
+             WHERE content != '' AND thread_id IN (${placeholders})
+             GROUP BY thread_id
+           ) latest ON latest.maxId = m.id`,
+        )
+        .all(...listedThreads.map((thread) => thread.id)) as Array<{
+        threadId: string;
+        content: string;
+      }>;
+      for (const row of rows) {
+        const preview = row.content.replace(/\s+/g, " ").trim().slice(0, 120);
+        if (preview) previews.set(row.threadId, preview);
+      }
+    }
     const body: ThreadListResponse = {
-      threads: chat.listThreads({
-        q: c.req.query("q") || undefined,
-        archived: archivedParsed.data,
-        kind,
-      }),
+      threads: listedThreads.map((thread) => ({
+        ...thread,
+        preview: previews.get(thread.id) ?? null,
+      })),
     };
     return c.json(body, 200);
   });
@@ -1328,6 +1748,37 @@ export function createControlPlane(
       attachments: attachments.listForThread(c.req.param("threadId")),
     };
     return c.json(body, 200);
+  });
+
+  app.get("/api/attachments/:attachmentId/raw", async (c) => {
+    const raw = await attachments.readRaw(c.req.param("attachmentId"));
+    const download = ["1", "true"].includes(
+      (c.req.query("download") ?? "").toLowerCase(),
+    );
+    const mimeType =
+      normalizeMimeType(raw.attachment.mimeType) || "application/octet-stream";
+    const inlineSafe =
+      mimeType === "image/png" ||
+      mimeType === "image/jpeg" ||
+      mimeType === "image/webp" ||
+      mimeType === "image/gif" ||
+      mimeType === "image/bmp" ||
+      mimeType === "application/pdf" ||
+      mimeType.startsWith("audio/") ||
+      mimeType.startsWith("video/");
+    const disposition = download || !inlineSafe ? "attachment" : "inline";
+    const headerSafeName =
+      raw.attachment.name.replace(/[^A-Za-z0-9._-]+/g, "_") || "attachment";
+    const contentType =
+      mimeType.startsWith("text/") || mimeType === "application/json"
+        ? `${mimeType}; charset=utf-8`
+        : mimeType;
+    return c.body(new Uint8Array(raw.bytes), 200, {
+      "content-type": contentType,
+      "content-length": String(raw.bytes.byteLength),
+      "content-disposition": `${disposition}; filename="${headerSafeName}"; filename*=UTF-8''${encodeURIComponent(raw.attachment.name)}`,
+      "cache-control": "private, no-store",
+    });
   });
 
   app.post("/api/threads/:threadId/attachments", async (c) => {
@@ -1429,8 +1880,101 @@ export function createControlPlane(
       c.req.param("threadId"),
       parsed.data.content,
       parsed.data.attachmentIds ?? [],
+      parsed.data.replyToMessageId ?? null,
     );
     return c.json(body, 201);
+  });
+
+  app.post("/api/threads/:threadId/read", (c) => {
+    const body: ThreadResponse = {
+      thread: chat.markThreadRead(c.req.param("threadId")),
+    };
+    return c.json(body, 200);
+  });
+
+  const parseMessageId = (raw: string): number | null => {
+    const value = Number(raw);
+    return Number.isInteger(value) && value > 0 ? value : null;
+  };
+
+  app.post(
+    "/api/threads/:threadId/messages/:messageId/selected-option",
+    async (c) => {
+      const messageId = parseMessageId(c.req.param("messageId"));
+      if (messageId === null) {
+        return apiError(c, 400, "VALIDATION_ERROR", "messageId must be a positive integer");
+      }
+      const parsed = await readValidatedBody(
+        c,
+        messageOptionSelectionRequestSchema,
+      );
+      if (!parsed.ok) return parsed.response;
+      const body: SelectMessageOptionResponse = chat.selectMessageOption(
+        c.req.param("threadId"),
+        messageId,
+        parsed.data.option,
+      );
+      return c.json(body, 200);
+    },
+  );
+
+  app.post("/api/threads/:threadId/messages/:messageId/reactions", async (c) => {
+    const messageId = parseMessageId(c.req.param("messageId"));
+    if (messageId === null) {
+      return apiError(c, 400, "VALIDATION_ERROR", "messageId must be a positive integer");
+    }
+    const parsed = await readValidatedBody(c, messageReactionRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: MessageReactionResponse = {
+      message: chat.addMessageReaction(
+        c.req.param("threadId"),
+        messageId,
+        parsed.data.emoji,
+      ),
+    };
+    return c.json(body, 200);
+  });
+
+  app.delete("/api/threads/:threadId/messages/:messageId/reactions", async (c) => {
+    const messageId = parseMessageId(c.req.param("messageId"));
+    if (messageId === null) {
+      return apiError(c, 400, "VALIDATION_ERROR", "messageId must be a positive integer");
+    }
+    let raw: unknown = { emoji: c.req.query("emoji") ?? "" };
+    const text = await c.req.text();
+    if (text.trim().length > 0) {
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return apiError(c, 400, "INVALID_JSON", "Request body must be valid JSON");
+      }
+    }
+    const parsed = messageReactionRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return apiError(c, 400, "VALIDATION_ERROR", "Request validation failed", {
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+    const body: MessageReactionResponse = {
+      message: chat.removeMessageReaction(
+        c.req.param("threadId"),
+        messageId,
+        parsed.data.emoji,
+      ),
+    };
+    return c.json(body, 200);
+  });
+
+  app.delete("/api/threads/:threadId/messages/:messageId", (c) => {
+    const messageId = parseMessageId(c.req.param("messageId"));
+    if (messageId === null) {
+      return apiError(c, 400, "VALIDATION_ERROR", "messageId must be a positive integer");
+    }
+    chat.deleteMessage(c.req.param("threadId"), messageId);
+    return c.body(null, 204);
   });
 
   app.get("/api/runs/:runId", (c) => {
@@ -1640,6 +2184,32 @@ export function createControlPlane(
     return c.json(body, 200);
   });
 
+  app.get("/api/data/export", async (c) => {
+    const owner = c.get("owner");
+    const body: DataExportResponse = await dataControls.buildExport(
+      auth.toProfile(owner),
+    );
+    return c.json(body, 200);
+  });
+
+  app.post("/api/data/reset", async (c) => {
+    const parsed = await readValidatedBody(c, dataResetRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    if (
+      !(DATA_RESET_CONFIRMATIONS as readonly string[]).includes(
+        parsed.data.confirmation,
+      )
+    ) {
+      return apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        `Type ${DATA_RESET_CONFIRMATIONS.join(" or ")} to confirm resetting Muse`,
+      );
+    }
+    const body: DataResetResponse = await dataControls.resetAll();
+    return c.json(body, 200);
+  });
 
   app.get("/api/usage/overview", (c) => {
     const body: UsageOverviewResponse = usage.getOverview();
@@ -1775,6 +2345,169 @@ export function createControlPlane(
     const body: BrowserReleaseResponse = await chat.endBrowserTakeover(
       parsed.data,
     );
+    return c.json(body, 200);
+  });
+
+  app.post("/api/browser/clear-cookies", async (c) => {
+    if (typeof sandboxClient.browserClearCookies !== "function") {
+      return apiError(
+        c,
+        503,
+        "BROWSER_UNAVAILABLE",
+        "Sandbox browser control is not available",
+      );
+    }
+    try {
+      await browserSession.clearCookies();
+      const body: BrowserClearCookiesResponse = { cleared: true };
+      return c.json(body, 200);
+    } catch (error) {
+      return apiError(
+        c,
+        502,
+        "BROWSER_CLEAR_FAILED",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  });
+
+  app.get("/api/browser/thumbnail", async (c) => {
+    if (typeof sandboxClient.browserThumbnail !== "function") {
+      return apiError(
+        c,
+        503,
+        "BROWSER_UNAVAILABLE",
+        "Sandbox browser control is not available",
+      );
+    }
+    const runId = c.req.query("runId") || undefined;
+    try {
+      const thumbnail = await browserSession.thumbnail(runId);
+      const bytes = Buffer.from(thumbnail.base64, "base64");
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: {
+          "content-type": thumbnail.mimeType,
+          "cache-control": "no-store",
+          "x-browser-url": thumbnail.url,
+        },
+      });
+    } catch (error) {
+      return apiError(
+        c,
+        404,
+        "BROWSER_THUMBNAIL_UNAVAILABLE",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  });
+
+  app.get("/api/credentials", (c) => {
+    const body: WebsiteCredentialListResponse = {
+      credentials: credentials.list(),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/credentials", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      websiteCredentialCreateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: WebsiteCredentialResponse = {
+      credential: credentials.create(parsed.data),
+    };
+    return c.json(body, 201);
+  });
+
+  app.put("/api/credentials/:credentialId", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      websiteCredentialUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: WebsiteCredentialResponse = {
+      credential: credentials.update(c.req.param("credentialId"), parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.delete("/api/credentials/:credentialId", (c) => {
+    credentials.delete(c.req.param("credentialId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/credentials/:credentialId/reveal", (c) => {
+    const body: WebsiteCredentialRevealResponse = credentials.reveal(
+      c.req.param("credentialId"),
+    );
+    return c.json(body, 200);
+  });
+
+  app.get("/api/settings/browser-permissions", (c) => {
+    const body: BrowserPermissionsResponse = {
+      permissions: sentinel.securitySettings.getBrowserPermissions(),
+    };
+    return c.json(body, 200);
+  });
+
+  app.put("/api/settings/browser-permissions", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      browserPermissionsUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: BrowserPermissionsResponse = {
+      permissions: sentinel.securitySettings.updateBrowserPermissions(
+        parsed.data,
+      ),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/settings/browser-permissions/reset", (c) => {
+    const body: BrowserPermissionsResponse = {
+      permissions: sentinel.securitySettings.resetBrowserPermissions(),
+    };
+    return c.json(body, 200);
+  });
+
+  app.get("/api/settings/permission-presets", (c) => {
+    const body: PermissionPresetsResponse = {
+      presets: sentinel.securitySettings.getPresets(),
+    };
+    return c.json(body, 200);
+  });
+
+  app.put("/api/settings/permission-presets", async (c) => {
+    const parsed = await readValidatedBody(
+      c,
+      permissionPresetsUpdateRequestSchema,
+    );
+    if (!parsed.ok) return parsed.response;
+    const body: PermissionPresetsResponse = {
+      presets: sentinel.securitySettings.updatePresets(parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/settings/permission-presets/reset", (c) => {
+    const body: PermissionPresetsResponse = {
+      presets: sentinel.securitySettings.resetPresets(),
+    };
+    return c.json(body, 200);
+  });
+
+  app.get("/api/settings/permissions-overview", (c) => {
+    const body: PermissionsOverviewResponse =
+      sentinel.securitySettings.getOverview();
+    return c.json(body, 200);
+  });
+
+  app.post("/api/settings/permissions/reset", (c) => {
+    const body: PermissionsResetResponse =
+      sentinel.securitySettings.resetDefaults();
     return c.json(body, 200);
   });
 
@@ -1926,6 +2659,61 @@ export function createControlPlane(
       permissions: connectors.getPermissions(),
     };
     return c.json(body, 200);
+  });
+
+  app.get("/api/connectors/gmail/inbox", async (c) => {
+    const status = connectors.getStatus(googleCallbackUri(c));
+    if (!status.connected) {
+      const body: GmailInboxResponse = {
+        connected: false,
+        accountEmail: status.accountEmail,
+        messages: [],
+      };
+      return c.json(body, 200);
+    }
+    const requested = Number(c.req.query("limit") ?? "10");
+    const maxResults =
+      Number.isInteger(requested) && requested > 0
+        ? Math.min(requested, 20)
+        : 10;
+    try {
+      const messages = await connectors.listGmailMessages({
+        query: "in:inbox",
+        maxResults,
+      });
+      const body: GmailInboxResponse = {
+        connected: true,
+        accountEmail: status.accountEmail,
+        messages: messages.map((message) => ({
+          id: message.id,
+          threadId: message.threadId,
+          sender: message.from ?? "",
+          subject: message.subject ?? "",
+          snippet: message.snippet ?? "",
+          date: message.date,
+        })),
+      };
+      return c.json(body, 200);
+    } catch (error) {
+      if (
+        error instanceof ConnectorError &&
+        (error.code === "GOOGLE_NOT_CONNECTED" ||
+          error.code === "GOOGLE_REAUTH_REQUIRED")
+      ) {
+        const body: GmailInboxResponse = {
+          connected: false,
+          accountEmail: status.accountEmail,
+          messages: [],
+        };
+        return c.json(body, 200);
+      }
+      return apiError(
+        c,
+        502,
+        "GMAIL_INBOX_FAILED",
+        error instanceof Error ? error.message : "Unable to load Gmail inbox",
+      );
+    }
   });
 
   app.put("/api/connectors/google/credentials", async (c) => {
@@ -2538,8 +3326,13 @@ export function createControlPlane(
     mcp,
     assistant,
     goals,
+    ideas,
     systemFiles,
     heartbeat,
+    feed,
+    searchSettings,
+    ownerSettings,
+    dataControls,
     close: () => {
       heartbeat.close();
       routines.close();

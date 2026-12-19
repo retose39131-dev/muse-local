@@ -19,13 +19,7 @@ const sideClasses: Record<NonNullable<TooltipProps["side"]>, string> = {
 /**
  * Pure hover/focus tooltip matching the live Muse frosted 28px pill.
  */
-export function Tooltip({
-  content,
-  side = "top",
-  children,
-  className,
-  testId,
-}: TooltipProps) {
+export function Tooltip({ content, side = "top", children, className, testId }: TooltipProps) {
   return (
     <span className={cn("group/tooltip relative inline-flex", className)}>
       {children}

@@ -1,9 +1,5 @@
 import { Select } from "../ui/select";
-import {
-  Brain,
-  RefreshCw,
-  Save,
-} from "lucide-react";
+import { Brain, RefreshCw, Save } from "lucide-react";
 import { useMemorySettings } from "../../hooks/use-memory-settings";
 import { AlertBanner } from "../ui/alert-banner";
 import { Skeleton } from "../ui/skeleton";
@@ -34,7 +30,7 @@ export function MemorySettingsPanel() {
 
   if (!settings) {
     return (
-      <section className="mt-10 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
+      <section className="mt-10 rounded-2xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-4 py-3 text-xs text-text-destructive">
         {notice?.text ?? t("Unable to load Memory settings.")}
       </section>
     );
@@ -47,10 +43,10 @@ export function MemorySettingsPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Brain className="size-4 text-zinc-400" />
+        <Brain className="size-4 text-text-tertiary" />
         <h2
           id="memory-settings-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
         >
           {t("Memory distillation & embeddings")}
         </h2>
@@ -63,12 +59,14 @@ export function MemorySettingsPanel() {
       ) : null}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+          <h3 className="text-[13.5px] font-semibold text-text-primary">
             {t("Automatic extraction")}
           </h3>
-          <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-            {t("After each completed Run, the memory-role model distills durable candidates in the background and dedupes them against existing entries.")}
+          <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+            {t(
+              "After each completed Run, the memory-role model distills durable candidates in the background and dedupes them against existing entries.",
+            )}
           </p>
           <div className="mt-3 flex items-center gap-2">
             <span
@@ -76,14 +74,14 @@ export function MemorySettingsPanel() {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 settings.autoExtract
-                  ? "border-emerald-200/70 bg-emerald-50/80 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                  : "border-zinc-200/80 bg-zinc-100/70 text-zinc-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-400",
+                  ? "border-transparent bg-status-success-tint text-text-success"
+                  : "border-fill-divider bg-fill-secondary text-text-secondary",
               )}
             >
               <span
                 className={cn(
                   "size-1.5 rounded-full",
-                  settings.autoExtract ? "bg-emerald-500" : "bg-zinc-400",
+                  settings.autoExtract ? "bg-text-success" : "bg-text-tertiary",
                 )}
               />
               {t(settings.autoExtract ? "Enabled" : "Disabled")}
@@ -106,12 +104,14 @@ export function MemorySettingsPanel() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
-          <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+          <h3 className="text-[13.5px] font-semibold text-text-primary">
             {t("Cloud embeddings (optional)")}
           </h3>
-          <p className="mt-1 text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-            {t("FTS5 full-text retrieval works out of the box. Add an embedding model that shares a configured provider key to enable hybrid FTS5 + vector ranking.")}
+          <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+            {t(
+              "FTS5 full-text retrieval works out of the box. Add an embedding model that shares a configured provider key to enable hybrid FTS5 + vector ranking.",
+            )}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
             <Select
@@ -120,7 +120,7 @@ export function MemorySettingsPanel() {
               value={provider}
               disabled={busy !== null}
               onChange={(event) => selectProvider(event.target.value)}
-              className="h-9 rounded-xl border border-zinc-200 bg-white px-2.5 text-[12.5px] dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+              className="h-9 rounded-xl border border-fill-divider bg-fill-primary px-2.5 text-[12.5px]"
             >
               <option value="">{t("Off (FTS5 only)")}</option>
               {embeddingProviders.map((id) => (
@@ -144,9 +144,7 @@ export function MemorySettingsPanel() {
               data-testid="memory-embedding-configured"
               className={cn(
                 "text-[11px]",
-                settings.embedding.configured
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-zinc-400 dark:text-zinc-500",
+                settings.embedding.configured ? "text-text-success" : "text-text-tertiary",
               )}
             >
               {settings.embedding.configured

@@ -1,8 +1,13 @@
-import type {
-  AuditSource,
-  PolicyDto,
-  PolicyEffect,
-  SentinelActionKind,
+import {
+  PROTECTED_SYSTEM_FILE_NAMES,
+  normalizeSystemFileName,
+  type BrowserPermissionKey,
+  type PolicyDto,
+  type PolicyEffect,
+  type SentinelActionKind,
+  type AuditSource,
+  SENSITIVE_WRITE_CATEGORIES,
+  type SensitiveWriteCategory,
 } from "@muse/shared";
 
 export type SentinelClientKind = "browser" | "script" | "unknown";
@@ -39,6 +44,12 @@ export interface NormalizedAction {
   httpMethod: string | null;
   access: "read" | "write";
   client: SentinelClientKind;
+  params: Record<string, unknown>;
+}
+
+export interface ActionRisk {
+  riskLevel: "normal" | "sensitive_write";
+  category: SensitiveWriteCategory | null;
 }
 
 function classifyConnectorAccess(actionName: string): "read" | "write" {
@@ -50,11 +61,41 @@ function classifyConnectorAccess(actionName: string): "read" | "write" {
     : "write";
 }
 
+function toolPathFromParams(params: Record<string, unknown>): string | null {
+  for (const key of ["path", "name", "file", "fileName"]) {
+    const value = params[key];
+    if (typeof value !== "string" || value.trim().length === 0) continue;
+    const trimmed = value.trim();
+    const systemFile = normalizeSystemFileName(trimmed);
+    if (systemFile) return systemFile;
+    return trimmed.replace(/\\/g, "/");
+  }
+  return null;
+}
+
+function hostFromParams(params: Record<string, unknown>): string | null {
+  const candidate = params.url;
+  if (typeof candidate !== "string" || candidate.trim().length === 0) {
+    return null;
+  }
+  try {
+    return new URL(candidate).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeAction(action: SentinelAction): NormalizedAction {
   const kind = action.kind;
   const target = action.target.trim();
   const method = action.method.trim();
-  const path = kind === "http" ? (action.path ?? null) : null;
+  const params = action.params ?? {};
+  const path =
+    kind === "http"
+      ? (action.path ?? null)
+      : kind === "tool"
+        ? (action.path ?? toolPathFromParams(params))
+        : null;
   const access =
     action.access ??
     (kind === "connector"
@@ -70,10 +111,11 @@ export function normalizeAction(action: SentinelAction): NormalizedAction {
     connector: kind === "connector" ? target.toLowerCase() : null,
     action:
       kind === "connector" || kind === "tool" ? method.toLowerCase() : null,
-    host: kind === "http" ? target.toLowerCase() : null,
+    host: kind === "http" ? target.toLowerCase() : hostFromParams(params),
     httpMethod: kind === "http" ? method.toUpperCase() : null,
     access,
     client: action.client ?? "unknown",
+    params,
   };
 }
 
@@ -98,6 +140,22 @@ function matchPath(rulePath: string, actionPath: string | null): boolean {
   return actionPath === pattern;
 }
 
+/**
+ * Tool rules must bind to an exact resource path. Wildcards are intentionally
+ * rejected so a remembered approval can never broaden into a protected file or
+ * cross-resource allow rule.
+ */
+function matchToolPath(rulePath: string, actionPath: string | null): boolean {
+  if (!actionPath) return false;
+  const pattern = rulePath.trim();
+  if (!pattern || pattern.includes("*")) return false;
+  const normalizedPattern =
+    normalizeSystemFileName(pattern) ?? pattern.replace(/\\/g, "/");
+  const normalizedAction =
+    normalizeSystemFileName(actionPath) ?? actionPath.replace(/\\/g, "/");
+  return normalizedAction === normalizedPattern;
+}
+
 function ruleMatches(rule: PolicyDto, action: NormalizedAction): boolean {
   if (!rule.enabled) return false;
   const connector = normalizeRuleField(rule.connector);
@@ -111,8 +169,14 @@ function ruleMatches(rule: PolicyDto, action: NormalizedAction): boolean {
   if (actionName && action.action !== actionName.toLowerCase()) return false;
   if (host && action.host !== host.toLowerCase()) return false;
   if (method && action.httpMethod !== method.toUpperCase()) return false;
-  if (path && !(action.kind === "http" && matchPath(path, action.path))) {
-    return false;
+  if (path) {
+    if (action.kind === "http") {
+      if (!matchPath(path, action.path)) return false;
+    } else if (action.kind === "tool") {
+      if (!matchToolPath(path, action.path)) return false;
+    } else {
+      return false;
+    }
   }
   return true;
 }
@@ -143,12 +207,111 @@ function compareRules(a: PolicyDto, b: PolicyDto): number {
   return a.id.localeCompare(b.id);
 }
 
+function systemFileNameFromParams(params: Record<string, unknown>): string {
+  for (const key of ["path", "name", "file", "fileName"]) {
+    const value = params[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      return normalizeSystemFileName(value) ?? value.trim();
+    }
+  }
+  return "";
+}
+
+const PROTECTED_SYSTEM_FILES = new Set<string>(PROTECTED_SYSTEM_FILE_NAMES);
+
+function classifyNormalizedRisk(action: NormalizedAction): ActionRisk {
+  const method = action.method.toLowerCase();
+  const target = action.target.toLowerCase();
+
+  if (
+    action.kind === "tool" &&
+    target === "browser" &&
+    method === "browser_fill_credential"
+  ) {
+    return { riskLevel: "sensitive_write", category: "credential_fill" };
+  }
+
+  if (action.kind === "tool" && target === "system_file" && action.access === "write") {
+    const file =
+      systemFileNameFromParams(action.params) ||
+      (action.path ? normalizeSystemFileName(action.path) ?? action.path : "");
+    if (PROTECTED_SYSTEM_FILES.has(file)) {
+      return { riskLevel: "sensitive_write", category: "protected_system_file" };
+    }
+  }
+
+  if (
+    /(^|_)(send_email|send_mail)(_|$)/.test(method) ||
+    (target.includes("gmail") && method === "send")
+  ) {
+    return { riskLevel: "sensitive_write", category: "email_send" };
+  }
+
+  if (
+    (action.kind === "http" && action.httpMethod === "DELETE") ||
+    /(^|_)(delete|remove|destroy|trash|purge)(_|$)/.test(method)
+  ) {
+    return { riskLevel: "sensitive_write", category: "destructive_delete" };
+  }
+
+  if (
+    /(^|_)(checkout|payment|purchase|pay|pay_now|submit_order|place_order)(_|$)/.test(
+      method,
+    ) ||
+    (method.includes("checkout") && (action.kind === "tool" || action.kind === "connector"))
+  ) {
+    return { riskLevel: "sensitive_write", category: "payment_submit" };
+  }
+
+  return { riskLevel: "normal", category: null };
+}
+
+export function classifyActionRisk(action: SentinelAction): ActionRisk {
+  return classifyNormalizedRisk(normalizeAction(action));
+}
+
+export function browserPermissionKeyForTool(
+  toolName: string,
+): BrowserPermissionKey | null {
+  const name = toolName.trim().toLowerCase();
+  if (name === "browser_fill_credential" || name === "browser_list_credentials") {
+    return name === "browser_fill_credential" ? "credentials" : "visit";
+  }
+  if (name === "browser_fill" || name === "browser_keyboard") return "form";
+  if (name === "browser_download") return "download";
+  if (name === "browser_upload") return "upload";
+  if (
+    name === "browser_navigate" ||
+    name === "browser_read" ||
+    name === "browser_screenshot" ||
+    name === "browser_thumbnail" ||
+    name === "browser_click" ||
+    name === "browser_scroll" ||
+    name === "browser_back" ||
+    name === "browser_tabs" ||
+    name === "browser_wait" ||
+    name === "browser_close_tab"
+  ) {
+    return "visit";
+  }
+  return null;
+}
+
 function defaultDecision(
   action: NormalizedAction,
   options: EvaluatePolicyOptions,
 ): PolicyDecision {
   switch (action.kind) {
     case "connector": {
+      if (options.connectorPreset === "always") {
+        return {
+          effect: "ask",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason: "Permission preset: Always ask before Connector actions",
+        };
+      }
       const connectorEffect =
         action.connector !== null
           ? options.connectorDefaultEffect?.(action.connector, action.access) ??
@@ -180,7 +343,25 @@ function defaultDecision(
         reason: "Default: Connector write actions require approval",
       };
     }
-    case "http":
+    case "http": {
+      if (options.networkPreset === "always") {
+        return {
+          effect: "ask",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason: "Permission preset: Always ask before network access",
+        };
+      }
+      if (action.params.operation === "web_search") {
+        return {
+          effect: "allow",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason: "Default: Built-in web search is allowed; domain policies still apply",
+        };
+      }
       if (action.httpMethod === "CONNECT") {
         if (action.client === "script") {
           return {
@@ -231,6 +412,7 @@ function defaultDecision(
         reason:
           "Default: Non-whitelisted outbound HTTP write requests require approval",
       };
+    }
     case "tool": {
       const target = action.target.toLowerCase();
       if (target === "sandbox") {
@@ -243,6 +425,19 @@ function defaultDecision(
         };
       }
       if (target === "browser") {
+        const permissionKey = browserPermissionKeyForTool(action.method);
+        const permissionEffect = permissionKey
+          ? options.browserPermission?.(permissionKey) ?? null
+          : null;
+        if (permissionEffect) {
+          return {
+            effect: permissionEffect,
+            source: "default",
+            policyId: null,
+            policyName: null,
+            reason: `Browser permission: ${permissionKey} is ${permissionEffect}`,
+          };
+        }
         return {
           effect: "allow",
           source: "default",
@@ -259,6 +454,57 @@ function defaultDecision(
           policyId: null,
           policyName: null,
           reason: "Default: Routine management tools are allowed",
+        };
+      }
+      if (
+        target === "thread" ||
+        target === "memory" ||
+        target === "goal" ||
+        target === "feed" ||
+        target === "idea" ||
+        target === "artifact"
+      ) {
+        return {
+          effect: "allow",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason: `Default: Built-in ${target} tools are allowed`,
+        };
+      }
+      if (target === "system_file") {
+        const method = action.method.toLowerCase();
+        if (
+          action.access === "read" ||
+          method.startsWith("read") ||
+          method.startsWith("list")
+        ) {
+          return {
+            effect: "allow",
+            source: "default",
+            policyId: null,
+            policyName: null,
+            reason: "Default: Reading System Files is allowed",
+          };
+        }
+        const file = systemFileNameFromParams(action.params);
+        if (PROTECTED_SYSTEM_FILES.has(file)) {
+          return {
+            effect: "ask",
+            source: "default",
+            policyId: null,
+            policyName: null,
+            reason: `Default: Modifying protected System File ${file} requires Owner approval`,
+          };
+        }
+        return {
+          effect: "allow",
+          source: "default",
+          policyId: null,
+          policyName: null,
+          reason: `Default: Updating ${
+            file || "System File"
+          } is allowed and audited`,
         };
       }
       if (action.access === "read") {
@@ -286,12 +532,17 @@ export interface EvaluatePolicyOptions {
     connector: string,
     access: "read" | "write",
   ) => PolicyEffect | null;
+  connectorPreset?: "partial" | "always";
+  networkPreset?: "partial" | "always";
+  browserPermission?: (key: BrowserPermissionKey) => PolicyEffect | null;
 }
 
 /**
  * Evaluates a Sentinel action against the ordered policy set.
- * Explicit Deny always beats explicit Allow/Ask; among Allow/Ask the most
- * specific rule wins; otherwise the layered system defaults apply.
+ * Explicit Deny always beats Allow/Ask; Sensitive Write actions always require
+ * approval and cannot be remembered; among Allow/Ask the most specific rule
+ * wins; otherwise the layered system defaults (including persisted browser
+ * permission matrix and permission presets) apply.
  */
 export function evaluatePolicy(
   action: SentinelAction,
@@ -314,6 +565,39 @@ export function evaluatePolicy(
     };
   }
 
+  const browserKey =
+    normalized.kind === "tool" && normalized.target.toLowerCase() === "browser"
+      ? browserPermissionKeyForTool(normalized.method)
+      : null;
+  const browserEffect =
+    browserKey && options.browserPermission
+      ? options.browserPermission(browserKey)
+      : null;
+  if (browserEffect === "deny") {
+    return {
+      effect: "deny",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: `Browser permission: ${browserKey} is deny`,
+    };
+  }
+
+  const risk = classifyNormalizedRisk(normalized);
+  if (
+    risk.riskLevel === "sensitive_write" &&
+    (risk.category === "credential_fill" ||
+      risk.category === "protected_system_file")
+  ) {
+    return {
+      effect: "ask",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: `Sensitive Write (${risk.category}) always requires Owner approval and cannot use Always allow`,
+    };
+  }
+
   const explicit = matching
     .filter((rule) => rule.effect === "allow" || rule.effect === "ask")
     .sort(compareRules)[0];
@@ -327,7 +611,21 @@ export function evaluatePolicy(
     };
   }
 
-  return defaultDecision(normalized, options);
+  const fallback = defaultDecision(normalized, options);
+  if (
+    risk.riskLevel === "sensitive_write" &&
+    fallback.effect === "allow" &&
+    !fallback.reason.startsWith("Connector permission:")
+  ) {
+    return {
+      effect: "ask",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: `Sensitive Write (${risk.category}) requires Owner approval and cannot use Always allow`,
+    };
+  }
+  return fallback;
 }
 
 export interface RememberRuleSpec {
@@ -364,13 +662,34 @@ export function deriveRememberRule(action: SentinelAction): RememberRuleSpec {
       path: normalized.path,
     };
   }
+  if (
+    normalized.target.toLowerCase() === "system_file" &&
+    normalized.access === "write"
+  ) {
+    const file = systemFileNameFromParams(normalized.params) || normalized.path;
+    if (!file) {
+      throw new Error("Protected System File approval must bind an exact path");
+    }
+    return {
+      name: `Remembered: ${normalized.target}:${normalized.action}:${file}`,
+      description:
+        "Auto-created when the Owner approved a path-bound System File change",
+      connector: null,
+      action: normalized.action,
+      host: null,
+      method: null,
+      path: file,
+    };
+  }
   return {
-    name: `Remembered: ${normalized.target}`,
+    name: `Remembered: ${normalized.target}:${normalized.action}${
+      normalized.path ? `:${normalized.path}` : ""
+    }`,
     description: "Auto-created when the Owner approved a tool action",
     connector: null,
     action: normalized.action,
-    host: null,
+    host: normalized.host,
     method: null,
-    path: null,
+    path: normalized.path,
   };
 }

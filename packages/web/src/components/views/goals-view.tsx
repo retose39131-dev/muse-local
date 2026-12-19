@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Briefcase,
   CircleCheck,
@@ -6,22 +7,27 @@ import {
   Laptop,
   MoreHorizontal,
   Palette,
-  Pencil,
-  Trash2,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { GoalCategory } from "@muse/shared";
+import type { GoalCategory, GoalDto } from "@muse/shared";
 import { GOAL_CATEGORIES } from "@muse/shared";
 import { emptyGoalForm, useGoals } from "../../hooks/use-goals";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, localeCode } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
+import {
+  FloatingMenu,
+  menuPositionFromTrigger,
+} from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
 import { GoalCategoryRow } from "../common/goal-category-row";
 import { GoalCreateDialog } from "../common/goal-create-dialog";
+import {
+  GoalQuickStartDialog,
+  type GoalQuickStartValues,
+} from "../common/goal-quick-start-dialog";
 import { GoalTrackingRow } from "../common/goal-tracking-row";
 import { WorkspaceHeader } from "../common/workspace-header";
-
 const CATEGORY_META: Record<GoalCategory, { label: string; icon: LucideIcon }> = {
   health: { label: "Health", icon: Heart },
   relationships: { label: "Relationships", icon: Users },
@@ -32,10 +38,31 @@ const CATEGORY_META: Record<GoalCategory, { label: string; icon: LucideIcon }> =
   other: { label: "Something else", icon: CircleCheck },
 };
 
+const EMPTY_QUICK_FORM: GoalQuickStartValues = {
+  title: "",
+  description: "",
+  checkInCron: "",
+};
+
+function formatCheckIn(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(localeCode(), {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function GoalsView({
   onSendPrompt,
+  focusGoalId,
+  onFocusGoalHandled,
 }: {
   onSendPrompt?: (prompt: string) => void;
+  focusGoalId?: string | null;
+  onFocusGoalHandled?: () => void;
 }) {
   const { t } = useI18n();
   const {
@@ -47,13 +74,49 @@ export function GoalsView({
     setForm,
     tracking,
     longGoals,
+    submitGoal,
     handleSubmit,
     toggleStatus,
+    togglePause,
     handleDelete,
     linkRoutine,
+    clearNotice,
   } = useGoals();
+  const [menu, setMenu] = useState<{
+    goal: GoalDto;
+    position: { x: number; y: number };
+  } | null>(null);
+  const [quickCategory, setQuickCategory] = useState<GoalCategory | null>(null);
+  const [quickForm, setQuickForm] =
+    useState<GoalQuickStartValues>(EMPTY_QUICK_FORM);
 
-  const renderGoal = (goal: (typeof tracking)[number]) => {
+  useEffect(() => {
+    if (!focusGoalId || loading) return;
+    const timer = window.setTimeout(() => {
+      const selector = `[data-testid="goal-item"][data-goal-id="${focusGoalId.replace(/"/g, '\\"')}"]`;
+      const element = document.querySelector<HTMLElement>(selector);
+      if (element && typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      onFocusGoalHandled?.();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusGoalId, loading, onFocusGoalHandled]);
+
+  const openEdit = (goal: GoalDto) => {
+    setForm({
+      id: goal.id,
+      title: goal.title,
+      description: goal.description ?? "",
+      kind: goal.kind,
+      category: goal.category,
+      checkInCron: goal.checkInCron ?? "",
+      routineId: goal.routineId ?? "",
+      createRoutine: false,
+    });
+  };
+
+  const renderGoal = (goal: GoalDto) => {
     const meta = CATEGORY_META[goal.category] ?? CATEGORY_META.other;
     const done = goal.status === "completed";
     const linkedRoutine = routines.find(
@@ -93,51 +156,31 @@ export function GoalsView({
               </span>
             ) : null}
             {goal.checkInCron ? <span>{goal.checkInCron}</span> : null}
+            {goal.progress > 0 ? (
+              <span>{t("Progress {progress}%", { progress: goal.progress })}</span>
+            ) : null}
+            {goal.lastCheckInAt ? (
+              <span>
+                {t("Last check-in {time}", {
+                  time: formatCheckIn(goal.lastCheckInAt),
+                })}
+              </span>
+            ) : null}
           </>
         }
         actions={
-          <>
-            {!goal.routineId && !done ? (
-              <button
-                type="button"
-                data-testid="goal-link-routine"
-                title={t("Create tracking Routine")}
-                aria-label={t("Create tracking Routine")}
-                disabled={busyId === goal.id}
-                onClick={() => void linkRoutine(goal)}
-                className="inline-flex h-8 items-center rounded-full px-2.5 text-footnote-medium text-accent transition-colors duration-150 hover:bg-fill-secondary-elevated"
-              >
-                {t("Track")}
-              </button>
-            ) : null}
-            <IconButton
-              icon={Pencil}
-              label={t("Edit goal")}
-              size={32}
-              testId="goal-edit"
-              onClick={() => {
-                setForm({
-                  id: goal.id,
-                  title: goal.title,
-                  description: goal.description ?? "",
-                  kind: goal.kind,
-                  category: goal.category,
-                  checkInCron: goal.checkInCron ?? "",
-                  routineId: goal.routineId ?? "",
-                  createRoutine: false,
-                });
-              }}
-            />
-            <IconButton
-              icon={Trash2}
-              label={t("Delete goal")}
-              size={32}
-              testId="goal-delete"
-              disabled={busyId === goal.id}
-              onClick={() => void handleDelete(goal)}
-              className="hover:text-text-destructive"
-            />
-          </>
+          <IconButton
+            icon={MoreHorizontal}
+            label={t("More options")}
+            size={32}
+            testId="goal-more"
+            onClick={(event) => {
+              setMenu({
+                goal,
+                position: menuPositionFromTrigger(event.currentTarget),
+              });
+            }}
+          />
         }
       />
     );
@@ -146,7 +189,7 @@ export function GoalsView({
   return (
     <div
       data-testid="goals-view"
-      className="mx-auto w-full max-w-[848px] px-6 pb-28 pt-10 sm:pt-11"
+      className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-10 sm:pt-11"
     >
       <WorkspaceHeader
         title={t("Goals")}
@@ -225,7 +268,11 @@ export function GoalsView({
                     category={category}
                     label={t(meta.label)}
                     icon={meta.icon}
-                    onClick={() => setForm(emptyGoalForm("goal", category))}
+                    onClick={() => {
+                      clearNotice();
+                      setQuickForm(EMPTY_QUICK_FORM);
+                      setQuickCategory(category);
+                    }}
                   />
                 );
               })}
@@ -247,7 +294,7 @@ export function GoalsView({
           label: t(CATEGORY_META[category].label),
         }))}
         labels={{
-          title: t(form?.id ? "Edit goal" : "创建目标"),
+          title: t(form?.id ? "Edit goal" : "Create a goal"),
           close: t("Close"),
           goalTitle: t("Goal title"),
           goalTitlePlaceholder: t("e.g. Weekly family meal planning"),
@@ -267,7 +314,123 @@ export function GoalsView({
           cancel: t("Cancel"),
         }}
       />
+
+      <GoalQuickStartDialog
+        open={quickCategory !== null}
+        title={
+          quickCategory
+            ? t("Create {category} goal", {
+                category: t(CATEGORY_META[quickCategory].label),
+              })
+            : t("Create a goal")
+        }
+        values={quickForm}
+        onChange={setQuickForm}
+        busy={busyId !== null}
+        error={notice?.kind === "error" ? notice.text : null}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!quickCategory) return;
+          const category = quickCategory;
+          void (async () => {
+            const saved = await submitGoal({
+              id: null,
+              title: quickForm.title,
+              description: quickForm.description,
+              kind: "goal",
+              category,
+              checkInCron: quickForm.checkInCron,
+              routineId: "",
+              createRoutine: false,
+            });
+            if (saved) {
+              setQuickCategory(null);
+              setQuickForm(EMPTY_QUICK_FORM);
+              if (onSendPrompt) {
+                onSendPrompt(
+                  t("Help me make progress on my goal: {title}", {
+                    title: saved.title,
+                  }),
+                );
+              }
+            }
+          })();
+        }}
+        onCancel={() => {
+          setQuickCategory(null);
+          setQuickForm(EMPTY_QUICK_FORM);
+        }}
+        labels={{
+          close: t("Close"),
+          prompt: t("Tell me what you want to achieve and I'll start right away."),
+          goalTitle: t("Goal title"),
+          goalTitlePlaceholder: t("e.g. Weekly family meal planning"),
+          description: t("Description"),
+          descriptionPlaceholder: t(
+            "Tell me what you're after and I'll build a plan that evolves with you.",
+          ),
+          checkInCron: t("Check-in cron"),
+          checkInCronPlaceholder: "0 9 * * 1",
+          advanced: t("Advanced plan & Cron"),
+          advancedHide: t("Hide advanced plan & Cron"),
+          start: t("立即开始"),
+          cancel: t("Cancel"),
+        }}
+      />
+
+      <FloatingMenu
+        position={menu?.position ?? null}
+        onClose={() => setMenu(null)}
+        items={
+          menu
+            ? [
+                {
+                  id: "edit",
+                  label: t("Edit goal"),
+                  testId: "goal-menu-edit",
+                },
+                ...(menu.goal.status !== "completed"
+                  ? [
+                      {
+                        id: "pause",
+                        label: t(
+                          menu.goal.status === "paused"
+                            ? "Resume goal"
+                            : "Pause goal",
+                        ),
+                        testId: "goal-menu-pause",
+                      },
+                    ]
+                  : []),
+                ...(!menu.goal.routineId &&
+                menu.goal.status !== "completed"
+                  ? [
+                      {
+                        id: "track",
+                        label: t("Create tracking Routine"),
+                        testId: "goal-menu-track",
+                      },
+                    ]
+                  : []),
+                {
+                  id: "delete",
+                  label: t("Delete goal"),
+                  danger: true,
+                  testId: "goal-menu-delete",
+                },
+              ]
+            : []
+        }
+        onSelect={(id) => {
+          if (!menu) return;
+          const goal = menu.goal;
+          setMenu(null);
+          if (id === "edit") openEdit(goal);
+          else if (id === "pause") void togglePause(goal);
+          else if (id === "track") void linkRoutine(goal);
+          else if (id === "delete") void handleDelete(goal);
+        }}
+      />
     </div>
   );
 }
-

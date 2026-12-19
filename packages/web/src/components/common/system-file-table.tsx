@@ -1,7 +1,8 @@
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
+import { Button } from "../ui/button";
 import { SystemFileRow } from "./system-file-row";
 import { IconButton } from "../ui/icon-button";
 
@@ -15,6 +16,7 @@ interface SystemFileTableProps {
   onContextMenu: (event: React.MouseEvent, entry: SystemFileEntryDto) => void;
   onUp: () => void;
   onRefresh: () => void;
+  onCreate?: () => void;
 }
 
 export function SystemFileTable({
@@ -27,6 +29,7 @@ export function SystemFileTable({
   onContextMenu,
   onUp,
   onRefresh,
+  onCreate,
 }: SystemFileTableProps) {
   const { t } = useI18n();
   return (
@@ -48,15 +51,28 @@ export function SystemFileTable({
             /{folderPath}
           </span>
         ) : null}
-        <IconButton
-          icon={RefreshCw}
-          label={t("Refresh")}
-          size={36}
-          variant="plain"
-          testId="system-files-refresh"
-          onClick={onRefresh}
-          className="ml-auto"
-        />
+        <div className="ml-auto flex items-center gap-1.5">
+          {onCreate ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="system-files-create"
+              onClick={onCreate}
+            >
+              <Plus data-icon="inline-start" />
+              {t("New file")}
+            </Button>
+          ) : null}
+          <IconButton
+            icon={RefreshCw}
+            label={t("Refresh")}
+            size={36}
+            variant="plain"
+            testId="system-files-refresh"
+            onClick={onRefresh}
+          />
+        </div>
       </div>
 
       {error ? (

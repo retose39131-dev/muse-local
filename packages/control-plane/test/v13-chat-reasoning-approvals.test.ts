@@ -44,6 +44,32 @@ import {
 } from "./sentinel-helpers.js";
 import { connectRealtime, type RealtimeTestClient } from "./ws-helpers.js";
 
+function createGmailDraftTool(recorder: {
+  calls: Array<Record<string, unknown>>;
+}): AgentTool {
+  return {
+    name: "gmail_create_draft",
+    description: "Save a Gmail draft",
+    paramsSchema: z.object({
+      to: z.string().min(1),
+      subject: z.string().min(1),
+      body: z.string().min(1),
+    }),
+    buildAction(params) {
+      return {
+        kind: "connector",
+        target: "gmail",
+        method: "create_draft",
+        params,
+      };
+    },
+    async execute(params) {
+      recorder.calls.push(params);
+      return { saved: true, to: params.to };
+    },
+  };
+}
+
 function createDemoTool(recorder: { calls: Array<Record<string, unknown>> }): AgentTool {
   return {
     name: "demo_tool",
@@ -92,7 +118,12 @@ async function createHarness(
     sandboxUrl: null,
     clock: clock.clock,
     llmGateway: gateway,
-    tools: options.tools ?? [createGmailTool(email), createDemoTool(demo)],
+    tools:
+      options.tools ?? [
+        createGmailTool(email),
+        createGmailDraftTool(email),
+        createDemoTool(demo),
+      ],
     approvalSweepIntervalMs: 0,
     routineSweepIntervalMs: 0,
     heartbeatSweepIntervalMs: 0,
@@ -456,7 +487,7 @@ describe("Ticket 20 Side Chat auto-title, reasoning detail and approval history"
     harness = await createHarness(temp);
     const call = {
       id: "call-gmail-v13",
-      name: "gmail_send_email",
+      name: "gmail_create_draft",
       arguments: {
         to: "friend@example.com",
         subject: "Weekend plan",
@@ -478,7 +509,7 @@ describe("Ticket 20 Side Chat auto-title, reasoning detail and approval history"
       status: "pending",
       decisionKind: "pending",
       iconKind: "gmail",
-      humanTitle: "用 Gmail 发送邮件",
+      humanTitle: "在 Gmail 中保存草稿",
       policyId: null,
       policyRevoked: false,
     });

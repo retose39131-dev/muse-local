@@ -1,17 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, lte } from "drizzle-orm";
 import {
+  DEFAULT_OWNER_TIMEZONE,
   DEFAULT_ROUTINE_FAILURE_THRESHOLD,
   ROUTINE_PAUSE_REASONS,
+  ROUTINE_SCHEDULE_TYPES,
+  isValidIanaTimeZone,
+  resolveLocalDateTimeInTimeZone,
   type RoutineCreateRequest,
   type RoutineDto,
   type RoutinePauseReason,
   type RoutineRunResponse,
+  type RoutineScheduleType,
   type RoutineUpdateRequest,
 } from "@muse/shared";
 import type { ChatOrchestrator, RunTerminalEvent } from "../chat/orchestrator.js";
 import type { MuseDatabase } from "../db/client.js";
-import { routines, threads } from "../db/schema.js";
+import { routines, runs, threads } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
@@ -27,6 +32,7 @@ export interface RoutineServiceOptions {
   orchestrator: ChatOrchestrator;
   realtime: RealtimeHub;
   notifications: NotificationService;
+  getOwnerTimezone?: () => string;
   sweepIntervalMs?: number;
 }
 
@@ -37,11 +43,63 @@ function isPauseReason(value: string | null): value is RoutinePauseReason {
   );
 }
 
+function normalizeScheduleType(value: string | null): RoutineScheduleType {
+  return value !== null &&
+    (ROUTINE_SCHEDULE_TYPES as readonly string[]).includes(value)
+    ? (value as RoutineScheduleType)
+    : "cron";
+}
+
+function parseRunAt(raw: string, timeZone: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "runAt timestamp is required for one-shot Reminders",
+    );
+  }
+  const hasExplicitZone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  if (!hasExplicitZone) {
+    const local = resolveLocalDateTimeInTimeZone(trimmed, timeZone);
+    if (!local) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        `runAt must be a valid ISO 8601 timestamp or local datetime in ${timeZone}`,
+      );
+    }
+    return local.getTime();
+  }
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "runAt must be a valid ISO 8601 timestamp",
+    );
+  }
+  return parsed;
+}
+
+function validateTimezone(timezone: string | null): void {
+  if (timezone !== null && !isValidIanaTimeZone(timezone)) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      `Invalid IANA timezone: ${timezone}`,
+    );
+  }
+}
+
 function toDto(row: RoutineRow): RoutineDto {
   return {
     id: row.id,
     name: row.name,
-    cronExpression: row.cronExpression,
+    scheduleType: normalizeScheduleType(row.scheduleType),
+    cronExpression: row.cronExpression?.trim() || null,
+    runAt: row.runAt !== null ? new Date(row.runAt).toISOString() : null,
+    timezone: row.timezone,
     instruction: row.instruction,
     threadId: row.threadId,
     enabled: row.enabled,
@@ -55,30 +113,15 @@ function toDto(row: RoutineRow): RoutineDto {
       row.lastRunAt !== null ? new Date(row.lastRunAt).toISOString() : null,
     lastStatus: row.lastStatus,
     lastError: row.lastError,
-    nextRunAt: new Date(row.nextRunAt).toISOString(),
+    nextRunAt:
+      row.nextRunAt !== null ? new Date(row.nextRunAt).toISOString() : null,
+    completedAt:
+      row.completedAt !== null
+        ? new Date(row.completedAt).toISOString()
+        : null,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
-}
-
-function computeNextRun(cronExpression: string, after: Date): number {
-  try {
-    const next = nextCronOccurrence(cronExpression, after);
-    if (!next) {
-      throw new AppError(
-        400,
-        "INVALID_CRON",
-        "Cron expression never matches a calendar date",
-      );
-    }
-    return next.getTime();
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error instanceof CronExpressionError) {
-      throw new AppError(400, "INVALID_CRON", error.message);
-    }
-    throw error;
-  }
 }
 
 function normalizePauseReason(
@@ -91,7 +134,9 @@ function normalizePauseReason(
 /**
  * Clock-driven Routine scheduler. It owns Routine CRUD and reads/writes only
  * persistent SQLite state, so a Control Plane restart recovers enabled
- * schedules without replaying stale triggers.
+ * schedules without replaying stale triggers. Cron slots are evaluated in the
+ * Routine timezone (falling back to the Owner's configured IANA timezone);
+ * one-shot Reminders store an absolute runAt and complete after one trigger.
  */
 export class RoutineService {
   private readonly db: MuseDatabase;
@@ -100,6 +145,7 @@ export class RoutineService {
   private readonly orchestrator: ChatOrchestrator;
   private readonly realtime: RealtimeHub;
   private readonly notifications: NotificationService;
+  private readonly getOwnerTimezone: () => string;
   private readonly timer: ReturnType<typeof setInterval> | null;
   private readonly unsubscribe: () => void;
   private closed = false;
@@ -111,6 +157,8 @@ export class RoutineService {
     this.orchestrator = options.orchestrator;
     this.realtime = options.realtime;
     this.notifications = options.notifications;
+    this.getOwnerTimezone =
+      options.getOwnerTimezone ?? (() => DEFAULT_OWNER_TIMEZONE);
     this.recoverEnabledSchedules();
     this.unsubscribe = this.orchestrator.registerRunTerminalListener((event) => {
       this.handleRunTerminal(event);
@@ -128,6 +176,34 @@ export class RoutineService {
 
   private nowMs(): number {
     return this.clock().getTime();
+  }
+
+  private effectiveTimezone(row: Pick<RoutineRow, "timezone">): string {
+    return row.timezone ?? this.getOwnerTimezone() ?? DEFAULT_OWNER_TIMEZONE;
+  }
+
+  private computeNextRun(
+    cronExpression: string,
+    after: Date,
+    timezone: string,
+  ): number {
+    try {
+      const next = nextCronOccurrence(cronExpression, after, timezone);
+      if (!next) {
+        throw new AppError(
+          400,
+          "INVALID_CRON",
+          "Cron expression never matches a calendar date",
+        );
+      }
+      return next.getTime();
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if (error instanceof CronExpressionError) {
+        throw new AppError(400, "INVALID_CRON", error.message);
+      }
+      throw error;
+    }
   }
 
   private broadcastUpdated(row: RoutineRow): RoutineDto {
@@ -164,9 +240,25 @@ export class RoutineService {
     }
   }
 
+  private disableInvalid(row: RoutineRow, nowMs: number, message: string): void {
+    this.db
+      .update(routines)
+      .set({
+        enabled: false,
+        pausedReason: "owner",
+        lastStatus: "failed",
+        lastError: message,
+        updatedAt: nowMs,
+      })
+      .where(eq(routines.id, row.id))
+      .run();
+  }
+
   /**
-   * On startup, move any overdue nextRunAt into the future without firing the
-   * missed trigger. Future schedules are preserved untouched.
+   * On startup, move any overdue Cron nextRunAt into the future without firing
+   * the missed trigger. Enabled one-shot Reminders keep their absolute runAt
+   * (firing immediately if they became due while the Control Plane was down)
+   * while already completed reminders stay disabled.
    */
   private recoverEnabledSchedules(): void {
     const now = this.clock();
@@ -177,43 +269,85 @@ export class RoutineService {
       .where(eq(routines.enabled, true))
       .all();
     for (const row of enabled) {
-      let nextRunAt: number;
-      try {
-        nextRunAt = computeNextRun(row.cronExpression, now);
-      } catch {
-        this.db
-          .update(routines)
-          .set({
-            enabled: false,
-            pausedReason: "owner",
-            lastStatus: "failed",
-            lastError: "Invalid stored Cron expression",
-            updatedAt: nowMs,
-          })
-          .where(eq(routines.id, row.id))
-          .run();
+      const scheduleType = normalizeScheduleType(row.scheduleType);
+      if (scheduleType === "once") {
+        if (row.completedAt !== null || row.runAt === null) {
+          this.db
+            .update(routines)
+            .set({
+              enabled: false,
+              completedAt: row.completedAt ?? nowMs,
+              nextRunAt: null,
+              updatedAt: nowMs,
+            })
+            .where(eq(routines.id, row.id))
+            .run();
+          continue;
+        }
+        if (row.nextRunAt !== row.runAt) {
+          this.db
+            .update(routines)
+            .set({ nextRunAt: row.runAt, updatedAt: nowMs })
+            .where(eq(routines.id, row.id))
+            .run();
+        }
         continue;
       }
-      if (row.nextRunAt < nowMs) {
+      if (!row.cronExpression) {
+        this.disableInvalid(row, nowMs, "Missing stored Cron expression");
+        continue;
+      }
+      let nextRunAt: number;
+      try {
+        nextRunAt = this.computeNextRun(
+          row.cronExpression,
+          now,
+          this.effectiveTimezone(row),
+        );
+      } catch {
+        this.disableInvalid(row, nowMs, "Invalid stored Cron expression");
+        continue;
+      }
+      if (row.nextRunAt === null || row.nextRunAt < nowMs) {
         this.db
           .update(routines)
           .set({ nextRunAt, updatedAt: nowMs })
           .where(eq(routines.id, row.id))
           .run();
-      } else {
-        // Even when not overdue, recompute only if the stored timestamp is not
-        // a valid future slot for the cron expression (for example after a
-        // manual database edit).
-        const parsed = new Date(row.nextRunAt);
-        if (Number.isNaN(parsed.getTime()) || row.nextRunAt < nowMs) {
-          this.db
-            .update(routines)
-            .set({ nextRunAt, updatedAt: nowMs })
-            .where(eq(routines.id, row.id))
-            .run();
-        }
       }
     }
+  }
+
+  /** Recompute future Cron slots after the Owner timezone setting changes. */
+  rescheduleAll(): RoutineDto[] {
+    const now = this.clock();
+    const nowMs = now.getTime();
+    const rows = this.db.select().from(routines).all();
+    const updated: RoutineDto[] = [];
+    for (const row of rows) {
+      if (normalizeScheduleType(row.scheduleType) !== "cron") continue;
+      if (!row.cronExpression) continue;
+      let nextRunAt: number;
+      try {
+        nextRunAt = this.computeNextRun(
+          row.cronExpression,
+          now,
+          this.effectiveTimezone(row),
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.disableInvalid(row, nowMs, message);
+        updated.push(this.broadcastUpdated(this.requireRow(row.id)));
+        continue;
+      }
+      this.db
+        .update(routines)
+        .set({ nextRunAt, updatedAt: nowMs })
+        .where(eq(routines.id, row.id))
+        .run();
+      updated.push(this.broadcastUpdated(this.requireRow(row.id)));
+    }
+    return updated;
   }
 
   list(): RoutineDto[] {
@@ -235,15 +369,41 @@ export class RoutineService {
     if (!instruction) {
       throw new AppError(400, "VALIDATION_ERROR", "Routine instruction is required");
     }
-    const cronExpression = (input.cronExpression ?? input.schedule ?? "").trim();
-    if (!cronExpression) {
-      throw new AppError(400, "VALIDATION_ERROR", "Cron expression is required");
-    }
+    const scheduleType: RoutineScheduleType =
+      input.scheduleType ?? (input.runAt !== undefined ? "once" : "cron");
+    const timezone = input.timezone?.trim() || null;
+    validateTimezone(timezone);
     const threadId = (input.threadId ?? input.targetThreadId)?.trim() || "main";
     this.ensureThreadExists(threadId);
     const now = this.clock();
     const nowMs = now.getTime();
-    const nextRunAt = computeNextRun(cronExpression, now);
+    const effectiveTimezone = timezone ?? this.getOwnerTimezone() ?? DEFAULT_OWNER_TIMEZONE;
+
+    let cronExpression: string | null = null;
+    let runAt: number | null = null;
+    let nextRunAt: number;
+    if (scheduleType === "once") {
+      if (input.runAt === undefined) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "runAt timestamp is required for one-shot Reminders",
+        );
+      }
+      runAt = parseRunAt(input.runAt, effectiveTimezone);
+      nextRunAt = runAt;
+    } else {
+      cronExpression = (input.cronExpression ?? input.schedule ?? "").trim();
+      if (!cronExpression) {
+        throw new AppError(400, "VALIDATION_ERROR", "Cron expression is required");
+      }
+      nextRunAt = this.computeNextRun(
+        cronExpression,
+        now,
+        effectiveTimezone,
+      );
+    }
+
     const enabled = input.enabled ?? true;
     const failureThreshold =
       input.failureThreshold ??
@@ -252,7 +412,10 @@ export class RoutineService {
     const row: RoutineRow = {
       id: randomUUID(),
       name: input.name.trim(),
+      scheduleType,
       cronExpression,
+      runAt,
+      timezone,
       instruction,
       threadId,
       enabled,
@@ -264,6 +427,7 @@ export class RoutineService {
       lastStatus: null,
       lastError: null,
       nextRunAt,
+      completedAt: null,
       createdAt: nowMs,
       updatedAt: nowMs,
     };
@@ -289,47 +453,142 @@ export class RoutineService {
     if (!nextInstruction) {
       throw new AppError(400, "VALIDATION_ERROR", "Routine instruction is required");
     }
-    const nextCron =
-      (input.cronExpression ?? input.schedule)?.trim() ?? existing.cronExpression;
-    const cronChanged = nextCron !== existing.cronExpression;
-    const nextFailureThreshold =
-      input.failureThreshold ??
-      input.maxConsecutiveFailures ??
-      existing.failureThreshold;
+    const nextTimezone =
+      input.timezone !== undefined
+        ? input.timezone?.trim() || null
+        : existing.timezone;
+    validateTimezone(nextTimezone);
+
+    const existingType = normalizeScheduleType(existing.scheduleType);
+    const nextType: RoutineScheduleType =
+      input.scheduleType !== undefined
+        ? input.scheduleType
+        : input.runAt !== undefined
+          ? "once"
+          : input.cronExpression !== undefined || input.schedule !== undefined
+            ? "cron"
+            : existingType;
+
+    const effectiveTimezone =
+      nextTimezone ?? this.getOwnerTimezone() ?? DEFAULT_OWNER_TIMEZONE;
+    let nextCron: string | null = existing.cronExpression;
+    let nextRunAtValue: number | null = existing.runAt;
+    if (nextType === "once") {
+      nextCron = null;
+      if (input.runAt !== undefined) {
+        if (input.runAt === null) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "runAt timestamp is required for one-shot Reminders",
+          );
+        }
+        nextRunAtValue = parseRunAt(input.runAt, effectiveTimezone);
+      }
+      if (nextRunAtValue === null) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "runAt timestamp is required for one-shot Reminders",
+        );
+      }
+    } else {
+      nextRunAtValue = null;
+      if (input.cronExpression !== undefined || input.schedule !== undefined) {
+        nextCron = (input.cronExpression ?? input.schedule ?? "").trim();
+      }
+      if (!nextCron) {
+        throw new AppError(400, "VALIDATION_ERROR", "Cron expression is required");
+      }
+      // Validate even when the Routine is currently paused.
+      this.computeNextRun(nextCron, now, effectiveTimezone);
+    }
+
+    const scheduleChanged =
+      nextType !== existingType ||
+      (nextType === "once"
+        ? nextRunAtValue !== existing.runAt
+        : nextCron !== existing.cronExpression);
+    const timezoneChanged = nextTimezone !== existing.timezone;
+    const rescheduledOneShot =
+      nextType === "once" &&
+      (existingType !== "once" || nextRunAtValue !== existing.runAt);
+
+    const nextCompletedAt =
+      nextType === "once"
+        ? rescheduledOneShot
+          ? null
+          : existing.completedAt
+        : null;
+
     let enabled = input.enabled ?? existing.enabled;
     let pausedReason = existing.pausedReason;
     let consecutiveFailures = existing.consecutiveFailures;
-    let nextRunAt = existing.nextRunAt;
+
+    const reschedulingCompleted =
+      existing.completedAt !== null &&
+      (rescheduledOneShot || nextType === "cron");
+    if (reschedulingCompleted && input.enabled === undefined) {
+      enabled = true;
+      pausedReason = null;
+      consecutiveFailures = 0;
+    }
+
+    let nextRunAt: number | null;
+    if (nextType === "once") {
+      if (nextCompletedAt !== null) {
+        if (input.enabled === true) {
+          throw new AppError(
+            400,
+            "REMINDER_COMPLETED",
+            "Completed Reminders must set a new runAt before re-enabling",
+          );
+        }
+        enabled = false;
+        nextRunAt = null;
+      } else {
+        nextRunAt = nextRunAtValue;
+      }
+    } else if (
+      scheduleChanged ||
+      timezoneChanged ||
+      existing.enabled === false ||
+      existing.nextRunAt === null ||
+      existing.nextRunAt <= nowMs
+    ) {
+      nextRunAt = this.computeNextRun(nextCron!, now, effectiveTimezone);
+    } else {
+      nextRunAt = existing.nextRunAt;
+    }
 
     if (!enabled) {
       if (input.enabled === false && existing.enabled) {
         pausedReason = "owner";
       }
-    } else {
-      if (existing.enabled === false || input.enabled === true) {
-        pausedReason = null;
-        consecutiveFailures = 0;
-      }
-      if (cronChanged || existing.enabled === false || nextRunAt <= nowMs) {
-        nextRunAt = computeNextRun(nextCron, now);
-      }
+    } else if (existing.enabled === false || input.enabled === true) {
+      pausedReason = null;
+      consecutiveFailures = 0;
     }
-    if (cronChanged) {
-      // Validate even when the Routine is currently paused.
-      computeNextRun(nextCron, now);
-    }
+
     this.db
       .update(routines)
       .set({
         name: input.name?.trim() ?? existing.name,
+        scheduleType: nextType,
         cronExpression: nextCron,
+        runAt: nextRunAtValue,
+        timezone: nextTimezone,
         instruction: nextInstruction,
         threadId,
         enabled,
         consecutiveFailures,
-        failureThreshold: nextFailureThreshold,
+        failureThreshold:
+          input.failureThreshold ??
+          input.maxConsecutiveFailures ??
+          existing.failureThreshold,
         pausedReason,
         nextRunAt,
+        completedAt: nextCompletedAt,
         updatedAt: nowMs,
       })
       .where(eq(routines.id, id))
@@ -339,6 +598,11 @@ export class RoutineService {
 
   delete(id: string): void {
     this.requireRow(id);
+    this.db
+      .update(runs)
+      .set({ routineId: null })
+      .where(eq(runs.routineId, id))
+      .run();
     this.db.delete(routines).where(eq(routines.id, id)).run();
     this.realtime.broadcast({ type: "routine.deleted", routineId: id });
   }
@@ -347,7 +611,33 @@ export class RoutineService {
     const existing = this.requireRow(id);
     const now = this.clock();
     const nowMs = now.getTime();
-    const nextRunAt = computeNextRun(existing.cronExpression, now);
+    let nextRunAt: number;
+    if (normalizeScheduleType(existing.scheduleType) === "once") {
+      if (existing.completedAt !== null) {
+        throw new AppError(
+          400,
+          "REMINDER_COMPLETED",
+          "Completed Reminders must set a new runAt before re-enabling",
+        );
+      }
+      if (existing.runAt === null) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "runAt timestamp is required for one-shot Reminders",
+        );
+      }
+      nextRunAt = existing.runAt;
+    } else {
+      if (!existing.cronExpression) {
+        throw new AppError(400, "VALIDATION_ERROR", "Cron expression is required");
+      }
+      nextRunAt = this.computeNextRun(
+        existing.cronExpression,
+        now,
+        this.effectiveTimezone(existing),
+      );
+    }
     this.db
       .update(routines)
       .set({
@@ -383,11 +673,11 @@ export class RoutineService {
 
   /**
    * Immediately creates a traceable Run for a Routine without moving its
-   * recurring schedule.
+   * recurring schedule or completing a one-shot Reminder.
    */
   runNow(id: string): RoutineRunResponse {
     const row = this.requireRow(id);
-    const run = this.triggerRoutine(row, false);
+    const run = this.triggerRoutine(row);
     return {
       routine: toDto(this.requireRow(id)),
       runId: run.id,
@@ -396,7 +686,6 @@ export class RoutineService {
 
   private triggerRoutine(
     row: RoutineRow,
-    scheduled: boolean,
   ): { id: string; threadId: string } {
     const nowMs = this.nowMs();
     let run: { id: string; threadId: string };
@@ -423,9 +712,6 @@ export class RoutineService {
       })
       .where(eq(routines.id, row.id))
       .run();
-    if (scheduled) {
-      // Keep nextRunAt already advanced by the scheduler tick.
-    }
     this.broadcastUpdated(this.requireRow(row.id));
     return run;
   }
@@ -447,28 +733,57 @@ export class RoutineService {
     for (const row of due) {
       if (this.closed) break;
       const fresh = this.getRow(row.id);
-      if (!fresh || !fresh.enabled || fresh.nextRunAt > nowMs) continue;
-      let nextRunAt: number;
-      try {
-        nextRunAt = computeNextRun(fresh.cronExpression, now);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+      if (
+        !fresh ||
+        !fresh.enabled ||
+        fresh.nextRunAt === null ||
+        fresh.nextRunAt > nowMs
+      ) {
+        continue;
+      }
+      if (normalizeScheduleType(fresh.scheduleType) === "once") {
+        // One-shot Reminders complete atomically when they fire so they can
+        // never trigger twice, even if the Run fails or the server restarts.
         this.db
           .update(routines)
           .set({
             enabled: false,
-            pausedReason: "owner",
-            lastStatus: "failed",
-            lastError: message,
+            completedAt: nowMs,
+            nextRunAt: null,
             updatedAt: nowMs,
           })
           .where(eq(routines.id, fresh.id))
           .run();
+        try {
+          this.triggerRoutine(this.requireRow(fresh.id));
+          triggered.push(toDto(this.requireRow(fresh.id)));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.notifyPaused(
+            this.requireRow(fresh.id),
+            `One-shot Reminder failed to start: ${message}`,
+          );
+        }
+        continue;
+      }
+      if (!fresh.cronExpression) {
+        this.disableInvalid(fresh, nowMs, "Missing stored Cron expression");
         this.broadcastUpdated(this.requireRow(fresh.id));
-        this.notifyPaused(
-          this.requireRow(fresh.id),
-          "Invalid Cron expression",
+        this.notifyPaused(this.requireRow(fresh.id), "Invalid Cron expression");
+        continue;
+      }
+      let nextRunAt: number;
+      try {
+        nextRunAt = this.computeNextRun(
+          fresh.cronExpression,
+          now,
+          this.effectiveTimezone(fresh),
         );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.disableInvalid(fresh, nowMs, message);
+        this.broadcastUpdated(this.requireRow(fresh.id));
+        this.notifyPaused(this.requireRow(fresh.id), "Invalid Cron expression");
         continue;
       }
       this.db
@@ -477,7 +792,7 @@ export class RoutineService {
         .where(eq(routines.id, fresh.id))
         .run();
       try {
-        this.triggerRoutine(this.requireRow(fresh.id), true);
+        this.triggerRoutine(this.requireRow(fresh.id));
         triggered.push(toDto(this.requireRow(fresh.id)));
       } catch {
         // triggerRoutine already recorded the failure and paused if needed.

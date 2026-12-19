@@ -1,39 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
-  CheckCircle2,
+  Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   FileSpreadsheet,
-  FileText,
-  Gauge,
   Globe,
   Inbox,
-  Monitor,
   MoreHorizontal,
   Paperclip,
-  Pause,
   Reply,
-  ShieldCheck,
   Smile,
-  Square,
-  Terminal,
-  Wrench,
+  Trash2,
   X,
 } from "lucide-react";
 import type {
   ArtifactDto,
   ChatMessageDto,
+  ReplyPreviewDto,
   RunDto,
-  RunStepDto,
 } from "@muse/shared";
 import { artifactsByMessage } from "../../lib/chat-artifacts";
 import { useAttachmentUpload } from "../../hooks/use-attachments";
 import { deriveBrowserPillState } from "../../lib/browser-activity";
+import { useBrowserThumbnail } from "../../hooks/use-browser-thumbnail";
 import { translateError, useI18n } from "../../lib/i18n";
-import { useThreadChat } from "../../lib/use-thread-chat";
+import { formatBytes } from "../../lib/format";
+import { formatDateSeparator } from "../../lib/time";
+import { useThreadChat } from "../../hooks/use-thread-chat";
 import { cn } from "../../lib/utils";
 import {
   ArtifactCard,
@@ -41,11 +36,16 @@ import {
 } from "../artifact-preview";
 import { ApprovalCard } from "../approval-card";
 import { RichMessageContent } from "../rich-cards";
+import { TaskDetailModal } from "../task-detail-modal";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
+import { EmojiPicker } from "../ui/emoji-picker";
+import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
 import { FloatingPill } from "../ui/floating-pill";
+import { AttachmentGallery } from "../common/attachment-gallery";
 import { ChatBubble, type BubbleGroupPosition } from "../common/chat-bubble";
 import { ChatComposer } from "../common/chat-composer";
+import { DateSeparator } from "../common/date-separator";
 import { MessageActions } from "../common/message-actions";
 import { QuickOptionList } from "../common/quick-option-list";
 import { LiveBrowserPanel } from "./live-browser-panel";
@@ -57,22 +57,6 @@ interface MainChatViewProps {
   browserOpenNonce?: number;
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
-}
-
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatTokenCount(value: number): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
-  }
-  return String(value);
 }
 
 const SUGGESTIONS = [
@@ -125,511 +109,91 @@ function runStatusLabel(status: RunDto["status"]): string {
 
 function runStatusStyles(status: RunDto["status"]): {
   label: string;
-  badge: string;
   dot: string;
 } {
   switch (status) {
     case "queued":
       return {
         label: runStatusLabel(status),
-        badge: "border-amber-200/80 bg-amber-50 text-amber-700",
-        dot: "bg-amber-500",
+        dot: "bg-text-warning",
       };
     case "running":
       return {
         label: runStatusLabel(status),
-        badge: "border-sky-200/80 bg-sky-50 text-sky-700",
-        dot: "bg-sky-500 animate-pulse-soft",
+        dot: "bg-accent animate-pulse-soft",
       };
     case "waiting_approval":
     case "waiting_takeover":
       return {
         label: runStatusLabel(status),
-        badge: "border-amber-200/80 bg-amber-50 text-amber-700",
-        dot: "bg-amber-500 animate-pulse-soft",
+        dot: "bg-text-warning animate-pulse-soft",
       };
     case "budget_exceeded":
-      return {
-        label: runStatusLabel(status),
-        badge: "border-amber-300/80 bg-amber-50 text-amber-800",
-        dot: "bg-amber-500",
-      };
     case "paused":
       return {
         label: runStatusLabel(status),
-        badge: "border-amber-200/80 bg-amber-50 text-amber-700",
-        dot: "bg-amber-500",
+        dot: "bg-text-warning",
       };
     case "completed":
       return {
         label: runStatusLabel(status),
-        badge: "border-emerald-200/80 bg-emerald-50 text-emerald-700",
-        dot: "bg-emerald-500",
+        dot: "bg-text-success",
       };
     case "failed":
       return {
         label: runStatusLabel(status),
-        badge: "border-red-200/80 bg-red-50 text-red-700",
-        dot: "bg-red-500",
+        dot: "bg-text-destructive",
       };
     case "cancelled":
       return {
         label: runStatusLabel(status),
-        badge: "border-zinc-200/80 bg-zinc-100 text-zinc-600",
-        dot: "bg-zinc-400",
+        dot: "bg-fill-divider",
       };
   }
 }
 
-function stepStatusLabel(status: RunStepDto["status"]): string {
-  switch (status) {
-    case "running":
-      return "In progress";
-    case "waiting_approval":
-      return "Waiting approval";
-    case "waiting_takeover":
-      return "Takeover paused";
-    case "completed":
-      return "Done";
-    case "denied":
-      return "Denied";
-    case "failed":
-      return "Failed";
-    case "paused":
-      return "Paused";
-    case "cancelled":
-      return "Cancelled";
-  }
-}
-
-function formatDuration(durationMs: number | null): string | null {
-  if (durationMs === null) return null;
-  if (durationMs < 1_000) return `${durationMs}ms`;
-  return `${(durationMs / 1_000).toFixed(1)}s`;
-}
-
-function stepLabel(step: RunStepDto): string {
-  if (step.kind === "steering") return "Steering";
-  if (step.kind === "tool") return step.toolName ?? "Tool call";
-  return "Reasoning";
-}
-
-function RunStepRow({ step }: { step: RunStepDto }) {
-  const { t } = useI18n();
-  const isSteering = step.kind === "steering";
-  const isTool = step.kind === "tool";
-  const duration = formatDuration(step.durationMs);
-  return (
-    <li
-      data-testid="run-step"
-      data-kind={step.kind}
-      data-tool={step.toolName ?? ""}
-      data-status={step.status}
-      className="flex items-start gap-2.5 py-2"
-    >
-      <span
-        className={cn(
-          "mt-1.5 size-1.5 shrink-0 rounded-full",
-          step.status === "completed"
-            ? "bg-emerald-500"
-            : step.status === "running"
-              ? "bg-sky-500 animate-pulse-soft"
-              : step.status === "failed" || step.status === "denied"
-                ? "bg-red-500"
-                : "bg-amber-500",
-        )}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-zinc-600 dark:text-zinc-300">
-          {isTool ? (
-            <Wrench className="size-3 shrink-0 text-zinc-400" />
-          ) : isSteering ? null : (
-            <Terminal className="size-3 shrink-0 text-zinc-400" />
-          )}
-          <span
-            className={cn(
-              "font-medium",
-              isTool && "font-mono text-[11px] text-zinc-700",
-            )}
-          >
-            {t(stepLabel(step))}
-          </span>
-          {!isSteering && !isTool && step.provider ? (
-            <span className="truncate font-mono text-[10.5px] text-zinc-400">
-              {step.provider}/{step.model}
-            </span>
-          ) : null}
-          <span
-            className={cn(
-              "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-              step.status === "running"
-                ? "bg-sky-50 text-sky-700"
-                : step.status === "waiting_approval" ||
-                    step.status === "waiting_takeover"
-                  ? "bg-amber-50 text-amber-700"
-                  : step.status === "failed" || step.status === "denied"
-                    ? "bg-red-50 text-red-700"
-                    : "bg-zinc-100 text-zinc-500",
-            )}
-          >
-            {t(stepStatusLabel(step.status))}
-          </span>
-          {duration ? (
-            <span className="text-zinc-400">{duration}</span>
-          ) : null}
-          {step.kind === "model" &&
-          step.status === "completed" &&
-          step.inputTokens !== null &&
-          step.outputTokens !== null ? (
-            <span className="text-zinc-400">
-              {step.inputTokens + step.outputTokens} {t("tokens")}
-            </span>
-          ) : null}
-        </div>
-        {isSteering && step.detail ? (
-          <p
-            data-testid="run-step-input"
-            className="mt-1 break-words text-[11.5px] leading-4 text-zinc-500"
-          >
-            {step.detail}
-          </p>
-        ) : null}
-        {isTool && step.detail ? (
-          <code
-            data-testid="run-step-input"
-            className="mt-1 block break-all rounded-md bg-zinc-100/80 px-2 py-1 font-mono text-[10.5px] leading-4 text-zinc-600"
-          >
-            {step.detail}
-          </code>
-        ) : null}
-        {step.error ? (
-          <p
-            data-testid="run-step-error"
-            className="mt-1 break-words text-[11px] leading-4 text-red-600"
-          >
-            {translateError(step.error)}
-          </p>
-        ) : null}
-        {isTool && step.output ? (
-          <pre
-            data-testid="run-step-output"
-            className="muse-scrollbar mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-100 bg-white/70 px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-zinc-600"
-          >
-            {step.output}
-          </pre>
-        ) : null}
-      </div>
-    </li>
-  );
-}
-
-function computeGoalProgress(run: RunDto): number {
-  switch (run.status) {
-    case "completed":
-    case "failed":
-      return 100;
-    case "paused":
-    case "cancelled":
-      return 50;
-    case "waiting_approval":
-    case "waiting_takeover":
-      return 60;
-    case "budget_exceeded":
-      return 60;
-    case "queued":
-      return 5;
-    case "running": {
-      const completedSteps = run.steps.filter(
-        (step) => step.kind !== "steering" && step.status === "completed",
-      ).length;
-      return Math.min(90, 20 + completedSteps * 20);
-    }
-  }
-}
-
-function RunStepsPanel({ run, isBusy }: { run: RunDto; isBusy: boolean }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(true);
-  const completed = run.steps.filter(
-    (step) => step.status === "completed",
-  ).length;
-  const active = run.steps.filter((step) => step.status === "running").length;
-  return (
-    <div
-      data-testid="run-steps"
-      className="mt-2 rounded-xl border border-zinc-100 bg-zinc-50/60 dark:border-white/[0.06] dark:bg-white/[0.02]"
-    >
-      <button
-        type="button"
-        data-testid="toggle-run-steps"
-        aria-expanded={open}
-        aria-label={open ? t("Collapse action log") : t("Expand action log")}
-        onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-zinc-500 transition hover:text-zinc-800"
-      >
-        <span>{t("Action log")}</span>
-        <span className="text-[10.5px] font-normal text-zinc-400">
-          {t("{count} done", { count: completed })}
-          {active > 0 ? ` · ${t("{count} running", { count: active })}` : ""}
-        </span>
-        {isBusy ? (
-          <span className="ml-auto inline-flex items-center gap-1 text-[10.5px] font-normal text-sky-600">
-            <span className="size-1.5 animate-pulse-soft rounded-full bg-sky-500" />
-            {t("live")}
-          </span>
-        ) : null}
-        {open ? (
-          <ChevronDown className={cn("size-3.5", !isBusy && "ml-auto")} />
-        ) : (
-          <ChevronRight className={cn("size-3.5", !isBusy && "ml-auto")} />
-        )}
-      </button>
-      {open ? (
-        <ul
-          data-testid="run-step-list"
-          className="muse-scrollbar max-h-72 divide-y divide-zinc-100 overflow-y-auto border-t border-zinc-100 px-3 py-0.5"
-        >
-          {run.steps.map((step) => (
-            <RunStepRow key={step.id} step={step} />
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function RunStatusCard({
+function RunIndicator({
   run,
-  goal,
-  active,
-  browserLive,
-  actionPending,
-  onPause,
-  onCancel,
+  onOpenDetail,
   onRelax,
-  onOpenBrowser,
+  actionPending,
 }: {
   run: RunDto;
-  goal: string | null;
-  active: boolean;
-  browserLive: boolean;
-  actionPending: "pause" | "cancel" | "relax" | null;
-  onPause: () => void;
-  onCancel: () => void;
+  onOpenDetail: () => void;
   onRelax: () => void;
-  onOpenBrowser: () => void;
+  actionPending: boolean;
 }) {
   const { t } = useI18n();
   const styles = runStatusStyles(run.status);
-  const isBusy =
-    run.status === "waiting_approval" ||
-    run.status === "waiting_takeover" ||
-    (active && (run.status === "queued" || run.status === "running"));
-  const progress = computeGoalProgress(run);
-  const completedSteps = run.steps.filter(
-    (step) => step.status === "completed",
-  ).length;
   return (
-    <section
-      data-testid="run-status"
+    <div
+      data-testid="run-status-minimal"
       data-status={run.status}
-      className="animate-fade-up mt-4 rounded-2xl border border-[var(--fill-divider)] bg-[#fafafa]/80 p-3 text-[var(--text-primary)] transition-colors dark:border-white/[0.08] dark:bg-white/[0.03]"
+      className="animate-fade-up mt-4 flex flex-wrap items-center gap-2 rounded-full border border-fill-divider bg-fill-secondary/70 px-3 py-1.5 text-caption-1 text-text-secondary"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
-            styles.badge,
-          )}
-        >
-          <span className={cn("size-1.5 rounded-full", styles.dot)} />
-          {t(styles.label)}
-        </span>
-        <span className="text-[11px] text-zinc-500">
-          {t("Run {id}", { id: run.id.slice(0, 8) })}
-        </span>
-        <span className="text-[11px] text-zinc-400">
-          {t("{count} steps", { count: run.steps.length })}
-        </span>
-        {run.inputTokens + run.outputTokens > 0 ? (
-          <span className="text-[11px] text-zinc-400">
-            {t("{count} tokens", { count: run.inputTokens + run.outputTokens })}
-          </span>
-        ) : null}
-        {isBusy ? (
-          <div className="ml-auto flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={t("Pause run")}
-              data-testid="pause-run"
-              disabled={actionPending !== null}
-              onClick={onPause}
-              className="h-7 rounded-lg border-[var(--fill-divider)] bg-white px-2.5 text-[11px]"
-            >
-              <Pause className="size-3.5" />
-              {t("Pause")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={t("Cancel run")}
-              data-testid="cancel-run"
-              disabled={actionPending !== null}
-              onClick={onCancel}
-              className="h-7 rounded-lg border-[var(--fill-divider)] bg-white px-2.5 text-[11px]"
-            >
-              <Square className="size-3" />
-              {t("Cancel")}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-
-      <div
-        data-testid="run-layers"
-        className="mt-2.5 grid grid-cols-3 gap-1.5 text-[10.5px] font-medium"
-      >
-        <span
-          data-testid="run-layer-goal"
-          className={cn(
-            "flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 py-1",
-            progress >= 100
-              ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-700"
-              : "border-zinc-200/80 bg-white text-zinc-600",
-          )}
-        >
-          <Gauge className="size-3 shrink-0" />
-          <span className="truncate">
-            {t("Goal {percent}%", { percent: progress })}
-          </span>
-        </span>
-        <span
-          data-testid="run-layer-actions"
-          className={cn(
-            "flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 py-1",
-            active || isBusy
-              ? "border-sky-200/80 bg-sky-50/70 text-sky-700"
-              : "border-zinc-200/80 bg-white text-zinc-600",
-          )}
-        >
-          <Terminal className="size-3 shrink-0" />
-          <span className="truncate">
-            {run.steps.length} {t(run.steps.length === 1 ? "action" : "actions")}
-          </span>
-        </span>
-        <button
-          type="button"
-          data-testid="run-layer-browser"
-          data-browser-live={browserLive ? "true" : "false"}
-          onClick={onOpenBrowser}
-          className={cn(
-            "flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 py-1 transition-colors",
-            browserLive
-              ? "border-amber-200/80 bg-amber-50/70 text-amber-700 hover:bg-amber-100/70"
-              : "border-zinc-200/80 bg-white text-zinc-600 hover:bg-zinc-50",
-          )}
-        >
-          <Monitor className="size-3 shrink-0" />
-          <span className="truncate">
-            {t(browserLive ? "Browser live" : "Browser standby")}
-          </span>
-        </button>
-      </div>
-
-      <div
-        data-testid="run-goal-progress"
-        className="mt-2.5 rounded-xl border border-zinc-100 bg-white/70 px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.02]"
-      >
-        <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
-          <span>{t("Goal progress")}</span>
-          <span className="ml-auto font-mono text-[10px] font-normal tracking-normal text-zinc-400">
-            {t("{completed}/{total} steps · {percent}%", {
-              completed: completedSteps,
-              total: run.steps.length,
-              percent: progress,
-            })}
-          </span>
-        </div>
-        {goal ? (
-          <p
-            data-testid="run-goal"
-            title={goal}
-            className="mt-1 truncate text-[12px] font-medium text-zinc-700"
-          >
-            {goal}
-          </p>
-        ) : null}
-        <div
-          role="progressbar"
-          aria-label={t("Run goal progress")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-          className="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]"
-        >
-          <div
-            style={{ width: `${progress}%` }}
-            className={cn(
-              "h-full rounded-full transition-[width,background-color] duration-700 ease-out",
-              run.status === "completed"
-                ? "bg-emerald-500"
-                : run.status === "failed"
-                  ? "bg-red-500"
-                  : run.status === "paused" ||
-                      run.status === "cancelled" ||
-                      run.status === "waiting_approval"
-                    ? "bg-amber-400"
-                    : run.status === "waiting_takeover"
-                      ? "bg-sky-400"
-                      : "bg-zinc-800",
-            )}
-          />
-        </div>
-      </div>
-
-      {run.error ? (
-        <p
-          role="alert"
-          className="mt-2 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] leading-5 text-red-700"
-        >
-          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-          <span>{translateError(run.error)}</span>
-        </p>
-      ) : null}
-
+      <span className={cn("size-1.5 shrink-0 rounded-full", styles.dot)} />
+      <span className="font-medium text-text-primary">{t(styles.label)}</span>
       {run.status === "budget_exceeded" ? (
-        <div
-          data-testid="budget-exceeded-panel"
-          className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2"
+        <Button
+          type="button"
+          size="sm"
+          data-testid="relax-budget"
+          disabled={actionPending}
+          onClick={onRelax}
+          className="h-7 rounded-lg px-2.5 text-[11px]"
         >
-          <p className="min-w-0 flex-1 text-[11.5px] leading-5 text-amber-800">
-            {t("Model calls are paused at a hard budget ceiling. Raise the relevant limit temporarily to continue this Run.")}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            data-testid="relax-budget"
-            disabled={actionPending !== null}
-            onClick={onRelax}
-            className="h-7 rounded-lg bg-[var(--text-primary)] px-2.5 text-[11px] text-white hover:bg-black"
-          >
-            {actionPending === "relax" ? (
-              <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-            ) : (
-              <Gauge className="size-3.5" />
-            )}
-            {t("Temporarily raise limits & continue")}
-          </Button>
-        </div>
+          {t("Temporarily raise limits & continue")}
+        </Button>
       ) : null}
-
-      {run.steps.length > 0 ? (
-        <RunStepsPanel key={run.id} run={run} isBusy={isBusy} />
-      ) : null}
-    </section>
+      <button
+        type="button"
+        data-testid="open-task-detail"
+        onClick={onOpenDetail}
+        className="ml-auto inline-flex items-center rounded-full px-2 py-0.5 text-caption-1 font-medium text-accent transition-colors duration-150 hover:bg-fill-secondary-elevated"
+      >
+        {t("Task details")}
+      </button>
+    </div>
   );
 }
 
@@ -637,62 +201,149 @@ function MessageBubble({
   message,
   groupPosition,
   sending,
-  selectedOption,
+  copied,
+  highlighted,
   onQuickOption,
   artifacts = [],
   onOpenArtifact,
   onDeleteArtifact,
   onReply,
+  onCopy,
+  onToggleReaction,
+  onDeleteMessage,
+  onJumpToMessage,
 }: {
   message: ChatMessageDto;
   groupPosition: BubbleGroupPosition;
   sending: boolean;
-  selectedOption: string | null;
-  onQuickOption: (sendText: string) => void;
+  copied: boolean;
+  highlighted: boolean;
+  onQuickOption: (messageId: number, sendText: string) => void;
   artifacts?: ArtifactDto[];
   onOpenArtifact?: (artifact: ArtifactDto) => void;
   onDeleteArtifact?: (artifact: ArtifactDto) => void;
-  onReply: (content: string) => void;
+  onReply: (message: ChatMessageDto) => void;
+  onCopy: (message: ChatMessageDto) => void;
+  onToggleReaction: (messageId: number, emoji: string) => void;
+  onDeleteMessage: (messageId: number) => void;
+  onJumpToMessage: (messageId: number) => void;
 }) {
   const { t } = useI18n();
+  const [emojiPosition, setEmojiPosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
   const isOwner = message.role === "owner";
   if (!isOwner && message.status === "failed" && message.content.length === 0) {
     return null;
   }
   const attachments = message.attachments ?? [];
   const options = message.options ?? [];
-  const copyContent = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(message.content).catch(() => undefined);
-    }
+  const replyTo: ReplyPreviewDto | null = message.replyTo;
+  const openEmojiPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setEmojiPosition({
+      x: rect.left - 190,
+      y: rect.bottom + 6,
+    });
   };
+  const openMoreMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMenuPosition({
+      x: rect.right - 224,
+      y: rect.bottom + 4,
+    });
+  };
+  const menuItems: FloatingMenuItem[] = [
+    {
+      id: "copy",
+      label: copied ? t("Copied") : t("Copy"),
+      icon: Copy,
+      testId: "message-menu-copy",
+    },
+    {
+      id: "reply",
+      label: t("Reply"),
+      icon: Reply,
+      testId: "message-menu-reply",
+    },
+    {
+      id: "delete",
+      label: t("Delete message"),
+      icon: Trash2,
+      danger: true,
+      disabled: message.status === "streaming",
+      testId: "message-menu-delete",
+    },
+  ];
   const actions = (
-    <MessageActions
-      visible={false}
-      items={
-        isOwner
-          ? [
-              { id: "more", label: t("More options"), icon: MoreHorizontal, onClick: copyContent },
-              { id: "copy", label: t("Copy"), icon: Copy, onClick: copyContent },
-              { id: "reply", label: t("Reply"), icon: Reply, onClick: () => onReply(message.content) },
-            ]
-          : [
-              { id: "mood", label: t("Leave a reaction"), icon: Smile, onClick: () => undefined },
-              { id: "reply", label: t("Reply"), icon: Reply, onClick: () => onReply(message.content) },
-              { id: "more", label: t("More options"), icon: MoreHorizontal, onClick: copyContent },
-            ]
-      }
-      className="mt-0.5 shrink-0"
-    />
+    <div className="mt-0.5 flex shrink-0 flex-col items-start gap-0.5">
+      <MessageActions
+        visible={false}
+        items={
+          isOwner
+            ? [
+                {
+                  id: "reply",
+                  label: t("Reply"),
+                  icon: Reply,
+                  onClick: () => onReply(message),
+                },
+                {
+                  id: "more",
+                  label: t("More options"),
+                  icon: MoreHorizontal,
+                  onClick: openMoreMenu,
+                },
+              ]
+            : [
+                {
+                  id: "mood",
+                  label: t("Leave a reaction"),
+                  icon: Smile,
+                  onClick: openEmojiPicker,
+                },
+                {
+                  id: "reply",
+                  label: t("Reply"),
+                  icon: Reply,
+                  onClick: () => onReply(message),
+                },
+                {
+                  id: "more",
+                  label: t("More options"),
+                  icon: MoreHorizontal,
+                  onClick: openMoreMenu,
+                },
+              ]
+        }
+        className="mt-0.5 shrink-0"
+      />
+      {copied ? (
+        <span
+          data-testid="copy-feedback"
+          role="status"
+          className="inline-flex items-center gap-1 rounded-full bg-text-primary px-2 py-0.5 text-caption-2 text-fill-primary"
+        >
+          <Check className="size-3" />
+          {t("Copied")}
+        </span>
+      ) : null}
+    </div>
   );
   return (
     <div
       data-testid="chat-message"
+      data-message-id={message.id}
       data-role={message.role}
       data-status={message.status}
+      data-highlighted={highlighted ? "true" : "false"}
       className={cn(
-        "group animate-fade-up flex gap-1",
+        "group animate-fade-up flex gap-1 rounded-16 transition-shadow",
         isOwner ? "flex-row items-start justify-end" : "items-start justify-start",
+        highlighted && "ring-2 ring-accent/40",
       )}
     >
       {isOwner ? actions : null}
@@ -702,34 +353,35 @@ function MessageBubble({
           isOwner ? "items-end" : "w-full items-start",
         )}
       >
-        {message.content ? (
+        {message.content || attachments.length > 0 ? (
           <ChatBubble role={isOwner ? "owner" : "assistant"} groupPosition={groupPosition}>
+            {replyTo ? (
+              <button
+                type="button"
+                data-testid="message-reply-quote"
+                data-reply-to-id={replyTo.id}
+                onClick={() => onJumpToMessage(replyTo.id)}
+                className={cn(
+                  "mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-8 border-l-2 px-2 py-1 text-left text-caption-1",
+                  isOwner
+                    ? "border-chat-user-text/20 bg-chat-user-text/10 text-chat-user-text/70"
+                    : "border-fill-divider bg-fill-secondary text-text-secondary",
+                )}
+              >
+                <span className="min-w-0 truncate">
+                  <span className="font-medium">
+                    {replyTo.role === "owner" ? t("You") : "Muse"}：
+                  </span>
+                  {replyTo.content}
+                </span>
+              </button>
+            ) : null}
             <RichMessageContent
               content={message.content}
               streaming={message.status === "streaming"}
             />
             {attachments.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {attachments.map((attachment) => (
-                  <span
-                    key={attachment.id}
-                    data-testid="message-attachment"
-                    data-workspace-path={attachment.workspacePath}
-                    className={cn(
-                      "inline-flex max-w-full items-center gap-1.5 rounded-10 px-2 py-1 text-caption-1 font-medium ring-1",
-                      isOwner
-                        ? "bg-fill-primary/60 text-text-primary ring-black/5"
-                        : "bg-fill-primary/70 text-text-secondary ring-black/5",
-                    )}
-                  >
-                    <FileText className="size-3 shrink-0" />
-                    <span className="truncate">{attachment.name}</span>
-                    <span className="shrink-0 opacity-60">
-                      {formatBytes(attachment.size)}
-                    </span>
-                  </span>
-                ))}
-              </div>
+              <AttachmentGallery attachments={attachments} />
             ) : null}
             {!isOwner && message.status === "failed" && message.content ? (
               <p className="mt-1.5 flex items-center gap-1.5 text-caption-1 text-text-destructive">
@@ -740,15 +392,27 @@ function MessageBubble({
           </ChatBubble>
         ) : null}
 
-        {!isOwner ? (
+        {message.reactions && message.reactions.length > 0 ? (
           <div
-            data-testid="message-token-stats"
-            data-input={message.inputTokens}
-            data-output={message.outputTokens}
-            className="mt-1 select-none font-mono text-caption-2 tracking-tight text-text-tertiary"
+            data-testid="message-reactions"
+            className={cn(
+              "mt-1 flex flex-wrap gap-1",
+              isOwner ? "justify-end" : "justify-start",
+            )}
           >
-            {formatTokenCount(message.inputTokens)} in /{" "}
-            {formatTokenCount(message.outputTokens)} out
+            {message.reactions.map((reaction) => (
+              <button
+                key={reaction.emoji}
+                type="button"
+                data-testid="message-reaction-pill"
+                data-emoji={reaction.emoji}
+                aria-label={t("Remove reaction {emoji}", { emoji: reaction.emoji })}
+                onClick={() => onToggleReaction(message.id, reaction.emoji)}
+                className="inline-flex h-6 items-center gap-1 rounded-full border border-fill-divider bg-fill-secondary px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated"
+              >
+                <span>{reaction.emoji}</span>
+              </button>
+            ))}
           </div>
         ) : null}
 
@@ -775,14 +439,35 @@ function MessageBubble({
           <div className="mt-3 w-full max-w-[720px]">
             <QuickOptionList
               options={options}
-              selectedValue={selectedOption}
-              onSelect={onQuickOption}
-              disabled={sending}
+              selectedValue={message.selectedOption}
+              onSelect={(sendText) => onQuickOption(message.id, sendText)}
+              disabled={sending || Boolean(message.selectedOption)}
             />
           </div>
         ) : null}
       </div>
       {!isOwner ? actions : null}
+      <EmojiPicker
+        position={emojiPosition}
+        ariaLabel={t("Reactions")}
+        onClose={() => setEmojiPosition(null)}
+        onSelect={(emoji) => {
+          setEmojiPosition(null);
+          onToggleReaction(message.id, emoji);
+        }}
+      />
+      <FloatingMenu
+        position={menuPosition}
+        testId="message-more-menu"
+        items={menuItems}
+        onClose={() => setMenuPosition(null)}
+        onSelect={(id) => {
+          setMenuPosition(null);
+          if (id === "copy") onCopy(message);
+          else if (id === "reply") onReply(message);
+          else if (id === "delete") onDeleteMessage(message.id);
+        }}
+      />
     </div>
   );
 }
@@ -795,11 +480,14 @@ export function MainChatView({
   pendingSend = null,
   onPendingSendConsumed,
 }: MainChatViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const chat = useThreadChat(threadId);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [draft, setDraft] = useState("");
-  const [selectedOptions, setSelectedOptions] = useState<Record<number, string>>({});
+  const [replyTarget, setReplyTarget] = useState<ChatMessageDto | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<number | null>(null);
+  const [highlightMessageId, setHighlightMessageId] = useState<number | null>(null);
+  const [taskDetailRunId, setTaskDetailRunId] = useState<string | null>(null);
   const {
     pendingAttachments,
     setPendingAttachments,
@@ -809,6 +497,7 @@ export function MainChatView({
     uploadFiles,
   } = useAttachmentUpload(threadId);
   const [dragActive, setDragActive] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const [browserModalOpen, setBrowserModalOpen] = useState(false);
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(
     null,
@@ -817,6 +506,8 @@ export function MainChatView({
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sentPendingRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const displayOwner = ownerName ?? t("Owner");
 
   const messages = chat.state?.messages ?? [];
@@ -836,15 +527,12 @@ export function MainChatView({
     threadId,
     assistantOpen,
   });
+  const browserThumbnail = useBrowserThumbnail(browserPill.runId, browserPill.visible);
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
-  const displayGoal = displayRun
-    ? (messages.find((message) => message.id === displayRun.triggerMessageId)
-        ?.content ?? null)
-    : null;
 
   useEffect(() => {
     if (messages.length === 0) return;
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    bottomRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages.length, lastMessage?.content, lastMessage?.status]);
 
   useEffect(() => {
@@ -903,7 +591,7 @@ export function MainChatView({
     );
     if (element instanceof HTMLElement) {
       element.setAttribute("data-focused", "true");
-      element.scrollIntoView({ block: "center" });
+      element.scrollIntoView?.({ block: "center" });
     }
   }, [approvals.length]);
 
@@ -928,32 +616,84 @@ export function MainChatView({
     if (!draft.trim() || chat.sending || uploading) return;
     const content = draft;
     const attachmentsToSend = pendingAttachments;
+    const replyToMessageId = replyTarget?.id ?? null;
     setDraft("");
     setPendingAttachments([]);
     setAttachmentError(null);
     const ok = await chat.sendMessage(
       content,
       attachmentsToSend.map((attachment) => attachment.id),
+      replyToMessageId,
     );
-    if (!ok) {
+    if (ok) {
+      setReplyTarget(null);
+    } else {
       setDraft(content);
       setPendingAttachments(attachmentsToSend);
     }
   };
 
-  const handleQuickOption = (sendText: string) => {
+  const handleQuickOption = (messageId: number, sendText: string) => {
     if (chat.sending || chat.connection !== "online") return;
-    void chat.sendMessage(sendText);
+    const target = messages.find((message) => message.id === messageId);
+    if (target?.selectedOption) return;
+    void chat.answerQuickOption(messageId, sendText);
   };
 
-  const handleReply = (content: string) => {
-    setDraft((current) =>
-      current.trim()
-        ? `${current}\n${content.slice(0, 120)}`
-        : `> ${content.slice(0, 160)}\n`,
-    );
+  const handleReply = (message: ChatMessageDto) => {
+    setReplyTarget(message);
     textareaRef.current?.focus();
   };
+
+  const handleCopy = (message: ChatMessageDto) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(message.content).catch(() => undefined);
+    }
+    setCopiedMessageId(message.id);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedMessageId(null);
+      copyTimerRef.current = null;
+    }, 1600);
+  };
+
+  const handleDeleteMessage = (messageId: number) => {
+    if (replyTarget?.id === messageId) setReplyTarget(null);
+    void chat.deleteMessage(messageId);
+  };
+
+  const handleJumpToMessage = (messageId: number) => {
+    const element = document.querySelector(
+      `[data-message-id="${messageId}"]`,
+    );
+    if (element instanceof HTMLElement) {
+      element.scrollIntoView?.({ block: "center" });
+    }
+    setHighlightMessageId(messageId);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightMessageId(null);
+      highlightTimerRef.current = null;
+    }, 1600);
+  };
+
+  useEffect(() => {
+    if (!replyTarget) return;
+    if (!messages.some((message) => message.id === replyTarget.id)) {
+      setReplyTarget(null);
+    }
+  }, [messages, replyTarget]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const connectionLabel =
     chat.connection === "online"
@@ -977,11 +717,15 @@ export function MainChatView({
                 testId="browser-floating-pill"
                 icon={Globe}
                 thumbnail={
-                  <span className="flex size-full flex-col gap-1 bg-gradient-to-br from-sky-100 via-white to-indigo-50 p-1.5">
-                    <span className="h-1 w-4 rounded bg-sky-400/80" />
-                    <span className="h-1 w-6 rounded bg-slate-300" />
-                    <span className="h-1 w-5 rounded bg-slate-200" />
-                  </span>
+                  browserThumbnail.failed ? undefined : (
+                    <img
+                      data-testid="browser-pill-thumbnail-image"
+                      src={browserThumbnail.src}
+                      alt=""
+                      onError={browserThumbnail.onError}
+                      className="size-full object-cover"
+                    />
+                  )
                 }
                 title={t(browserPill.title)}
                 subtitle={browserPill.actionTitle}
@@ -1003,7 +747,9 @@ export function MainChatView({
             aria-label={connectionLabel}
             className={cn(
               "sr-only",
-              chat.connection === "online" ? "text-emerald-500" : "text-amber-500",
+              chat.connection === "online"
+                ? "text-text-success"
+                : "text-text-warning",
             )}
           >
             {t(connectionLabel)}
@@ -1012,13 +758,13 @@ export function MainChatView({
           {messages.length === 0 && !chat.loading ? (
             <>
               <section className="animate-fade-up mt-6">
-                <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-zinc-400">
+                <p className="text-[12px] font-medium uppercase tracking-[0.16em] text-text-tertiary">
                   {t(isSideChat ? "Side Chat" : "Main Chat")}
                 </p>
-                <h1 className="mt-2 text-[30px] font-semibold leading-[1.15] tracking-[-0.035em] text-[var(--text-primary)] sm:text-[38px] dark:text-white">
+                <h1 className="mt-2 text-[30px] font-semibold leading-[1.15] tracking-[-0.035em] text-text-primary sm:text-[38px]">
                   {t(greetingForNow())}，{displayOwner}
                 </h1>
-                <p className="mt-4 max-w-2xl text-[14.5px] leading-7 text-zinc-500 dark:text-zinc-400">
+                <p className="mt-4 max-w-2xl text-[14.5px] leading-7 text-text-secondary">
                   {t(
                     isSideChat
                       ? "This Side Chat keeps one topic focused while sharing your global Memory with Main Chat and every other Thread."
@@ -1039,15 +785,15 @@ export function MainChatView({
                       type="button"
                       onClick={() => handleSuggestion(t(suggestion.prompt))}
                       style={{ animationDelay: `${90 + index * 70}ms` }}
-                      className="animate-fade-up group rounded-2xl border border-transparent bg-[var(--fill-secondary)] p-4 text-left transition hover:-translate-y-0.5 hover:bg-[var(--fill-secondary)] dark:bg-white/[0.06] dark:hover:bg-white/[0.09]"
+                      className="animate-fade-up group rounded-2xl border border-transparent bg-fill-secondary p-4 text-left transition hover:-translate-y-0.5 hover:bg-fill-secondary-elevated-hover"
                     >
-                      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-white text-zinc-600 transition group-hover:bg-[var(--text-primary)] group-hover:text-white dark:bg-white/[0.1] dark:text-zinc-200">
+                      <span className="inline-flex size-8 items-center justify-center rounded-xl bg-fill-secondary-elevated text-text-secondary transition group-hover:bg-text-primary group-hover:text-fill-primary">
                         <Icon className="size-4" />
                       </span>
-                      <span className="mt-3 block text-[13px] font-semibold text-[var(--text-primary)] dark:text-zinc-100">
+                      <span className="mt-3 block text-[13px] font-semibold text-text-primary">
                         {t(suggestion.title)}
                       </span>
-                      <span className="mt-1 block text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
+                      <span className="mt-1 block text-[11.5px] leading-5 text-text-secondary">
                         {t(suggestion.prompt)}
                       </span>
                     </button>
@@ -1058,8 +804,8 @@ export function MainChatView({
           ) : null}
 
           {chat.loading && messages.length === 0 ? (
-            <div className="mt-10 flex items-center gap-2 text-sm text-zinc-400">
-              <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
+            <div className="mt-10 flex items-center gap-2 text-sm text-text-tertiary">
+              <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
               {t(
                 isSideChat
                   ? "Restoring your Side Chat…"
@@ -1068,17 +814,18 @@ export function MainChatView({
             </div>
           ) : null}
 
-          {displayRun ? (
-            <RunStatusCard
+          {displayRun &&
+          (activeRun !== null ||
+            displayRun.status === "failed" ||
+            displayRun.status === "paused" ||
+            displayRun.status === "budget_exceeded" ||
+            displayRun.status === "waiting_approval" ||
+            displayRun.status === "waiting_takeover") ? (
+            <RunIndicator
               run={displayRun}
-              goal={displayGoal}
-              active={activeRun !== null}
-              browserLive={browserPill.visible || (browser?.takeoverLocked ?? false)}
-              actionPending={chat.actionPending}
-              onPause={() => void chat.stopRun(displayRun.id, "pause")}
-              onCancel={() => void chat.stopRun(displayRun.id, "cancel")}
+              onOpenDetail={() => setTaskDetailRunId(displayRun.id)}
               onRelax={() => void chat.relaxRunBudget(displayRun.id)}
-              onOpenBrowser={() => setBrowserModalOpen(true)}
+              actionPending={chat.actionPending !== null}
             />
           ) : null}
 
@@ -1100,34 +847,50 @@ export function MainChatView({
                       : sameNext
                         ? "first"
                         : "single";
+                const currentDay = new Date(message.createdAt).toDateString();
+                const previousDay = prev
+                  ? new Date(prev.createdAt).toDateString()
+                  : null;
+                const showDate = index === 0 || currentDay !== previousDay;
                 return (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    groupPosition={groupPosition}
-                    sending={chat.sending}
-                    selectedOption={selectedOptions[message.id] ?? null}
-                    onQuickOption={(sendText) => {
-                      setSelectedOptions((current) => ({
-                        ...current,
-                        [message.id]: sendText,
-                      }));
-                      handleQuickOption(sendText);
-                    }}
-                    onReply={handleReply}
-                    artifacts={artifactsForMessages.get(message.id)}
-                    onOpenArtifact={(artifact) => setPreviewArtifact(artifact)}
-                    onDeleteArtifact={(artifact) => {
-                      void chat.deleteArtifact(artifact.id);
-                    }}
-                  />
+                  <Fragment key={message.id}>
+                    {showDate ? (
+                      <DateSeparator
+                        label={formatDateSeparator(
+                          message.createdAt,
+                          new Date(),
+                          locale,
+                        )}
+                      />
+                    ) : null}
+                    <MessageBubble
+                      message={message}
+                      groupPosition={groupPosition}
+                      sending={chat.sending}
+                      copied={copiedMessageId === message.id}
+                      highlighted={highlightMessageId === message.id}
+                      onQuickOption={handleQuickOption}
+                      onReply={handleReply}
+                      onCopy={handleCopy}
+                      onToggleReaction={(messageId, emoji) => {
+                        void chat.toggleReaction(messageId, emoji);
+                      }}
+                      onDeleteMessage={handleDeleteMessage}
+                      onJumpToMessage={handleJumpToMessage}
+                      artifacts={artifactsForMessages.get(message.id)}
+                      onOpenArtifact={(artifact) => setPreviewArtifact(artifact)}
+                      onDeleteArtifact={(artifact) => {
+                        void chat.deleteArtifact(artifact.id);
+                      }}
+                    />
+                  </Fragment>
                 );
               })}
               {isRunning &&
               (lastMessage?.role !== "assistant" ||
                 lastMessage.status !== "streaming") ? (
-                <div className="flex items-center gap-2 text-xs text-zinc-400">
-                  <span className="size-3.5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" />
+                <div className="flex items-center gap-2 text-xs text-text-tertiary">
+                  <span className="size-3.5 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
                   {t("Muse is thinking…")}
                 </div>
               ) : null}
@@ -1151,13 +914,19 @@ export function MainChatView({
             </div>
           ) : null}
 
-          <div className="sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-bg-primary via-bg-primary/95 to-transparent pb-3 pt-6">
+          <div
+            data-testid="composer-dock"
+            className={cn(
+              "sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-bg-primary via-bg-primary/95 to-transparent pt-6",
+              composerFocused ? "pb-3" : "pb-3 max-md:pb-[76px]",
+            )}
+          >
             {showScrollDown ? (
               <button
                 type="button"
                 data-testid="scroll-to-bottom"
                 onClick={() => {
-                  bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+                  bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
                   setShowScrollDown(false);
                 }}
                 className="absolute -top-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-fill-blur-thick px-3.5 py-1.5 text-caption-1 font-medium text-accent shadow-elevation-1 backdrop-blur-[36px]"
@@ -1187,7 +956,22 @@ export function MainChatView({
               onAttach={() => fileInputRef.current?.click()}
               sendLabel={t("Send message")}
               sendTestId="send-message"
-              micLabel={t("Send message")}
+              running={isRunning}
+              onStop={
+                activeRun
+                  ? () => void chat.stopRun(activeRun.id, "cancel")
+                  : undefined
+              }
+              stopLabel={t("Stop Run")}
+              quote={
+                replyTarget
+                  ? {
+                      label: `${replyTarget.role === "owner" ? displayOwner : "Muse"}: ${replyTarget.content.replace(/\s+/g, " ").trim().slice(0, 140)}`,
+                      dismissLabel: t("Cancel reply"),
+                      onDismiss: () => setReplyTarget(null),
+                    }
+                  : null
+              }
               dragging={dragActive}
               onDragEnter={(event) => {
                 event.preventDefault();
@@ -1214,20 +998,22 @@ export function MainChatView({
                 const files = Array.from(event.dataTransfer?.files ?? []);
                 void uploadFiles(files);
               }}
-              onFocus={() =>
+              onFocus={() => {
+                setComposerFocused(true);
                 window.dispatchEvent(
                   new CustomEvent("muse-composer-focus", {
                     detail: { focused: true },
                   }),
-                )
-              }
-              onBlur={() =>
+                );
+              }}
+              onBlur={() => {
+                setComposerFocused(false);
                 window.dispatchEvent(
                   new CustomEvent("muse-composer-focus", {
                     detail: { focused: false },
                   }),
-                )
-              }
+                );
+              }}
               topSlot={
                 <>
                   <input
@@ -1288,45 +1074,28 @@ export function MainChatView({
                 </>
               }
               footer={
-                <>
-                  {attachmentError ? (
-                    <AlertBanner
-                      tone="error"
-                      testId="attachment-error"
-                      className="mx-2 mb-1 mt-2"
-                    >
-                      {attachmentError}
-                    </AlertBanner>
-                  ) : null}
-                  {chat.error ? (
-                    <AlertBanner
-                      tone="error"
-                      testId="chat-error"
-                      className="mx-2 mb-1 mt-2"
-                    >
-                      {translateError(chat.error)}
-                    </AlertBanner>
-                  ) : (
-                    <div className="mt-1.5 flex items-center justify-between gap-3 px-2 text-caption-2 text-text-tertiary">
-                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                        <ShieldCheck className="size-3 shrink-0 text-text-success" />
-                        <span className="truncate">
-                          {isRunning
-                            ? t("Running — new messages steer the next reasoning step")
-                            : dragActive
-                              ? t("Drop files to upload into the Sandbox workspace")
-                              : t("Sandboxed execution · Sentinel governed")}
-                        </span>
-                      </span>
-                      {messages.length === 0 ? (
-                        <span className="hidden items-center gap-1 truncate sm:inline-flex">
-                          <CheckCircle2 className="size-3 shrink-0 text-text-success" />
-                          {t("History and Run state restore after reload.")}
-                        </span>
-                      ) : null}
-                    </div>
-                  )}
-                </>
+                attachmentError || chat.error ? (
+                  <>
+                    {attachmentError ? (
+                      <AlertBanner
+                        tone="error"
+                        testId="attachment-error"
+                        className="mx-2 mb-1 mt-2"
+                      >
+                        {attachmentError}
+                      </AlertBanner>
+                    ) : null}
+                    {chat.error ? (
+                      <AlertBanner
+                        tone="error"
+                        testId="chat-error"
+                        className="mx-2 mb-1 mt-2"
+                      >
+                        {translateError(chat.error)}
+                      </AlertBanner>
+                    ) : null}
+                  </>
+                ) : undefined
               }
             />
 
@@ -1350,6 +1119,12 @@ export function MainChatView({
         <ArtifactPreviewModal
           artifact={previewArtifact}
           onClose={() => setPreviewArtifact(null)}
+        />
+      ) : null}
+      {taskDetailRunId ? (
+        <TaskDetailModal
+          runId={taskDetailRunId}
+          onClose={() => setTaskDetailRunId(null)}
         />
       ) : null}
     </div>

@@ -7,14 +7,20 @@ export type AccentColor =
   | "violet"
   | "emerald"
   | "rose"
-  | "amber";
+  | "amber"
+  | "sand"
+  | "charcoal";
 
 export interface AccentOption {
   id: AccentColor;
   label: string;
+  /** Accessible accent used for text, links and focus rings. */
   main: string;
   hover: string;
+  action: string;
   soft: string;
+  /** Muse brand swatch shown in the appearance picker. */
+  swatch: string;
 }
 
 export const ACCENT_OPTIONS: readonly AccentOption[] = [
@@ -23,42 +29,72 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
     label: "Meta 蓝",
     main: "#0064d4",
     hover: "#004eab",
+    action: "#005abf",
     soft: "rgba(0, 100, 212, 0.06)",
+    swatch: "#bfdafb",
   },
   {
     id: "indigo",
     label: "靛蓝",
     main: "#4F46E5",
     hover: "#4338CA",
+    action: "#4338CA",
     soft: "#EEF2FF",
+    swatch: "#d0e4fc",
   },
   {
     id: "violet",
     label: "紫罗兰",
     main: "#7C3AED",
     hover: "#6D28D9",
+    action: "#6D28D9",
     soft: "#F5F3FF",
+    swatch: "#d7c7ee",
   },
   {
     id: "emerald",
     label: "翠绿",
     main: "#059669",
     hover: "#047857",
+    action: "#047857",
     soft: "#ECFDF5",
+    swatch: "#e3efcb",
   },
   {
     id: "rose",
     label: "玫瑰红",
     main: "#E11D48",
     hover: "#BE123C",
+    action: "#BE123C",
     soft: "#FFF1F2",
+    swatch: "#f3bddd",
   },
   {
     id: "amber",
     label: "琥珀",
     main: "#D97706",
     hover: "#B45309",
+    action: "#B45309",
     soft: "#FFFBEB",
+    swatch: "#f9dabc",
+  },
+  {
+    id: "sand",
+    label: "米色",
+    main: "#8D6E4C",
+    hover: "#6F563A",
+    action: "#6F563A",
+    soft: "#F5EFE6",
+    swatch: "#e2dbd3",
+  },
+  {
+    id: "charcoal",
+    label: "墨黑",
+    main: "#18181B",
+    hover: "#09090B",
+    action: "#111112",
+    soft: "rgba(24, 24, 27, 0.08)",
+    swatch: "#111112",
   },
 ];
 
@@ -136,9 +172,16 @@ export function applyAccent(accent: AccentColor): void {
     ACCENT_OPTIONS.find((entry) => entry.id === accent) ?? ACCENT_OPTIONS[0]!;
   const root = document.documentElement;
   root.dataset.accent = option.id;
+  // Legacy unprefixed tokens used by older arbitrary-value utilities.
   root.style.setProperty("--accent", option.main);
   root.style.setProperty("--accent-hover", option.hover);
+  root.style.setProperty("--accent-action", option.action);
   root.style.setProperty("--accent-soft", option.soft);
+  // Tailwind v4 semantic tokens consumed by text-accent / bg-accent / etc.
+  root.style.setProperty("--color-accent", option.main);
+  root.style.setProperty("--color-accent-hover", option.hover);
+  root.style.setProperty("--color-accent-action", option.action);
+  root.style.setProperty("--color-accent-soft", option.soft);
 }
 
 export function persistAccent(accent: AccentColor): void {

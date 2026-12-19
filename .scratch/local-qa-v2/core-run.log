@@ -1,0 +1,1 @@
+Note: this rerun was skipped after QA cleanup because the temporary session.json had already been removed. See results-mobile.json (26-btn-shared = 14px/20px/500) and results-core.json; see QA_REPORT.md for the analyzer explanation of the two first-run script-selector discrepancies.

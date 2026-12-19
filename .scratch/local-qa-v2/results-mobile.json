@@ -1,0 +1,26 @@
+[
+  {
+    "id": "26-mobile-composer-nav",
+    "name": "移动端 390×844 底部导航胶囊不遮挡 ChatComposer",
+    "pass": true,
+    "detail": "{\"composerBottom\":768,\"navTop\":774,\"navBottom\":828,\"navH\":54,\"dockPaddingBottom\":\"76px\",\"vh\":844}"
+  },
+  {
+    "id": "26-mobile-library-overflow",
+    "name": "移动端资源库头部无横向溢出",
+    "pass": true,
+    "detail": "{\"docScroll\":390,\"docClient\":390,\"rootScroll\":390,\"rootClient\":390,\"headingText\":\"空间\",\"createRight\":236,\"createLeft\":132,\"bodyText\":\"空间\\n选择\\n创建空间\\n\\n还没有空间\\n\\n让 Muse 生成交付物并发布到资源库。\"}"
+  },
+  {
+    "id": "34-mobile-data",
+    "name": "移动端数据控制 4 张卡片无横向溢出",
+    "pass": true,
+    "detail": "{\"docScroll\":390,\"docClient\":390,\"cards\":4}"
+  },
+  {
+    "id": "26-btn-shared",
+    "name": "共享 Button 默认文本基线 14px/20px/500",
+    "pass": true,
+    "detail": "{\"fontSize\":\"14px\",\"lineHeight\":\"20px\",\"fontWeight\":\"500\",\"text\":\"添加\"}"
+  }
+]

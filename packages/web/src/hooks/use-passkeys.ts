@@ -6,27 +6,23 @@ import {
 } from "@simplewebauthn/browser";
 import type { PasskeyDto, PasskeyRegisterVerifyRequest } from "@muse/shared";
 import { api } from "../lib/api";
-import { errorMessage as genericErrorMessage } from "../lib/errors";
+import { errorMessage } from "../lib/errors";
 import { passkeyOriginIssue } from "../lib/passkey";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 
 function passkeyErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
     if (error.name === "SecurityError") {
-      return translateError(
-        "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.",
-      );
+      return "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.";
     }
     if (error.name === "NotAllowedError" || error.name === "AbortError") {
-      return translateError("Passkey creation was cancelled or timed out.");
+      return "Passkey creation was cancelled or timed out.";
     }
     if (error.name === "InvalidStateError") {
-      return translateError(
-        "This authenticator already has a Passkey registered for Muse Local.",
-      );
+      return "This authenticator already has a Passkey registered for Muse Local.";
     }
   }
-  return genericErrorMessage(error);
+  return errorMessage(error, "Something went wrong");
 }
 
 export function usePasskeys() {

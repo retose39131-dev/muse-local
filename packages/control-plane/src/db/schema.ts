@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -133,6 +134,7 @@ export const threads = sqliteTable("threads", {
     .notNull()
     .default(false),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  lastReadAt: integer("last_read_at"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
@@ -144,12 +146,21 @@ export const systemFiles = sqliteTable("system_files", {
   updatedAt: integer("updated_at").notNull(),
 });
 
+export const ownerSettings = sqliteTable("owner_settings", {
+  id: integer("id").primaryKey(),
+  timezone: text("timezone").notNull().default("Asia/Shanghai"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const routines = sqliteTable(
   "routines",
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    cronExpression: text("cron_expression").notNull(),
+    scheduleType: text("schedule_type").notNull().default("cron"),
+    cronExpression: text("cron_expression"),
+    runAt: integer("run_at"),
+    timezone: text("timezone"),
     instruction: text("instruction").notNull(),
     threadId: text("thread_id")
       .notNull()
@@ -162,7 +173,8 @@ export const routines = sqliteTable(
     lastRunAt: integer("last_run_at"),
     lastStatus: text("last_status"),
     lastError: text("last_error"),
-    nextRunAt: integer("next_run_at").notNull(),
+    nextRunAt: integer("next_run_at"),
+    completedAt: integer("completed_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -171,6 +183,15 @@ export const routines = sqliteTable(
     index("routines_thread_idx").on(table.threadId),
   ],
 );
+
+export const heartbeatSettings = sqliteTable("heartbeat_settings", {
+  id: integer("id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  intervalMinutes: integer("interval_minutes").notNull().default(30),
+  nextCheckAt: integer("next_check_at"),
+  lastCheckedAt: integer("last_checked_at"),
+  updatedAt: integer("updated_at").notNull(),
+});
 
 export const goals = sqliteTable(
   "goals",
@@ -185,6 +206,8 @@ export const goals = sqliteTable(
     routineId: text("routine_id").references(() => routines.id, {
       onDelete: "set null",
     }),
+    progress: integer("progress").notNull().default(0),
+    lastCheckInAt: integer("last_check_in_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -203,11 +226,14 @@ export const runs = sqliteTable(
       .references(() => threads.id, { onDelete: "cascade" }),
     status: text("status").notNull(),
     title: text("title").notNull().default(""),
+    activitySummary: text("activity_summary"),
+    statusPhrase: text("status_phrase"),
     summary: text("summary"),
     triggerMessageId: integer("trigger_message_id"),
     routineId: text("routine_id").references(() => routines.id, {
       onDelete: "set null",
     }),
+    runKind: text("run_kind").notNull().default("chat"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
@@ -238,12 +264,31 @@ export const messages = sqliteTable(
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     options: text("options"),
+    selectedOption: text("selected_option"),
+    selectedOptionAt: integer("selected_option_at"),
+    replyToMessageId: integer("reply_to_message_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     index("messages_thread_idx").on(table.threadId, table.id),
     index("messages_run_idx").on(table.runId),
+    index("messages_reply_to_idx").on(table.replyToMessageId),
+  ],
+);
+
+export const messageReactions = sqliteTable(
+  "message_reactions",
+  {
+    messageId: integer("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.emoji] }),
+    index("message_reactions_message_idx").on(table.messageId),
   ],
 );
 
@@ -309,6 +354,7 @@ export const runSubagents = sqliteTable(
     label: text("label").notNull(),
     task: text("task").notNull(),
     status: text("status").notNull().default("running"),
+    statusPhrase: text("status_phrase"),
     summary: text("summary"),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
@@ -382,6 +428,7 @@ export const sentinelApprovals = sqliteTable(
     status: text("status").notNull().default("pending"),
     feedback: text("feedback"),
     remember: integer("remember", { mode: "boolean" }).notNull().default(false),
+    decisionScope: text("decision_scope"),
     policyId: text("policy_id"),
     createdAt: integer("created_at").notNull(),
     expiresAt: integer("expires_at").notNull(),
@@ -549,6 +596,60 @@ export const artifacts = sqliteTable(
   ],
 );
 
+export const feedPosts = sqliteTable(
+  "feed_posts",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    summary: text("summary"),
+    url: text("url"),
+    source: text("source"),
+    category: text("category"),
+    tags: text("tags"),
+    threadId: text("thread_id"),
+    runId: text("run_id"),
+    liked: integer("liked", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("feed_posts_created_idx").on(table.createdAt),
+    index("feed_posts_thread_idx").on(table.threadId),
+  ],
+);
+
+export const feedSettings = sqliteTable("feed_settings", {
+  id: integer("id").primaryKey(),
+  guidance: text("guidance").notNull().default(""),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const ideas = sqliteTable(
+  "ideas",
+  {
+    id: text("id").primaryKey(),
+    category: text("category").notNull().default("日常生活"),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    prompt: text("prompt").notNull(),
+    status: text("status").notNull().default("active"),
+    source: text("source").notNull().default("default"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("ideas_status_updated_idx").on(table.status, table.updatedAt),
+    index("ideas_category_idx").on(table.category),
+  ],
+);
+
+export const searchSettings = sqliteTable("search_settings", {
+  id: integer("id").primaryKey(),
+  provider: text("provider").notNull().default("duckduckgo"),
+  searxngUrl: text("searxng_url"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const runBudgetOverrides = sqliteTable("run_budget_overrides", {
   runId: text("run_id")
     .primaryKey()
@@ -619,8 +720,26 @@ export const notificationSettings = sqliteTable("notification_settings", {
   routinePaused: integer("routine_paused", { mode: "boolean" })
     .notNull()
     .default(true),
+  quietHoursEnabled: integer("quiet_hours_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  quietStart: text("quiet_start").notNull().default("23:00"),
+  quietEnd: text("quiet_end").notNull().default("08:00"),
+  dedupWindowMinutes: integer("dedup_window_minutes").notNull().default(5),
   updatedAt: integer("updated_at").notNull(),
 });
+
+export const notificationDedups = sqliteTable(
+  "notification_dedups",
+  {
+    key: text("key").primaryKey(),
+    lastDispatchedAt: integer("last_dispatched_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("notification_dedups_updated_idx").on(table.updatedAt),
+  ],
+);
 
 export const notificationLogs = sqliteTable(
   "notification_logs",
@@ -736,4 +855,41 @@ export const connectorMcpTools = sqliteTable(
     index("connector_mcp_tools_server_idx").on(table.serverId),
     index("connector_mcp_tools_agent_name_idx").on(table.agentToolName),
   ],
+);
+
+
+export const websiteCredentials = sqliteTable("website_credentials", {
+  id: text("id").primaryKey(),
+  url: text("url").notNull(),
+  name: text("name").notNull(),
+  username: text("username").notNull(),
+  passwordCiphertext: text("password_ciphertext").notNull(),
+  passwordIv: text("password_iv").notNull(),
+  passwordAuthTag: text("password_auth_tag").notNull(),
+  passwordKeyVersion: integer("password_key_version").notNull().default(1),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const browserPermissionSettings = sqliteTable(
+  "browser_permission_settings",
+  {
+    id: integer("id").primaryKey(),
+    visit: text("visit").notNull().default("allow"),
+    form: text("form").notNull().default("ask"),
+    download: text("download").notNull().default("allow"),
+    upload: text("upload").notNull().default("ask"),
+    credentials: text("credentials").notNull().default("ask"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+);
+
+export const permissionPresetSettings = sqliteTable(
+  "permission_preset_settings",
+  {
+    id: integer("id").primaryKey(),
+    connectorDefault: text("connector_default").notNull().default("partial"),
+    networkDefault: text("network_default").notNull().default("partial"),
+    updatedAt: integer("updated_at").notNull(),
+  },
 );

@@ -223,14 +223,14 @@ html.dark body {
   min-width: 0;
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-
 @layer base {
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="menuitem"]:not(:disabled),
@@ -627,4 +627,157 @@ html.dark .muse-doc-content blockquote {
 
 html.dark .muse-doc-content code {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.muse-doc-content pre {
+  margin: 0 0 16px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--fill-code-block, #f3f4f5);
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 22px;
+}
+
+.muse-doc-content pre code {
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.muse-doc-content table {
+  margin: 0 0 16px;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.muse-doc-content th,
+.muse-doc-content td {
+  border: 1px solid var(--fill-divider, rgba(0, 0, 0, 0.1));
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.muse-doc-content th {
+  background: var(--fill-secondary, #f3f4f5);
+  font-weight: 600;
+}
+
+.muse-doc-content th[align="center"],
+.muse-doc-content td[align="center"] {
+  text-align: center;
+}
+
+.muse-doc-content th[align="right"],
+.muse-doc-content td[align="right"] {
+  text-align: right;
+}
+
+.muse-doc-content hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--fill-divider, rgba(0, 0, 0, 0.1));
+}
+
+.muse-doc-content blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.muse-doc-source {
+  tab-size: 2;
+}
+
+/* Print / PDF export prints only the clean document prose, never app chrome. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  [data-print-hidden] {
+    display: none !important;
+  }
+
+  [data-print-surface] {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  [data-print-document] {
+    display: block !important;
+    min-height: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  [data-print-column] {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .muse-doc-content,
+  .muse-doc-content h1,
+  .muse-doc-content h2,
+  .muse-doc-content h3,
+  .muse-doc-content p,
+  .muse-doc-content li,
+  .muse-doc-content blockquote,
+  .muse-doc-content strong {
+    color: #000000 !important;
+  }
+
+  .muse-doc-content pre,
+  .muse-doc-content code {
+    background: #f3f4f5 !important;
+  }
+}
+
+
+/* Illustration palettes centralized here so components keep no raw color values. */
+.avatar-preset {
+  --avatar-eye: #2a2522;
+  --avatar-highlight: #ffffff;
+  --avatar-stroke: #6b4b3a;
+}
+.avatar-preset-phoenix {
+  --avatar-shell: #f6e7cf;
+  --avatar-inner: #fbe6d4;
+  --avatar-blush: #f4a9a1;
+  --avatar-accent: #d9b48f;
+}
+.avatar-preset-aurora {
+  --avatar-shell: #dceefb;
+  --avatar-inner: #e8f4ff;
+  --avatar-blush: #a9c7ee;
+  --avatar-accent: #b5c8e8;
+}
+.avatar-preset-ember {
+  --avatar-shell: #f7dccb;
+  --avatar-inner: #fbe4d5;
+  --avatar-blush: #ee9e88;
+  --avatar-accent: #d9a07e;
+}
+.avatar-preset-orbit {
+  --avatar-shell: #e6e0f8;
+  --avatar-inner: #efeafd;
+  --avatar-blush: #b9a9e8;
+  --avatar-accent: #b8ace0;
+}
+.identity-gradient-soul {
+  background-image: linear-gradient(155deg, #e2565f 0%, #bf2638 48%, #7d1624 100%);
+}
+.identity-gradient-memory {
+  background-image: linear-gradient(155deg, #4e7cf0 0%, #3c41c4 48%, #283084 100%);
 }

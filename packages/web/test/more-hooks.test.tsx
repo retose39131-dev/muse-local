@@ -256,22 +256,83 @@ describe("useMcpConnectors and useMemorySettings", () => {
 });
 
 describe("useSettingsPanels hooks", () => {
-  it("persists browser permissions and resets permission presets", async () => {
-    const browser = renderHook(() => useBrowserSettings(), { wrapper });
-    act(() => browser.result.current.setPermission("visit", "ask"));
-    expect(browser.result.current.values.visit).toBe("ask");
-    expect(window.localStorage.getItem("muse.browser.permissions")).toContain("ask");
-
-    stubFetch((url) => {
-      if (url === "/api/sentinel/passthrough") return jsonResponse({ passthroughDomains: [] });
+  it("persists browser permissions and resets permission presets through the backend", async () => {
+    const permissionsState = {
+      visit: "allow",
+      form: "ask",
+      download: "allow",
+      upload: "ask",
+      credentials: "ask",
+    };
+    let presets = { connectorDefault: "partial", networkDefault: "partial" };
+    const calls = stubFetch((url, init) => {
+      if (url === "/api/settings/browser-permissions" && init.method === "PUT") {
+        const patch = JSON.parse(String(init.body ?? "{}")) as Record<string, string>;
+        Object.assign(permissionsState, patch);
+        return jsonResponse({ permissions: { ...permissionsState } });
+      }
+      if (url === "/api/settings/browser-permissions") {
+        return jsonResponse({ permissions: { ...permissionsState } });
+      }
+      if (url === "/api/settings/permission-presets" && init.method === "PUT") {
+        const patch = JSON.parse(String(init.body ?? "{}")) as Partial<typeof presets>;
+        presets = { ...presets, ...patch };
+        return jsonResponse({ presets: { ...presets } });
+      }
+      if (url === "/api/settings/permission-presets") {
+        return jsonResponse({ presets: { ...presets } });
+      }
+      if (url === "/api/sentinel/passthrough") {
+        return jsonResponse({ passthroughDomains: [] });
+      }
+      if (url === "/api/settings/permissions-overview") {
+        return jsonResponse({ groups: [] });
+      }
+      if (url === "/api/settings/permissions/reset" && init.method === "POST") {
+        permissionsState.visit = "allow";
+        permissionsState.form = "ask";
+        presets = { connectorDefault: "partial", networkDefault: "partial" };
+        return jsonResponse({
+          permissions: { ...permissionsState },
+          presets: { ...presets },
+          policiesRemoved: 0,
+        });
+      }
       return undefined;
     });
+    const browser = renderHook(() => useBrowserSettings(), { wrapper });
+    await waitFor(() => expect(browser.result.current.loading).toBe(false));
+    await act(async () => {
+      await browser.result.current.setPermission("visit", "ask");
+    });
+    expect(browser.result.current.values.visit).toBe("ask");
+    expect(window.localStorage.getItem("muse.browser.permissions")).toBeNull();
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "PUT" &&
+          call.url === "/api/settings/browser-permissions",
+      ),
+    ).toBe(true);
+
     const permissions = renderHook(() => usePermissionsSettings(), { wrapper });
-    await waitFor(() => expect(permissions.result.current.domains).toEqual([]));
-    act(() => permissions.result.current.setConnector("always"));
-    act(() => permissions.result.current.resetDefaults());
+    await waitFor(() => expect(permissions.result.current.loading).toBe(false));
+    await act(async () => {
+      await permissions.result.current.setConnector("always");
+    });
+    expect(permissions.result.current.connectorDefault).toBe("always");
+    await act(async () => {
+      await permissions.result.current.resetDefaults();
+    });
     expect(permissions.result.current.connectorDefault).toBe("partial");
     expect(permissions.result.current.notice?.kind).toBe("ok");
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "POST" &&
+          call.url === "/api/settings/permissions/reset",
+      ),
+    ).toBe(true);
   });
 
   it("loads Vault credentials and creates a Stand-in Token", async () => {
@@ -327,6 +388,11 @@ describe("useApprovalCard and useTaskDetail", () => {
     status: "pending",
     decisionKind: "pending",
     decision: null,
+    decisionScope: "once",
+    riskLevel: "normal",
+    riskCategory: null,
+    canAlwaysAllow: true,
+    site: "example.com",
     feedback: null,
     remember: false,
     policyId: null,
@@ -339,15 +405,22 @@ describe("useApprovalCard and useTaskDetail", () => {
     decidedAt: null,
   };
 
-  it("approves with remember and validates edited JSON parameters", async () => {
+  it("approves with HITL scopes and validates edited JSON parameters", async () => {
     const onDecide = vi.fn(async () => true);
     const { result } = renderHook(() => useApprovalCard(approval, onDecide), { wrapper });
-    act(() => result.current.setRemember(true));
-    result.current.handleApprove();
+    act(() => result.current.handleApproveTask());
     await waitFor(() =>
       expect(onDecide).toHaveBeenCalledWith("approval-1", {
         action: "approve",
-        remember: true,
+        scope: "task",
+      }),
+    );
+    onDecide.mockClear();
+    act(() => result.current.handleApprove());
+    await waitFor(() =>
+      expect(onDecide).toHaveBeenCalledWith("approval-1", {
+        action: "approve",
+        scope: "once",
       }),
     );
     act(() => result.current.setEditText("not-json"));
@@ -467,7 +540,7 @@ describe("useAssistantDrawer and useAttachmentUpload", () => {
       { wrapper },
     );
     await waitFor(() => expect(result.current.profile?.name).toBe("Phoenix"));
-    expect(result.current.sandboxOnline.dot).toBe("bg-emerald-500");
+    expect(result.current.sandboxOnline.dot).toBe("bg-text-success");
     expect(onStatusChange).toHaveBeenCalled();
     act(() => result.current.setNameDraft("小凤凰"));
     await act(async () => {

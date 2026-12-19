@@ -608,7 +608,10 @@ describe("custom cloud providers and Assistant Profile", () => {
       (message) => message.role === "assistant" && message.status === "complete",
     );
     expect(assistant?.content).toBe("Custom openai reply");
-    expect(chatBodies.length).toBe(2);
+    expect(
+      chatBodies.filter((body) => !JSON.stringify(body).includes("Activity summary"))
+        .length,
+    ).toBe(2);
     expect(chatBodies[0]).toMatchObject({
       model: "custom-chat-model",
       stream: true,
@@ -873,7 +876,10 @@ describe("custom cloud providers and Assistant Profile", () => {
       (message) => message.role === "assistant" && message.status === "complete",
     );
     expect(assistant?.content).toBe("Custom anthropic reply");
-    expect(requestBodies.length).toBe(2);
+    expect(
+      requestBodies.filter((body) => !JSON.stringify(body).includes("Activity summary"))
+        .length,
+    ).toBe(2);
     expect(requestBodies[0]).toMatchObject({
       model: "claude-custom-model",
       stream: true,

@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode, RefObject } from "react";
-import { ArrowUp, Mic, Plus, X } from "lucide-react";
+import { ArrowUp, Plus, Square, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Spinner } from "../ui/spinner";
 
@@ -19,7 +19,10 @@ export interface ChatComposerProps {
   onAttach?: () => void;
   sendLabel: string;
   sendTestId?: string;
-  micLabel?: string;
+  running?: boolean;
+  onStop?: () => void;
+  stopLabel?: string;
+  stopTestId?: string;
   onFocus?: () => void;
   onBlur?: () => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
@@ -36,7 +39,8 @@ export interface ChatComposerProps {
 
 /**
  * Live Muse composer: 768×58 frosted glass pill (white 0.76 + 36px blur),
- * 32px radius, elevation-1, with a 32px attach button and send/mic button.
+ * 32px radius, elevation-1, with a 32px attach button and send/stop button.
+ * Text input only — there is no voice capture.
  */
 export function ChatComposer({
   value,
@@ -54,7 +58,10 @@ export function ChatComposer({
   onAttach,
   sendLabel,
   sendTestId = "send-message",
-  micLabel,
+  running = false,
+  onStop,
+  stopLabel = "Stop Run",
+  stopTestId = "composer-stop-run",
   onFocus,
   onBlur,
   inputRef,
@@ -69,6 +76,7 @@ export function ChatComposer({
   className,
 }: ChatComposerProps) {
   const hasText = value.trim().length > 0;
+  const canSend = hasText && !disabled && !uploading && !sending;
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onSubmit();
@@ -78,6 +86,15 @@ export function ChatComposer({
       data-testid={formTestId}
       data-dragging={dragging ? "true" : "false"}
       onSubmit={handleSubmit}
+      onFocus={onFocus ? () => onFocus() : undefined}
+      onBlur={
+        onBlur
+          ? (event) => {
+              const next = event.relatedTarget as Node | null;
+              if (!event.currentTarget.contains(next)) onBlur();
+            }
+          : undefined
+      }
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -91,7 +108,10 @@ export function ChatComposer({
     >
       {topSlot}
       {quote ? (
-        <div className="mx-2 mb-1 flex items-center gap-2 rounded-12 bg-fill-secondary-elevated px-2.5 py-1.5 text-caption-1 text-text-secondary">
+        <div
+          data-testid="composer-quote"
+          className="mx-2 mb-1 flex items-center gap-2 rounded-12 bg-fill-secondary-elevated px-2.5 py-1.5 text-caption-1 text-text-secondary"
+        >
           <span className="min-w-0 flex-1 truncate">{quote.label}</span>
           <button
             type="button"
@@ -127,34 +147,44 @@ export function ChatComposer({
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            const composing =
+              event.nativeEvent.isComposing || event.keyCode === 229;
+            if (event.key === "Enter" && !event.shiftKey && !composing) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
           }}
           placeholder={placeholder}
-          onFocus={onFocus}
-          onBlur={onBlur}
           className="muse-scrollbar block max-h-32 min-h-[34px] w-full flex-1 resize-none bg-transparent px-1 py-[5px] text-[15px] leading-6 text-text-primary outline-none placeholder:text-text-tertiary disabled:opacity-70"
         />
+        {running && onStop ? (
+          <button
+            type="button"
+            data-testid={stopTestId}
+            aria-label={stopLabel}
+            title={stopLabel}
+            onClick={onStop}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-secondary-elevated text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated-hover"
+          >
+            <Square className="size-3.5 fill-current" />
+          </button>
+        ) : null}
         <button
           type="submit"
           data-testid={sendTestId}
-          aria-label={hasText ? sendLabel : (micLabel ?? sendLabel)}
-          disabled={disabled || uploading || (hasText && sending)}
+          aria-label={sendLabel}
+          disabled={!canSend}
           className={cn(
-            "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+            "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed",
             hasText
               ? "bg-text-primary text-fill-primary hover:bg-fill-inverted disabled:opacity-40"
-              : "text-text-secondary hover:bg-fill-secondary-elevated hover:text-text-primary",
+              : "text-text-tertiary opacity-50",
           )}
         >
           {sending && hasText ? (
             <Spinner className="size-4" />
-          ) : hasText ? (
-            <ArrowUp className="size-4" />
           ) : (
-            <Mic className="size-4" />
+            <ArrowUp className="size-4" strokeWidth={2.2} />
           )}
         </button>
       </div>

@@ -5,13 +5,22 @@ export const SANDBOX_RPC_METHODS = [
   "fs.readRaw",
   "fs.write",
   "fs.delete",
+  "fs.move",
+  "fs.glob",
   "fs.list",
   "shell.exec",
   "browser.navigate",
   "browser.read",
   "browser.click",
   "browser.fill",
+  "browser.scroll",
+  "browser.back",
+  "browser.tabs",
+  "browser.wait",
+  "browser.keyboard",
   "browser.screenshot",
+  "browser.thumbnail",
+  "browser.clearCookies",
   "browser.state",
   "browser.closeTab",
   "browser.takeover.lock",
@@ -71,6 +80,22 @@ export const sandboxFsWriteRequestSchema = z.object({
 export const sandboxFsDeleteRequestSchema = z.object({
   method: z.literal("fs.delete"),
   path: pathSchema,
+});
+
+export const sandboxFsMoveRequestSchema = z.object({
+  method: z.literal("fs.move"),
+  from: pathSchema,
+  to: pathSchema,
+});
+
+export const sandboxFsGlobRequestSchema = z.object({
+  method: z.literal("fs.glob"),
+  pattern: z
+    .string()
+    .trim()
+    .min(1, "Pattern is required")
+    .max(1_024, "Pattern is too long"),
+  path: pathSchema.optional().default("."),
 });
 
 export const sandboxFsListRequestSchema = z.object({
@@ -153,6 +178,54 @@ export const sandboxBrowserFillRequestSchema = z.object({
   timeoutMs: browserTimeoutSchema,
 });
 
+export const sandboxBrowserScrollRequestSchema = z.object({
+  method: z.literal("browser.scroll"),
+  runId: browserRunIdSchema,
+  deltaX: z.number().finite().min(-50_000).max(50_000).optional(),
+  deltaY: z.number().finite().min(-50_000).max(50_000).optional(),
+  selector: browserSelectorSchema.optional(),
+  timeoutMs: browserTimeoutSchema,
+});
+
+export const sandboxBrowserBackRequestSchema = z.object({
+  method: z.literal("browser.back"),
+  runId: browserRunIdSchema,
+  timeoutMs: browserTimeoutSchema,
+});
+
+export const sandboxBrowserTabsRequestSchema = z.object({
+  method: z.literal("browser.tabs"),
+  runId: browserRunIdSchema,
+  action: z.enum(["list", "switch", "close"]),
+  targetRunId: browserRunIdSchema.optional(),
+});
+
+export const sandboxBrowserWaitRequestSchema = z.object({
+  method: z.literal("browser.wait"),
+  runId: browserRunIdSchema,
+  ms: z.number().int().positive().max(60_000).optional(),
+  selector: browserSelectorSchema.optional(),
+  timeoutMs: browserTimeoutSchema,
+});
+
+export const sandboxBrowserKeyboardRequestSchema = z.object({
+  method: z.literal("browser.keyboard"),
+  runId: browserRunIdSchema,
+  key: z.string().trim().min(1).max(64).optional(),
+  text: z.string().max(SANDBOX_MAX_BROWSER_VALUE_LENGTH).optional(),
+  selector: browserSelectorSchema.optional(),
+  timeoutMs: browserTimeoutSchema,
+});
+
+export const sandboxBrowserThumbnailRequestSchema = z.object({
+  method: z.literal("browser.thumbnail"),
+  runId: browserRunIdSchema.optional(),
+});
+
+export const sandboxBrowserClearCookiesRequestSchema = z.object({
+  method: z.literal("browser.clearCookies"),
+});
+
 export const sandboxBrowserScreenshotRequestSchema = z.object({
   method: z.literal("browser.screenshot"),
   runId: browserRunIdSchema,
@@ -202,12 +275,21 @@ export const sandboxRpcRequestSchema = z.discriminatedUnion("method", [
   sandboxFsReadRawRequestSchema,
   sandboxFsWriteRequestSchema,
   sandboxFsDeleteRequestSchema,
+  sandboxFsMoveRequestSchema,
+  sandboxFsGlobRequestSchema,
   sandboxFsListRequestSchema,
   sandboxShellExecRequestSchema,
   sandboxBrowserNavigateRequestSchema,
   sandboxBrowserReadRequestSchema,
   sandboxBrowserClickRequestSchema,
   sandboxBrowserFillRequestSchema,
+  sandboxBrowserScrollRequestSchema,
+  sandboxBrowserBackRequestSchema,
+  sandboxBrowserTabsRequestSchema,
+  sandboxBrowserWaitRequestSchema,
+  sandboxBrowserKeyboardRequestSchema,
+  sandboxBrowserThumbnailRequestSchema,
+  sandboxBrowserClearCookiesRequestSchema,
   sandboxBrowserScreenshotRequestSchema,
   sandboxBrowserStateRequestSchema,
   sandboxBrowserCloseTabRequestSchema,
@@ -243,6 +325,18 @@ export interface SandboxWriteFileResult {
 export interface SandboxDeleteFileResult {
   path: string;
   deleted: boolean;
+}
+
+export interface SandboxMoveFileResult {
+  from: string;
+  to: string;
+  moved: boolean;
+}
+
+export interface SandboxGlobResult {
+  path: string;
+  pattern: string;
+  matches: string[];
 }
 
 export type SandboxEntryKind = "file" | "directory" | "symlink" | "other";
@@ -316,6 +410,26 @@ export interface SandboxBrowserCloseTabResult {
   closed: boolean;
 }
 
+export interface SandboxBrowserTabsResult {
+  action: "list" | "switch" | "close";
+  activeRunId: string | null;
+  tabs: SandboxBrowserTabState[];
+  snapshot: SandboxBrowserSnapshotResult | null;
+}
+
+export interface SandboxBrowserThumbnailResult {
+  runId: string;
+  url: string;
+  title: string;
+  mimeType: "image/jpeg";
+  base64: string;
+}
+
+export interface SandboxBrowserClearCookiesResult {
+  cleared: true;
+  closed: boolean;
+}
+
 export interface SandboxArtifactPublishResult {
   artifactId: string;
   size: number;
@@ -343,12 +457,17 @@ export type SandboxRpcResult =
   | SandboxReadFileRawResult
   | SandboxWriteFileResult
   | SandboxDeleteFileResult
+  | SandboxMoveFileResult
+  | SandboxGlobResult
   | SandboxListDirectoryResult
   | SandboxShellExecResult
   | SandboxBrowserSnapshotResult
   | SandboxBrowserScreenshotResult
   | SandboxBrowserStateResult
   | SandboxBrowserCloseTabResult
+  | SandboxBrowserTabsResult
+  | SandboxBrowserThumbnailResult
+  | SandboxBrowserClearCookiesResult
   | SandboxBrowserTakeoverLockResult
   | SandboxBrowserTakeoverReleaseResult
   | SandboxArtifactPublishResult

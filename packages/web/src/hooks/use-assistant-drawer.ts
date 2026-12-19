@@ -1,76 +1,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  ActivitiesResponse,
-  ActivityDto,
-  ApprovalDto,
-  AssistantProfileDto,
-  AssistantStatusResponse,
-  BrowserStateDto,
-  ConnectorListResponse,
-  McpServerListResponse,
-  PolicyDto,
-  RoutineDto,
-  SystemOverviewResponse,
+import {
+  DEFAULT_OWNER_TIMEZONE,
+  isActiveRunStatus,
+  type ActivitiesResponse,
+  type ActivityDto,
+  type ApprovalDto,
+  type AssistantProfileDto,
+  type AssistantStatusResponse,
+  type PolicyDto,
+  type RoutineDto,
+  type RunDto,
+  type RunStepDto,
+  type SubagentDto,
+  type SystemOverviewResponse,
 } from "@muse/shared";
 import { ApiError, api } from "../lib/api";
+import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import {
+  statusPhraseForStep,
+  statusPhraseForSubagent,
+} from "../lib/activity-status";
+import { dateKeyInTimeZone } from "../lib/schedule";
 import { useApprovalHistory } from "./use-approval-history";
+import { useEmailInbox } from "./use-email-inbox";
+import { useRealtimeEvents } from "./use-realtime-events";
+import { queueRoutineEditDraft } from "../lib/routine-edit-draft";
 
 export type DrawerTab = 0 | 1 | 2 | 3;
+
+type DrawerSettingsTab =
+  | "general"
+  | "models"
+  | "browser"
+  | "connectors"
+  | "vault"
+  | "permissions"
+  | "notifications"
+  | "data";
 
 interface AssistantDrawerOptions {
   open: boolean;
   onStatusChange?: (status: AssistantStatusResponse | null) => void;
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return "Something went wrong";
-}
-
-function dateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function shortcutDate(iso: string | null): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const year = String(date.getFullYear()).slice(2);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${month}.${day}.${year}`;
+  onOpenSettings?: (tab?: DrawerSettingsTab) => void;
 }
 
 export function useAssistantDrawer({
   open,
   onStatusChange,
+  onOpenSettings,
 }: AssistantDrawerOptions) {
   const { t } = useI18n();
   const [tab, setTab] = useState<DrawerTab>(0);
   const [status, setStatus] = useState<AssistantStatusResponse | null>(null);
   const [routines, setRoutines] = useState<RoutineDto[]>([]);
+  const [ownerTimezone, setOwnerTimezone] = useState(DEFAULT_OWNER_TIMEZONE);
   const [activities, setActivities] = useState<ActivitiesResponse | null>(null);
   const approvalHistory = useApprovalHistory();
   const [policies, setPolicies] = useState<PolicyDto[]>([]);
   const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
-  const [connectors, setConnectors] =
-    useState<ConnectorListResponse | null>(null);
-  const [mcpServers, setMcpServers] = useState<McpServerListResponse | null>(
-    null,
-  );
-  const [browser, setBrowser] = useState<BrowserStateDto | null>(null);
-  const [browserBusy, setBrowserBusy] = useState(false);
-  const [browserError, setBrowserError] = useState<string | null>(null);
   const [soulUpdatedAt, setSoulUpdatedAt] = useState<string | null>(null);
+  const [memoryUpdatedAt, setMemoryUpdatedAt] = useState<string | null>(null);
   const [routinesOpen, setRoutinesOpen] = useState(true);
-  const [activityOpen, setActivityOpen] = useState(true);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
+  const editingProfileRef = useRef(false);
   const [nameDraft, setNameDraft] = useState("");
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -78,33 +72,41 @@ export function useAssistantDrawer({
   const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [stopBusyRunId, setStopBusyRunId] = useState<string | null>(null);
-  const [soulEditorOpen, setSoulEditorOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const emailInbox = useEmailInbox({ enabled: open && tab === 3 });
+
+  useEffect(() => {
+    editingProfileRef.current = editingProfile;
+  }, [editingProfile]);
 
   const loadCore = useCallback(async () => {
     try {
-      const [statusResult, routineResult, activityResult, soulResult] =
+      const [statusResult, routineResult, activityResult, systemFilesResult, ownerResult] =
         await Promise.all([
           api.assistantStatus(),
           api.routines(),
           api.activities({ limit: 30 }),
-          api.assistantSoul().catch(() => null),
+          open ? api.systemFiles().catch(() => null) : Promise.resolve(null),
+          api.ownerSettings().catch(() => null),
         ]);
       setStatus(statusResult);
       onStatusChange?.(statusResult);
       setRoutines(routineResult.routines);
+      if (ownerResult?.timezone) setOwnerTimezone(ownerResult.timezone);
       setActivities(activityResult);
-      if (soulResult) setSoulUpdatedAt(soulResult.updatedAt);
-      setNameDraft((current) =>
-        editingProfile ? current : statusResult.profile.name,
-      );
+      if (systemFilesResult) {
+        const coreUpdatedAt = (name: string) =>
+          systemFilesResult.files.find((file) => file.name === name)?.updatedAt ?? null;
+        setSoulUpdatedAt(coreUpdatedAt("SOUL.md"));
+        setMemoryUpdatedAt(coreUpdatedAt("MEMORY.md"));
+      }
+      setNameDraft((current) => (editingProfileRef.current ? current : statusResult.profile.name));
       setDrawerError(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
       setDrawerError(errorMessage(error));
     }
-  }, [editingProfile, onStatusChange]);
+  }, [onStatusChange, open]);
 
   const loadSentinel = useCallback(async () => {
     try {
@@ -117,26 +119,9 @@ export function useAssistantDrawer({
 
   const loadSystem = useCallback(async () => {
     try {
-      const [overviewResult, connectorResult, mcpResult] = await Promise.all([
-        api.systemOverview(),
-        api.connectors(),
-        api.mcpServers(),
-      ]);
-      setOverview(overviewResult);
-      setConnectors(connectorResult);
-      setMcpServers(mcpResult);
+      setOverview(await api.systemOverview());
     } catch {
       // optional summary
-    }
-  }, []);
-
-  const loadBrowser = useCallback(async () => {
-    try {
-      const result = await api.browserState();
-      setBrowser(result.browser);
-      setBrowserError(null);
-    } catch {
-      // browser may be unavailable
     }
   }, []);
 
@@ -144,15 +129,136 @@ export function useAssistantDrawer({
     void loadCore();
     void loadSentinel();
     void loadSystem();
-    void loadBrowser();
     void approvalHistory.refresh();
-    const timer = window.setInterval(() => {
-      void loadCore();
-      void approvalHistory.refresh();
-    }, 20_000);
-    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadCore, loadSentinel, loadSystem, loadBrowser]);
+  }, [loadCore, loadSentinel, loadSystem]);
+
+  const updateActivityList = (
+    transform: (flat: ActivityDto[]) => ActivityDto[],
+  ) => {
+    setActivities((current) => {
+      const flat = (current?.groups ?? []).flatMap((group) => group.activities);
+      const next = transform(flat);
+      const date = next[0]?.createdAt.slice(0, 10) ?? "1970-01-01";
+      return { groups: [{ date, activities: next }] };
+    });
+  };
+
+  const upsertActivity = (activity: ActivityDto) => {
+    updateActivityList((flat) => {
+      const existing = flat.find((item) => item.runId === activity.runId);
+      if (existing) {
+        return flat.map((item) =>
+          item.runId === activity.runId ? { ...existing, ...activity } : item,
+        );
+      }
+      return [activity, ...flat];
+    });
+  };
+
+  const patchActivityPhrase = (runId: string, phrase: string) => {
+    updateActivityList((flat) =>
+      flat.map((activity) =>
+        activity.runId === runId && isActiveRunStatus(activity.status)
+          ? { ...activity, statusPhrase: phrase }
+          : activity,
+      ),
+    );
+  };
+
+  useRealtimeEvents(
+    [
+      "system_file.updated",
+      "routine.created",
+      "routine.updated",
+      "routine.deleted",
+      "run.updated",
+      "run.subagent",
+      "run.step",
+      "activity.updated",
+      "approval.created",
+      "approval.updated",
+    ],
+    (event) => {
+      if (event.type === "approval.created" || event.type === "approval.updated") {
+        void approvalHistory.refresh();
+        return;
+      }
+      if (event.type === "system_file.updated") {
+        const path = typeof event.path === "string" ? event.path : null;
+        if (path === "SOUL.md" || path === "MEMORY.md" || path === "IDENTITY.md") {
+          void loadCore();
+        }
+        return;
+      }
+      if (event.type === "routine.created" && event.routine) {
+        const routine = event.routine as RoutineDto;
+        setRoutines((current) => [
+          routine,
+          ...current.filter((item) => item.id !== routine.id),
+        ]);
+        return;
+      }
+      if (event.type === "routine.updated" && event.routine) {
+        const routine = event.routine as RoutineDto;
+        setRoutines((current) =>
+          current.some((item) => item.id === routine.id)
+            ? current.map((item) => (item.id === routine.id ? routine : item))
+            : [routine, ...current],
+        );
+        return;
+      }
+      if (event.type === "routine.deleted" && typeof event.routineId === "string") {
+        const routineId = event.routineId;
+        setRoutines((current) => current.filter((item) => item.id !== routineId));
+        return;
+      }
+      if (event.type === "activity.updated" && event.activity) {
+        upsertActivity(event.activity as ActivityDto);
+        return;
+      }
+      if (event.type === "run.updated" && event.run) {
+        const run = event.run as RunDto;
+        updateActivityList((flat) => {
+          const existing = flat.find((item) => item.runId === run.id);
+          const nextActivity: ActivityDto = {
+            runId: run.id,
+            threadId: run.threadId,
+            threadTitle: existing?.threadTitle ?? null,
+            title: run.title,
+            activitySummary: run.activitySummary,
+            statusPhrase: run.statusPhrase,
+            summary: run.summary ?? existing?.summary ?? null,
+            status: run.status,
+            routineId: run.routineId,
+            runKind: run.runKind,
+            inputTokens: run.inputTokens,
+            outputTokens: run.outputTokens,
+            createdAt: run.createdAt,
+            startedAt: run.startedAt,
+            completedAt: run.completedAt,
+          };
+          return existing
+            ? flat.map((item) => (item.runId === run.id ? nextActivity : item))
+            : [nextActivity, ...flat];
+        });
+        return;
+      }
+      if (event.type === "run.subagent" && event.subagent) {
+        const subagent = event.subagent as unknown as SubagentDto;
+        const runId = typeof event.runId === "string" ? event.runId : null;
+        const phrase = statusPhraseForSubagent(subagent);
+        if (runId && phrase) patchActivityPhrase(runId, phrase);
+        return;
+      }
+      if (event.type === "run.step" && event.step) {
+        const runId = typeof event.runId === "string" ? event.runId : null;
+        const step = event.step as unknown as RunStepDto;
+        const phrase = statusPhraseForStep(step);
+        if (runId && phrase) patchActivityPhrase(runId, phrase);
+      }
+    },
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -160,9 +266,8 @@ export function useAssistantDrawer({
     void loadSentinel();
     void loadSystem();
     void approvalHistory.refresh();
-    if (tab === 3) void loadBrowser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tab, loadCore, loadSentinel, loadSystem, loadBrowser]);
+  }, [open, loadCore, loadSentinel, loadSystem]);
 
   const profile: AssistantProfileDto | null = status?.profile ?? null;
 
@@ -170,7 +275,7 @@ export function useAssistantDrawer({
     const grouped = new Map<string, ActivityDto[]>();
     for (const group of activities?.groups ?? []) {
       for (const activity of group.activities) {
-        const key = dateKey(new Date(activity.createdAt));
+        const key = dateKeyInTimeZone(activity.createdAt, ownerTimezone);
         const bucket = grouped.get(key);
         if (bucket) bucket.push(activity);
         else grouped.set(key, [activity]);
@@ -179,7 +284,7 @@ export function useAssistantDrawer({
     return [...grouped.entries()]
       .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
       .map(([date, items]) => ({ date, activities: items }));
-  }, [activities]);
+  }, [activities, ownerTimezone]);
   const firstActivityGroupDate = activityGroups[0]?.date ?? null;
 
   const saveProfile = async (
@@ -189,9 +294,7 @@ export function useAssistantDrawer({
     setProfileNotice(null);
     try {
       const result = await api.updateAssistantProfile(patch);
-      setStatus((current) =>
-        current ? { ...current, profile: result.profile } : current,
-      );
+      setStatus((current) => (current ? { ...current, profile: result.profile } : current));
       setNameDraft(result.profile.name);
       setProfileNotice(t("Saved"));
       return true;
@@ -238,17 +341,20 @@ export function useAssistantDrawer({
         : t("Working");
   const statusDot =
     statusKind === "connected"
-      ? "bg-emerald-500"
+      ? "bg-text-success"
       : statusKind === "warming"
-        ? "bg-amber-400"
-        : "bg-sky-500";
+        ? "bg-text-warning"
+        : "bg-accent";
 
   const sandboxOnline =
     overview?.sandbox.status === "online"
-      ? { label: t("Sandbox online"), dot: "bg-emerald-500" }
+      ? { label: t("Sandbox online"), dot: "bg-text-success" }
       : overview?.sandbox.status === "unreachable"
-        ? { label: t("Sandbox unreachable"), dot: "bg-amber-500" }
-        : { label: t("Sandbox not connected"), dot: "bg-zinc-400" };
+        ? {
+            label: t("Sandbox unreachable"),
+            dot: "bg-text-warning",
+          }
+        : { label: t("Sandbox not connected"), dot: "bg-text-tertiary" };
 
   const handleStopActivity = async (activity: ActivityDto) => {
     if (stopBusyRunId) return;
@@ -263,10 +369,7 @@ export function useAssistantDrawer({
     }
   };
 
-  const decideApproval = async (
-    approval: ApprovalDto,
-    action: "approve" | "deny",
-  ) => {
+  const decideApproval = async (approval: ApprovalDto, action: "approve" | "deny") => {
     if (approvalBusyId) return;
     setApprovalBusyId(approval.id);
     try {
@@ -298,42 +401,18 @@ export function useAssistantDrawer({
     }
   };
 
-  const browserLocked = browser?.takeoverLocked ?? false;
-  const handleBrowserTakeover = async () => {
-    if (browserBusy) return;
-    setBrowserBusy(true);
-    setBrowserError(null);
-    try {
-      const result = await api.takeoverBrowser({});
-      setBrowser(result.browser);
-    } catch (error) {
-      setBrowserError(errorMessage(error));
-    } finally {
-      setBrowserBusy(false);
-    }
-  };
-  const handleBrowserRelease = async () => {
-    if (browserBusy) return;
-    setBrowserBusy(true);
-    setBrowserError(null);
-    try {
-      const result = await api.releaseBrowser({});
-      setBrowser(result.browser);
-    } catch (error) {
-      setBrowserError(errorMessage(error));
-    } finally {
-      setBrowserBusy(false);
-    }
-  };
+  const requestRoutineEdit = useCallback(
+    (routineId: string) => {
+      queueRoutineEditDraft(routineId);
+      onOpenSettings?.("notifications");
+    },
+    [onOpenSettings],
+  );
 
-  const updatedDate = shortcutDate(profile?.updatedAt ?? null);
   const runningActivity =
     activities?.groups
       .flatMap((group) => group.activities)
-      .find(
-        (activity) =>
-          activity.status === "running" || activity.status === "queued",
-      ) ?? null;
+      .find((activity) => activity.status === "running" || activity.status === "queued") ?? null;
 
   return {
     tab,
@@ -341,18 +420,14 @@ export function useAssistantDrawer({
     status,
     profile,
     routines,
+    ownerTimezone,
     approvalHistory,
     policies,
-    connectors,
-    mcpServers,
-    browser,
-    browserBusy,
-    browserError,
     soulUpdatedAt,
+    memoryUpdatedAt,
+    emailInbox,
     routinesOpen,
     setRoutinesOpen,
-    activityOpen,
-    setActivityOpen,
     selectedRunId,
     setSelectedRunId,
     editingProfile,
@@ -365,13 +440,8 @@ export function useAssistantDrawer({
     approvalBusyId,
     revokingId,
     stopBusyRunId,
-    soulEditorOpen,
-    setSoulEditorOpen,
-    memoryOpen,
-    setMemoryOpen,
     avatarInputRef,
     activityGroups,
-    firstActivityGroupDate,
     handleNameSubmit,
     handleAvatarFile,
     saveProfile,
@@ -380,12 +450,9 @@ export function useAssistantDrawer({
     statusDot,
     sandboxOnline,
     handleStopActivity,
+    requestRoutineEdit,
     decideApproval,
     revokeApproval,
-    browserLocked,
-    handleBrowserTakeover,
-    handleBrowserRelease,
-    updatedDate,
     runningActivity,
   };
 }

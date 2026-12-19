@@ -1,0 +1,68 @@
+[
+  {
+    "id": "31-library-default-match",
+    "name": "资源库默认筛选为空间且标题/空态一致无矛盾",
+    "pass": true,
+    "detail": "{\"title\":\"空间\",\"activeFilter\":\"空间\",\"empty\":\"还没有空间\\n\\n让 Muse 生成交付物并发布到资源库。\",\"sidebarW\":280,\"body\":\"空间\\n选择\\n创建空间\\n\\n还没有空间\\n\\n让 Muse 生成交付物并发布到资源库。\"}"
+  },
+  {
+    "id": "31-library-all",
+    "name": "全部产物筛选显示真实后端产物",
+    "pass": true,
+    "detail": "{\"title\":\"全部产物\",\"cards\":[{\"id\":\"39503cdb-9bec-48fe-b114-ebf991537ea8\",\"title\":\"百度首页截图\"}],\"cardCount\":1}"
+  },
+  {
+    "id": "31-library-search-hit",
+    "name": "侧栏搜索可过滤真实产物",
+    "pass": true,
+    "detail": "{\"needle\":\"百度\",\"searchHit\":{\"cards\":[\"百度首页截图\"],\"count\":1}}"
+  },
+  {
+    "id": "31-library-search-empty",
+    "name": "侧栏搜索无结果显示中文空态",
+    "pass": true,
+    "detail": "{\"empty\":\"没有符合筛选条件的产物。\",\"count\":0}"
+  },
+  {
+    "id": "31-library-sort-menu",
+    "name": "排序下拉菜单包含 5 个中文选项",
+    "pass": true,
+    "detail": "[\"最新优先\",\"最早优先\",\"名称 A-Z\",\"名称 Z-A\",\"文件大小\"]"
+  },
+  {
+    "id": "31-library-sort-select",
+    "name": "选择文件大小排序后菜单关闭",
+    "pass": true,
+    "detail": "menuCount=0"
+  },
+  {
+    "id": "31-library-multiselect-enter",
+    "name": "选择模式显示复选框与批量工具栏",
+    "pass": true,
+    "detail": "{\"checkboxes\":1,\"initialBar\":\"已选 0 项 | 全选 | 批量删除\"}"
+  },
+  {
+    "id": "31-library-multiselect-toggle",
+    "name": "点击卡片进入多选并更新已选计数",
+    "pass": true,
+    "detail": "{\"afterOne\":\"已选 1 项 | 取消全选 | 批量删除\",\"cardSelected\":\"true\"}"
+  },
+  {
+    "id": "31-library-batch-delete-dialog",
+    "name": "批量删除弹出确认对话框（取消不删除真实产物）",
+    "pass": true,
+    "detail": "删除 1 个产物？ |  | 删除 1 个产物？ |  | 将永久删除 1 个产物。此操作无法撤销。 |  | 取消 | 批量删除"
+  },
+  {
+    "id": "31-library-exit-select",
+    "name": "退出选择模式恢复卡片且无横向溢出",
+    "pass": true,
+    "detail": "{\"bar\":false,\"checkboxes\":0,\"cards\":1,\"rootOverflow\":true}"
+  },
+  {
+    "id": "31-library-system-files",
+    "name": "资源库侧栏可切到系统文件（真实 8 个文件表格）",
+    "pass": true,
+    "detail": "rows=15"
+  }
+]

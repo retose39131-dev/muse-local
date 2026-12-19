@@ -1,8 +1,8 @@
-import { X } from "lucide-react";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { ModalDialog } from "../ui/modal-dialog";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
+import { DialogHeader } from "../ui/dialog-header";
 
 export interface FeedGuidanceDialogProps {
   open: boolean;
@@ -38,16 +38,12 @@ export function FeedGuidanceDialog({
       testId="feed-guidance-dialog"
       panelClassName="max-w-[512px] p-6"
     >
-      <button
-        type="button"
-        data-testid="feed-prompt-cancel"
-        aria-label={cancelLabel}
-        onClick={onCancel}
-        className="absolute right-4 top-4 inline-flex size-7 items-center justify-center rounded-full bg-fill-blur-thick text-text-secondary shadow-elevation-1 backdrop-blur-[36px] hover:text-text-primary"
-      >
-        <X className="size-4" />
-      </button>
-      <h2 className="text-title-3-emphasized text-text-primary">{title}</h2>
+      <DialogHeader
+        title={title}
+        closeLabel={cancelLabel}
+        onClose={onCancel}
+        closeTestId="feed-prompt-cancel"
+      />
       <p className="mt-2 text-body-muse text-text-secondary">{description}</p>
       <FieldGroup className="mt-4">
         <Field>

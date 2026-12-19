@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -297,5 +298,115 @@ describe("Sandbox Playwright headed Chromium control", () => {
     });
     expect(afterRelease.status).toBe(200);
     expect(afterRelease.body.ok).toBe(true);
+  }, 30_000);
+
+  it("supports scroll, back, tabs, wait, keyboard, real thumbnails and standalone cookie clearing", async () => {
+    const workspaceRoot = path.join(temp.dir, "workspace");
+    const profileDir = path.join(temp.dir, "browser-profile");
+    await mkdir(workspaceRoot, { recursive: true });
+    const baseUrl = await startSandbox(profileDir, workspaceRoot);
+
+    const form = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-keys",
+      url: `${site.url}/form`,
+    });
+    expect(form.status).toBe(200);
+    const keyboard = await rpc(baseUrl, {
+      method: "browser.keyboard",
+      runId: "run-keys",
+      selector: "#name",
+      text: "Keyboard",
+    });
+    expect(keyboard.status).toBe(200);
+    const keyboardClick = await rpc(baseUrl, {
+      method: "browser.click",
+      runId: "run-keys",
+      selector: "#go",
+    });
+    expect(keyboardClick.body.result.text).toContain("Hello Keyboard");
+
+    const scrolled = await rpc(baseUrl, {
+      method: "browser.scroll",
+      runId: "run-keys",
+      deltaY: 120,
+    });
+    expect(scrolled.status).toBe(200);
+    const waited = await rpc(baseUrl, {
+      method: "browser.wait",
+      runId: "run-keys",
+      selector: "#heading",
+    });
+    expect(waited.body.result.text).toContain("Hello Keyboard");
+
+    const beta = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-tab",
+      url: `${site.url}/beta`,
+    });
+    expect(beta.body.result.title).toBe("Beta Tab");
+    const tabs = await rpc(baseUrl, {
+      method: "browser.tabs",
+      runId: "run-keys",
+      action: "list",
+    });
+    expect(tabs.status).toBe(200);
+    expect(tabs.body.result.tabs.map((tab: any) => tab.runId).sort()).toEqual([
+      "run-keys",
+      "run-tab",
+    ]);
+    const switched = await rpc(baseUrl, {
+      method: "browser.tabs",
+      runId: "run-keys",
+      action: "switch",
+      targetRunId: "run-tab",
+    });
+    expect(switched.body.result.activeRunId).toBe("run-tab");
+    expect(switched.body.result.snapshot.title).toBe("Beta Tab");
+
+    const back = await rpc(baseUrl, {
+      method: "browser.back",
+      runId: "run-tab",
+    });
+    expect(back.status).toBe(200);
+
+    const thumbnail = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+      runId: "run-tab",
+    });
+    expect(thumbnail.status).toBe(200);
+    expect(thumbnail.body.result.mimeType).toBe("image/jpeg");
+    expect(
+      Buffer.from(thumbnail.body.result.base64, "base64").byteLength,
+    ).toBeGreaterThan(100);
+
+    const closed = await rpc(baseUrl, {
+      method: "browser.tabs",
+      runId: "run-tab",
+      action: "close",
+      targetRunId: "run-tab",
+    });
+    expect(closed.body.result.tabs.map((tab: any) => tab.runId)).toEqual([
+      "run-keys",
+    ]);
+
+    await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-cookie-clear",
+      url: `${site.url}/set-cookie`,
+    });
+    const cleared = await rpc(baseUrl, { method: "browser.clearCookies" });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.result).toEqual({ cleared: true, closed: true });
+    const fresh = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-cookie-clear",
+      url: `${site.url}/check-cookie`,
+    });
+    expect(fresh.body.result.title).toBe("No Cookie");
+    // Workspace files are untouched by clearing browser cookies.
+    expect(
+      existsSync(path.join(workspaceRoot, "screenshots")),
+    ).toBe(false);
   }, 30_000);
 });

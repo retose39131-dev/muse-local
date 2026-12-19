@@ -8,6 +8,7 @@ export interface FeedPostProps {
   body: ReactNode;
   timeLabel?: string;
   authorHandle?: string;
+  meta?: ReactNode;
   media?: ReactNode;
   liked?: boolean;
   likeLabel: string;
@@ -29,6 +30,7 @@ export function FeedPost({
   body,
   timeLabel,
   authorHandle,
+  meta,
   media,
   liked = false,
   likeLabel,
@@ -71,9 +73,12 @@ export function FeedPost({
             </button>
           ) : null}
         </div>
-        <div className="mt-1 whitespace-pre-wrap text-body-muse text-text-primary">
+        <div className="mt-1 min-w-0 text-body-muse text-text-primary">
           {body}
         </div>
+        {meta ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">{meta}</div>
+        ) : null}
         {media ? <div className="mt-2.5">{media}</div> : null}
         {authorHandle ? (
           <p className="mt-1 px-1 text-caption-2 text-text-secondary">
@@ -83,6 +88,7 @@ export function FeedPost({
         <div className="mt-1.5 flex items-center gap-1">
           <button
             type="button"
+            data-testid="feed-post-like"
             aria-label={likeLabel}
             aria-pressed={liked}
             onClick={onLike}

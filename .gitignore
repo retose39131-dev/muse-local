@@ -8,3 +8,9 @@ dist/
 coverage/
 .pi/
 screenshots/
+.scratch/**/*.png
+.scratch/**/*.jpg
+.scratch/**/*.jpeg
+.scratch/**/*.webp
+.vitest-attachments/
+__screenshots__/

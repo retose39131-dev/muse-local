@@ -15,7 +15,6 @@ import { usePasskeys } from "../src/hooks/use-passkeys";
 import { useLibrary } from "../src/hooks/use-library";
 import { useArtifactPreview } from "../src/hooks/use-artifact-preview";
 import { useFeed } from "../src/hooks/use-feed";
-import { useSoulEditor } from "../src/hooks/use-soul-editor";
 import { useSandboxReset } from "../src/hooks/use-sandbox-reset";
 import { useCommandPalette } from "../src/hooks/use-command-palette";
 import { useShellStatus } from "../src/hooks/use-shell-status";
@@ -561,61 +560,54 @@ describe("useLibrary and useArtifactPreview", () => {
 });
 
 describe("useFeed", () => {
-  it("loads briefings and persists prompt edits", async () => {
-    stubFetch((url) => {
-      if (url.startsWith("/api/activities")) {
+  it("loads persistent feed posts and guidance, persists guidance through the API", async () => {
+    let guidance = "根据我的兴趣生成动态。";
+    const post = {
+      id: "feed-1",
+      title: "晨间动态",
+      content: "**重点**内容",
+      summary: null,
+      url: null,
+      source: "每日简报",
+      category: "人工智能",
+      tags: ["本地优先"],
+      threadId: null,
+      runId: null,
+      liked: false,
+      createdAt: "2026-01-01T08:00:00.000Z",
+    };
+    const calls = stubFetch((url, init) => {
+      if (url === "/api/feed/settings" && init.method === "PUT") {
+        const body = JSON.parse(String(init.body)) as { guidance: string };
+        guidance = body.guidance;
         return jsonResponse({
-          groups: [
-            {
-              date: "2026-01-01",
-              activities: [
-                {
-                  runId: "run-1",
-                  title: "Morning brief",
-                  summary: "All clear",
-                  status: "completed",
-                  createdAt: "2026-01-01T08:00:00.000Z",
-                },
-              ],
-            },
-          ],
+          settings: { guidance, updatedAt: "2026-01-01T09:00:00.000Z" },
         });
       }
-      if (url === "/api/routines") return jsonResponse({ routines: [] });
+      if (url === "/api/feed/settings") {
+        return jsonResponse({ settings: { guidance, updatedAt: null } });
+      }
+      if (url.startsWith("/api/feed")) return jsonResponse({ posts: [post] });
       return undefined;
     });
     const { result } = renderHook(() => useFeed(), { wrapper });
-    await waitFor(() => expect(result.current.activities).toHaveLength(1));
-    act(() => result.current.setPromptDraft("Watch AI news"));
-    await waitFor(() => expect(result.current.promptDraft).toBe("Watch AI news"));
-    act(() => result.current.savePrompt());
-    expect(result.current.prompt).toBe("Watch AI news");
-    expect(window.localStorage.getItem("muse.feed.prompt")).toBe("Watch AI news");
-  });
-});
-
-describe("useSoulEditor", () => {
-  it("loads and saves SOUL markdown", async () => {
-    let soul = "# SOUL\nInitial";
-    stubFetch((url, init) => {
-      if (url === "/api/assistant/soul" && init.method === "PUT") {
-        soul = JSON.parse(String(init.body)).soulMarkdown;
-        return jsonResponse({ soulMarkdown: soul, updatedAt: "2026-02-01T00:00:00.000Z" });
-      }
-      if (url === "/api/assistant/soul") {
-        return jsonResponse({ soulMarkdown: soul, updatedAt: "2026-01-01T00:00:00.000Z" });
-      }
-      return undefined;
-    });
-    const { result } = renderHook(() => useSoulEditor(), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.markdown).toBe("# SOUL\nInitial");
-    act(() => result.current.setMarkdown("# SOUL\nUpdated"));
+    expect(result.current.posts).toHaveLength(1);
+    expect(result.current.posts[0]?.liked).toBe(false);
+    expect(result.current.prompt).toBe(guidance);
+    act(() => result.current.setPromptDraft("关注 AI 与本地工具"));
+    await waitFor(() =>
+      expect(result.current.promptDraft).toBe("关注 AI 与本地工具"),
+    );
     await act(async () => {
-      await result.current.save();
+      await result.current.savePrompt();
     });
-    expect(soul).toBe("# SOUL\nUpdated");
-    expect(result.current.notice?.kind).toBe("ok");
+    expect(result.current.prompt).toBe("关注 AI 与本地工具");
+    expect(
+      calls.some(
+        (call) => call.method === "PUT" && call.url === "/api/feed/settings",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -642,37 +634,166 @@ describe("useSandboxReset", () => {
 });
 
 describe("useCommandPalette and useShellStatus", () => {
-  it("loads palette records and sends a free-text query", async () => {
-    const onSendPrompt = vi.fn();
+  it("searches real records across Threads, Artifacts, Goals, System Files, Memory and Routines", async () => {
+    const onOpenArtifact = vi.fn();
+    const onOpenSystemFile = vi.fn();
+    const onOpenMemory = vi.fn();
+    const onOpenRoutine = vi.fn();
+    const onOpenGoal = vi.fn();
     const onClose = vi.fn();
     stubFetch((url) => {
       if (url === "/api/artifacts") return jsonResponse({ artifacts: [artifactFixture] });
-      if (url === "/api/goals") return jsonResponse({ goals: [] });
+      if (url === "/api/goals") {
+        return jsonResponse({
+          goals: [
+            {
+              id: "g1",
+              title: "Goal Alpha",
+              description: "goal detail",
+              kind: "goal",
+              category: "other",
+              status: "active",
+              checkInCron: null,
+              routineId: null,
+              progress: 0,
+              lastCheckInAt: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        });
+      }
+      if (url === "/api/system-files") {
+        return jsonResponse({
+          files: [
+            {
+              name: "SOUL.md",
+              path: "SOUL.md",
+              kind: "file",
+              size: 12,
+              updatedAt: "2026-01-01T00:00:00.000Z",
+              description: "Identity",
+              editable: true,
+              isCore: true,
+            },
+          ],
+        });
+      }
+      if (url === "/api/memories") {
+        return jsonResponse({
+          memories: [
+            {
+              id: 1,
+              content: "Owner memory alpha",
+              category: "fact",
+              pinned: false,
+              sourceThreadId: null,
+              sourceRunId: null,
+              hasEmbedding: false,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        });
+      }
+      if (url === "/api/routines") {
+        return jsonResponse({
+          routines: [
+            {
+              id: "r1",
+              name: "Routine alpha",
+              scheduleType: "cron",
+              cronExpression: "0 8 * * *",
+              runAt: null,
+              timezone: null,
+              instruction: "Daily brief",
+              threadId: "main",
+              enabled: true,
+              consecutiveFailures: 0,
+              failureThreshold: 3,
+              pausedReason: null,
+              lastRunId: null,
+              lastRunAt: null,
+              lastStatus: null,
+              lastError: null,
+              nextRunAt: null,
+              completedAt: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        });
+      }
       return undefined;
     });
     const { result } = renderHook(
       () =>
         useCommandPalette({
           open: true,
-          threads: [],
-          activeThreadId: "main",
+          threads: [
+            {
+              id: "main",
+              kind: "main",
+              title: "Main Chat",
+              pinned: false,
+              titleManuallySet: false,
+              archived: false,
+              lastReadAt: null,
+              unreadCount: 0,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-02-01T00:00:00.000Z",
+              preview: "Recent preview",
+            },
+          ],
           onClose,
-          onNavigate: vi.fn(),
           onSelectThread: vi.fn(),
-          onSendPrompt,
-          onOpenSettings: vi.fn(),
-          onOpenShortcuts: vi.fn(),
+          onOpenSystemFile,
+          onOpenArtifact,
+          onOpenGoal,
+          onOpenRoutine,
+          onOpenMemory,
         }),
       { wrapper },
     );
+    await waitFor(() => expect(result.current.results.length).toBeGreaterThan(0));
+    expect(result.current.results[0]).toMatchObject({
+      kind: "thread",
+      subtitle: "Recent preview",
+    });
+    expect(result.current.results[0]?.timeLabel).toBeTruthy();
+
+    act(() => result.current.setQuery("Report"));
     await waitFor(() =>
       expect(result.current.results.some((item) => item.kind === "artifact")).toBe(true),
     );
-    act(() => result.current.setQuery("hello"));
-    expect(result.current.results[0]?.kind).toBe("send");
-    act(() => result.current.results[0]?.action());
-    expect(onSendPrompt).toHaveBeenCalledWith("hello", "main");
+    act(() => result.current.results.find((item) => item.kind === "artifact")?.action());
+    expect(onOpenArtifact).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+
+    act(() => result.current.setQuery("alpha"));
+    await waitFor(() => {
+      const kinds = new Set(result.current.results.map((item) => item.kind));
+      expect(kinds.has("goal")).toBe(true);
+      expect(kinds.has("memory")).toBe(true);
+      expect(kinds.has("routine")).toBe(true);
+    });
+    act(() => result.current.results.find((item) => item.kind === "goal")?.action());
+    expect(onOpenGoal).toHaveBeenCalledWith("g1");
+    act(() => result.current.results.find((item) => item.kind === "memory")?.action());
+    expect(onOpenMemory).toHaveBeenCalledTimes(1);
+    act(() => result.current.results.find((item) => item.kind === "routine")?.action());
+    expect(onOpenRoutine).toHaveBeenCalledWith("r1");
+    expect(onClose).toHaveBeenCalled();
+
+    act(() => result.current.setQuery("SOUL"));
+    await waitFor(() =>
+      expect(result.current.results[0]?.kind).toBe("system_file"),
+    );
+    act(() => result.current.results[0]?.action());
+    expect(onOpenSystemFile).toHaveBeenCalledWith("SOUL.md");
+
+    act(() => result.current.setQuery("zzzz-missing"));
+    expect(result.current.results).toEqual([]);
   });
 
   it("loads shell overview and assistant profile", async () => {

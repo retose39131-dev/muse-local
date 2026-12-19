@@ -62,8 +62,26 @@ export const SYSTEM_FILE_PROMPT_NAMES = [
   "TOOLS.md",
 ] as const;
 
+export const PROTECTED_SYSTEM_FILE_NAMES = [
+  "SOUL.md",
+  "IDENTITY.md",
+  "AGENTS.md",
+] as const satisfies readonly SystemFileName[];
+
 export function isSystemFileName(value: string): value is SystemFileName {
   return (SYSTEM_FILE_NAMES as readonly string[]).includes(value);
+}
+
+export function normalizeSystemFileName(raw: string): SystemFileName | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const base = trimmed.split(/[\\/]/).pop() ?? trimmed;
+  if (isSystemFileName(base)) return base;
+  return (
+    SYSTEM_FILE_NAMES.find(
+      (name) => name.toLowerCase() === base.toLowerCase(),
+    ) ?? null
+  );
 }
 
 export function systemFileDescription(name: SystemFileName): string {

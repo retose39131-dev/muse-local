@@ -39,6 +39,8 @@ function decisionLabel(approval: ApprovalDto): string {
       return "已允许一次";
     case "approved_task":
       return "已允许本任务";
+    case "approved_site":
+      return "Allowed for this site";
     case "approved_always":
       return "始终允许网站";
     case "denied":
@@ -71,7 +73,8 @@ export function ApprovalHistoryItem({
   const timestamp = approval.decidedAt ?? approval.createdAt;
   const relative = formatRelativeZh(timestamp, now);
   const canRevoke =
-    approval.decisionKind === "approved_always" &&
+    (approval.decisionKind === "approved_always" ||
+      approval.decisionKind === "approved_site") &&
     Boolean(approval.policyId) &&
     !approval.policyRevoked;
   const details =

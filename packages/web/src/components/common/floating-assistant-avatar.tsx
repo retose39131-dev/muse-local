@@ -39,9 +39,7 @@ export function FloatingAssistantAvatar({
         {avatarSlot}
       </span>
       <span className="relative inline-flex max-w-[160px] flex-col items-center rounded-16 bg-fill-blur-thick px-3.5 py-1 text-text-primary shadow-elevation-1 backdrop-blur-[36px]">
-        <span className="max-w-full truncate text-subheadline-medium leading-5">
-          {name}
-        </span>
+        <span className="max-w-full truncate text-subheadline-medium leading-5">{name}</span>
         <span className="inline-flex items-center gap-1 text-caption-1 leading-4 text-text-secondary">
           <Zap className="size-3 shrink-0" aria-hidden />
           <span className="max-w-full truncate">{statusLabel}</span>

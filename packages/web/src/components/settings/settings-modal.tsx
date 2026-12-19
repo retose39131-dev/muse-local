@@ -22,15 +22,15 @@ import { cn } from "../../lib/utils";
 import { SettingsView } from "../views/settings-view";
 import {
   BrowserSettingsPanel,
-  ConnectorsSettingsPanel,
-  DataControlsPanel,
   NotificationsRoutinesPanel,
   PermissionsSettingsPanel,
   VaultSettingsPanel,
 } from "./settings-panels";
+import { DataControlsPanel } from "./data-controls-panel";
+import { DevicesPanel, HelpPanel, LegalPanel, WalletPanel } from "./info-panels";
 import { GeneralSettingsPanel } from "./general-settings-panel";
 import { SettingsNav } from "../common/settings-nav";
-import { SettingRow, SettingsGroup } from "../common/setting-row";
+import { ConnectorsView } from "../views/connectors-view";
 
 export type SettingsTab =
   | "general"
@@ -66,38 +66,6 @@ const TAB_META: Array<{
   { id: "legal", label: "Legal", zhLabel: "法律信息", icon: ScrollText },
 ];
 
-function SimpleInfoPanel({
-  title,
-  description,
-  rows,
-}: {
-  title: string;
-  description: string;
-  rows: Array<{ label: string; description?: string; value?: string }>;
-}) {
-  return (
-    <div className="flex flex-col gap-5">
-      <p className="text-subheadline text-text-secondary">{description}</p>
-      <SettingsGroup label={title}>
-        {rows.map((row) => (
-          <SettingRow
-            key={row.label}
-            label={row.label}
-            description={row.description}
-            control={
-              row.value ? (
-                <span className="text-subheadline-medium text-text-secondary">
-                  {row.value}
-                </span>
-              ) : undefined
-            }
-          />
-        ))}
-      </SettingsGroup>
-    </div>
-  );
-}
-
 export function SettingsModal({
   onClose,
   theme,
@@ -105,6 +73,8 @@ export function SettingsModal({
   accent,
   onSetAccent,
   initialTab = "general",
+  openMemoryManager = false,
+  onOpenMemoryManagerHandled,
   onSignOut,
 }: {
   onClose: () => void;
@@ -113,10 +83,13 @@ export function SettingsModal({
   accent: AccentColor;
   onSetAccent: (accent: AccentColor) => void;
   initialTab?: SettingsTab;
+  openMemoryManager?: boolean;
+  onOpenMemoryManagerHandled?: () => void;
   onSignOut: () => void;
 }) {
   const { t, locale } = useI18n();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [usageFocusSignal, setUsageFocusSignal] = useState(0);
 
   useEffect(() => {
     setTab(initialTab);
@@ -125,6 +98,10 @@ export function SettingsModal({
   const activeMeta = TAB_META.find((item) => item.id === tab) ?? TAB_META[0]!;
   const labelFor = (item: (typeof TAB_META)[number]) =>
     locale === "zh-CN" ? item.zhLabel : item.label;
+  const openUsageAndBudget = () => {
+    setTab("general");
+    setUsageFocusSignal((value) => value + 1);
+  };
 
   return (
     <ModalDialog
@@ -195,72 +172,27 @@ export function SettingsModal({
               onSetTheme={onSetTheme}
               accent={accent}
               onSetAccent={onSetAccent}
+              focusUsageSignal={usageFocusSignal}
             />
           ) : null}
           {tab === "models" ? (
             <SettingsView theme={theme} onSetTheme={onSetTheme} embedded modelsOnly />
           ) : null}
           {tab === "browser" ? <BrowserSettingsPanel /> : null}
-          {tab === "connectors" ? <ConnectorsSettingsPanel /> : null}
-          {tab === "wallet" ? (
-            <SimpleInfoPanel
-              title={t("支付方式")}
-              description={t(
-                "Muse Local runs entirely on your own infrastructure. Payment methods are not required.",
-              )}
-              rows={[
-                { label: t("支付方式"), value: t("未添加") },
-                { label: t("购买记录"), description: t("No purchases") },
-                { label: t("预先批准的购买"), description: t("None") },
-              ]}
-            />
-          ) : null}
+          {tab === "connectors" ? <ConnectorsView embedded /> : null}
+          {tab === "wallet" ? <WalletPanel onOpenUsage={openUsageAndBudget} /> : null}
           {tab === "vault" ? <VaultSettingsPanel /> : null}
           {tab === "permissions" ? <PermissionsSettingsPanel /> : null}
           {tab === "notifications" ? <NotificationsRoutinesPanel /> : null}
-          {tab === "devices" ? (
-            <SimpleInfoPanel
-              title={t("手机和电脑")}
-              description={t(
-                "Devices currently signed in to this self-hosted Muse Local instance.",
-              )}
-              rows={[
-                {
-                  label: t("这台设备"),
-                  description: t("当前浏览器"),
-                  value: t("已登录"),
-                },
-              ]}
+          {tab === "devices" ? <DevicesPanel /> : null}
+          {tab === "data" ? (
+            <DataControlsPanel
+              openMemoryManager={openMemoryManager}
+              onOpenMemoryManagerHandled={onOpenMemoryManagerHandled}
             />
           ) : null}
-          {tab === "data" ? <DataControlsPanel /> : null}
-          {tab === "help" ? (
-            <SimpleInfoPanel
-              title={t("帮助与支持")}
-              description={t(
-                "Resources for running and troubleshooting your self-hosted Muse Local instance.",
-              )}
-              rows={[
-                { label: t("Muse 帮助中心") },
-                { label: t("提交反馈") },
-                { label: t("报告问题") },
-              ]}
-            />
-          ) : null}
-          {tab === "legal" ? (
-            <SimpleInfoPanel
-              title={t("法律信息")}
-              description={t(
-                "Replies are generated by AI and may be inaccurate or inappropriate. Muse Local is self-hosted on your own infrastructure.",
-              )}
-              rows={[
-                { label: t("Muse 隐私政策") },
-                { label: t("Muse 补充条款") },
-                { label: t("服务条款") },
-                { label: t("隐私政策") },
-              ]}
-            />
-          ) : null}
+          {tab === "help" ? <HelpPanel /> : null}
+          {tab === "legal" ? <LegalPanel /> : null}
         </div>
       </div>
     </ModalDialog>

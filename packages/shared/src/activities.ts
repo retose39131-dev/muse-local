@@ -2,6 +2,7 @@ import type { ArtifactDto } from "./artifacts.js";
 import type { BrowserStateDto } from "./browser.js";
 import type {
   RunDto,
+  RunKind,
   RunStatus,
   RunStepDto,
   StepIconKind,
@@ -20,6 +21,7 @@ export interface SubagentDto {
   label: string;
   task: string;
   status: SubagentStatus;
+  statusPhrase: string | null;
   summary: string | null;
   inputTokens: number;
   outputTokens: number;
@@ -60,9 +62,12 @@ export interface ActivityDto {
   threadId: string;
   threadTitle: string | null;
   title: string;
+  activitySummary: string | null;
+  statusPhrase: string | null;
   summary: string | null;
   status: RunStatus;
   routineId: string | null;
+  runKind: RunKind;
   inputTokens: number;
   outputTokens: number;
   createdAt: string;
@@ -84,9 +89,12 @@ export interface RunDetailResponse {
   runId: string;
   threadId: string;
   title: string;
+  activitySummary: string | null;
+  statusPhrase: string | null;
   summary: string | null;
   status: RunStatus;
   routineId: string | null;
+  runKind: RunKind;
   inputTokens: number;
   outputTokens: number;
   createdAt: string;

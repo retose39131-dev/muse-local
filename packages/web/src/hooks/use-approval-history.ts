@@ -4,6 +4,7 @@ import type {
   ApprovalDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
+import { errorMessage } from "../lib/errors";
 
 function sortPendingFirst(approvals: ApprovalDto[]): ApprovalDto[] {
   const rank = (item: ApprovalDto): number => {
@@ -43,7 +44,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
       setApprovals(sortPendingFirst(result.approvals));
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to load approvals");
+      setError(errorMessage(caught, "Unable to load approvals"));
     } finally {
       setLoading(false);
     }
@@ -68,7 +69,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
       );
       return true;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to decide approval");
+      setError(errorMessage(caught, "Unable to decide approval"));
       return false;
     }
   }, []);
@@ -83,7 +84,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
       );
       return true;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to revoke approval");
+      setError(errorMessage(caught, "Unable to revoke approval"));
       return false;
     }
   }, []);

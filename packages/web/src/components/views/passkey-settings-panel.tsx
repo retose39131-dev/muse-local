@@ -1,12 +1,4 @@
-import {
-  Check,
-  Fingerprint,
-  KeyRound,
-  Pencil,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Check, Fingerprint, KeyRound, Pencil, ShieldCheck, Trash2, X } from "lucide-react";
 import { usePasskeys } from "../../hooks/use-passkeys";
 import { AlertBanner } from "../ui/alert-banner";
 import { EmptyState } from "../ui/empty-state";
@@ -74,33 +66,35 @@ export function PasskeySettingsPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Fingerprint className="size-4 text-zinc-400" />
+        <Fingerprint className="size-4 text-text-tertiary" />
         <h2
           id="passkey-settings-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
         >
           {t("Security & access")}
         </h2>
       </div>
 
-      <div className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]">
+      <div className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
         <div className="flex flex-wrap items-start gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 dark:bg-violet-400/10 dark:text-violet-300">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <KeyRound className="size-4.5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-[13.5px] font-semibold text-text-primary">
               {t("Passkeys (WebAuthn)")}
             </h3>
-            <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-              {t("Register a platform or hardware Passkey for passwordless sign-in. Private keys stay inside your authenticator and never reach the Control Plane. Your Owner passphrase always remains available as a fallback.")}
+            <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-text-secondary">
+              {t(
+                "Register a platform or hardware Passkey for passwordless sign-in. Private keys stay inside your authenticator and never reach the Control Plane. Your Owner passphrase always remains available as a fallback.",
+              )}
             </p>
           </div>
           <span
             data-testid="passkey-count"
-            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/70 px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300"
+            className="inline-flex items-center gap-1.5 rounded-full border border-fill-divider bg-fill-primary px-2.5 py-1 text-[11px] font-medium text-text-secondary"
           >
-            <ShieldCheck className="size-3.5 text-emerald-500" />
+            <ShieldCheck className="size-3.5 text-text-success" />
             {t("{count} registered", { count: passkeys.length })}
           </span>
         </div>
@@ -108,10 +102,13 @@ export function PasskeySettingsPanel() {
         {!supported ? (
           <p
             data-testid="passkey-https-note"
-            className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[11.5px] leading-5 text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200"
+            className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] px-3 py-2 text-[11.5px] leading-5 text-text-warning"
           >
-            {originIssue ??
-              t("This browser does not expose WebAuthn. Use a modern browser over HTTPS or localhost.")}
+            {originIssue
+              ? t(originIssue)
+              : t(
+                  "This browser does not expose WebAuthn. Use a modern browser over HTTPS or localhost.",
+                )}
           </p>
         ) : null}
 
@@ -171,9 +168,9 @@ export function PasskeySettingsPanel() {
                   key={passkey.id}
                   data-testid="passkey-card"
                   data-passkey-id={passkey.id}
-                  className="flex flex-wrap items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-white/70 px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.025]"
+                  className="flex flex-wrap items-center gap-2.5 rounded-xl border border-fill-divider bg-fill-primary px-3.5 py-2.5"
                 >
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill-secondary text-text-secondary">
                     <Fingerprint className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -222,22 +219,22 @@ export function PasskeySettingsPanel() {
                       <>
                         <p
                           data-testid="passkey-name"
-                          className="truncate text-[13px] font-semibold text-zinc-900 dark:text-zinc-100"
+                          className="truncate text-[13px] font-semibold text-text-primary"
                         >
                           {passkey.name}
                         </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-text-tertiary">
                           <span>
-                            {t(passkey.deviceType === "multiDevice"
-                              ? "Synced passkey"
-                              : "Device-bound passkey")}
+                            {t(
+                              passkey.deviceType === "multiDevice"
+                                ? "Synced passkey"
+                                : "Device-bound passkey",
+                            )}
                           </span>
                           <span>·</span>
                           <span>
                             {passkey.transports.length > 0
-                              ? passkey.transports
-                                  .map(transportLabel)
-                                  .join(", ")
+                              ? passkey.transports.map(transportLabel).join(", ")
                               : t("Authenticator")}
                           </span>
                           <span>·</span>
@@ -276,7 +273,7 @@ export function PasskeySettingsPanel() {
                         title={t("Remove Passkey")}
                         disabled={deleting}
                         onClick={() => void handleDelete(passkey)}
-                        className="size-8 rounded-lg text-zinc-500 hover:text-red-600 dark:hover:text-red-400"
+                        className="size-8 rounded-lg text-text-secondary hover:text-text-destructive"
                       >
                         {deleting ? (
                           <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />

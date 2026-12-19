@@ -1,0 +1,19 @@
+PASS [32-feed-no-banner] Feed 无永久提示横幅/卡片 — 动态 |  | 你的动态还在准备中 |  | 随着我们更加了解彼此，你会开始在这里看到新的内容。有任何想讨论的都可以问我。
+PASS [32-feed-guidance-default-zh] Feed 引导弹窗中文默认且提示词为中文 — 根据我的兴趣为我生成动态。语气清晰直接，内容便于快速扫读，尽量避免标题党。
+PASS [32-feed-guidance-persisted] Feed 提示词保存持久化到服务端 — {"guidance":"QA 临时动态提示词：关注本地优先与中文摘要。","updatedAt":"2026-12-18T20:12:56.715Z"}
+PASS [32-feed-guidance-reload] reload 后提示词仍为已保存值 — QA 临时动态提示词：关注本地优先与中文摘要。
+PASS [32-ideas-real-zh] Ideas 展示来自后端的真实中文点子且无硬编码英文模板 — {"apiCount":7,"allTitlesPresent":true,"ideaEnglish":[],"width":768}
+PASS [32-ideas-width] Ideas 768px 布局在内容区居中（扣除 72px 左轨） — {"width":768,"left":372,"right":300,"contentCenterCheck":0}
+PASS [32-goals-layout-768] Goals 768px 布局在内容区居中（扣除 72px 左轨） — {"width":768,"left":372,"right":300,"contentCenterCheck":0}
+PASS [32-goals-quick-420x210] 创建目标对话框 420×210 且按钮为“立即开始” — {"w":420,"h":210,"submit":"立即开始"}
+PASS [33-timezone-save] 主人时区设置可保存（Asia/Shanghai → Asia/Tokyo） — before=Asia/Shanghai after=Asia/Tokyo
+PASS [33-timezone-reload] reload 后主人时区仍为 Asia/Tokyo — Asia/Tokyo
+PASS [33-timezone-restore] 主人时区已恢复 Asia/Shanghai — Asia/Shanghai
+PASS [33-notif-settings-present] 消息渠道设置包含通知、防噪音、心跳与预定任务 — 通知 | 通知与主动提醒 | 浏览器 Web Push（PWA） |  | VAPID 密钥会自动生成并持久化。订阅此浏览器后，即使 Muse 已关闭也能收到桌面与已安装 PWA 的通知。 |  | 未订阅 | 启用 Web Push | 发送测试推送 |  | VAPID 公钥: BMDgMWLEIysEggc0bnA6lGIv… |  | 投递偏好 |  | 选择哪些渠道和任务事件触发主动通知。投递失败会记录日志，绝不阻塞任务。 |  | 总开关 | 网页推送
+PASS [33-routine-icons] 周期任务为时钟图标、一次性提醒为铃铛图标且节奏为中文 — {"cronCard":{"id":"5d1158bc-7486-4fd5-a465-64aa5a8ec3c2","scheduleType":"cron","iconClass":"lucide lucide-clock size-4","cadence":"每天 8:00","name":"QA 周期例程"},"onceCard":{"id":"9d765ce3-ee61-48a1-8ce2-4bc5f47a3587","scheduleType":"once","iconClass":"lucide lucide-bell size-4","cadence":"一次","name":"QA 一次性提醒"}}
+PASS [30-drawer-routine-rows] 右侧抽屉预定任务显示真实周期/一次性条目与时钟/铃铛图标 — [{"type":"once","icon":"lucide lucide-bell size-[18px]","text":"QA 一次性提醒 | 12月25日 9:30 | 一次"},{"type":"cron","icon":"lucide lucide-clock size-[18px]","text":"QA 周期例程 | 今天 8:00 | 每天 8:00"}]
+PASS [33-anti-noise-save] 防噪音静默时段与冷却保存到后端 — {"antiBefore":{"toggle":"false","start":"23:00","end":"08:00","dedup":"5"},"now":{"q":true,"s":"22:30","e":"07:30","d":10}}
+PASS [33-heartbeat-save] 心跳开关与间隔保存到后端 — {"hbBefore":{"toggle":"true","interval":"30"},"now":{"enabled":false,"intervalMinutes":45,"nextCheckAt":null,"lastCheckedAt":null,"updatedAt":"2026-12-18T20:13:12.858Z"}}
+PASS [33-anti-noise-heartbeat-reload] reload 后防噪音与心跳设置保持持久化 — {"antiToggle":"true","start":"22:30","end":"07:30","dedup":"10","hbToggle":"false","hbInterval":"45"}
+PASS [33-settings-restore] 防噪音与心跳设置已恢复原始值 — {"notif":{"enabled":true,"webPushEnabled":true,"webhookEnabled":true,"events":{"approvalCreated":true,"waitingTakeover":true,"budgetExceeded":true,"runCompleted":true,"routinePaused":true},"quietHoursEnabled":false,"quietStart":"23:00","quietEnd":"08:00","dedupWindowMinutes":5,"updatedAt":"2026-12-18T20:13:16.563Z"},"hb":{"enabled":true,"intervalMinutes":30,"nextCheckAt":"2026-12-18T20:43:16.931Z","lastCheckedAt":null,"updatedAt":"2026-12-18T20:13:16.931Z"}}
+PASS [33-routines-cleanup] 删除两条临时预定任务后恢复空列表 — {"routines":[]}

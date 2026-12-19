@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Clock, X } from "lucide-react";
+import { Clock, Pencil, X } from "lucide-react";
 import { ModalDialog } from "../ui/modal-dialog";
 import { IconButton } from "../ui/icon-button";
 
@@ -9,6 +9,8 @@ export interface ScheduledTaskItem {
   relative: string;
   cadence: string;
   icon?: ComponentType<{ className?: string }>;
+  scheduleType?: "cron" | "once";
+  completed?: boolean;
 }
 
 export interface ScheduledTasksDialogProps {
@@ -16,6 +18,9 @@ export interface ScheduledTasksDialogProps {
   tasks: ScheduledTaskItem[];
   title: string;
   closeLabel: string;
+  editLabel?: string;
+  completedLabel?: string;
+  onEditTask?: (task: ScheduledTaskItem) => void;
   onClose: () => void;
 }
 
@@ -24,6 +29,9 @@ export function ScheduledTasksDialog({
   tasks,
   title,
   closeLabel,
+  editLabel,
+  completedLabel,
+  onEditTask,
   onClose,
 }: ScheduledTasksDialogProps) {
   if (!open) return null;
@@ -53,22 +61,49 @@ export function ScheduledTasksDialog({
             <div
               key={task.id}
               data-testid="scheduled-task-row"
-              className="flex items-center gap-3 rounded-10 p-2"
+              data-schedule-type={task.scheduleType ?? "cron"}
+              className="group flex items-center gap-3 rounded-10 p-2"
             >
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-10 bg-fill-secondary">
+              <span
+                data-testid="scheduled-task-icon"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-10 bg-fill-secondary"
+              >
                 <Icon className="size-[18px] text-text-primary" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-subheadline-medium text-text-primary">
-                  {task.title}
+                <span className="flex items-center gap-1.5">
+                  <span className="min-w-0 truncate text-subheadline-medium text-text-primary">
+                    {task.title}
+                  </span>
+                  {task.completed ? (
+                    <span
+                      data-testid="scheduled-task-completed"
+                      className="shrink-0 rounded-full bg-fill-secondary px-1.5 py-0.5 text-caption-2 text-text-secondary"
+                    >
+                      {completedLabel ?? "Completed"}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="block truncate text-footnote text-text-secondary">
                   {task.relative}
                 </span>
-                <span className="block truncate text-caption-1 text-text-secondary">
+                <span
+                  data-testid="scheduled-task-cadence"
+                  className="block truncate text-caption-1 text-text-secondary"
+                >
                   {task.cadence}
                 </span>
               </span>
+              {onEditTask ? (
+                <IconButton
+                  icon={Pencil}
+                  label={editLabel ?? "Edit"}
+                  size={32}
+                  variant="plain"
+                  testId="scheduled-task-edit"
+                  onClick={() => onEditTask(task)}
+                />
+              ) : null}
             </div>
           );
         })}

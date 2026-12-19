@@ -2,33 +2,24 @@ import { AlertBanner } from "../ui/alert-banner";
 import { EmptyState } from "../ui/empty-state";
 import { Textarea } from "../ui/textarea";
 import { Select } from "../ui/select";
-import {
-  Check,
-  Clock,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  RefreshCw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { SegmentedControl } from "../ui/segmented-control";
+import { Bell, Check, Clock, Pause, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   ROUTINE_PAUSE_REASONS,
   type RoutinePauseReason,
+  type RoutineScheduleType,
   type ThreadDto,
 } from "@muse/shared";
 import { useRoutines } from "../../hooks/use-routines";
-import { translateError, useI18n, localeCode } from "../../lib/i18n";
+import { translateError, useI18n } from "../../lib/i18n";
+import {
+  buildOwnerTimezoneOptions,
+  describeRoutineCadence,
+  formatScheduleTime,
+} from "../../lib/schedule";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-
-function formatTimestamp(iso: string | null): string {
-  if (!iso) return translateError("Never");
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(localeCode());
-}
 
 function pauseReasonLabel(reason: RoutinePauseReason | null): string {
   switch (reason) {
@@ -53,17 +44,24 @@ function isPauseReason(value: string): value is RoutinePauseReason {
 }
 
 export function RoutinesView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     routines,
     threadOptions,
+    ownerTimezone,
     loading,
     busy,
     notice,
     name,
     setName,
+    scheduleType,
+    setScheduleType,
     cronExpression,
     setCronExpression,
+    runAt,
+    setRunAt,
+    timezone,
+    setTimezone,
     instruction,
     setInstruction,
     threadId,
@@ -73,8 +71,14 @@ export function RoutinesView() {
     editingId,
     editName,
     setEditName,
+    editScheduleType,
+    setEditScheduleType,
     editCron,
     setEditCron,
+    editRunAt,
+    setEditRunAt,
+    editTimezone,
+    setEditTimezone,
     editInstruction,
     setEditInstruction,
     editThreadId,
@@ -93,12 +97,47 @@ export function RoutinesView() {
 
   if (loading) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-zinc-500 sm:px-8 dark:text-zinc-400">
-        <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-200" />
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-text-secondary sm:px-8">
+        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
         {t("Loading Routines…")}
       </div>
     );
   }
+
+  const scheduleOptions = [
+    {
+      id: "cron" as const,
+      label: t("Recurring"),
+      icon: Clock,
+      testId: "routine-type-cron",
+    },
+    {
+      id: "once" as const,
+      label: t("One-time"),
+      icon: Bell,
+      testId: "routine-type-once",
+    },
+  ];
+  const editScheduleOptions = scheduleOptions.map((option) => ({
+    ...option,
+    testId: option.id === "cron" ? "routine-edit-type-cron" : "routine-edit-type-once",
+  }));
+
+  const timezoneSelect = (value: string, onChange: (value: string) => void, testId: string) => (
+    <Select
+      data-testid={testId}
+      aria-label={t("Timezone")}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{t("Owner timezone ({timezone})", { timezone: ownerTimezone })}</option>
+      {buildOwnerTimezoneOptions(value || ownerTimezone).map((zone) => (
+        <option key={zone} value={zone}>
+          {zone}
+        </option>
+      ))}
+    </Select>
+  );
 
   return (
     <div data-testid="routines-view" className="relative min-h-full">
@@ -106,20 +145,22 @@ export function RoutinesView() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden"
       >
-        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-gradient-to-br from-violet-200/35 via-fuchsia-100/20 to-transparent blur-3xl dark:from-violet-700/12 dark:via-fuchsia-800/8" />
+        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
       </div>
 
       <div className="animate-fade-up relative mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+            <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-fill-divider bg-fill-primary text-text-secondary shadow-sm">
               <Clock className="size-5" strokeWidth={1.9} />
             </span>
-            <h1 className="mt-4 text-[30px] font-semibold tracking-[-0.035em] text-zinc-950 sm:text-[36px] dark:text-white">
+            <h1 className="mt-4 text-[30px] font-semibold tracking-[-0.035em] text-text-primary sm:text-[36px]">
               {t("Routines")}
             </h1>
-            <p className="mt-2 max-w-2xl text-[14.5px] leading-7 text-zinc-500 dark:text-zinc-400">
-              {t("Scheduled background Rules that wake the agent, create traceable Runs and report results back into a Thread. Repeated failures or budget ceilings pause a Routine automatically.")}
+            <p className="mt-2 max-w-2xl text-[14.5px] leading-7 text-text-secondary">
+              {t(
+                "Scheduled background Rules that wake the agent, create traceable Runs and report results back into a Thread. Repeated failures or budget ceilings pause a Routine automatically.",
+              )}
             </p>
           </div>
           <Button
@@ -130,30 +171,28 @@ export function RoutinesView() {
             onClick={() => void handleRefresh()}
             disabled={busy === "refresh"}
           >
-            <RefreshCw
-              className={cn("size-4", busy === "refresh" && "animate-spin")}
-            />
+            <RefreshCw className={cn("size-4", busy === "refresh" && "animate-spin")} />
             {t("Refresh")}
           </Button>
         </div>
 
         {notice ? (
-        <AlertBanner tone={notice.kind} testId="routine-notice">
-          {t(notice.text)}
-        </AlertBanner>
-      ) : null}
+          <AlertBanner tone={notice.kind} testId="routine-notice">
+            {t(notice.text)}
+          </AlertBanner>
+        ) : null}
 
         <section className="mt-8">
-          <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+          <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
             {t("New Routine")}
           </h2>
           <form
             data-testid="routine-form"
             onSubmit={(event) => void handleCreate(event)}
-            className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-[0_1px_0_rgba(255,255,255,0.8)_inset] backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+            className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
           >
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
                 {t("Name")}
                 <Input
                   data-testid="routine-name-input"
@@ -163,23 +202,53 @@ export function RoutinesView() {
                   maxLength={120}
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
-                {t("Cron (UTC)")}
-                <Input
-                  data-testid="routine-cron-input"
-                  value={cronExpression}
-                  onChange={(event) => setCronExpression(event.target.value)}
-                  placeholder="0 8 * * *"
-                  maxLength={120}
+              <div className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
+                {t("Schedule type")}
+                <SegmentedControl<RoutineScheduleType>
+                  testId="routine-schedule-type"
+                  ariaLabel={t("Schedule type")}
+                  value={scheduleType}
+                  onChange={setScheduleType}
+                  options={scheduleOptions}
                 />
-              </label>
-              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              </div>
+              {scheduleType === "cron" ? (
+                <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
+                  {t("Cron")}
+                  <Input
+                    data-testid="routine-cron-input"
+                    value={cronExpression}
+                    onChange={(event) => setCronExpression(event.target.value)}
+                    placeholder="0 8 * * *"
+                    maxLength={120}
+                  />
+                  <span className="text-[11px] font-normal text-text-tertiary">
+                    {t("Evaluated in {timezone}", {
+                      timezone: timezone.trim() || ownerTimezone,
+                    })}
+                  </span>
+                </label>
+              ) : (
+                <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
+                  {t("Reminder time")}
+                  <Input
+                    data-testid="routine-run-at-input"
+                    type="datetime-local"
+                    value={runAt}
+                    onChange={(event) => setRunAt(event.target.value)}
+                  />
+                  <span className="text-[11px] font-normal text-text-tertiary">
+                    {t("Runs once, then marks itself completed.")}
+                  </span>
+                </label>
+              )}
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
                 {t("Target Thread")}
                 <Select
                   data-testid="routine-thread-select"
                   value={threadId}
                   onChange={(event) => setThreadId(event.target.value)}
-                  className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-[13px] text-zinc-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-500/15 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="h-9 rounded-lg border border-fill-divider bg-fill-primary px-2.5 text-[13px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 >
                   {threadOptions.length === 0 ? (
                     <option value="main">{t("Main Chat")}</option>
@@ -192,7 +261,11 @@ export function RoutinesView() {
                   )}
                 </Select>
               </label>
-              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
+                {t("Timezone")}
+                {timezoneSelect(timezone, setTimezone, "routine-timezone-select")}
+              </label>
+              <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
                 {t("Pause after failures")}
                 <Input
                   data-testid="routine-failure-threshold-input"
@@ -204,15 +277,17 @@ export function RoutinesView() {
                 />
               </label>
             </div>
-            <label className="mt-3 flex flex-col gap-1.5 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
+            <label className="mt-3 flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
               {t("Instruction")}
               <Textarea
                 data-testid="routine-instruction-input"
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
                 rows={3}
-                placeholder={t("Summarize important email and today's calendar, then post the brief here.")}
-                className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[13.5px] leading-6 text-zinc-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-500/15 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                placeholder={t(
+                  "Summarize important email and today's calendar, then post the brief here.",
+                )}
+                className="w-full resize-y rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 text-[13.5px] leading-6 text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
               />
             </label>
             <div className="mt-3 flex justify-end">
@@ -223,7 +298,13 @@ export function RoutinesView() {
                 disabled={busy === "create"}
               >
                 <Plus className="size-4" />
-                {t(busy === "create" ? "Scheduling…" : "Create Routine")}
+                {t(
+                  busy === "create"
+                    ? "Scheduling…"
+                    : scheduleType === "once"
+                      ? "Create Reminder"
+                      : "Create Routine",
+                )}
               </Button>
             </div>
           </form>
@@ -231,7 +312,7 @@ export function RoutinesView() {
 
         <section className="mt-8" aria-label={t("Scheduled Routines")}>
           <div className="flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+            <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
               {t("Scheduled")} ({routines.length})
             </h2>
           </div>
@@ -255,14 +336,25 @@ export function RoutinesView() {
                 const pausedReason = isPauseReason(routine.pausedReason ?? "")
                   ? (routine.pausedReason as RoutinePauseReason)
                   : null;
+                const isOnce = routine.scheduleType === "once";
+                const completed = Boolean(routine.completedAt);
+                const effectiveTimezone = routine.timezone ?? ownerTimezone;
+                const effectiveNextRun = routine.nextRunAt ?? routine.runAt;
+                const cadence = describeRoutineCadence(
+                  routine.scheduleType,
+                  routine.cronExpression,
+                  locale,
+                );
                 return (
                   <article
                     key={routine.id}
                     data-testid="routine-card"
                     data-routine-id={routine.id}
+                    data-schedule-type={routine.scheduleType}
                     data-enabled={routine.enabled ? "true" : "false"}
+                    data-completed={completed ? "true" : "false"}
                     data-paused-reason={pausedReason ?? ""}
-                    className="rounded-2xl border border-zinc-200/80 bg-white/80 p-4 shadow-[0_1px_0_rgba(255,255,255,0.8)_inset] backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+                    className="rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
                   >
                     {editing ? (
                       <div className="flex flex-col gap-3">
@@ -272,18 +364,32 @@ export function RoutinesView() {
                             value={editName}
                             onChange={(event) => setEditName(event.target.value)}
                           />
-                          <Input
-                            data-testid="routine-edit-cron-input"
-                            value={editCron}
-                            onChange={(event) => setEditCron(event.target.value)}
+                          <SegmentedControl<RoutineScheduleType>
+                            testId="routine-edit-schedule-type"
+                            ariaLabel={t("Schedule type")}
+                            value={editScheduleType}
+                            onChange={setEditScheduleType}
+                            options={editScheduleOptions}
                           />
+                          {editScheduleType === "cron" ? (
+                            <Input
+                              data-testid="routine-edit-cron-input"
+                              value={editCron}
+                              onChange={(event) => setEditCron(event.target.value)}
+                            />
+                          ) : (
+                            <Input
+                              data-testid="routine-edit-run-at-input"
+                              type="datetime-local"
+                              value={editRunAt}
+                              onChange={(event) => setEditRunAt(event.target.value)}
+                            />
+                          )}
                           <Select
                             data-testid="routine-edit-thread-select"
                             value={editThreadId}
-                            onChange={(event) =>
-                              setEditThreadId(event.target.value)
-                            }
-                            className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-[13px] text-zinc-800 outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                            onChange={(event) => setEditThreadId(event.target.value)}
+                            className="h-9 rounded-lg border border-fill-divider bg-fill-primary px-2.5 text-[13px] text-text-primary outline-none"
                           >
                             {threadOptions.map((thread) => (
                               <option key={thread.id} value={thread.id}>
@@ -291,25 +397,29 @@ export function RoutinesView() {
                               </option>
                             ))}
                           </Select>
+                          <label className="flex flex-col gap-1.5 text-[12px] font-medium text-text-secondary">
+                            {t("Timezone")}
+                            {timezoneSelect(
+                              editTimezone,
+                              setEditTimezone,
+                              "routine-edit-timezone-select",
+                            )}
+                          </label>
                           <Input
                             data-testid="routine-edit-threshold-input"
                             type="number"
                             min={1}
                             max={50}
                             value={editThreshold}
-                            onChange={(event) =>
-                              setEditThreshold(event.target.value)
-                            }
+                            onChange={(event) => setEditThreshold(event.target.value)}
                           />
                         </div>
                         <Textarea
                           data-testid="routine-edit-instruction-input"
                           value={editInstruction}
-                          onChange={(event) =>
-                            setEditInstruction(event.target.value)
-                          }
+                          onChange={(event) => setEditInstruction(event.target.value)}
                           rows={3}
-                          className="w-full resize-y rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[13.5px] leading-6 text-zinc-800 outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                          className="w-full resize-y rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 text-[13.5px] leading-6 text-text-primary outline-none"
                         />
                         <div className="flex justify-end gap-2">
                           <Button
@@ -340,9 +450,25 @@ export function RoutinesView() {
                         <div className="flex flex-wrap items-start gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                data-testid="routine-schedule-icon"
+                                data-schedule-type={routine.scheduleType}
+                                className={cn(
+                                  "inline-flex size-8 shrink-0 items-center justify-center rounded-full",
+                                  isOnce
+                                    ? "bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning"
+                                    : "bg-fill-secondary text-text-secondary",
+                                )}
+                              >
+                                {isOnce ? (
+                                  <Bell className="size-4" />
+                                ) : (
+                                  <Clock className="size-4" />
+                                )}
+                              </span>
                               <h3
                                 data-testid="routine-name"
-                                className="truncate text-[15px] font-semibold text-zinc-900 dark:text-zinc-100"
+                                className="truncate text-[15px] font-semibold text-text-primary"
                               >
                                 {routine.name}
                               </h3>
@@ -350,19 +476,29 @@ export function RoutinesView() {
                                 data-testid="routine-status"
                                 className={cn(
                                   "inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
-                                  routine.enabled
-                                    ? "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300"
-                                    : "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300",
+                                  completed
+                                    ? "border-accent bg-accent-soft text-accent"
+                                    : routine.enabled
+                                      ? "border-transparent bg-status-success-tint text-text-success"
+                                      : "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning",
                                 )}
                               >
-                                {routine.enabled
-                                  ? t("Active")
-                                  : pauseReasonLabel(pausedReason)}
+                                {completed
+                                  ? t("Completed")
+                                  : routine.enabled
+                                    ? t("Active")
+                                    : pauseReasonLabel(pausedReason)}
+                              </span>
+                              <span
+                                data-testid="routine-cadence"
+                                className="text-[11.5px] text-text-secondary"
+                              >
+                                {cadence}
                               </span>
                             </div>
                             <p
                               data-testid="routine-instruction"
-                              className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-zinc-600 dark:text-zinc-300"
+                              className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-text-secondary"
                             >
                               {routine.instruction}
                             </p>
@@ -379,25 +515,23 @@ export function RoutinesView() {
                               <Play className="size-3.5" />
                               {t("Run now")}
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              data-testid={
-                                routine.enabled
-                                  ? "routine-pause"
-                                  : "routine-enable"
-                              }
-                              onClick={() => void handleToggleEnabled(routine)}
-                              disabled={routineBusy}
-                            >
-                              {routine.enabled ? (
-                                <Pause className="size-3.5" />
-                              ) : (
-                                <Play className="size-3.5" />
-                              )}
-                              {t(routine.enabled ? "Pause" : "Enable")}
-                            </Button>
+                            {!completed ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                data-testid={routine.enabled ? "routine-pause" : "routine-enable"}
+                                onClick={() => void handleToggleEnabled(routine)}
+                                disabled={routineBusy}
+                              >
+                                {routine.enabled ? (
+                                  <Pause className="size-3.5" />
+                                ) : (
+                                  <Play className="size-3.5" />
+                                )}
+                                {t(routine.enabled ? "Pause" : "Enable")}
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="ghost"
@@ -421,44 +555,48 @@ export function RoutinesView() {
                           </div>
                         </div>
 
-                        <dl className="mt-3 grid gap-2 text-[11.5px] text-zinc-500 sm:grid-cols-2 lg:grid-cols-4 dark:text-zinc-400">
+                        <dl className="mt-3 grid gap-2 text-[11.5px] text-text-secondary sm:grid-cols-2 lg:grid-cols-4">
                           <div>
-                            <dt className="uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
-                              {t("Cron (UTC)")}
+                            <dt className="uppercase tracking-[0.1em] text-text-tertiary">
+                              {t(isOnce ? "Reminder time" : "Cron")}
                             </dt>
                             <dd
                               data-testid="routine-cron"
-                              className="mt-0.5 font-mono text-[12px] text-zinc-700 dark:text-zinc-200"
+                              className="mt-0.5 font-mono text-[12px] text-text-secondary"
                             >
-                              {routine.cronExpression}
+                              {isOnce
+                                ? formatScheduleTime(routine.runAt, locale, effectiveTimezone) ||
+                                  "—"
+                                : (routine.cronExpression ?? "—")}
                             </dd>
                           </div>
                           <div>
-                            <dt className="uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
+                            <dt className="uppercase tracking-[0.1em] text-text-tertiary">
                               {t("Next run")}
                             </dt>
                             <dd
                               data-testid="routine-next-run"
-                              className="mt-0.5 text-zinc-700 dark:text-zinc-200"
+                              className="mt-0.5 text-text-secondary"
                             >
-                              {formatTimestamp(routine.nextRunAt)}
+                              {formatScheduleTime(effectiveNextRun, locale, effectiveTimezone) ||
+                                "—"}
                             </dd>
                           </div>
                           <div>
-                            <dt className="uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
+                            <dt className="uppercase tracking-[0.1em] text-text-tertiary">
                               {t("Target Thread")}
                             </dt>
-                            <dd className="mt-0.5 text-zinc-700 dark:text-zinc-200">
+                            <dd className="mt-0.5 text-text-secondary">
                               {threadLabel(
-                                threadOptions.find(
-                                  (thread) => thread.id === routine.threadId,
-                                ) ?? {
+                                threadOptions.find((thread) => thread.id === routine.threadId) ?? {
                                   id: routine.threadId,
                                   kind: "side",
                                   title: routine.threadId,
                                   pinned: false,
                                   titleManuallySet: false,
                                   archived: false,
+                                  lastReadAt: null,
+                                  unreadCount: 0,
                                   createdAt: routine.createdAt,
                                   updatedAt: routine.updatedAt,
                                 },
@@ -466,21 +604,26 @@ export function RoutinesView() {
                             </dd>
                           </div>
                           <div>
-                            <dt className="uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
+                            <dt className="uppercase tracking-[0.1em] text-text-tertiary">
                               {t("Failures")}
                             </dt>
                             <dd
                               data-testid="routine-failures"
-                              className="mt-0.5 text-zinc-700 dark:text-zinc-200"
+                              className="mt-0.5 text-text-secondary"
                             >
                               {routine.consecutiveFailures} / {routine.failureThreshold}
                             </dd>
                           </div>
                         </dl>
+                        <p className="mt-2 text-[11px] text-text-tertiary">
+                          {t("Timezone: {timezone}", {
+                            timezone: effectiveTimezone,
+                          })}
+                        </p>
                         {routine.lastError ? (
                           <p
                             data-testid="routine-last-error"
-                            className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11.5px] text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
+                            className="mt-2 rounded-lg border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-2.5 py-2 text-[11.5px] text-text-destructive"
                           >
                             {translateError(routine.lastError)}
                           </p>

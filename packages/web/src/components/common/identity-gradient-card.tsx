@@ -26,10 +26,8 @@ export function IdentityGradientCard({
       data-testid={testId}
       onClick={onClick}
       className={cn(
-        "relative flex aspect-[3/4] w-full flex-col overflow-hidden rounded-[24px] p-3.5 text-left text-white transition-transform duration-150 hover:-translate-y-0.5",
-        variant === "soul"
-          ? "bg-[linear-gradient(155deg,#e2565f_0%,#bf2638_48%,#7d1624_100%)]"
-          : "bg-[linear-gradient(155deg,#4e7cf0_0%,#3c41c4_48%,#283084_100%)]",
+        "relative flex aspect-square w-full min-w-0 max-w-full flex-col overflow-hidden rounded-[24px] p-3.5 text-left text-white transition-transform duration-150 hover:-translate-y-0.5",
+        variant === "soul" ? "identity-gradient-soul" : "identity-gradient-memory",
         className,
       )}
     >

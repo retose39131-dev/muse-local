@@ -12,10 +12,10 @@ export function App() {
 
   if (auth.phase.kind === "loading") {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#f7f7f8] dark:bg-[#0b0b0c]">
+      <main className="flex min-h-dvh items-center justify-center bg-bg-primary">
         <div className="flex flex-col items-center gap-4 text-center">
           <BrandMark className="size-11 rounded-2xl" iconClassName="size-5" />
-          <div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+          <div className="flex items-center gap-2 text-sm text-text-secondary">
             <Spinner />
             {t("Connecting to Muse Local…")}
           </div>
@@ -26,23 +26,16 @@ export function App() {
 
   if (auth.phase.kind === "error") {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#f7f7f8] px-5 dark:bg-[#0b0b0c]">
-        <div className="w-full max-w-md rounded-3xl border border-zinc-200/80 bg-white/90 p-7 text-center shadow-xl backdrop-blur dark:border-white/10 dark:bg-zinc-950/70">
+      <main className="flex min-h-dvh items-center justify-center bg-bg-primary px-5">
+        <div className="w-full max-w-md rounded-3xl border border-fill-divider bg-fill-primary p-7 text-center shadow-xl backdrop-blur">
           <BrandMark className="mx-auto mb-5 size-11 rounded-2xl" />
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-white">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             {t("Cannot reach Control Plane")}
           </h1>
-          <p
-            role="alert"
-            className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400"
-          >
+          <p role="alert" className="mt-2 text-sm leading-6 text-text-secondary">
             {auth.phase.message}
           </p>
-          <Button
-            type="button"
-            className="mt-6"
-            onClick={() => void auth.refreshStatus()}
-          >
+          <Button type="button" className="mt-6" onClick={() => void auth.refreshStatus()}>
             {t("Try again")}
           </Button>
         </div>
@@ -65,7 +58,6 @@ export function App() {
     <Shell
       session={auth.phase.session}
       onSignOut={auth.handleSignOut}
-      onSessionExpired={auth.handleSessionExpired}
     />
   );
 }

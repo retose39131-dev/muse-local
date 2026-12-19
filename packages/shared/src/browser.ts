@@ -62,3 +62,109 @@ export interface BrowserReleaseResponse {
     text: string;
   } | null;
 }
+
+export const BROWSER_PERMISSION_KEYS = [
+  "visit",
+  "form",
+  "download",
+  "upload",
+  "credentials",
+] as const;
+export type BrowserPermissionKey = (typeof BROWSER_PERMISSION_KEYS)[number];
+
+export type BrowserPermissionEffect = "allow" | "ask" | "deny";
+
+export type BrowserPermissionMatrix = Record<
+  BrowserPermissionKey,
+  BrowserPermissionEffect
+>;
+
+export const BROWSER_PERMISSION_DEFAULTS: BrowserPermissionMatrix = {
+  visit: "allow",
+  form: "ask",
+  download: "allow",
+  upload: "ask",
+  credentials: "ask",
+};
+
+export const browserPermissionsUpdateRequestSchema = z
+  .object({
+    visit: z.enum(["allow", "ask", "deny"]).optional(),
+    form: z.enum(["allow", "ask", "deny"]).optional(),
+    download: z.enum(["allow", "ask", "deny"]).optional(),
+    upload: z.enum(["allow", "ask", "deny"]).optional(),
+    credentials: z.enum(["allow", "ask", "deny"]).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one browser permission must be provided",
+  });
+
+export type BrowserPermissionsUpdateRequest = z.infer<
+  typeof browserPermissionsUpdateRequestSchema
+>;
+
+export interface BrowserPermissionsResponse {
+  permissions: BrowserPermissionMatrix;
+}
+
+export const PERMISSION_PRESET_VALUES = ["partial", "always"] as const;
+export type PermissionPresetValue = (typeof PERMISSION_PRESET_VALUES)[number];
+
+export interface PermissionPresetsDto {
+  connectorDefault: PermissionPresetValue;
+  networkDefault: PermissionPresetValue;
+}
+
+export interface PermissionPresetsResponse {
+  presets: PermissionPresetsDto;
+}
+
+export const permissionPresetsUpdateRequestSchema = z
+  .object({
+    connectorDefault: z.enum(PERMISSION_PRESET_VALUES).optional(),
+    networkDefault: z.enum(PERMISSION_PRESET_VALUES).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one permission preset must be provided",
+  });
+
+export type PermissionPresetsUpdateRequest = z.infer<
+  typeof permissionPresetsUpdateRequestSchema
+>;
+
+export const PERMISSION_OVERVIEW_GROUP_IDS = [
+  "connectors",
+  "websites",
+  "spaces",
+  "routines",
+  "direct_network",
+] as const;
+export type PermissionOverviewGroupId =
+  (typeof PERMISSION_OVERVIEW_GROUP_IDS)[number];
+
+export interface PermissionOverviewItem {
+  id: string;
+  name: string;
+  detail: string | null;
+  effect: BrowserPermissionEffect | null;
+}
+
+export interface PermissionOverviewGroup {
+  id: PermissionOverviewGroupId;
+  count: number;
+  items: PermissionOverviewItem[];
+}
+
+export interface PermissionsOverviewResponse {
+  groups: PermissionOverviewGroup[];
+}
+
+export interface BrowserClearCookiesResponse {
+  cleared: true;
+}
+
+export interface PermissionsResetResponse {
+  permissions: BrowserPermissionMatrix;
+  presets: PermissionPresetsDto;
+  policiesRemoved: number;
+}

@@ -9,7 +9,7 @@ import {
   type MemorySettingsUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { memories, memorySettings, messages } from "../db/schema.js";
+import { memories, memorySettings, messages, modelRoutes } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type {
   LlmConversationMessage,
@@ -18,6 +18,7 @@ import type {
   LlmUsage,
 } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
+import type { RealtimeHub } from "../realtime/hub.js";
 import type { UsageService } from "../usage/service.js";
 import {
   classifyMemoryCandidate,
@@ -41,6 +42,7 @@ export interface MemoryServiceOptions {
   models: ModelSettingsService;
   gateway: LlmGateway;
   usage?: UsageService;
+  realtime?: RealtimeHub;
   clock?: () => Date;
 }
 
@@ -171,6 +173,7 @@ export class MemoryService {
   private readonly models: ModelSettingsService;
   private readonly gateway: LlmGateway;
   private readonly usage?: UsageService;
+  private readonly realtime?: RealtimeHub;
   private readonly clock: () => Date;
   private readonly pendingExtractions = new Set<Promise<void>>();
   private readonly extractionControllers = new Set<AbortController>();
@@ -182,12 +185,25 @@ export class MemoryService {
     this.models = options.models;
     this.gateway = options.gateway;
     this.usage = options.usage;
+    this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
     ensureMemoryFts(this.sqlite);
   }
 
   private nowMs(): number {
     return this.clock().getTime();
+  }
+
+  private broadcastMemory(
+    action: "created" | "updated" | "deleted",
+    memory: MemoryDto | null,
+  ): void {
+    this.realtime?.broadcast({
+      type: "memory.updated",
+      action,
+      memory,
+      memoryId: memory?.id ?? null,
+    });
   }
 
   private getSettingsRow(): MemorySettingsRow {
@@ -426,7 +442,9 @@ export class MemoryService {
       })
       .returning()
       .get();
-    return toDto(row);
+    const dto = toDto(row);
+    this.broadcastMemory("created", dto);
+    return dto;
   }
 
   update(
@@ -468,10 +486,13 @@ export class MemoryService {
       })
       .where(eq(memories.id, id))
       .run();
-    return this.get(id)!;
+    const updated = this.get(id)!;
+    this.broadcastMemory("updated", updated);
+    return updated;
   }
 
   delete(id: number): void {
+    const existing = this.get(id);
     const result = this.db
       .delete(memories)
       .where(eq(memories.id, id))
@@ -479,6 +500,51 @@ export class MemoryService {
     if (result.changes === 0) {
       throw new AppError(404, "MEMORY_NOT_FOUND", `Memory ${id} was not found`);
     }
+    this.broadcastMemory("deleted", existing);
+  }
+
+  /** Public Memory search used by the built-in memory_search tool. */
+  search(
+    query: string,
+    options: { limit?: number; category?: MemoryCategory } = {},
+  ): MemoryDto[] {
+    const limit = Math.min(Math.max(options.limit ?? 10, 1), 50);
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return this.list({
+        ...(options.category ? { category: options.category } : {}),
+      }).slice(0, limit);
+    }
+    const matches: MemoryDto[] = [];
+    const seen = new Set<number>();
+    const add = (dto: MemoryDto): void => {
+      if (seen.has(dto.id)) return;
+      if (options.category && dto.category !== options.category) return;
+      seen.add(dto.id);
+      matches.push(dto);
+    };
+    for (const match of searchMemoryFts(this.sqlite, trimmed, limit * 2)) {
+      const dto = this.get(match.id);
+      if (dto) add(dto);
+    }
+    if (matches.length < limit) {
+      for (const dto of this.list({
+        q: trimmed,
+        ...(options.category ? { category: options.category } : {}),
+      })) {
+        add(dto);
+        if (matches.length >= limit) break;
+      }
+    }
+    if (matches.length === 0) {
+      for (const dto of this.list({
+        ...(options.category ? { category: options.category } : {}),
+      })) {
+        if (dto.content.toLowerCase().includes(trimmed.toLowerCase())) add(dto);
+        if (matches.length >= limit) break;
+      }
+    }
+    return matches.slice(0, limit);
   }
 
   exportMarkdown(): string {
@@ -743,6 +809,39 @@ export class MemoryService {
     }
   }
 
+  /**
+   * Resolves the background Memory distillation route. The dedicated role
+   * (`memory_extract`, then `memory`) is preferred when its provider still has
+   * an API key; otherwise we fall back to the configured primary reasoning
+   * route instead of silently dropping extraction.
+   */
+  private resolveExtractionRoute(): {
+    provider: string;
+    model: string;
+  } | null {
+    for (const role of ["memory_extract", "memory"]) {
+      const row = this.db
+        .select()
+        .from(modelRoutes)
+        .where(eq(modelRoutes.role, role))
+        .get();
+      if (
+        row?.provider &&
+        row.model &&
+        this.models.providerExists(row.provider) &&
+        this.models.hasProviderKey(row.provider)
+      ) {
+        return { provider: row.provider, model: row.model };
+      }
+    }
+    try {
+      const fallback = this.models.resolveRoute("reasoning");
+      return { provider: fallback.provider, model: fallback.model };
+    } catch {
+      return null;
+    }
+  }
+
   private async extractFromRun(input: {
     threadId: string;
     runId: string;
@@ -752,12 +851,8 @@ export class MemoryService {
     const settings = this.getSettingsRow();
     if (!settings.autoExtract) return;
     if (this.usage?.isOverGlobalBudget(this.clock())) return;
-    let route: ReturnType<ModelSettingsService["resolveRoute"]>;
-    try {
-      route = this.models.resolveRoute("memory");
-    } catch {
-      return;
-    }
+    const route = this.resolveExtractionRoute();
+    if (!route) return;
     const rows = this.db
       .select()
       .from(messages)
@@ -861,6 +956,8 @@ export class MemoryService {
             })
             .where(eq(memories.id, target.id))
             .run();
+          const merged = this.get(target.id);
+          if (merged) this.broadcastMemory("updated", merged);
           target.content = decision.content;
           target.category = decision.category;
           continue;
@@ -881,6 +978,8 @@ export class MemoryService {
         })
         .returning()
         .get();
+      const dto = this.get(row.id);
+      if (dto) this.broadcastMemory("created", dto);
       current.push({
         id: row.id,
         content: row.content,

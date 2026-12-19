@@ -6,7 +6,8 @@
 
 1. **先读 `shadcn` 技能**：凡涉及 Web UI / 组件开发，必须先阅读 `.agents/skills/shadcn/SKILL.md`，优先复用与组合项目内 `shadcn/ui` 规范组件。
 2. **遵循 Matt 的 TDD 流程**：实现功能或修复缺陷必须先阅读并遵循 `.agents/skills/poteto-tdd/SKILL.md`（Red → Green → Refactor，以公开行为接口而非内部实现编写测试，逐项垂直切片推进）。
-3. **提交前执行双轴 Code Review**：每个任务完成测试后、提交前，必须按 `.agents/skills/code-review/SKILL.md` 从 **Standards（编码规范、组件与业务逻辑隔离、`GLOSSARY.md` 术语、`shadcn` 约定）** 与 **Spec（需求/Ticket 验收项与参考图还原度）** 两条主轴完成审查并修复问题后再提交。
+3. **浏览器测试采用 `@vitest/browser-playwright` 与本机实机验收**：Web 端浏览器组件/集成与 E2E 测试统一使用 **`@vitest/browser-playwright`**（Vitest Browser Mode）；凡涉及真实浏览器视觉、交互或全链路实测，必须转到本机由 `pi` Agent 在真实浏览器中逐项跑通验证，严禁只靠口头或假数据宣称功能已实现。
+4. **提交前执行双轴 Code Review**：每个任务完成测试后、提交前，必须按 `.agents/skills/code-review/SKILL.md` 从 **Standards（编码规范、组件与业务逻辑隔离、`GLOSSARY.md` 术语、`shadcn` 约定）** 与 **Spec（需求/Ticket 验收项与参考图还原度）** 两条主轴完成审查并修复问题后再提交。
 
 ### 前端架构与组件规范（强制）
 

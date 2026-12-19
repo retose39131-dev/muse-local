@@ -1,0 +1,98 @@
+[
+  {
+    "id": "27-form-labels",
+    "name": "安全凭证表单匹配 网址/名称/账号/密码",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "27-password-toggle",
+    "name": "密码默认隐藏，点击眼睛显示",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "id": "27-password-toggle-show",
+    "name": "点击眼睛后变为 text",
+    "pass": true,
+    "detail": "text"
+  },
+  {
+    "id": "27-save-no-plaintext",
+    "name": "保存凭证后列表不泄露明文密码",
+    "pass": true,
+    "detail": "row=QA 测试凭证\n\nexample.com · qa-user notice=网站凭证已保存。"
+  },
+  {
+    "id": "27-api-no-password",
+    "name": "GET /api/credentials 不返回密码字段",
+    "pass": true,
+    "detail": "{\"credentials\":[{\"id\":\"828a14b9-5e01-413a-beff-9ba5f41b2937\",\"url\":\"https://example.com/\",\"host\":\"example.com\",\"name\":\"QA 测试凭证\",\"username\":\"qa-user\",\"createdAt\":\"2026-12-18T20:06:01.306Z\",\"updatedAt\":\"2026-12-18T20:06:01.306Z\"}]}"
+  },
+  {
+    "id": "27-db-encrypted",
+    "name": "SQLite 仅存加密密文，不含明文密码",
+    "pass": true,
+    "detail": "columns=id,url,name,username,password_ciphertext,password_iv,password_auth_tag,password_key_version,created_at,updated_at len=318"
+  },
+  {
+    "id": "34-export-no-secret",
+    "name": "GET /api/data/export 为有效 JSON 且不含明文密码/密钥",
+    "pass": true,
+    "detail": "status=200 keys=schemaVersion,exportedAt,service,version,owner,threads,messages,memories,goals,ideas,feed,routines,artifacts,systemFiles,settings bytes=54815"
+  },
+  {
+    "id": "27-reveal",
+    "name": "显示密码按钮可揭示真实密码",
+    "pass": true,
+    "detail": "qa-secret-123"
+  },
+  {
+    "id": "27-delete-cleanup",
+    "name": "删除测试凭证后列表清空",
+    "pass": true,
+    "detail": "{\"credentials\":[]}"
+  },
+  {
+    "id": "27-browser-save-backend",
+    "name": "切换浏览器权限写入 SQLite 后端",
+    "pass": true,
+    "detail": "[{\"id\":1,\"visit\":\"allow\",\"form\":\"allow\",\"download\":\"allow\",\"upload\":\"ask\",\"credentials\":\"ask\",\"updated_at\":1797624362875}]"
+  },
+  {
+    "id": "27-browser-reload-persist",
+    "name": "页面 reload 后权限仍为 allow（SQLite 持久化）",
+    "pass": true,
+    "detail": "reloaded=allow"
+  },
+  {
+    "id": "27-clear-cookies-ui",
+    "name": "清除浏览器 Cookie 按钮弹出确认条",
+    "pass": true,
+    "detail": "清除全部浏览器 Cookie 与站点存储？沙箱文件与产物将保留。 | 取消 | 清除 Cookie"
+  },
+  {
+    "id": "27-permission-groups",
+    "name": "管理权限显示 5 个真实分组",
+    "pass": true,
+    "detail": "permissions-group-connectors,permissions-group-websites,permissions-group-spaces,permissions-group-routines,permissions-group-direct_network"
+  },
+  {
+    "id": "27-preset-backend",
+    "name": "切换权限预设写入 SQLite 后端",
+    "pass": true,
+    "detail": "[{\"id\":1,\"connector_default\":\"always\",\"network_default\":\"partial\",\"updated_at\":1797624367132}]"
+  },
+  {
+    "id": "27-preset-reload-persist",
+    "name": "reload 后权限预设仍为 always",
+    "pass": true,
+    "detail": "api={\"presets\":{\"connectorDefault\":\"always\",\"networkDefault\":\"partial\"}} aria=true"
+  },
+  {
+    "id": "27-preset-restore",
+    "name": "权限预设恢复 partial",
+    "pass": true,
+    "detail": "{\"presets\":{\"connectorDefault\":\"partial\",\"networkDefault\":\"partial\"}}"
+  }
+]

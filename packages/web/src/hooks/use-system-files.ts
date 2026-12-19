@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  SystemFileContentResponse,
-  SystemFileEntryDto,
+import {
+  isSystemFileName,
+  type SystemFileContentResponse,
+  type SystemFileEntryDto,
 } from "@muse/shared";
-import { ApiError, api } from "../lib/api";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/errors";
 import { translateError } from "../lib/i18n";
+import { normalizeSystemFilePath } from "../lib/deep-link";
 import { downloadTextFile, triggerDownload } from "../lib/download";
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return translateError(error.message);
-  if (error instanceof Error) return translateError(error.message);
-  return translateError("Something went wrong");
-}
+import { useRealtimeEvents } from "./use-realtime-events";
 
 function sortEntries(entries: SystemFileEntryDto[]): SystemFileEntryDto[] {
   return [...entries].sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
+}
+
+export interface DeleteSystemFileTarget {
+  name: string;
+  path: string;
+  kind: "file" | "directory";
+  isCore: boolean;
 }
 
 export interface SystemFilesController {
@@ -35,14 +40,16 @@ export interface SystemFilesController {
   canDelete: boolean;
   setDraft: (content: string) => void;
   openEntry: (entry: SystemFileEntryDto) => Promise<void>;
+  openPath: (filePath: string) => Promise<boolean>;
   openFolder: (entry: SystemFileEntryDto) => Promise<void>;
   browseUp: () => Promise<void>;
   closeDocument: () => void;
   save: () => Promise<boolean>;
   revert: () => void;
   download: () => void;
+  createFile: (fileName: string) => Promise<boolean>;
   remove: () => Promise<boolean>;
-  removeEntry: (entry: SystemFileEntryDto) => Promise<boolean>;
+  removeEntry: (entry: DeleteSystemFileTarget) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
@@ -59,8 +66,27 @@ export function useSystemFiles(): SystemFilesController {
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const mountedRef = useRef(true);
+  const documentRef = useRef<SystemFileContentResponse | null>(null);
+  const dirtyRef = useRef(false);
 
   const folderPath = folderHistory[folderHistory.length - 1] ?? ".";
+
+  const applyContent = useCallback((content: SystemFileContentResponse) => {
+    setActiveEntry({
+      name: content.name,
+      path: content.path,
+      kind: content.kind,
+      size: content.size,
+      updatedAt: content.updatedAt,
+      description: content.description,
+      editable: content.editable,
+      isCore: content.isCore,
+    });
+    setDocumentState(content);
+    setDraftState(content.isBinary ? "" : content.content);
+    setSavedContent(content.isBinary ? "" : content.content);
+    setRevision((value) => value + 1);
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -104,23 +130,38 @@ export function useSystemFiles(): SystemFilesController {
     };
   }, [refresh]);
 
-  const openEntry = useCallback(async (entry: SystemFileEntryDto) => {
-    if (entry.kind === "directory") return;
-    setActiveEntry(entry);
+  const openPath = useCallback(async (filePath: string): Promise<boolean> => {
+    const normalized = normalizeSystemFilePath(filePath);
+    if (!normalized) return false;
+    setActiveEntry({
+      name: normalized.split("/").pop() || normalized,
+      path: normalized,
+      kind: "file",
+      size: null,
+      updatedAt: null,
+      description: null,
+      editable: true,
+      isCore: isSystemFileName(normalized),
+    });
     setError(null);
     setDocumentState(null);
     try {
-      const content = await api.systemFileContent(entry.path);
-      if (!mountedRef.current) return;
-      setDocumentState(content);
-      setDraftState(content.isBinary ? "" : content.content);
-      setSavedContent(content.isBinary ? "" : content.content);
-      setRevision((value) => value + 1);
+      const content = await api.systemFileContent(normalized);
+      if (!mountedRef.current) return false;
+      applyContent(content);
+      return true;
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) return false;
+      setActiveEntry(null);
       setError(errorMessage(caught));
+      return false;
     }
-  }, []);
+  }, [applyContent]);
+
+  const openEntry = useCallback(async (entry: SystemFileEntryDto) => {
+    if (entry.kind === "directory") return;
+    await openPath(entry.path);
+  }, [openPath]);
 
   const openFolder = useCallback(async (entry: SystemFileEntryDto) => {
     const next = entry.path;
@@ -155,6 +196,14 @@ export function useSystemFiles(): SystemFilesController {
   const dirty = isEditing && draft !== savedContent;
   const canDelete = Boolean(documentState && !documentState.isCore);
 
+  useEffect(() => {
+    documentRef.current = documentState;
+  }, [documentState]);
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+
   const save = useCallback(async (): Promise<boolean> => {
     if (!documentState || documentState.isBinary || !documentState.editable) {
       return false;
@@ -179,6 +228,47 @@ export function useSystemFiles(): SystemFilesController {
       return false;
     }
   }, [documentState, draft, saving]);
+
+  const createFile = useCallback(
+    async (fileName: string): Promise<boolean> => {
+      const trimmed = fileName.trim();
+      if (!trimmed) {
+        setError(translateError("File name is required"));
+        return false;
+      }
+      if (/[\\/]|\.\./.test(trimmed)) {
+        setError(translateError("File names cannot contain path separators"));
+        return false;
+      }
+      if (isSystemFileName(trimmed)) {
+        setError(
+          translateError(
+            "Core System Files already exist and cannot be recreated",
+          ),
+        );
+        return false;
+      }
+      const targetPath =
+        folderPath === "." ? trimmed : `${folderPath}/${trimmed}`;
+      if (entries.some((entry) => entry.path === targetPath)) {
+        setError(translateError("A file with this name already exists"));
+        return false;
+      }
+      setError(null);
+      try {
+        const saved = await api.saveSystemFileContent(targetPath, "");
+        if (!mountedRef.current) return false;
+        applyContent(saved);
+        await refresh();
+        return true;
+      } catch (caught) {
+        if (!mountedRef.current) return false;
+        setError(errorMessage(caught));
+        return false;
+      }
+    },
+    [applyContent, entries, folderPath, refresh],
+  );
 
   const revert = useCallback(() => {
     setDraftState(savedContent);
@@ -218,7 +308,7 @@ export function useSystemFiles(): SystemFilesController {
     }
   }, [documentState, refresh]);
 
-  const removeEntry = useCallback(async (entry: SystemFileEntryDto): Promise<boolean> => {
+  const removeEntry = useCallback(async (entry: DeleteSystemFileTarget): Promise<boolean> => {
     if (entry.isCore || entry.kind === "directory") return false;
     setError(null);
     try {
@@ -236,6 +326,21 @@ export function useSystemFiles(): SystemFilesController {
       return false;
     }
   }, [documentState?.path, refresh]);
+
+  useRealtimeEvents(["system_file.updated"], (event) => {
+    const path = typeof event.path === "string" ? event.path : null;
+    if (!path) return;
+    void refresh();
+    const current = documentRef.current;
+    if (!current || current.path !== path || dirtyRef.current) return;
+    void api
+      .systemFileContent(path)
+      .then((content) => {
+        if (!mountedRef.current) return;
+        applyContent(content);
+      })
+      .catch(() => undefined);
+  });
 
   useEffect(() => {
     if (!dirty || saving) return;
@@ -273,12 +378,14 @@ export function useSystemFiles(): SystemFilesController {
       canDelete,
       setDraft,
       openEntry,
+      openPath,
       openFolder,
       browseUp,
       closeDocument,
       save,
       revert,
       download,
+      createFile,
       remove,
       removeEntry,
       refresh,
@@ -298,12 +405,14 @@ export function useSystemFiles(): SystemFilesController {
       canDelete,
       setDraft,
       openEntry,
+      openPath,
       openFolder,
       browseUp,
       closeDocument,
       save,
       revert,
       download,
+      createFile,
       remove,
       removeEntry,
       refresh,

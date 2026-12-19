@@ -1,3 +1,4 @@
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type {
   ApprovalHistoryFilter,
   ApprovalStatus,
@@ -7,12 +8,43 @@ import type {
   PolicyEffect,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { ApprovalService } from "./approval-service.js";
+import { sentinelApprovals } from "../db/schema.js";
+import { ApprovalService, parseApprovalParams } from "./approval-service.js";
 import { AuditService, type AuditContext, type AuditQuery } from "./audit-service.js";
 import { PassthroughService } from "./passthrough-service.js";
-import { evaluatePolicy, type PolicyDecision, type SentinelAction } from "./policy.js";
+import {
+  evaluatePolicy,
+  normalizeAction,
+  type NormalizedAction,
+  type PolicyDecision,
+  type SentinelAction,
+} from "./policy.js";
 import { PolicyService } from "./policy-service.js";
+import { SecuritySettingsService } from "./security-settings-service.js";
 import { StandInTokenService } from "./standin-service.js";
+
+
+function taskActionMatches(
+  granted: NormalizedAction,
+  requested: NormalizedAction,
+): boolean {
+  if (granted.kind !== requested.kind) return false;
+  if (granted.target.toLowerCase() !== requested.target.toLowerCase()) {
+    return false;
+  }
+  if (granted.method.toLowerCase() !== requested.method.toLowerCase()) {
+    return false;
+  }
+  if (granted.host && requested.host && granted.host !== requested.host) {
+    return false;
+  }
+  if (requested.kind === "http") {
+    if ((granted.path ?? null) !== (requested.path ?? null)) return false;
+  } else if (granted.kind === "tool") {
+    if ((granted.path ?? null) !== (requested.path ?? null)) return false;
+  }
+  return true;
+}
 
 export interface EvaluateAndAuditContext extends AuditContext {
   approvalId?: string | null;
@@ -35,6 +67,7 @@ export class SentinelService {
   readonly approvals: ApprovalService;
   readonly passthrough: PassthroughService;
   readonly standInTokens: StandInTokenService;
+  readonly securitySettings: SecuritySettingsService;
 
   constructor(db: MuseDatabase, options: SentinelServiceOptions = {}) {
     this.db = db;
@@ -46,6 +79,7 @@ export class SentinelService {
     this.approvals = new ApprovalService(db);
     this.passthrough = new PassthroughService(db, { clock });
     this.standInTokens = new StandInTokenService(db, { clock });
+    this.securitySettings = new SecuritySettingsService({ db, clock });
   }
 
   get dbHandle(): MuseDatabase {
@@ -56,11 +90,62 @@ export class SentinelService {
     return this.clock().getTime();
   }
 
-  evaluate(action: SentinelAction): PolicyDecision {
-    return evaluatePolicy(action, this.policies.list(), {
+  evaluate(
+    action: SentinelAction,
+    options: { runId?: string | null } = {},
+  ): PolicyDecision {
+    const presets = this.securitySettings.getPresets();
+    const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect
         ? { connectorDefaultEffect: this.connectorDefaultEffect }
         : {}),
+      connectorPreset: presets.connectorDefault,
+      networkPreset: presets.networkDefault,
+      browserPermission: (key) => this.securitySettings.browserPermissionFor(key),
+    });
+    if (decision.effect === "deny") return decision;
+    if (options.runId && this.hasTaskGrant(options.runId, action)) {
+      return {
+        effect: "allow",
+        source: "default",
+        policyId: null,
+        policyName: null,
+        reason: `Task-scoped approval for Run ${options.runId}`,
+      };
+    }
+    return decision;
+  }
+
+  private hasTaskGrant(runId: string, action: SentinelAction): boolean {
+    const rows = this.db
+      .select()
+      .from(sentinelApprovals)
+      .where(
+        and(
+          eq(sentinelApprovals.runId, runId),
+          inArray(sentinelApprovals.status, ["approved", "edited"]),
+          or(
+            eq(sentinelApprovals.decisionScope, "task"),
+            and(
+              isNull(sentinelApprovals.decisionScope),
+              eq(sentinelApprovals.remember, true),
+              isNull(sentinelApprovals.policyId),
+            ),
+          ),
+        ),
+      )
+      .all();
+    if (rows.length === 0) return false;
+    const normalized = normalizeAction(action);
+    return rows.some((row) => {
+      const granted = normalizeAction({
+        kind: row.actionKind as SentinelAction["kind"],
+        target: row.target,
+        method: row.method,
+        path: row.path,
+        params: parseApprovalParams(row.params) ?? {},
+      });
+      return taskActionMatches(granted, normalized);
     });
   }
 

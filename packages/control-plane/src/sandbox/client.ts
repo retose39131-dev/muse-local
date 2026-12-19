@@ -6,13 +6,18 @@ import {
   type SandboxArtifactDeleteResult,
   type SandboxArtifactPublishResult,
   type SandboxArtifactReadResult,
+  type SandboxBrowserClearCookiesResult,
   type SandboxBrowserCloseTabResult,
   type SandboxBrowserScreenshotResult,
   type SandboxBrowserSnapshotResult,
   type SandboxBrowserStateResult,
   type SandboxBrowserTakeoverLockResult,
+  type SandboxBrowserTabsResult,
   type SandboxBrowserTakeoverReleaseResult,
+  type SandboxBrowserThumbnailResult,
   type SandboxDeleteFileResult,
+  type SandboxGlobResult,
+  type SandboxMoveFileResult,
   type SandboxHealthResponse,
   type SandboxListDirectoryResult,
   type SandboxReadFileRawResult,
@@ -91,6 +96,16 @@ export interface SandboxClientLike {
     filePath: string,
     options?: SandboxOperationOptions,
   ): Promise<SandboxDeleteFileResult>;
+  moveFile?(
+    fromPath: string,
+    toPath: string,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxMoveFileResult>;
+  glob?(
+    pattern: string,
+    dirPath?: string,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxGlobResult>;
   listDirectory(
     dirPath?: string,
     options?: SandboxOperationOptions,
@@ -127,6 +142,50 @@ export interface SandboxClientLike {
     runId: string,
     options?: { path?: string; signal?: AbortSignal },
   ): Promise<SandboxBrowserScreenshotResult>;
+  browserScroll?(
+    runId: string,
+    input: {
+      deltaX?: number;
+      deltaY?: number;
+      selector?: string;
+      timeoutMs?: number;
+    },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserSnapshotResult>;
+  browserBack?(
+    runId: string,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<SandboxBrowserSnapshotResult>;
+  browserTabs?(
+    runId: string,
+    input: {
+      action: "list" | "switch" | "close";
+      targetRunId?: string;
+    },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserTabsResult>;
+  browserWait?(
+    runId: string,
+    input: { ms?: number; selector?: string; timeoutMs?: number },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserSnapshotResult>;
+  browserKeyboard?(
+    runId: string,
+    input: {
+      key?: string;
+      text?: string;
+      selector?: string;
+      timeoutMs?: number;
+    },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserSnapshotResult>;
+  browserThumbnail?(
+    input?: { runId?: string },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserThumbnailResult>;
+  browserClearCookies?(
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserClearCookiesResult>;
   browserState?(options?: SandboxOperationOptions): Promise<SandboxBrowserStateResult>;
   browserCloseTab?(
     runId: string,
@@ -454,6 +513,28 @@ export class SandboxClient implements SandboxClientLike {
     );
   }
 
+  moveFile(
+    fromPath: string,
+    toPath: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxMoveFileResult> {
+    return this.rpc<SandboxMoveFileResult>(
+      { method: "fs.move", from: fromPath, to: toPath },
+      { signal: options.signal },
+    );
+  }
+
+  glob(
+    pattern: string,
+    dirPath = ".",
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxGlobResult> {
+    return this.rpc<SandboxGlobResult>(
+      { method: "fs.glob", pattern, path: dirPath },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
+    );
+  }
+
   writeFileBytes(
     filePath: string,
     bytes: Uint8Array,
@@ -596,6 +677,123 @@ export class SandboxClient implements SandboxClientLike {
         runId,
         ...(options.path !== undefined ? { path: options.path } : {}),
       },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
+    );
+  }
+
+  browserScroll(
+    runId: string,
+    input: {
+      deltaX?: number;
+      deltaY?: number;
+      selector?: string;
+      timeoutMs?: number;
+    },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserSnapshotResult> {
+    return this.rpc<SandboxBrowserSnapshotResult>(
+      {
+        method: "browser.scroll",
+        runId,
+        ...(input.deltaX !== undefined ? { deltaX: input.deltaX } : {}),
+        ...(input.deltaY !== undefined ? { deltaY: input.deltaY } : {}),
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 65_000) },
+    );
+  }
+
+  browserBack(
+    runId: string,
+    options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<SandboxBrowserSnapshotResult> {
+    return this.rpc<SandboxBrowserSnapshotResult>(
+      {
+        method: "browser.back",
+        runId,
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 65_000) },
+    );
+  }
+
+  browserTabs(
+    runId: string,
+    input: { action: "list" | "switch" | "close"; targetRunId?: string },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserTabsResult> {
+    return this.rpc<SandboxBrowserTabsResult>(
+      {
+        method: "browser.tabs",
+        runId,
+        action: input.action,
+        ...(input.targetRunId !== undefined
+          ? { targetRunId: input.targetRunId }
+          : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 65_000) },
+    );
+  }
+
+  browserWait(
+    runId: string,
+    input: { ms?: number; selector?: string; timeoutMs?: number },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserSnapshotResult> {
+    return this.rpc<SandboxBrowserSnapshotResult>(
+      {
+        method: "browser.wait",
+        runId,
+        ...(input.ms !== undefined ? { ms: input.ms } : {}),
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 65_000) },
+    );
+  }
+
+  browserKeyboard(
+    runId: string,
+    input: {
+      key?: string;
+      text?: string;
+      selector?: string;
+      timeoutMs?: number;
+    },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserSnapshotResult> {
+    return this.rpc<SandboxBrowserSnapshotResult>(
+      {
+        method: "browser.keyboard",
+        runId,
+        ...(input.key !== undefined ? { key: input.key } : {}),
+        ...(input.text !== undefined ? { text: input.text } : {}),
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 65_000) },
+    );
+  }
+
+  browserThumbnail(
+    input: { runId?: string } = {},
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserThumbnailResult> {
+    return this.rpc<SandboxBrowserThumbnailResult>(
+      {
+        method: "browser.thumbnail",
+        ...(input.runId !== undefined ? { runId: input.runId } : {}),
+      },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
+    );
+  }
+
+  browserClearCookies(
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserClearCookiesResult> {
+    return this.rpc<SandboxBrowserClearCookiesResult>(
+      { method: "browser.clearCookies" },
       { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
     );
   }

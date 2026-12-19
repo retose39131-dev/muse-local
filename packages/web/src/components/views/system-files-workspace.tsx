@@ -1,32 +1,142 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Download,
   Eye,
   FileQuestion,
+  Plus,
   Trash2,
 } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
 import { triggerDownload } from "../../lib/download";
+import { formatBytes } from "../../lib/format";
 import { sandboxFileRawUrl } from "../../lib/urls";
 import { useI18n } from "../../lib/i18n";
 import { useContextMenu } from "../../hooks/use-context-menu";
 import { useSystemFiles } from "../../hooks/use-system-files";
 import { DocumentEditor } from "../common/document-editor";
 import { SystemFileTable } from "../common/system-file-table";
+import { AlertBanner } from "../ui/alert-banner";
+import { Button } from "../ui/button";
 import { FloatingMenu } from "../ui/floating-menu";
+import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
+import { Input } from "../ui/input";
+import { ModalDialog } from "../ui/modal-dialog";
 
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+export interface SystemFilesWorkspaceProps {
+  openFilePath?: string | null;
+  onOpenFileHandled?: () => void;
+  onDocumentChange?: (path: string | null) => void;
 }
 
-export function SystemFilesWorkspace() {
+interface DeleteTarget {
+  name: string;
+  path: string;
+  kind: "file" | "directory";
+  isCore: boolean;
+}
+
+export function SystemFilesWorkspace({
+  openFilePath = null,
+  onOpenFileHandled,
+  onDocumentChange,
+}: SystemFilesWorkspaceProps = {}) {
   const { t } = useI18n();
   const files = useSystemFiles();
   const rowMenu = useContextMenu<SystemFileEntryDto>();
   const [now] = useState(() => new Date());
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const previousDocumentPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!openFilePath) return;
+    let cancelled = false;
+    void files.openPath(openFilePath).then((opened) => {
+      if (cancelled) return;
+      if (!opened) onDocumentChange?.(null);
+      onOpenFileHandled?.();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [openFilePath, files.openPath, onDocumentChange, onOpenFileHandled]);
+
+  const documentPath = files.document?.path ?? null;
+  useEffect(() => {
+    if (documentPath) {
+      previousDocumentPath.current = documentPath;
+      onDocumentChange?.(documentPath);
+    } else if (previousDocumentPath.current) {
+      previousDocumentPath.current = null;
+      onDocumentChange?.(null);
+    }
+  }, [documentPath, onDocumentChange]);
+
+  const submitCreate = async () => {
+    if (!newFileName.trim() || createBusy) return;
+    setCreateBusy(true);
+    const created = await files.createFile(newFileName);
+    setCreateBusy(false);
+    if (created) {
+      setCreateOpen(false);
+      setNewFileName("");
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteTarget.isCore || deleteBusy) return;
+    setDeleteBusy(true);
+    await files.removeEntry(deleteTarget);
+    setDeleteBusy(false);
+    setDeleteTarget(null);
+  };
+
+  const deleteDialog = deleteTarget ? (
+    <ModalDialog
+      title={t("Delete file?")}
+      size="sm"
+      onClose={() => {
+        if (deleteBusy) return;
+        setDeleteTarget(null);
+      }}
+      testId="system-file-delete-dialog"
+      panelClassName="p-5"
+    >
+      <p className="text-body-emphasized text-text-primary">
+        {t("Delete file?")}
+      </p>
+      <p className="mt-2 text-subheadline text-text-secondary">
+        {t("This permanently deletes {name}. This action cannot be undone.", {
+          name: deleteTarget.name,
+        })}
+      </p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          data-testid="system-file-delete-cancel"
+          disabled={deleteBusy}
+          onClick={() => setDeleteTarget(null)}
+        >
+          {t("Cancel")}
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          data-testid="system-file-delete-confirm"
+          disabled={deleteBusy || deleteTarget.isCore}
+          onClick={() => void confirmDelete()}
+        >
+          <Trash2 data-icon="inline-start" />
+          {t("删除")}
+        </Button>
+      </div>
+    </ModalDialog>
+  ) : null;
 
   const document = files.document;
   if (document) {
@@ -37,11 +147,15 @@ export function SystemFilesWorkspace() {
           data-testid="system-file-binary"
           className="flex min-h-full w-full flex-col bg-background text-foreground"
         >
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur">
+          <header
+            data-print-hidden
+            className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur"
+          >
             <button
               type="button"
               data-testid="system-file-binary-back"
               aria-label={t("返回系统文件")}
+              title={t("返回系统文件")}
               onClick={files.closeDocument}
               className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
@@ -94,24 +208,34 @@ export function SystemFilesWorkspace() {
       );
     }
     return (
-      <DocumentEditor
-        documentKey={document.path}
-        revision={files.revision}
-        title={document.name}
-        description={document.description ?? files.activeEntry?.description ?? null}
-        value={files.draft}
-        dirty={files.dirty}
-        saving={files.saving}
-        readOnly={!document.editable}
-        canDelete={files.canDelete}
-        error={files.error}
-        onChange={files.setDraft}
-        onSave={() => void files.save()}
-        onRevert={files.revert}
-        onDownload={files.download}
-        onDelete={() => void files.remove()}
-        onBack={files.closeDocument}
-      />
+      <>
+        <DocumentEditor
+          documentKey={document.path}
+          revision={files.revision}
+          title={document.name}
+          description={document.description ?? files.activeEntry?.description ?? null}
+          value={files.draft}
+          dirty={files.dirty}
+          saving={files.saving}
+          readOnly={!document.editable}
+          canDelete={files.canDelete}
+          error={files.error}
+          onChange={files.setDraft}
+          onSave={() => void files.save()}
+          onRevert={files.revert}
+          onDownload={files.download}
+          onDelete={() =>
+            setDeleteTarget({
+              name: document.name,
+              path: document.path,
+              kind: "file",
+              isCore: document.isCore,
+            })
+          }
+          onBack={files.closeDocument}
+        />
+        {deleteDialog}
+      </>
     );
   }
 
@@ -130,6 +254,10 @@ export function SystemFilesWorkspace() {
         onContextMenu={(event, entry) => rowMenu.openAt(event, entry)}
         onUp={() => void files.browseUp()}
         onRefresh={() => void files.refresh()}
+        onCreate={() => {
+          setNewFileName("");
+          setCreateOpen(true);
+        }}
       />
       <FloatingMenu
         position={rowMenu.menu?.position ?? null}
@@ -171,11 +299,84 @@ export function SystemFilesWorkspace() {
             else void files.openEntry(entry);
           } else if (id === "download") {
             triggerDownload(sandboxFileRawUrl(entry.path, true), entry.name);
-          } else if (id === "delete") {
-            void files.removeEntry(entry);
+          } else if (id === "delete" && !entry.isCore) {
+            setDeleteTarget({
+              name: entry.name,
+              path: entry.path,
+              kind: entry.kind,
+              isCore: entry.isCore,
+            });
           }
         }}
       />
+
+      {createOpen ? (
+        <ModalDialog
+          title={t("New file")}
+          size="sm"
+          onClose={() => {
+            if (createBusy) return;
+            setCreateOpen(false);
+            setNewFileName("");
+          }}
+          testId="system-file-create-dialog"
+          panelClassName="p-5"
+        >
+          <p className="text-body-emphasized text-text-primary">
+            {t("New file")}
+          </p>
+          <form
+            className="mt-4 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitCreate();
+            }}
+          >
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="system-file-create-name">
+                  {t("File name")}
+                </FieldLabel>
+                <Input
+                  id="system-file-create-name"
+                  data-testid="system-file-create-name"
+                  value={newFileName}
+                  autoFocus
+                  onChange={(event) => setNewFileName(event.target.value)}
+                  placeholder={t("e.g. notes.md")}
+                />
+              </Field>
+            </FieldGroup>
+            {files.error ? (
+              <AlertBanner tone="error">{files.error}</AlertBanner>
+            ) : null}
+            <div className="mt-1 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="system-file-create-cancel"
+                disabled={createBusy}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setNewFileName("");
+                }}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button
+                type="submit"
+                data-testid="system-file-create-submit"
+                disabled={!newFileName.trim() || createBusy}
+              >
+                <Plus data-icon="inline-start" />
+                {t("Create")}
+              </Button>
+            </div>
+          </form>
+        </ModalDialog>
+      ) : null}
+
+      {deleteDialog}
     </>
   );
 }

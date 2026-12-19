@@ -4,12 +4,15 @@ import { asc, eq, inArray } from "drizzle-orm";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_NAME_LENGTH,
+  normalizeMimeType,
   type AttachmentDto,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { attachments, threads } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
+import { mapSandboxError } from "../sandbox/errors.js";
+import { readSandboxFileBytes } from "../sandbox/files.js";
 
 type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -80,6 +83,11 @@ export function formatAttachmentManifest(list: AttachmentDto[]): string {
   ].join("\n");
 }
 
+export interface AttachmentRawContent {
+  attachment: AttachmentDto;
+  bytes: Buffer;
+}
+
 export class AttachmentService {
   private readonly db: MuseDatabase;
   private readonly sandbox: SandboxClientLike;
@@ -89,6 +97,48 @@ export class AttachmentService {
     this.db = options.db;
     this.sandbox = options.sandboxClient;
     this.clock = options.clock ?? (() => new Date());
+  }
+
+  private getRow(attachmentId: string): AttachmentRow {
+    const row = this.db
+      .select()
+      .from(attachments)
+      .where(eq(attachments.id, attachmentId))
+      .get();
+    if (!row) {
+      throw new AppError(
+        404,
+        "ATTACHMENT_NOT_FOUND",
+        `Attachment ${attachmentId} was not found`,
+      );
+    }
+    return row;
+  }
+
+  async readBytesForAttachment(
+    attachment: AttachmentDto,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<Buffer> {
+    try {
+      const raw = await readSandboxFileBytes(
+        this.sandbox,
+        attachment.workspacePath,
+        options,
+      );
+      return raw.bytes;
+    } catch (error) {
+      throw mapSandboxError(error);
+    }
+  }
+
+  async readRaw(
+    attachmentId: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AttachmentRawContent> {
+    const row = this.getRow(attachmentId);
+    const attachment = toDto(row);
+    const bytes = await this.readBytesForAttachment(attachment, options);
+    return { attachment, bytes };
   }
 
   private ensureThreadExists(threadId: string): void {
@@ -121,9 +171,13 @@ export class AttachmentService {
       );
     }
     const mimeTypeRaw = input.mimeType?.trim();
+    const normalizedMime = normalizeMimeType(mimeTypeRaw);
     const mimeType =
-      mimeTypeRaw && mimeTypeRaw.length <= 200
-        ? mimeTypeRaw
+      normalizedMime.length <= 200 &&
+      /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(
+        normalizedMime,
+      )
+        ? normalizedMime
         : "application/octet-stream";
     const id = randomUUID();
     const workspacePath = `attachments/${id}-${sanitizeWorkspaceSegment(name)}`;

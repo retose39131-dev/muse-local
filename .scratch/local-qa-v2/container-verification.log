@@ -1,0 +1,29 @@
+## verify-isolation.sh
+[muse-container] checking that muse-sandbox has no outbound internet access
+[muse-container] PASS: direct outbound internet from Sandbox is blocked
+[muse-container] checking Sandbox proxy environment and Sentinel CA trust mount
+[muse-container] PASS: Sandbox outbound proxy env and Sentinel CA trust certificate are configured
+[muse-container] checking that muse-control reaches muse-sandbox health over muse-internal
+[muse-container] PASS: Control Plane -> Sandbox health succeeds over internal network
+[muse-container] PASS: Sandbox is attached only to muse-internal
+[muse-container] network isolation verification complete.
+EXIT=0
+
+## verify-rpc.sh
+[muse-container] calling Sandbox RPC from muse-control over muse-internal
+[muse-container] PASS: Sandbox RPC roundtrip and path boundary verified ({"bytes":28,"entries":1})
+EXIT=0
+
+## /api/health
+HTTP/1.1 200 OK
+content-type: application/json
+permissions-policy: camera=(), microphone=(), geolocation=()
+referrer-policy: no-referrer
+x-content-type-options: nosniff
+x-frame-options: DENY
+content-length: 58
+Date: Fri, 18 Dec 2026 20:18:31 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"status":"ok","service":"muse-control","version":"0.1.0"}

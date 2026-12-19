@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, ne } from "drizzle-orm";
+import { normalizeSystemFileName } from "@muse/shared";
 import type {
   ApprovalDecisionKind,
+  ApprovalDecisionScope,
   ApprovalDto,
   ApprovalHistoryFilter,
   ApprovalIconKind,
@@ -11,11 +13,17 @@ import type {
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelApprovals, sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
-import type { SentinelAction } from "./policy.js";
+import {
+  classifyActionRisk,
+  normalizeAction,
+  type SentinelAction,
+} from "./policy.js";
 
 type ApprovalRow = typeof sentinelApprovals.$inferSelect;
 
-function parseParams(raw: string | null): Record<string, unknown> | null {
+export function parseApprovalParams(
+  raw: string | null,
+): Record<string, unknown> | null {
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -65,15 +73,41 @@ function truncateText(value: string, maxLength: number): string {
   return `${collapsed.slice(0, maxLength - 1)}…`;
 }
 
+function systemFilePath(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): string {
+  for (const key of ["path", "name", "file", "fileName"]) {
+    const value = params[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      return normalizeSystemFileName(value) ?? value.trim();
+    }
+  }
+  const stored = row.path?.trim();
+  if (stored) return normalizeSystemFileName(stored) ?? stored;
+  return row.toolName;
+}
+
+function isSystemFileApproval(row: ApprovalRow): boolean {
+  return (
+    row.toolName === "update_system_file" ||
+    (row.actionKind === "tool" && row.target === "system_file")
+  );
+}
+
 function approvalHumanTitle(
   row: ApprovalRow,
   iconKind: ApprovalIconKind,
+  params: Record<string, unknown>,
 ): string {
   const target = row.target;
   const lowerTarget = target.toLowerCase();
   const method = row.method.toLowerCase();
   if (row.actionKind === "http") {
     return `把信息分享给 ${target}`;
+  }
+  if (row.actionKind === "tool" && method === "browser_fill_credential") {
+    return "使用安全凭证填写登录表单";
   }
   if (row.actionKind === "connector") {
     if (iconKind === "gmail") {
@@ -98,6 +132,9 @@ function approvalHumanTitle(
     return `允许 Muse 使用 ${lowerTarget}`;
   }
   if (row.actionKind === "tool") {
+    if (isSystemFileApproval(row)) {
+      return `修改核心系统文件 ${systemFilePath(row, params)}`;
+    }
     if (iconKind === "shell") return "在沙箱终端运行命令";
     if (iconKind === "mcp") return `调用 MCP 工具 ${row.toolName}`;
     return `运行工具 ${row.toolName}`;
@@ -139,6 +176,25 @@ function approvalHumanDescription(
     return `Phoenix 想要使用连接器 ${row.target} 执行 ${row.method}。`;
   }
   if (row.actionKind === "tool") {
+    if (row.method.toLowerCase() === "browser_fill_credential") {
+      const credentialName = stringParam("credentialName");
+      const credentialHost = stringParam("credentialHost");
+      const username = stringParam("username");
+      const target = [
+        credentialName ? `「${credentialName}」` : "",
+        credentialHost ? `（${credentialHost}）` : "",
+        username ? ` 账号 ${username}` : "",
+      ].join("");
+      return `Phoenix 想要使用安全存储中的网站凭证${target}自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。`;
+    }
+    if (isSystemFileApproval(row)) {
+      const file = systemFilePath(row, params);
+      const mode = stringParam("mode") ?? "replace";
+      const content = stringParam("content");
+      const preview = content ? truncateText(content, 160) : null;
+      const suffix = preview ? ` 内容预览：${preview}` : "";
+      return `Phoenix 想要以 ${mode} 方式修改核心系统文件 ${file}。该文件定义代理的人格、身份或行为边界，修改后将立即影响后续所有任务。${suffix}`;
+    }
     if (iconKind === "shell") {
       const command = stringParam("command");
       return command
@@ -150,14 +206,71 @@ function approvalHumanDescription(
   return `Phoenix 想要执行 ${row.method}（目标 ${row.target}）。`;
 }
 
+function resolveDecisionScope(row: ApprovalRow): ApprovalDecisionScope {
+  const raw = row.decisionScope;
+  if (raw === "once" || raw === "task" || raw === "site" || raw === "always") {
+    return raw;
+  }
+  if (row.status === "approved" || row.status === "edited") {
+    if (row.remember && row.policyId) return "always";
+    if (row.remember) return "task";
+  }
+  return "once";
+}
+
+function actionFromRow(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): SentinelAction {
+  const kind = row.actionKind as SentinelActionKind;
+  const method = row.method.toLowerCase();
+  const target = row.target.toLowerCase();
+  const access: "read" | "write" | undefined =
+    kind === "tool" && target === "system_file"
+      ? method.startsWith("read") || method.startsWith("list")
+        ? "read"
+        : "write"
+      : undefined;
+  return {
+    kind,
+    target: row.target,
+    method: row.method,
+    path: row.path,
+    params,
+    ...(access ? { access } : {}),
+  };
+}
+
+function approvalSite(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): string | null {
+  const normalized = normalizeAction(actionFromRow(row, params));
+  if (normalized.host) return normalized.host;
+  const candidate = params.url;
+  if (typeof candidate === "string") {
+    try {
+      return new URL(candidate).hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  if (row.actionKind === "http" && row.target.trim()) {
+    return row.target.trim().toLowerCase();
+  }
+  return null;
+}
+
 function approvalDecisionKind(row: ApprovalRow): ApprovalDecisionKind {
   if (row.status === "pending") return "pending";
   if (row.status === "denied") return "denied";
   if (row.status === "expired") return "expired";
   if (row.status === "cancelled") return "cancelled";
   if (row.status === "approved" || row.status === "edited") {
-    if (row.remember && row.policyId) return "approved_always";
-    if (row.remember) return "approved_task";
+    const scope = resolveDecisionScope(row);
+    if (scope === "always") return "approved_always";
+    if (scope === "site") return "approved_site";
+    if (scope === "task") return "approved_task";
     return "approved_once";
   }
   return "pending";
@@ -178,6 +291,7 @@ export interface DecideApprovalPatch {
   editedParams?: Record<string, unknown> | null;
   feedback?: string | null;
   remember?: boolean;
+  decisionScope?: ApprovalDecisionScope;
   policyId?: string | null;
   decidedAt: number;
 }
@@ -196,10 +310,12 @@ export class ApprovalService {
   }
 
   private toDto(row: ApprovalRow): ApprovalDto {
-    const params = parseParams(row.params) ?? {};
-    const editedParams = parseParams(row.editedParams);
+    const params = parseApprovalParams(row.params) ?? {};
+    const editedParams = parseApprovalParams(row.editedParams);
     const effectiveParams = editedParams ?? params;
     const iconKind = approvalIconKind(row);
+    const decisionScope = resolveDecisionScope(row);
+    const risk = classifyActionRisk(actionFromRow(row, effectiveParams));
     let policyRevoked = false;
     if (row.policyId) {
       const policy = this.db
@@ -224,11 +340,16 @@ export class ApprovalService {
       status: row.status as ApprovalStatus,
       decisionKind: approvalDecisionKind(row),
       decision: approvalDecisionKind(row),
+      decisionScope,
+      riskLevel: risk.riskLevel,
+      riskCategory: risk.category,
+      canAlwaysAllow: risk.riskLevel !== "sensitive_write",
+      site: approvalSite(row, effectiveParams),
       feedback: row.feedback,
       remember: row.remember,
       policyId: row.policyId,
       policyRevoked,
-      humanTitle: approvalHumanTitle(row, iconKind),
+      humanTitle: approvalHumanTitle(row, iconKind, effectiveParams),
       humanDescription: approvalHumanDescription(
         row,
         effectiveParams,
@@ -292,6 +413,7 @@ export class ApprovalService {
       status: "pending",
       feedback: null,
       remember: false,
+      decisionScope: "once",
       policyId: null,
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
@@ -319,25 +441,18 @@ export class ApprovalService {
   } = {}): ApprovalDto[] {
     const conditions = [];
     const status = filter.status;
+    const historyFilters = new Set<string>([
+      "approved_once",
+      "approved_task",
+      "approved_site",
+      "approved_always",
+    ]);
     if (status && status !== "all") {
       if (status === "resolved") {
         conditions.push(ne(sentinelApprovals.status, "pending"));
-      } else if (status === "approved_once") {
+      } else if (historyFilters.has(status)) {
         conditions.push(
           inArray(sentinelApprovals.status, ["approved", "edited"]),
-          eq(sentinelApprovals.remember, false),
-        );
-      } else if (status === "approved_always") {
-        conditions.push(
-          inArray(sentinelApprovals.status, ["approved", "edited"]),
-          eq(sentinelApprovals.remember, true),
-          isNotNull(sentinelApprovals.policyId),
-        );
-      } else if (status === "approved_task") {
-        conditions.push(
-          inArray(sentinelApprovals.status, ["approved", "edited"]),
-          eq(sentinelApprovals.remember, true),
-          isNull(sentinelApprovals.policyId),
         );
       } else {
         conditions.push(eq(sentinelApprovals.status, status));
@@ -349,13 +464,19 @@ export class ApprovalService {
     if (filter.runId) {
       conditions.push(eq(sentinelApprovals.runId, filter.runId));
     }
-    return this.db
+    let approvals = this.db
       .select()
       .from(sentinelApprovals)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(sentinelApprovals.createdAt), asc(sentinelApprovals.id))
       .all()
       .map((row) => this.toDto(row));
+    if (status && historyFilters.has(status)) {
+      approvals = approvals.filter(
+        (approval) => approval.decisionKind === status,
+      );
+    }
+    return approvals;
   }
 
   decide(id: string, patch: DecideApprovalPatch): ApprovalDto {
@@ -372,6 +493,10 @@ export class ApprovalService {
         feedback: patch.feedback !== undefined ? patch.feedback : undefined,
         remember:
           patch.remember !== undefined ? patch.remember : undefined,
+        decisionScope:
+          patch.decisionScope !== undefined
+            ? patch.decisionScope
+            : undefined,
         policyId:
           patch.policyId !== undefined ? patch.policyId : undefined,
         decidedAt: patch.decidedAt,

@@ -1,30 +1,35 @@
 import { useState } from "react";
 import {
+  AlertCircle,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Circle,
   Clock,
   Fingerprint,
   ListTodo,
   Loader2,
   Mail,
-  Monitor,
   Pencil,
   ShieldCheck,
-  Sparkles,
   Square,
   Upload,
-  X,
   Zap,
 } from "lucide-react";
 import {
   ASSISTANT_AVATAR_PRESETS,
-  type ActivityDto,
   type AssistantStatusResponse,
 } from "@muse/shared";
 import { useAssistantDrawer } from "../hooks/use-assistant-drawer";
-import { useI18n, localeCode, type Locale } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
+import {
+  describeRoutineCadence,
+  formatActivityDateLabel,
+  formatActivityTime,
+  formatScheduleTime,
+} from "../lib/schedule";
 import { cn } from "../lib/utils";
 import { ApprovalHistoryItem } from "./common/approval-history-item";
 import {
@@ -39,13 +44,10 @@ import {
 } from "./common/scheduled-tasks-dialog";
 import { StatusDrawer, type StatusDrawerTab } from "./common/status-drawer";
 import { AssistantAvatar } from "./assistant-avatar";
-import { SoulEditorModal } from "./soul-editor-modal";
 import { TaskDetailModal } from "./task-detail-modal";
-import { MemoryView } from "./views/memory-view";
 import { AlertBanner } from "./ui/alert-banner";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { ModalDialog } from "./ui/modal-dialog";
 
 interface AssistantDrawerProps {
   open: boolean;
@@ -62,28 +64,9 @@ interface AssistantDrawerProps {
       | "notifications"
       | "data",
   ) => void;
-  onOpenBrowser?: () => void;
+  onOpenSystemFile?: (path: string) => void;
+  onSendPrompt?: (prompt: string) => void;
   onStatusChange?: (status: AssistantStatusResponse | null) => void;
-}
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString(localeCode(), {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatSchedule(iso: string, locale: Locale): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(locale === "zh-CN" ? "zh-CN" : "en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function shortcutDate(iso: string | null): string {
@@ -96,49 +79,49 @@ function shortcutDate(iso: string | null): string {
   return `${month}.${day}.${year}`;
 }
 
-function dateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
-function activityGroupLabel(date: string, locale: Locale): string {
-  const today = dateKey(new Date());
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  if (date === today) return locale === "zh-CN" ? "今天" : "Today";
-  if (date === dateKey(yesterdayDate)) {
-    return locale === "zh-CN" ? "昨天" : "Yesterday";
+function ActivityGroupHeader({
+  label,
+  collapsed,
+  onToggle,
+  testId,
+  date,
+}: {
+  label: string;
+  collapsed: boolean;
+  onToggle?: () => void;
+  testId: string;
+  date?: string;
+}) {
+  const content = (
+    <>
+      <span className="text-body-medium-muse text-text-primary">{label}</span>
+      {collapsed ? (
+        <ChevronRight className="ml-auto size-4 text-text-secondary" />
+      ) : (
+        <ChevronDown className="ml-auto size-4 text-text-secondary" />
+      )}
+    </>
+  );
+  if (!onToggle) {
+    return (
+      <div className="flex h-[30px] w-full items-center gap-2 text-left">
+        {content}
+      </div>
+    );
   }
-  const parsed = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return parsed.toLocaleDateString(locale === "zh-CN" ? "zh-CN" : "en-US", {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function activityStatusLabel(status: ActivityDto["status"]): string {
-  switch (status) {
-    case "running":
-    case "queued":
-      return "Running";
-    case "completed":
-      return "Completed";
-    case "failed":
-      return "Failed";
-    case "waiting_approval":
-      return "Pending approval";
-    case "waiting_takeover":
-      return "Waiting for takeover";
-    case "budget_exceeded":
-      return "Budget exceeded";
-    case "paused":
-      return "Paused";
-    case "cancelled":
-      return "Cancelled";
-  }
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-date={date}
+      aria-expanded={!collapsed}
+      onClick={onToggle}
+      className="flex h-[30px] w-full items-center gap-2 text-left"
+    >
+      {content}
+    </button>
+  );
 }
 
 export function AssistantDrawer({
@@ -146,7 +129,8 @@ export function AssistantDrawer({
   onClose,
   onOpenThread,
   onOpenSettings,
-  onOpenBrowser,
+  onOpenSystemFile,
+  onSendPrompt,
   onStatusChange,
 }: AssistantDrawerProps) {
   const { t, locale } = useI18n();
@@ -155,18 +139,14 @@ export function AssistantDrawer({
     setTab,
     profile,
     routines,
+    ownerTimezone,
     approvalHistory,
     policies,
-    connectors,
-    mcpServers,
-    browser,
-    browserBusy,
-    browserError,
     soulUpdatedAt,
+    memoryUpdatedAt,
+    emailInbox,
     routinesOpen,
     setRoutinesOpen,
-    activityOpen,
-    setActivityOpen,
     selectedRunId,
     setSelectedRunId,
     editingProfile,
@@ -179,13 +159,8 @@ export function AssistantDrawer({
     approvalBusyId,
     revokingId,
     stopBusyRunId,
-    soulEditorOpen,
-    setSoulEditorOpen,
-    memoryOpen,
-    setMemoryOpen,
     avatarInputRef,
     activityGroups,
-    firstActivityGroupDate,
     handleNameSubmit,
     handleAvatarFile,
     saveProfile,
@@ -195,13 +170,13 @@ export function AssistantDrawer({
     handleStopActivity,
     decideApproval,
     revokeApproval,
-    browserLocked,
-    handleBrowserTakeover,
-    handleBrowserRelease,
-    updatedDate,
     runningActivity,
-  } = useAssistantDrawer({ open, onStatusChange });
+    requestRoutineEdit,
+  } = useAssistantDrawer({ open, onStatusChange, onOpenSettings });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
+  const [collapsedActivityDates, setCollapsedActivityDates] = useState<
+    Record<string, boolean>
+  >({});
 
   const tabs: StatusDrawerTab[] = [
     {
@@ -232,26 +207,42 @@ export function AssistantDrawer({
     },
   ];
 
-  const scheduledTasks: ScheduledTaskItem[] = routines.map((routine) => ({
-    id: routine.id,
-    title: routine.name,
-    relative: formatSchedule(routine.nextRunAt, locale),
-    cadence: routine.cronExpression,
-    icon: Clock,
-  }));
+  const scheduledTasks: ScheduledTaskItem[] = routines.map((routine) => {
+    const isOnce = routine.scheduleType === "once";
+    return {
+      id: routine.id,
+      title: routine.name,
+      relative: formatScheduleTime(
+        routine.nextRunAt ?? routine.runAt,
+        locale,
+        routine.timezone ?? ownerTimezone
+      ),
+      cadence: describeRoutineCadence(
+        routine.scheduleType,
+        routine.cronExpression,
+        locale
+      ),
+      icon: isOnce ? Bell : Clock,
+      scheduleType: routine.scheduleType,
+      completed: Boolean(routine.completedAt),
+    };
+  });
 
   const header = (
     <>
       <span data-testid="security-status" className="sr-only">
         {t("Vault unlocked")} · {sandboxOnline.label}
       </span>
-      <div className="flex shrink-0 flex-col items-center px-4 pb-7 pt-7">
+      <div
+        data-testid="assistant-drawer-header"
+        className="flex shrink-0 flex-col items-center px-4 pb-10 pt-[70px]"
+      >
         <button
           type="button"
           data-testid="assistant-avatar-edit"
           aria-label={t("Edit profile")}
           onClick={() => setEditingProfile((value) => !value)}
-          className="group relative block"
+          className="group relative block size-32 leading-none"
         >
           <AssistantAvatar
             avatar={profile?.avatar}
@@ -270,10 +261,13 @@ export function AssistantDrawer({
         {runningActivity ? (
           <p
             data-testid="assistant-live-task"
+            data-status-phrase={runningActivity.statusPhrase ?? ""}
             className="mt-1 inline-flex max-w-full items-center gap-1.5 text-body-muse text-text-secondary"
           >
             <span className="size-2 shrink-0 animate-pulse-soft rounded-full bg-accent" />
-            <span className="truncate">⚡ {runningActivity.title}</span>
+            <span className="truncate">
+              ⚡ {runningActivity.statusPhrase ?? runningActivity.title}
+            </span>
           </p>
         ) : (
           <p
@@ -443,117 +437,20 @@ export function AssistantDrawer({
                       {t("No scheduled routines yet")}
                     </button>
                   ) : (
-                    routines.slice(0, 4).map((routine) => (
-                      <ScheduledTaskRow
-                        key={routine.id}
-                        title={routine.name}
-                        relative={formatSchedule(routine.nextRunAt, locale)}
-                        cadence={routine.cronExpression}
-                        icon={<Clock className="size-[18px]" />}
-                        onClick={() => onOpenSettings?.("notifications")}
-                      />
-                    ))
-                  )}
-                </div>
-              ) : null}
-            </section>
-
-            <section className="mt-4">
-              <button
-                type="button"
-                data-testid="drawer-activity-toggle"
-                aria-expanded={activityOpen}
-                onClick={() => setActivityOpen((value) => !value)}
-                className="flex h-[30px] w-full items-center gap-2 text-left"
-              >
-                <span className="text-body-medium-muse text-text-primary">
-                  {firstActivityGroupDate
-                    ? activityGroupLabel(firstActivityGroupDate, locale)
-                    : t("Today")}
-                </span>
-                {activityOpen ? (
-                  <ChevronDown className="ml-auto size-4 text-text-secondary" />
-                ) : (
-                  <ChevronRight className="ml-auto size-4 text-text-secondary" />
-                )}
-              </button>
-              {activityOpen ? (
-                <div
-                  data-testid="drawer-activity-list"
-                  className="flex flex-col gap-1 pb-2"
-                >
-                  {activityGroups.length === 0 ? (
-                    <p className="rounded-12 bg-fill-secondary px-3 py-5 text-center text-footnote text-text-secondary">
-                      {t("No activity yet")}
-                    </p>
-                  ) : (
-                    activityGroups.map((group) => (
-                      <div
-                        key={group.date}
-                        data-testid="drawer-activity-group"
-                        data-date={group.date}
-                      >
-                        {group.date !== firstActivityGroupDate ? (
-                          <button
-                            type="button"
-                            className="flex h-[30px] w-full items-center gap-2 text-left"
-                          >
-                            <span className="text-body-medium-muse text-text-primary">
-                              {activityGroupLabel(group.date, locale)}
-                            </span>
-                            <ChevronDown className="ml-auto size-4 text-text-secondary" />
-                          </button>
-                        ) : null}
-                        <div className="flex flex-col">
-                          {group.activities.map((activity) => {
-                            const running =
-                              activity.status === "running" ||
-                              activity.status === "queued";
-                            return (
-                              <ActivityRow
-                                key={activity.runId}
-                                testId="activity-card"
-                                dataRunId={activity.runId}
-                                dataStatus={activity.status}
-                                highlight={running}
-                                onClick={() => setSelectedRunId(activity.runId)}
-                                icon={
-                                  activity.status === "completed" ? (
-                                    <CheckCircle2 className="size-[18px]" />
-                                  ) : (
-                                    <Sparkles className="size-[18px]" />
-                                  )
-                                }
-                                title={activity.title}
-                                meta={
-                                  activity.summary ||
-                                  t("Tap to view steps and outputs")
-                                }
-                                timestamp={`${formatTime(activity.createdAt)} · ${t(activityStatusLabel(activity.status))}`}
-                                trailing={
-                                  running ? (
-                                    <button
-                                      type="button"
-                                      data-testid="activity-stop"
-                                      aria-label={t("Stop running task")}
-                                      title={t("Stop running task")}
-                                      disabled={stopBusyRunId === activity.runId}
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        void handleStopActivity(activity);
-                                      }}
-                                      className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-primary shadow-elevation-1 transition-colors duration-150 hover:bg-fill-secondary"
-                                    >
-                                      <Square className="size-3 fill-current" />
-                                    </button>
-                                  ) : undefined
-                                }
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))
+                    scheduledTasks.slice(0, 3).map((task) => {
+                      const Icon = task.icon ?? Clock;
+                      return (
+                        <ScheduledTaskRow
+                          key={task.id}
+                          title={task.title}
+                          relative={task.relative}
+                          cadence={task.cadence}
+                          icon={<Icon className="size-[18px]" />}
+                          scheduleType={task.scheduleType}
+                          onClick={() => onOpenSettings?.("notifications")}
+                        />
+                      );
+                    })
                   )}
                 </div>
               ) : null}
@@ -563,10 +460,124 @@ export function AssistantDrawer({
               type="button"
               data-testid="drawer-view-all-routines"
               onClick={() => setScheduledTasksOpen(true)}
-              className="mt-1 flex h-9 w-full items-center justify-center rounded-full text-subheadline-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary"
+              className="mt-1 flex h-9 w-full items-center justify-center rounded-full bg-fill-secondary text-subheadline-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated"
             >
               {t("View all scheduled routines")}
             </button>
+
+            <div data-testid="drawer-activity-list" className="flex flex-col">
+              {activityGroups.map((group, groupIndex) => {
+              const collapsed = Boolean(collapsedActivityDates[group.date]);
+              const label = formatActivityDateLabel(
+                group.date,
+                locale,
+                ownerTimezone,
+              );
+              return (
+                <section
+                  key={group.date}
+                  className={cn(groupIndex === 0 ? "mt-4" : "mt-3")}
+                  data-testid="drawer-activity-group"
+                  data-date={group.date}
+                >
+                  <ActivityGroupHeader
+                    label={label}
+                    collapsed={collapsed}
+                    testId={
+                      groupIndex === 0
+                        ? "drawer-activity-toggle"
+                        : "drawer-activity-group-toggle"
+                    }
+                    date={group.date}
+                    onToggle={() =>
+                      setCollapsedActivityDates((current) => ({
+                        ...current,
+                        [group.date]: !current[group.date],
+                      }))
+                    }
+                  />
+                  {!collapsed ? (
+                    <div className="flex flex-col gap-1 pb-2">
+                      {group.activities.map((activity) => {
+                        const running =
+                          activity.status === "running" ||
+                          activity.status === "queued";
+                        const failed = activity.status === "failed";
+                        return (
+                          <ActivityRow
+                            key={activity.runId}
+                            testId="activity-card"
+                            dataRunId={activity.runId}
+                            dataStatus={activity.status}
+                            dataRunKind={activity.runKind}
+                            highlight={running}
+                            onClick={() => setSelectedRunId(activity.runId)}
+                            icon={
+                              running ? (
+                                <Loader2 className="size-[18px] animate-spin" />
+                              ) : activity.status === "completed" ? (
+                                <CheckCircle2 className="size-[18px]" />
+                              ) : failed ? (
+                                <AlertCircle className="size-[18px] text-text-destructive" />
+                              ) : (
+                                <Circle className="size-[18px]" />
+                              )
+                            }
+                            title={
+                              activity.runKind === "heartbeat"
+                                ? `${t("Heartbeat")} · ${activity.title}`
+                                : activity.title
+                            }
+                            meta={
+                              activity.activitySummary ??
+                              (running ? activity.statusPhrase : null) ??
+                              activity.summary ??
+                              t("Tap to view steps and outputs")
+                            }
+                            timestamp={formatActivityTime(
+                              activity.createdAt,
+                              locale,
+                              ownerTimezone,
+                            )}
+                            trailing={
+                              running ? (
+                                <button
+                                  type="button"
+                                  data-testid="activity-stop"
+                                  aria-label={t("Stop running task")}
+                                  title={t("Stop running task")}
+                                  disabled={stopBusyRunId === activity.runId}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleStopActivity(activity);
+                                  }}
+                                  className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-primary shadow-elevation-1 transition-colors duration-150 hover:bg-fill-secondary"
+                                >
+                                  <Square className="size-3 fill-current" />
+                                </button>
+                              ) : undefined
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </section>
+              );
+              })}
+              {activityGroups.length === 0 ? (
+                <section className="mt-4" data-testid="drawer-activity-empty">
+                  <ActivityGroupHeader
+                    label={t("Today")}
+                    collapsed={false}
+                    testId="drawer-activity-empty-header"
+                  />
+                  <p className="rounded-12 bg-fill-secondary px-3 py-5 text-center text-footnote text-text-secondary">
+                    {t("No activity yet")}
+                  </p>
+                </section>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -710,162 +721,79 @@ export function AssistantDrawer({
         ) : null}
 
         {tab === 3 ? (
-          <div data-testid="assistant-computer-panel" className="flex flex-col gap-5">
+          <div data-testid="assistant-email-panel" className="flex flex-col gap-3">
             <EmailInboxPanel
               title={t("Inbox")}
               settingsLabel={t("Email settings")}
-              loading
-              emptyTitle={t("No messages yet")}
-              onOpenSettings={() => onOpenSettings?.("notifications")}
+              loading={emailInbox.loading}
+              refreshing={emailInbox.refreshing}
+              connected={emailInbox.connected}
+              items={emailInbox.messages}
+              error={emailInbox.error}
+              emptyTitle={
+                emailInbox.error
+                  ? t("Unable to load Gmail inbox")
+                  : emailInbox.connected
+                    ? t("No messages yet")
+                    : t("Gmail inbox not connected")
+              }
+              emptyDescription={t(
+                "Connect Gmail to see recent messages here and click one to discuss it with Muse.",
+              )}
+              connectLabel={t("Connect Gmail")}
+              refreshLabel={t("Refresh inbox")}
+              onRefresh={() => void emailInbox.refresh()}
+              onConnect={() => onOpenSettings?.("connectors")}
+              onOpenSettings={() => onOpenSettings?.("connectors")}
+              onSelect={(item) => {
+                onSendPrompt?.(
+                  t(
+                    "Help me review and discuss this email: {subject} (from {sender})\n\n{preview}",
+                    {
+                      subject: item.subject,
+                      sender: item.sender,
+                      preview: item.preview,
+                    },
+                  ),
+                );
+              }}
             />
-
-            <section className="rounded-16 bg-fill-secondary-elevated p-3">
-              <div className="flex items-center gap-2">
-                <Monitor className="size-4 text-text-secondary" />
-                <h3 className="text-footnote-medium text-text-primary">
-                  {t("Cloud computer")}
-                </h3>
-                <span className="ml-auto inline-flex items-center gap-1.5 text-caption-1 text-text-secondary">
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      sandboxOnline.dot,
-                    )}
-                  />
-                  {sandboxOnline.label}
-                </span>
-              </div>
-              <div className="mt-3 rounded-12 bg-fill-primary p-3">
-                <p className="text-caption-1 font-medium text-text-primary">
-                  {browser?.title || t("No active page")}
-                </p>
-                <p className="mt-0.5 truncate font-mono text-caption-2 text-text-tertiary">
-                  {browser?.url || "about:blank"}
-                </p>
-                <div className="mt-2 flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-caption-2 font-medium",
-                      browserLocked
-                        ? "bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning"
-                        : "bg-status-success-tint text-text-success",
-                    )}
-                  >
-                    {browserLocked ? t("Takeover active") : t("View only")}
-                  </span>
-                  {browserLocked ? (
-                    <button
-                      type="button"
-                      data-testid="drawer-browser-release"
-                      disabled={browserBusy}
-                      onClick={() => void handleBrowserRelease()}
-                      className="ml-auto h-7 rounded-full bg-text-primary px-3 text-caption-1 font-medium text-fill-primary"
-                    >
-                      {t("Hand back to Muse")}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="drawer-browser-takeover"
-                      disabled={browserBusy}
-                      onClick={() => void handleBrowserTakeover()}
-                      className="ml-auto h-7 rounded-full bg-text-primary px-3 text-caption-1 font-semibold text-fill-primary"
-                    >
-                      {t("Takeover")}
-                    </button>
-                  )}
-                </div>
-              </div>
-              {browserError ? (
-                <p className="mt-2 text-caption-1 text-text-destructive">
-                  {browserError}
-                </p>
-              ) : null}
-              <button
-                type="button"
-                data-testid="drawer-open-browser"
-                onClick={() => {
-                  if (onOpenBrowser) onOpenBrowser();
-                  else window.dispatchEvent(new CustomEvent("muse-open-browser"));
-                  onClose();
-                }}
-                className="mt-3 flex w-full items-center gap-2 rounded-12 bg-fill-primary px-3 py-2.5 text-left text-footnote-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary"
-              >
-                <Monitor className="size-3.5" />
-                {t("Open Live Browser")}
-                <ChevronRight className="ml-auto size-3.5 text-text-secondary" />
-              </button>
-            </section>
-
-            <section className="rounded-16 bg-fill-secondary-elevated p-3">
-              <div className="flex items-center gap-2">
-                <h3 className="text-footnote-medium text-text-primary">
-                  {t("Connectors")}
-                </h3>
-                <button
-                  type="button"
-                  data-testid="drawer-open-connectors"
-                  onClick={() => onOpenSettings?.("connectors")}
-                  className="ml-auto text-caption-1 font-medium text-accent"
-                >
-                  {t("Manage")}
-                </button>
-              </div>
-              <p className="mt-2 text-caption-1 leading-5 text-text-secondary">
-                {t("Google Workspace")}:{" "}
-                {connectors?.connectors[0]?.status === "connected"
-                  ? t("Connected")
-                  : t("Not connected")}{" "}
-                · MCP {mcpServers?.servers.length ?? 0}
-              </p>
-            </section>
           </div>
         ) : null}
 
         {tab === 2 ? (
           <div data-testid="assistant-identity-panel" className="flex flex-col gap-3">
-            <div className="rounded-16 bg-fill-secondary-elevated p-3">
-              <div className="flex items-center gap-2">
-                <span className="text-body-medium-muse text-text-primary">
-                  {profile?.name ?? "Phoenix"}
-                </span>
-              </div>
-              <button
-                type="button"
-                data-testid="identity-edit-profile"
-                onClick={() => setEditingProfile(true)}
-                className="mt-2 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-fill-secondary-elevated-hover text-subheadline-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated-pressed"
-              >
-                <Pencil className="size-4" />
-                {t("Edit")}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div
+              data-testid="identity-gradient-grid"
+              className="grid w-full min-w-0 grid-cols-2 gap-3"
+            >
               <IdentityGradientCard
                 variant="soul"
                 testId="identity-soul-card"
                 title={locale === "zh-CN" ? "人设" : "SOUL"}
                 subtitle={locale === "zh-CN" ? "请谨慎访问" : "ACCESS WITH CARE"}
-                dateLabel={shortcutDate(
-                  soulUpdatedAt ?? profile?.updatedAt ?? null,
-                )}
-                onClick={() => setSoulEditorOpen(true)}
+                dateLabel={shortcutDate(soulUpdatedAt)}
+                onClick={() => onOpenSystemFile?.("SOUL.md")}
               />
               <IdentityGradientCard
                 variant="memory"
                 testId="identity-memory-card"
                 title={locale === "zh-CN" ? "记忆" : "MEMORY"}
                 subtitle={locale === "zh-CN" ? "请谨慎访问" : "ACCESS WITH CARE"}
-                dateLabel={updatedDate}
-                onClick={() => setMemoryOpen(true)}
+                dateLabel={shortcutDate(memoryUpdatedAt)}
+                onClick={() => onOpenSystemFile?.("MEMORY.md")}
               />
             </div>
-            <p className="text-caption-1 leading-4 text-text-secondary">
-              {t(
-                "SOUL shapes persona and boundaries. Memory stores what Muse remembers across every Thread.",
-              )}
-            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="identity-edit-identity"
+              onClick={() => onOpenSystemFile?.("IDENTITY.md")}
+              className="h-10 w-full"
+            >
+              <Pencil data-icon="inline-start" />
+              {t("Edit identity")}
+            </Button>
           </div>
         ) : null}
       </StatusDrawer>
@@ -875,6 +803,12 @@ export function AssistantDrawer({
         tasks={scheduledTasks}
         title={locale === "zh-CN" ? "预定任务" : t("Scheduled routines")}
         closeLabel={t("Close")}
+        editLabel={t("Edit")}
+        completedLabel={t("Completed")}
+        onEditTask={(task) => {
+          setScheduledTasksOpen(false);
+          requestRoutineEdit(task.id);
+        }}
         onClose={() => setScheduledTasksOpen(false)}
       />
 
@@ -888,36 +822,6 @@ export function AssistantDrawer({
             onClose();
           }}
         />
-      ) : null}
-      {soulEditorOpen ? (
-        <SoulEditorModal onClose={() => setSoulEditorOpen(false)} />
-      ) : null}
-      {memoryOpen ? (
-        <ModalDialog
-          title={t("Memory")}
-          size="lg"
-          onClose={() => setMemoryOpen(false)}
-          testId="memory-modal"
-          panelClassName="flex max-h-[88vh] max-w-4xl flex-col overflow-hidden p-0"
-        >
-          <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-5 py-3.5">
-            <span className="text-body-emphasized text-text-primary">
-              {t("Memory")}
-            </span>
-            <button
-              type="button"
-              data-testid="memory-modal-close"
-              aria-label={t("Close")}
-              onClick={() => setMemoryOpen(false)}
-              className="ml-auto inline-flex size-8 items-center justify-center rounded-full bg-fill-secondary text-text-secondary hover:text-text-primary"
-            >
-              <X className="size-4" />
-            </button>
-          </header>
-          <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto p-1">
-            <MemoryView />
-          </div>
-        </ModalDialog>
       ) : null}
     </>
   );

@@ -1,11 +1,13 @@
 import type { FormEvent } from "react";
-import type {
-  GoalCategory,
-  GoalKind,
-  RoutineDto,
+import {
+  GOAL_DEFAULT_CHECK_IN_CRON,
+  type GoalCategory,
+  type GoalKind,
+  type RoutineDto,
 } from "@muse/shared";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { DialogHeader } from "../ui/dialog-header";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { ModalDialog } from "../ui/modal-dialog";
@@ -77,19 +79,12 @@ export function GoalCreateDialog({
     >
       <form data-testid="goal-create-form" onSubmit={onSubmit} className="flex flex-col gap-3">
         <FieldGroup className="gap-3">
-        <div className="flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-title-3-emphasized text-text-primary">
-            {labels.title}
-          </h2>
-          <button
-            type="button"
-            aria-label={labels.close}
-            onClick={onCancel}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fill-blur-thick text-text-secondary shadow-elevation-1 backdrop-blur-[36px] hover:text-text-primary"
-          >
-            ×
-          </button>
-        </div>
+        <DialogHeader
+          title={labels.title}
+          closeLabel={labels.close}
+          onClose={onCancel}
+          closeTestId="goal-dialog-close"
+        />
 
         <Field>
           <FieldLabel className="text-caption-1 text-text-secondary">
@@ -177,7 +172,7 @@ export function GoalCreateDialog({
               onChange={(event) =>
                 onChange({ ...form, checkInCron: event.target.value })
               }
-              placeholder="0 9 * * 1"
+              placeholder={GOAL_DEFAULT_CHECK_IN_CRON}
               className="font-mono text-footnote"
             />
           </Field>

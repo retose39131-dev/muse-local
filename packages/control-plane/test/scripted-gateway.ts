@@ -150,12 +150,18 @@ export class ScriptedLlmGateway implements LlmGateway {
   readonly requests: LlmStreamRequest[] = [];
   /** Background Memory distillation stream requests. */
   readonly memoryRequests: LlmStreamRequest[] = [];
+  /** Background Activity summary/title stream requests. */
+  readonly summaryRequests: LlmStreamRequest[] = [];
   /** Optional cloud embedding requests. */
   readonly embedRequests: LlmEmbedRequest[] = [];
   private readonly queue: ScriptedStream[] = [];
   private readonly memoryQueue: ScriptedStream[] = [];
+  private readonly summaryQueue: ScriptedStream[] = [];
   private readonly defaultStream: ScriptedStream;
   private readonly defaultMemoryStream: ScriptedStream = streamText(["[]"]);
+  private readonly defaultSummaryStream: ScriptedStream = async function* () {
+    // Empty summary stream keeps deterministic heuristic fallbacks in tests.
+  };
   private embedHandler:
     | ((
         request: LlmEmbedRequest,
@@ -175,6 +181,10 @@ export class ScriptedLlmGateway implements LlmGateway {
     this.memoryQueue.push(stream);
   }
 
+  enqueueSummary(stream: ScriptedStream): void {
+    this.summaryQueue.push(stream);
+  }
+
   setEmbedHandler(
     handler: (
       request: LlmEmbedRequest,
@@ -184,6 +194,19 @@ export class ScriptedLlmGateway implements LlmGateway {
   }
 
   async *stream(request: LlmStreamRequest): AsyncIterable<LlmStreamEvent> {
+    const isSummaryRequest =
+      request.purpose === "activity_summary" ||
+      request.messages.some(
+        (message) =>
+          message.role === "system" &&
+          message.content.includes("Activity summary"),
+      );
+    if (isSummaryRequest) {
+      this.summaryRequests.push(request);
+      const handler = this.summaryQueue.shift() ?? this.defaultSummaryStream;
+      yield* handler(request);
+      return;
+    }
     if (request.role === "memory") {
       this.memoryRequests.push(request);
       const handler = this.memoryQueue.shift() ?? this.defaultMemoryStream;

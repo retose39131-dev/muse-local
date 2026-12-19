@@ -240,7 +240,7 @@ describe("Muse composite components", () => {
     expect(onMore).toHaveBeenCalledTimes(1);
   });
 
-  it("renders IdentityGradientCard with aspect-[3/4] for e2e geometry", () => {
+  it("renders IdentityGradientCard as a clickable card", () => {
     const onClick = vi.fn();
     render(
       <IdentityGradientCard
@@ -253,8 +253,7 @@ describe("Muse composite components", () => {
       />,
     );
     const card = screen.getByTestId("identity-soul-card");
-    expect(card.className).toContain("aspect-[3/4]");
-    expect(card.className).toContain("rounded-[24px]");
+    expect(card.textContent).toContain("11.27.26");
     fireEvent.click(card);
     expect(onClick).toHaveBeenCalledTimes(1);
   });

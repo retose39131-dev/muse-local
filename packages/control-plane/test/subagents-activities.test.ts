@@ -309,7 +309,7 @@ describe("Ticket 17 Sub-agents, present_options, token timeline and activities",
 
       const completed = await waitForRunStatus(harness, sent.run.id, "completed");
       expect(completed).toMatchObject({
-        title: "查找更稳便宜的 VPS",
+        title: "处理：查找更稳便宜的 VPS",
         summary: "Here are the two best VPS options.",
         inputTokens: 430,
         outputTokens: 75,
@@ -409,7 +409,7 @@ describe("Ticket 17 Sub-agents, present_options, token timeline and activities",
       const detail = await getDetail(harness, sent.run.id);
       expect(detail).toMatchObject({
         runId: sent.run.id,
-        title: "查找更稳便宜的 VPS",
+        title: "处理：查找更稳便宜的 VPS",
         summary: "Here are the two best VPS options.",
         status: "completed",
         inputTokens: 430,
@@ -448,7 +448,7 @@ describe("Ticket 17 Sub-agents, present_options, token timeline and activities",
       expect(activities.groups[0]?.activities[0]).toMatchObject({
         runId: sent.run.id,
         threadId: "main",
-        title: "查找更稳便宜的 VPS",
+        title: "处理：查找更稳便宜的 VPS",
         summary: "Here are the two best VPS options.",
         status: "completed",
         inputTokens: 430,
@@ -864,12 +864,12 @@ describe("Ticket 17 Sub-agents, present_options, token timeline and activities",
     ]);
     expect(activities.groups[0]?.activities[0]).toMatchObject({
       runId: second.run.id,
-      title: "Second day task",
+      title: "处理：Second day task",
       summary: "Second day answer.",
     });
     expect(activities.groups[1]?.activities[0]).toMatchObject({
       runId: first.run.id,
-      title: "First day task",
+      title: "处理：First day task",
       summary: "First day answer.",
     });
   });

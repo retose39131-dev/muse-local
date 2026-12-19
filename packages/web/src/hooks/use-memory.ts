@@ -7,6 +7,7 @@ import type {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import { useRealtimeEvents } from "./use-realtime-events";
 
 export function useMemory() {
   const { t } = useI18n();
@@ -49,6 +50,10 @@ export function useMemory() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useRealtimeEvents(["memory.updated"], () => {
+    void load();
+  });
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();

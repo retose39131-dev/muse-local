@@ -20,9 +20,9 @@ describe("relative time formatting", () => {
   });
 
   it("formats compact side chat activity ages", () => {
-    expect(formatRelativeShort("2026-12-18T11:59:20.000Z", NOW)).toBe("1m");
-    expect(formatRelativeShort("2026-12-18T11:00:00.000Z", NOW)).toBe("1h");
-    expect(formatRelativeShort("2026-12-16T12:00:00.000Z", NOW)).toBe("2d");
+    expect(formatRelativeShort("2026-12-18T11:59:20.000Z", NOW)).toBe("1分钟");
+    expect(formatRelativeShort("2026-12-18T11:00:00.000Z", NOW)).toBe("1小时");
+    expect(formatRelativeShort("2026-12-16T12:00:00.000Z", NOW)).toBe("2天");
   });
 
   it("formats file modification labels like the System Files table", () => {

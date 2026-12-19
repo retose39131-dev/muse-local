@@ -17,10 +17,16 @@ import type {
   AttachmentListResponse,
   AttachmentResponse,
   AuditLogListResponse,
+  BrowserClearCookiesResponse,
+  BrowserPermissionsResponse,
+  BrowserPermissionsUpdateRequest,
   BrowserReleaseResponse,
   BrowserStateResponse,
   BrowserTakeoverResponse,
   AuthStatusResponse,
+  DataExportResponse,
+  DataResetResponse,
+  SessionListResponse,
   BudgetRelaxRequest,
   BudgetSettingsResponse,
   BudgetSettingsUpdateRequest,
@@ -28,11 +34,25 @@ import type {
   ConnectorPermissionsResponse,
   ConnectorPermissionsUpdateRequest,
   ConnectorResponse,
+  FeedPostListResponse,
+  FeedPostProvenanceResponse,
+  FeedPostResponse,
+  FeedPostUpdateRequest,
+  FeedSettingsResponse,
+  FeedSettingsUpdateRequest,
+  GmailInboxResponse,
   GoalCreateRequest,
   GoalListResponse,
   GoalResponse,
   GoalUpdateRequest,
   GoogleCredentialsRequest,
+  HeartbeatSettingsResponse,
+  HeartbeatSettingsUpdateRequest,
+  IdeaGenerateRequest,
+  IdeaGenerateResponse,
+  IdeaListResponse,
+  IdeaResponse,
+  IdeaUpdateRequest,
   MainChatStateResponse,
   McpServerCreateRequest,
   McpServerListResponse,
@@ -48,10 +68,14 @@ import type {
   MemorySettingsResponse,
   MemorySettingsUpdateRequest,
   MemoryUpdateRequest,
+  MessageReactionResponse,
+  SelectMessageOptionResponse,
   NotificationLogListResponse,
   NotificationSettingsResponse,
   NotificationSettingsUpdateRequest,
   NotificationTestResponse,
+  OwnerSettingsResponse,
+  OwnerSettingsUpdateRequest,
   PasskeyAvailabilityResponse,
   PasskeyListResponse,
   PasskeyLoginVerifyRequest,
@@ -72,6 +96,11 @@ import type {
   WebhookResponse,
   WebhookTestResponse,
   WebhookUpdateRequest,
+  WebsiteCredentialCreateRequest,
+  WebsiteCredentialListResponse,
+  WebsiteCredentialResponse,
+  WebsiteCredentialRevealResponse,
+  WebsiteCredentialUpdateRequest,
   ModelRole,
   ModelRouteResponse,
   ModelSettingsResponse,
@@ -88,12 +117,20 @@ import type {
   PassthroughDomainCreateRequest,
   PassthroughDomainListResponse,
   PassthroughDomainResponse,
+  PermissionPresetsResponse,
+  PermissionPresetsUpdateRequest,
+  PermissionsOverviewResponse,
+  PermissionsResetResponse,
   StandInTokenCreateRequest,
   StandInTokenListResponse,
   StandInTokenResponse,
   RunDto,
   SandboxResetRequest,
   SandboxResetResponse,
+  SearchSettingsResponse,
+  SearchSettingsUpdateRequest,
+  SearchTestRequest,
+  SearchTestResponse,
   SandboxListDirectoryResult,
   SandboxReadFileResult,
   SendMessageResponse,
@@ -198,6 +235,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   authStatus: () => request<AuthStatusResponse>("/api/auth/status"),
   me: () => request<SessionResponse>("/api/auth/me"),
+  sessions: () => request<SessionListResponse>("/api/auth/sessions"),
+  revokeSession: (sessionId: string) =>
+    request<void>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    }),
   setup: (password: string) =>
     request<SessionResponse>("/api/auth/setup", {
       method: "POST",
@@ -262,6 +304,46 @@ export const api = {
       body: JSON.stringify(body),
     }),
   goals: () => request<GoalListResponse>("/api/goals"),
+  feedPosts: (limit = 100) =>
+    request<FeedPostListResponse>(`/api/feed?limit=${limit}`),
+  feedSettings: () => request<FeedSettingsResponse>("/api/feed/settings"),
+  updateFeedSettings: (body: FeedSettingsUpdateRequest) =>
+    request<FeedSettingsResponse>("/api/feed/settings", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  updateFeedPost: (postId: string, body: FeedPostUpdateRequest) =>
+    request<FeedPostResponse>(`/api/feed/${encodeURIComponent(postId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  likeFeedPost: (postId: string, liked?: boolean) =>
+    request<FeedPostResponse>(
+      `/api/feed/${encodeURIComponent(postId)}/like`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(liked === undefined ? {} : { liked }),
+      },
+    ),
+  deleteFeedPost: (postId: string) =>
+    request<void>(`/api/feed/${encodeURIComponent(postId)}`, {
+      method: "DELETE",
+    }),
+  feedProvenance: (postId: string) =>
+    request<FeedPostProvenanceResponse>(
+      `/api/feed/${encodeURIComponent(postId)}/provenance`,
+    ),
+  ideas: () => request<IdeaListResponse>("/api/ideas"),
+  updateIdea: (ideaId: string, body: IdeaUpdateRequest) =>
+    request<IdeaResponse>(`/api/ideas/${encodeURIComponent(ideaId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  generateIdeas: (body: IdeaGenerateRequest = {}) =>
+    request<IdeaGenerateResponse>("/api/ideas/generate", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   createGoal: (body: GoalCreateRequest) =>
     request<GoalResponse>("/api/goals", {
       method: "POST",
@@ -372,6 +454,7 @@ export const api = {
     threadId: string,
     content: string,
     attachmentIds?: string[],
+    replyToMessageId?: number | null,
   ) =>
     request<SendMessageResponse>(
       `/api/threads/${encodeURIComponent(threadId)}/messages`,
@@ -382,8 +465,42 @@ export const api = {
           ...(attachmentIds && attachmentIds.length > 0
             ? { attachmentIds }
             : {}),
+          ...(replyToMessageId ? { replyToMessageId } : {}),
         }),
       },
+    ),
+  markThreadRead: (threadId: string) =>
+    request<ThreadResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/read`,
+      { method: "POST" },
+    ),
+  selectThreadOption: (
+    threadId: string,
+    messageId: number,
+    option: string,
+  ) =>
+    request<SelectMessageOptionResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/messages/${messageId}/selected-option`,
+      { method: "POST", body: JSON.stringify({ option }) },
+    ),
+  addMessageReaction: (threadId: string, messageId: number, emoji: string) =>
+    request<MessageReactionResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/messages/${messageId}/reactions`,
+      { method: "POST", body: JSON.stringify({ emoji }) },
+    ),
+  removeMessageReaction: (
+    threadId: string,
+    messageId: number,
+    emoji: string,
+  ) =>
+    request<MessageReactionResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`,
+      { method: "DELETE" },
+    ),
+  deleteThreadMessage: (threadId: string, messageId: number) =>
+    request<void>(
+      `/api/threads/${encodeURIComponent(threadId)}/messages/${messageId}`,
+      { method: "DELETE" },
     ),
   threadAttachments: (threadId: string) =>
     request<AttachmentListResponse>(
@@ -450,6 +567,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  exportData: () => request<DataExportResponse>("/api/data/export"),
+  resetData: (confirmation: string) =>
+    request<DataResetResponse>("/api/data/reset", {
+      method: "POST",
+      body: JSON.stringify({ confirmation }),
+    }),
   pauseRun: (runId: string) =>
     request<RunDto>(`/api/runs/${encodeURIComponent(runId)}/pause`, {
       method: "POST",
@@ -490,6 +613,18 @@ export const api = {
     }),
   modelSettings: () =>
     request<ModelSettingsResponse>("/api/settings/models"),
+  searchSettings: () =>
+    request<SearchSettingsResponse>("/api/settings/search"),
+  updateSearchSettings: (body: SearchSettingsUpdateRequest) =>
+    request<SearchSettingsResponse>("/api/settings/search", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  testSearchSettings: (body: SearchTestRequest = {}) =>
+    request<SearchTestResponse>("/api/settings/search/test", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   createCustomProvider: (body: CustomProviderCreateRequest) =>
     request<ProviderKeyResponse>("/api/settings/models/providers", {
       method: "POST",
@@ -571,6 +706,64 @@ export const api = {
     request<BrowserReleaseResponse>("/api/browser/release", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  clearBrowserCookies: () =>
+    request<BrowserClearCookiesResponse>("/api/browser/clear-cookies", {
+      method: "POST",
+    }),
+  browserThumbnailUrl: (runId?: string, nonce?: number) => {
+    const query = new URLSearchParams();
+    if (runId) query.set("runId", runId);
+    if (nonce !== undefined) query.set("t", String(nonce));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return `/api/browser/thumbnail${suffix}`;
+  },
+  websiteCredentials: () =>
+    request<WebsiteCredentialListResponse>("/api/credentials"),
+  createWebsiteCredential: (body: WebsiteCredentialCreateRequest) =>
+    request<WebsiteCredentialResponse>("/api/credentials", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateWebsiteCredential: (
+    credentialId: string,
+    body: WebsiteCredentialUpdateRequest,
+  ) =>
+    request<WebsiteCredentialResponse>(
+      `/api/credentials/${encodeURIComponent(credentialId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
+  deleteWebsiteCredential: (credentialId: string) =>
+    request<void>(`/api/credentials/${encodeURIComponent(credentialId)}`, {
+      method: "DELETE",
+    }),
+  revealWebsiteCredential: (credentialId: string) =>
+    request<WebsiteCredentialRevealResponse>(
+      `/api/credentials/${encodeURIComponent(credentialId)}/reveal`,
+      { method: "POST" },
+    ),
+  browserPermissions: () =>
+    request<BrowserPermissionsResponse>("/api/settings/browser-permissions"),
+  updateBrowserPermissions: (body: BrowserPermissionsUpdateRequest) =>
+    request<BrowserPermissionsResponse>("/api/settings/browser-permissions", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  permissionPresets: () =>
+    request<PermissionPresetsResponse>("/api/settings/permission-presets"),
+  updatePermissionPresets: (body: PermissionPresetsUpdateRequest) =>
+    request<PermissionPresetsResponse>("/api/settings/permission-presets", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  permissionsOverview: () =>
+    request<PermissionsOverviewResponse>("/api/settings/permissions-overview"),
+  resetPermissions: () =>
+    request<PermissionsResetResponse>("/api/settings/permissions/reset", {
+      method: "POST",
     }),
   approvals: (params: { status?: ApprovalStatus | ApprovalHistoryFilter; threadId?: string; runId?: string } = {}) => {
     const query = new URLSearchParams();
@@ -700,6 +893,20 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  ownerSettings: () =>
+    request<OwnerSettingsResponse>("/api/settings/owner"),
+  updateOwnerSettings: (body: OwnerSettingsUpdateRequest) =>
+    request<OwnerSettingsResponse>("/api/settings/owner", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  heartbeatSettings: () =>
+    request<HeartbeatSettingsResponse>("/api/heartbeat/settings"),
+  updateHeartbeatSettings: (body: HeartbeatSettingsUpdateRequest) =>
+    request<HeartbeatSettingsResponse>("/api/heartbeat/settings", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
   routines: () => request<RoutineListResponse>("/api/routines"),
   routine: (routineId: string) =>
     request<RoutineResponse>(`/api/routines/${encodeURIComponent(routineId)}`),
@@ -789,6 +996,8 @@ export const api = {
       { method: "POST" },
     ),
   connectors: () => request<ConnectorListResponse>("/api/connectors"),
+  gmailInbox: (limit = 10) =>
+    request<GmailInboxResponse>(`/api/connectors/gmail/inbox?limit=${limit}`),
   saveGoogleCredentials: (body: GoogleCredentialsRequest) =>
     request<ConnectorResponse>("/api/connectors/google/credentials", {
       method: "PUT",

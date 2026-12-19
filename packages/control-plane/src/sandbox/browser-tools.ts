@@ -9,6 +9,7 @@ import {
 import type { AgentTool } from "../agent/tools.js";
 import { ToolExecutionError } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
+import type { WebsiteCredentialService } from "../credentials/service.js";
 import type { LlmToolDefinition } from "../llm/gateway.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import { SandboxRpcError, type SandboxClientLike } from "./client.js";
@@ -18,6 +19,13 @@ export const BROWSER_TOOL_NAMES = {
   read: "browser_read",
   click: "browser_click",
   fill: "browser_fill",
+  scroll: "browser_scroll",
+  back: "browser_back",
+  tabs: "browser_tabs",
+  wait: "browser_wait",
+  keyboard: "browser_keyboard",
+  fillCredential: "browser_fill_credential",
+  listCredentials: "browser_list_credentials",
   screenshot: "browser_screenshot",
 } as const;
 
@@ -73,6 +81,71 @@ const fillArgsSchema = z.object({
   submit: z.boolean().optional(),
   timeoutMs: timeoutSchema,
 });
+
+const scrollArgsSchema = z.object({
+  deltaX: z.number().finite().min(-50_000).max(50_000).optional(),
+  deltaY: z.number().finite().min(-50_000).max(50_000).optional(),
+  selector: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH)
+    .optional(),
+  timeoutMs: timeoutSchema,
+});
+
+const backArgsSchema = z.object({
+  timeoutMs: timeoutSchema,
+});
+
+const tabsArgsSchema = z.object({
+  action: z.enum(["list", "switch", "close"]).default("list"),
+  targetRunId: z.string().trim().min(1).max(120).optional(),
+});
+
+const waitArgsSchema = z.object({
+  ms: z.number().int().positive().max(60_000).optional(),
+  selector: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH)
+    .optional(),
+  timeoutMs: timeoutSchema,
+});
+
+const keyboardArgsSchema = z.object({
+  key: z.string().trim().min(1).max(64).optional(),
+  text: z
+    .string()
+    .max(SANDBOX_MAX_BROWSER_VALUE_LENGTH, "text is too long")
+    .optional(),
+  selector: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH)
+    .optional(),
+  timeoutMs: timeoutSchema,
+});
+
+const fillCredentialArgsSchema = z.object({
+  credentialId: z.string().trim().min(1, "credentialId is required").max(120),
+  usernameSelector: z
+    .string()
+    .trim()
+    .min(1, "usernameSelector is required")
+    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH),
+  passwordSelector: z
+    .string()
+    .trim()
+    .min(1, "passwordSelector is required")
+    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH),
+  submit: z.boolean().optional(),
+  timeoutMs: timeoutSchema,
+});
+
+const listCredentialsArgsSchema = z.object({});
 
 const screenshotArgsSchema = z.object({
   path: z.string().trim().min(1).max(1_024).optional(),
@@ -157,6 +230,101 @@ export const BROWSER_TOOL_DEFINITIONS: LlmToolDefinition[] = [
     },
   },
   {
+    name: BROWSER_TOOL_NAMES.scroll,
+    description:
+      "Scroll this Run's Sandbox browser tab by pixels or bring a selector into view, then return the updated page snapshot.",
+    parameters: {
+      type: "object",
+      properties: {
+        deltaX: { type: "number", description: "Horizontal scroll delta in pixels" },
+        deltaY: { type: "number", description: "Vertical scroll delta in pixels" },
+        selector: { type: "string", description: "Optional selector to scroll into view" },
+        timeoutMs: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.back,
+    description:
+      "Navigate back in this Run's Sandbox browser tab history and return the updated snapshot.",
+    parameters: {
+      type: "object",
+      properties: { timeoutMs: { type: "number" } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.tabs,
+    description:
+      "List, switch between, or close Sandbox browser tabs. Tabs are keyed by Run id.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "switch", "close"] },
+        targetRunId: { type: "string", description: "Run id of the target tab" },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.wait,
+    description:
+      "Wait for a duration or CSS selector in this Run's Sandbox browser tab, then return the updated snapshot.",
+    parameters: {
+      type: "object",
+      properties: {
+        ms: { type: "number", description: "Milliseconds to wait (max 60000)" },
+        selector: { type: "string", description: "Optional selector to wait for" },
+        timeoutMs: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.keyboard,
+    description:
+      "Type text or press a key in this Run's Sandbox browser tab (optionally focusing a selector first).",
+    parameters: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Playwright key name such as Enter or Tab" },
+        text: { type: "string", description: "Text to type" },
+        selector: { type: "string", description: "Optional selector to focus" },
+        timeoutMs: { type: "number" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.listCredentials,
+    description:
+      "List saved website credentials (id, name, site host, username only — never passwords) available for browser_fill_credential.",
+    parameters: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.fillCredential,
+    description:
+      "Fill a login form using a saved website credential. Sentinel verifies the current page host matches the credential site and requires Sensitive Write approval. The password never enters model context or Sandbox files.",
+    parameters: {
+      type: "object",
+      properties: {
+        credentialId: { type: "string", description: "Credential id from browser_list_credentials" },
+        usernameSelector: { type: "string", description: "CSS selector for the username/email input" },
+        passwordSelector: { type: "string", description: "CSS selector for the password input" },
+        submit: { type: "boolean", description: "Submit after filling" },
+        timeoutMs: { type: "number" },
+      },
+      required: ["credentialId", "usernameSelector", "passwordSelector"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: BROWSER_TOOL_NAMES.screenshot,
     description:
       "Capture a PNG screenshot of this Run's current browser tab into the Sandbox workspace.",
@@ -205,8 +373,9 @@ function formatSnapshot(result: SandboxBrowserSnapshotResult): string {
 function browserAction(
   toolName: BrowserToolName,
   params: Record<string, unknown>,
+  credentials?: WebsiteCredentialService,
 ): SentinelAction {
-  return {
+  const base: SentinelAction = {
     kind: "tool",
     target: "browser",
     method: toolName,
@@ -214,14 +383,35 @@ function browserAction(
     params,
     access:
       toolName === BROWSER_TOOL_NAMES.read ||
-      toolName === BROWSER_TOOL_NAMES.screenshot
+      toolName === BROWSER_TOOL_NAMES.screenshot ||
+      toolName === BROWSER_TOOL_NAMES.listCredentials
         ? "read"
         : "write",
   };
+  if (toolName === BROWSER_TOOL_NAMES.fillCredential && credentials) {
+    const credentialId =
+      typeof params.credentialId === "string" ? params.credentialId.trim() : "";
+    const summary = credentialId ? credentials.getSummary(credentialId) : null;
+    if (summary) {
+      return {
+        ...base,
+        path: credentialId,
+        params: {
+          ...params,
+          url: summary.url,
+          credentialName: summary.name,
+          credentialHost: summary.host,
+          username: summary.username,
+        },
+      };
+    }
+  }
+  return base;
 }
 
 export interface CreateBrowserToolsOptions {
   browserSession?: BrowserSessionService;
+  credentials?: WebsiteCredentialService;
   onStateChange?: () => Promise<unknown> | unknown;
 }
 
@@ -262,7 +452,7 @@ export function createBrowserAgentTools(
     description,
     paramsSchema,
     buildAction(params) {
-      return browserAction(name, params);
+      return browserAction(name, params, options.credentials);
     },
     async execute(params, context) {
       switch (name) {
@@ -326,6 +516,186 @@ export function createBrowserAgentTools(
             ),
           );
         }
+        case BROWSER_TOOL_NAMES.scroll: {
+          const parsed = scrollArgsSchema.parse(params);
+          if (typeof sandbox.browserScroll !== "function") {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser scroll",
+            );
+          }
+          return runSnapshot(() =>
+            sandbox.browserScroll!(
+              context.runId,
+              {
+                ...(parsed.deltaX !== undefined ? { deltaX: parsed.deltaX } : {}),
+                ...(parsed.deltaY !== undefined ? { deltaY: parsed.deltaY } : {}),
+                ...(parsed.selector !== undefined ? { selector: parsed.selector } : {}),
+                ...(parsed.timeoutMs !== undefined ? { timeoutMs: parsed.timeoutMs } : {}),
+              },
+              { signal: context.signal },
+            ),
+          );
+        }
+        case BROWSER_TOOL_NAMES.back: {
+          const parsed = backArgsSchema.parse(params);
+          if (typeof sandbox.browserBack !== "function") {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser back",
+            );
+          }
+          return runSnapshot(() =>
+            sandbox.browserBack!(context.runId, {
+              ...(parsed.timeoutMs !== undefined ? { timeoutMs: parsed.timeoutMs } : {}),
+              signal: context.signal,
+            }),
+          );
+        }
+        case BROWSER_TOOL_NAMES.tabs: {
+          const parsed = tabsArgsSchema.parse(params);
+          if (typeof sandbox.browserTabs !== "function") {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser tabs",
+            );
+          }
+          try {
+            const result = await sandbox.browserTabs!(
+              context.runId,
+              {
+                action: parsed.action,
+                ...(parsed.targetRunId !== undefined
+                  ? { targetRunId: parsed.targetRunId }
+                  : {}),
+              },
+              { signal: context.signal },
+            );
+            await notifyState();
+            return JSON.stringify(result, null, 2);
+          } catch (error) {
+            throw new ToolExecutionError(describeError(error));
+          }
+        }
+        case BROWSER_TOOL_NAMES.wait: {
+          const parsed = waitArgsSchema.parse(params);
+          if (typeof sandbox.browserWait !== "function") {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser wait",
+            );
+          }
+          return runSnapshot(() =>
+            sandbox.browserWait!(
+              context.runId,
+              {
+                ...(parsed.ms !== undefined ? { ms: parsed.ms } : {}),
+                ...(parsed.selector !== undefined ? { selector: parsed.selector } : {}),
+                ...(parsed.timeoutMs !== undefined ? { timeoutMs: parsed.timeoutMs } : {}),
+              },
+              { signal: context.signal },
+            ),
+          );
+        }
+        case BROWSER_TOOL_NAMES.keyboard: {
+          const parsed = keyboardArgsSchema.parse(params);
+          if (typeof sandbox.browserKeyboard !== "function") {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser keyboard",
+            );
+          }
+          return runSnapshot(() =>
+            sandbox.browserKeyboard!(
+              context.runId,
+              {
+                ...(parsed.key !== undefined ? { key: parsed.key } : {}),
+                ...(parsed.text !== undefined ? { text: parsed.text } : {}),
+                ...(parsed.selector !== undefined ? { selector: parsed.selector } : {}),
+                ...(parsed.timeoutMs !== undefined ? { timeoutMs: parsed.timeoutMs } : {}),
+              },
+              { signal: context.signal },
+            ),
+          );
+        }
+        case BROWSER_TOOL_NAMES.listCredentials: {
+          if (!options.credentials) {
+            return JSON.stringify({ credentials: [] });
+          }
+          return JSON.stringify(
+            { credentials: options.credentials.listSummaries() },
+            null,
+            2,
+          );
+        }
+        case BROWSER_TOOL_NAMES.fillCredential: {
+          const parsed = fillCredentialArgsSchema.parse(params);
+          if (!options.credentials) {
+            throw new ToolExecutionError(
+              "CREDENTIAL_SERVICE_UNAVAILABLE: Website credential storage is not configured",
+            );
+          }
+          if (
+            typeof sandbox.browserFill !== "function" ||
+            typeof sandbox.browserRead !== "function"
+          ) {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser fill",
+            );
+          }
+          let credential: { summary: { name: string; host: string; username: string }; password: string };
+          try {
+            credential = options.credentials.getWebsiteCredentialWithPassword(
+              parsed.credentialId,
+            );
+          } catch {
+            throw new ToolExecutionError(
+              "CREDENTIAL_NOT_FOUND: Saved website credential was not found",
+            );
+          }
+          let currentUrl = "";
+          try {
+            const current = await sandbox.browserRead!(context.runId, {
+              signal: context.signal,
+            });
+            currentUrl = current.url;
+          } catch (error) {
+            throw new ToolExecutionError(describeError(error));
+          }
+          let currentHost = "";
+          try {
+            currentHost = new URL(currentUrl).hostname.toLowerCase();
+          } catch {
+            currentHost = "";
+          }
+          if (!currentHost || currentHost !== credential.summary.host.toLowerCase()) {
+            throw new ToolExecutionError(
+              `CREDENTIAL_HOST_MISMATCH: Current page host "${currentHost || currentUrl}" does not match credential host "${credential.summary.host}"`,
+            );
+          }
+          try {
+            await sandbox.browserFill!(
+              context.runId,
+              {
+                selector: parsed.usernameSelector,
+                value: credential.summary.username,
+                timeoutMs: parsed.timeoutMs,
+              },
+              { signal: context.signal },
+            );
+            const result = await sandbox.browserFill!(
+              context.runId,
+              {
+                selector: parsed.passwordSelector,
+                value: credential.password,
+                submit: parsed.submit,
+                timeoutMs: parsed.timeoutMs,
+              },
+              { signal: context.signal },
+            );
+            await notifyState();
+            return formatSnapshot(result);
+          } catch (error) {
+            const raw = describeError(error);
+            const safe = raw.split(credential.password).join("[redacted]");
+            throw new ToolExecutionError(safe);
+          }
+        }
         case BROWSER_TOOL_NAMES.screenshot: {
           const parsed = screenshotArgsSchema.parse(params);
           if (typeof sandbox.browserScreenshot !== "function") {
@@ -374,6 +744,41 @@ export function createBrowserAgentTools(
       BROWSER_TOOL_NAMES.fill,
       descriptionFor(BROWSER_TOOL_NAMES.fill),
       fillArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.scroll,
+      descriptionFor(BROWSER_TOOL_NAMES.scroll),
+      scrollArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.back,
+      descriptionFor(BROWSER_TOOL_NAMES.back),
+      backArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.tabs,
+      descriptionFor(BROWSER_TOOL_NAMES.tabs),
+      tabsArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.wait,
+      descriptionFor(BROWSER_TOOL_NAMES.wait),
+      waitArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.keyboard,
+      descriptionFor(BROWSER_TOOL_NAMES.keyboard),
+      keyboardArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.listCredentials,
+      descriptionFor(BROWSER_TOOL_NAMES.listCredentials),
+      listCredentialsArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.fillCredential,
+      descriptionFor(BROWSER_TOOL_NAMES.fillCredential),
+      fillCredentialArgsSchema,
     ),
     wrap(
       BROWSER_TOOL_NAMES.screenshot,

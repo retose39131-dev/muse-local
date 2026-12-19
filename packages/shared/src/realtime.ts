@@ -1,9 +1,19 @@
 import type { BrowserStateDto } from "./browser.js";
-import type { ChatMessageDto, RunDto, RunStepDto, ThreadDto } from "./chat.js";
+import type {
+  ChatMessageDto,
+  MessageReactionDto,
+  RunDto,
+  RunStepDto,
+  ThreadDto,
+} from "./chat.js";
 import type { ApprovalDto } from "./sentinel.js";
 import type { ArtifactDto } from "./artifacts.js";
 import type { RoutineDto } from "./routines.js";
-import type { SubagentDto } from "./activities.js";
+import type { ActivityDto, SubagentDto } from "./activities.js";
+import type { GoalDto } from "./goals.js";
+import type { FeedPostDto } from "./feed.js";
+import type { IdeaDto } from "./ideas.js";
+import type { MemoryDto } from "./memory.js";
 
 export type RealtimeServerEvent =
   | { type: "connected"; threadId: string }
@@ -26,9 +36,25 @@ export type RealtimeServerEvent =
       message: ChatMessageDto;
     }
   | {
+      type: "thread.message.deleted";
+      threadId: string;
+      messageId: number;
+    }
+  | {
+      type: "message.reaction.updated";
+      threadId: string;
+      messageId: number;
+      reactions: MessageReactionDto[];
+    }
+  | {
       type: "run.updated";
       threadId: string;
       run: RunDto;
+    }
+  | {
+      type: "activity.updated";
+      threadId: string;
+      activity: ActivityDto;
     }
   | {
       type: "run.step";
@@ -68,13 +94,40 @@ export type RealtimeServerEvent =
       artifact: ArtifactDto;
     }
   | {
+      type: "artifact.updated";
+      threadId: string | null;
+      artifact: ArtifactDto;
+    }
+  | {
       type: "artifact.deleted";
       threadId: string | null;
       artifactId: string;
     }
   | { type: "routine.created"; routine: RoutineDto }
   | { type: "routine.updated"; routine: RoutineDto }
-  | { type: "routine.deleted"; routineId: string };
+  | { type: "routine.deleted"; routineId: string }
+  | { type: "goal.created"; goal: GoalDto }
+  | { type: "goal.updated"; goal: GoalDto }
+  | { type: "goal.deleted"; goalId: string }
+  | { type: "feed.created"; post: FeedPostDto }
+  | { type: "feed.updated"; post: FeedPostDto }
+  | { type: "feed.deleted"; postId: string }
+  | { type: "idea.created"; idea: IdeaDto }
+  | { type: "idea.updated"; idea: IdeaDto }
+  | { type: "idea.deleted"; ideaId: string }
+  | {
+      type: "memory.updated";
+      action: "created" | "updated" | "deleted";
+      memory: MemoryDto | null;
+      memoryId: number | null;
+    }
+  | {
+      type: "system_file.updated";
+      path: string;
+      name: string;
+      updatedAt: string;
+      isCore: boolean;
+    };
 
 export type RealtimeClientEvent = { type: "ping" };
 

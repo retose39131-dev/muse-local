@@ -11,10 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import type {
-  PolicyDto,
-  PolicyEffect,
-} from "@muse/shared";
+import type { PolicyDto, PolicyEffect } from "@muse/shared";
 import { policyToForm, useSentinel } from "../../hooks/use-sentinel";
 import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
@@ -25,11 +22,11 @@ import { Input } from "../ui/input";
 function effectBadge(effect: PolicyEffect): string {
   switch (effect) {
     case "allow":
-      return "border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300";
+      return "border-transparent bg-status-success-tint text-text-success";
     case "deny":
-      return "border-red-200/80 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300";
+      return "border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive";
     case "ask":
-      return "border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
+      return "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning";
   }
 }
 
@@ -88,19 +85,19 @@ export function SentinelView() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden"
       >
-        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-gradient-to-br from-violet-200/35 via-fuchsia-100/20 to-transparent blur-3xl dark:from-violet-700/12 dark:via-fuchsia-800/8" />
+        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
       </div>
 
       <div className="animate-fade-up relative mx-auto w-full max-w-5xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200">
+          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-fill-divider bg-fill-primary text-text-secondary shadow-sm">
             <ShieldCheck className="size-5" strokeWidth={1.9} />
           </span>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
               {t("Security authority")}
             </p>
-            <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-zinc-950 sm:text-[34px] dark:text-white">
+            <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-text-primary sm:text-[34px]">
               {t("Sentinel")}
             </h1>
           </div>
@@ -118,15 +115,17 @@ export function SentinelView() {
             {t("Refresh")}
           </Button>
         </div>
-        <p className="mt-3 max-w-2xl text-[14px] leading-6 text-zinc-500 dark:text-zinc-400">
-          {t("Policy rules and the immutable outbound audit stream. Explicit Deny beats Allow/Ask; the most specific rule wins before layered defaults.")}
+        <p className="mt-3 max-w-2xl text-[14px] leading-6 text-text-secondary">
+          {t(
+            "Policy rules and the immutable outbound audit stream. Explicit Deny beats Allow/Ask; the most specific rule wins before layered defaults.",
+          )}
         </p>
 
         {notice ? (
-        <AlertBanner tone={notice.kind} testId="sentinel-notice">
-          {t(notice.text)}
-        </AlertBanner>
-      ) : null}
+          <AlertBanner tone={notice.kind} testId="sentinel-notice">
+            {t(notice.text)}
+          </AlertBanner>
+        ) : null}
 
         {pendingApprovals.length > 0 ? (
           <section
@@ -136,7 +135,7 @@ export function SentinelView() {
           >
             <h2
               id="pending-approvals-heading"
-              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
             >
               {t("Pending approvals")}
             </h2>
@@ -157,7 +156,7 @@ export function SentinelView() {
           <section aria-labelledby="policies-heading">
             <h2
               id="policies-heading"
-              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
             >
               {t("Policies")}
             </h2>
@@ -165,17 +164,17 @@ export function SentinelView() {
             <form
               data-testid="sentinel-policy-form"
               onSubmit={handleSubmit}
-              className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+              className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
             >
               <div className="flex items-center gap-2">
-                <Plus className="size-3.5 text-zinc-400" />
-                <h3 className="text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
+                <Plus className="size-3.5 text-text-tertiary" />
+                <h3 className="text-[12.5px] font-semibold text-text-primary">
                   {t(editingId ? "Edit policy" : "New policy")}
                 </h3>
               </div>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Name")}
                   </span>
                   <Input
@@ -193,7 +192,7 @@ export function SentinelView() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Effect")}
                   </span>
                   <Select
@@ -206,7 +205,7 @@ export function SentinelView() {
                         effect: event.target.value as PolicyEffect,
                       }))
                     }
-                    className="flex h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                   >
                     <option value="allow">{t("Allow")}</option>
                     <option value="ask">{t("Ask")}</option>
@@ -214,7 +213,7 @@ export function SentinelView() {
                   </Select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Connector")}
                   </span>
                   <Input
@@ -232,7 +231,7 @@ export function SentinelView() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Action")}
                   </span>
                   <Input
@@ -250,7 +249,7 @@ export function SentinelView() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Host")}
                   </span>
                   <Input
@@ -269,7 +268,7 @@ export function SentinelView() {
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                       {t("Method")}
                     </span>
                     <Input
@@ -287,7 +286,7 @@ export function SentinelView() {
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                       {t("Path")}
                     </span>
                     <Input
@@ -306,11 +305,13 @@ export function SentinelView() {
                   </label>
                 </div>
               </div>
-              <p className="mt-2 text-[10.5px] text-zinc-400 dark:text-zinc-500">
-                {t("Provide at least one match field. Wildcards like /api/* are supported for paths.")}
+              <p className="mt-2 text-[10.5px] text-text-tertiary">
+                {t(
+                  "Provide at least one match field. Wildcards like /api/* are supported for paths.",
+                )}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                <label className="inline-flex items-center gap-1.5 text-[11.5px] text-text-secondary">
                   <input
                     type="checkbox"
                     checked={form.enabled}
@@ -320,7 +321,7 @@ export function SentinelView() {
                         enabled: event.target.checked,
                       }))
                     }
-                    className="size-3.5 accent-violet-600"
+                    className="size-3.5 accent-accent"
                   />
                   {t("Enabled")}
                 </label>
@@ -347,12 +348,9 @@ export function SentinelView() {
               </div>
             </form>
 
-            <div
-              data-testid="policy-list"
-              className="mt-4 flex flex-col gap-2.5"
-            >
+            <div data-testid="policy-list" className="mt-4 flex flex-col gap-2.5">
               {loading ? (
-                <p className="text-xs text-zinc-400">{t("Loading policies…")}</p>
+                <p className="text-xs text-text-tertiary">{t("Loading policies…")}</p>
               ) : policies.length === 0 ? (
                 <EmptyState
                   description={t(
@@ -367,7 +365,7 @@ export function SentinelView() {
                     data-policy-id={policy.id}
                     data-effect={policy.effect}
                     className={cn(
-                      "rounded-2xl border border-zinc-200/80 bg-white/75 p-3.5 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]",
+                      "rounded-2xl border border-fill-divider bg-fill-primary p-3.5 shadow-sm backdrop-blur",
                       !policy.enabled && "opacity-60",
                     )}
                   >
@@ -381,10 +379,10 @@ export function SentinelView() {
                         {t(effectLabel(policy.effect))}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+                        <p className="truncate text-[13.5px] font-semibold text-text-primary">
                           {policy.name}
                         </p>
-                        <p className="mt-0.5 break-all font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p className="mt-0.5 break-all font-mono text-[11px] text-text-secondary">
                           {policyMatchSummary(policy)}
                         </p>
                       </div>
@@ -437,20 +435,20 @@ export function SentinelView() {
                           data-testid="policy-delete"
                           disabled={busy}
                           onClick={() => void handleDelete(policy)}
-                          className="size-7 text-red-500"
+                          className="size-7 text-text-destructive"
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-text-tertiary">
                       <span>{t("Priority order #{order}", { order: index + 1 })}</span>
                       <button
                         type="button"
                         data-testid="policy-toggle-enabled"
                         disabled={busy}
                         onClick={() => void handleToggleEnabled(policy)}
-                        className="rounded-full border border-zinc-200 px-2 py-0.5 text-[10px] font-medium text-zinc-500 transition hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/[0.05]"
+                        className="rounded-full border border-fill-divider px-2 py-0.5 text-[10px] font-medium text-text-secondary transition hover:bg-fill-secondary"
                       >
                         {t(policy.enabled ? "Enabled" : "Disabled")}
                       </button>
@@ -464,22 +462,22 @@ export function SentinelView() {
           <section aria-labelledby="audit-heading">
             <h2
               id="audit-heading"
-              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400"
+              className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
             >
               {t("Audit log")}
             </h2>
 
             <form
               onSubmit={handleApplyFilters}
-              className="mt-3 rounded-2xl border border-zinc-200/80 bg-white/75 p-4 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+              className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
             >
-              <div className="flex items-center gap-2 text-[12px] font-medium text-zinc-600 dark:text-zinc-300">
-                <Filter className="size-3.5 text-zinc-400" />
+              <div className="flex items-center gap-2 text-[12px] font-medium text-text-secondary">
+                <Filter className="size-3.5 text-text-tertiary" />
                 {t("Filters")}
               </div>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Decision")}
                   </span>
                   <Select
@@ -492,7 +490,7 @@ export function SentinelView() {
                         decision: event.target.value,
                       }))
                     }
-                    className="flex h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-violet-400 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent"
                   >
                     <option value="">{t("All decisions")}</option>
                     <option value="allow">{t("Allow")}</option>
@@ -501,7 +499,7 @@ export function SentinelView() {
                   </Select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Target")}
                   </span>
                   <Input
@@ -519,7 +517,7 @@ export function SentinelView() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                     {t("Source Run")}
                   </span>
                   <Input
@@ -538,7 +536,7 @@ export function SentinelView() {
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                       {t("From")}
                     </span>
                     <Input
@@ -556,7 +554,7 @@ export function SentinelView() {
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <span className="mb-1 block text-[11px] font-medium text-text-secondary">
                       {t("To")}
                     </span>
                     <Input
@@ -585,19 +583,16 @@ export function SentinelView() {
               </Button>
             </form>
 
-            <div className="mt-3 flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+            <div className="mt-3 flex items-center justify-between text-[11px] text-text-tertiary">
               <span data-testid="audit-total">
                 {t("{count} entry", { count: audit?.total ?? 0 })}
               </span>
               <span>{t("Append-only")}</span>
             </div>
 
-            <div
-              data-testid="audit-list"
-              className="mt-2 flex flex-col gap-2"
-            >
+            <div data-testid="audit-list" className="mt-2 flex flex-col gap-2">
               {audit?.entries.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-5 text-[12.5px] text-zinc-400 dark:border-white/10 dark:text-zinc-500">
+                <div className="rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
                   {t("No audit entries match these filters.")}
                 </div>
               ) : (
@@ -608,7 +603,7 @@ export function SentinelView() {
                     data-decision={entry.decision}
                     data-target={entry.target}
                     data-run-id={entry.runId ?? ""}
-                    className="rounded-2xl border border-zinc-200/80 bg-white/75 p-3 shadow-sm backdrop-blur dark:border-white/[0.08] dark:bg-white/[0.03]"
+                    className="rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -619,30 +614,30 @@ export function SentinelView() {
                       >
                         {t(effectLabel(entry.decision))}
                       </span>
-                      <span className="break-all font-mono text-[11.5px] text-zinc-700 dark:text-zinc-200">
+                      <span className="break-all font-mono text-[11.5px] text-text-secondary">
                         {entry.actionKind}:{entry.target} {entry.method}
                         {entry.path ?? ""}
                       </span>
-                      <span className="ml-auto text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                      <span className="ml-auto text-[10.5px] text-text-tertiary">
                         {new Date(entry.createdAt).toLocaleString(localeCode())}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-1.5 text-[11px] text-text-secondary">
                       {t(entry.reason)}
                       {entry.policyName ? ` · ${t("policy")} "${entry.policyName}"` : ""}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-zinc-400 dark:text-zinc-500">
-                      <span>{t("Run")} {entry.runId ?? "—"}</span>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-text-tertiary">
+                      <span>
+                        {t("Run")} {entry.runId ?? "—"}
+                      </span>
                       {entry.approvalId ? (
                         <span>
                           {t("Approval")}: {t(entry.approvalStatus ?? "pending")}
-                          {entry.approvalFeedback
-                            ? ` (${entry.approvalFeedback})`
-                            : ""}
+                          {entry.approvalFeedback ? ` (${entry.approvalFeedback})` : ""}
                         </span>
                       ) : null}
                     </div>
-                    <pre className="muse-scrollbar mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-zinc-50 px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-zinc-600 dark:bg-white/[0.03] dark:text-zinc-300">
+                    <pre className="muse-scrollbar mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-secondary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary">
                       {JSON.stringify(entry.params)}
                     </pre>
                   </article>

@@ -1,3 +1,7 @@
+/**
+ * Returns an i18n key describing why WebAuthn cannot run in this origin.
+ * Callers translate the returned key through the active locale.
+ */
 export function passkeyOriginIssue(): string | null {
   if (typeof window === "undefined") return null;
   if (!window.isSecureContext) {

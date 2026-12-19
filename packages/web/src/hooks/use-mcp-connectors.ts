@@ -15,9 +15,7 @@ export function parseHeadersInput(raw: string): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed)) {
       if (typeof value !== "string") {
-        throw new Error(
-          translateError("Header {key} must be a string", { key }),
-        );
+        throw new Error(translateError("Header {key} must be a string", { key }));
       }
       result[key] = value;
     }
@@ -71,13 +69,8 @@ export function parseArgsInput(raw: string): string[] {
   if (!trimmed) return [];
   if (trimmed.startsWith("[")) {
     const parsed: unknown = JSON.parse(trimmed);
-    if (
-      !Array.isArray(parsed) ||
-      parsed.some((item) => typeof item !== "string")
-    ) {
-      throw new Error(
-        translateError("Arguments JSON must be an array of strings"),
-      );
+    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
+      throw new Error(translateError("Arguments JSON must be an array of strings"));
     }
     return parsed as string[];
   }
@@ -96,6 +89,7 @@ export function useMcpConnectors() {
   const [servers, setServers] = useState<McpServerDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -143,6 +137,24 @@ export function useMcpConnectors() {
     setEnvText("");
   }, []);
 
+  const beginEdit = useCallback((server: McpServerDto) => {
+    setEditingId(server.id);
+    setName(server.name);
+    setTransport(server.transport);
+    setUrl(server.url ?? "");
+    setHeadersText("");
+    setCommand(server.command ?? "");
+    setArgsText(server.args.join("\n"));
+    setEnvText("");
+    setNotice(null);
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    resetForm();
+    setNotice(null);
+  }, [resetForm]);
+
   const handleCreate = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -176,13 +188,10 @@ export function useMcpConnectors() {
           kind: result.server.status === "connected" ? "ok" : "error",
           text:
             result.server.status === "connected"
-              ? t(
-                  'MCP server "{name}" connected with {count} discovered tool(s).',
-                  {
-                    name: result.server.name,
-                    count: result.server.tools.length,
-                  },
-                )
+              ? t('MCP server "{name}" connected with {count} discovered tool(s).', {
+                  name: result.server.name,
+                  count: result.server.tools.length,
+                })
               : t('MCP server "{name}" saved but connection failed: {error}', {
                   name: result.server.name,
                   error: result.server.lastError
@@ -196,7 +205,74 @@ export function useMcpConnectors() {
         setBusy(null);
       }
     },
-    [argsText, busy, command, envText, headersText, name, resetForm, t, transport, upsertServer, url],
+    [
+      argsText,
+      busy,
+      command,
+      envText,
+      headersText,
+      name,
+      resetForm,
+      t,
+      transport,
+      upsertServer,
+      url,
+    ],
+  );
+
+  const handleUpdate = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (busy || !editingId) return;
+      setBusy("update");
+      setNotice(null);
+      try {
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+          throw new Error(translateError("Name is required."));
+        }
+        const base = { name: trimmedName, transport };
+        const payload =
+          transport === "stdio"
+            ? {
+                ...base,
+                command: command.trim(),
+                args: parseArgsInput(argsText),
+                ...(envText.trim() ? { env: parseEnvInput(envText) } : {}),
+              }
+            : {
+                ...base,
+                url: url.trim(),
+                ...(headersText.trim() ? { headers: parseHeadersInput(headersText) } : {}),
+              };
+        const result = await api.updateMcpServer(editingId, payload);
+        upsertServer(result.server);
+        setEditingId(null);
+        resetForm();
+        setNotice({
+          kind: "ok",
+          text: t('MCP server "{name}" updated.', { name: result.server.name }),
+        });
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [
+      argsText,
+      busy,
+      command,
+      editingId,
+      envText,
+      headersText,
+      name,
+      resetForm,
+      t,
+      transport,
+      upsertServer,
+      url,
+    ],
   );
 
   const handleTest = useCallback(
@@ -214,9 +290,7 @@ export function useMcpConnectors() {
                 count: result.tools.length,
               })
             : t("Connection test failed: {error}", {
-                error: result.error
-                  ? translateError(result.error)
-                  : t("unknown error"),
+                error: result.error ? translateError(result.error) : t("unknown error"),
               }),
         });
       } catch (error) {
@@ -294,15 +368,13 @@ export function useMcpConnectors() {
       setNotice(null);
       try {
         await api.deleteMcpServer(server.id);
-        setServers((current) =>
-          current.filter((item) => item.id !== server.id),
-        );
+        setServers((current) => current.filter((item) => item.id !== server.id));
+        setEditingId((current) => (current === server.id ? null : current));
         setNotice({
           kind: "ok",
-          text: t(
-            'MCP server "{name}" removed and its Vault secrets deleted.',
-            { name: server.name },
-          ),
+          text: t('MCP server "{name}" removed and its Vault secrets deleted.', {
+            name: server.name,
+          }),
         });
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -314,11 +386,7 @@ export function useMcpConnectors() {
   );
 
   const handlePolicyChange = useCallback(
-    async (
-      server: McpServerDto,
-      toolRef: string,
-      effect: "allow" | "ask" | "deny",
-    ) => {
+    async (server: McpServerDto, toolRef: string, effect: "allow" | "ask" | "deny") => {
       if (busy) return;
       setBusy(`policy:${server.id}:${toolRef}`);
       setNotice(null);
@@ -345,6 +413,7 @@ export function useMcpConnectors() {
     servers,
     loading,
     busy,
+    editingId,
     notice,
     name,
     setName,
@@ -361,7 +430,10 @@ export function useMcpConnectors() {
     envText,
     setEnvText,
     load,
+    beginEdit,
+    cancelEdit,
     handleCreate,
+    handleUpdate,
     handleTest,
     handleToggle,
     handleRefresh,

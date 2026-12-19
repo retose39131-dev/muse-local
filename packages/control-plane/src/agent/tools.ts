@@ -30,6 +30,11 @@ export interface AgentTool {
     params: Record<string, unknown>,
     context: AgentToolContext,
   ): Promise<unknown>;
+  /** Optional Chinese human-readable timeline label/detail for this tool call. */
+  describeStep?(
+    params: Record<string, unknown>,
+    result?: unknown,
+  ): string;
 }
 
 export class ToolExecutionError extends Error {
