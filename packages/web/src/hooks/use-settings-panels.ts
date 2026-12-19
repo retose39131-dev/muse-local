@@ -255,7 +255,6 @@ export function usePermissionsSettings() {
     useState<PermissionPresetValue>("partial");
   const [groups, setGroups] = useState<PermissionOverviewGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [domains, setDomains] = useState<PassthroughDomainDto[]>([]);
   const [domainDraft, setDomainDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -397,8 +396,6 @@ export function usePermissionsSettings() {
     networkDefault,
     groups,
     loading,
-    advancedOpen,
-    setAdvancedOpen,
     domains,
     domainDraft,
     setDomainDraft,
@@ -407,6 +404,7 @@ export function usePermissionsSettings() {
     setConnector,
     setNetwork,
     resetDefaults,
+    refreshOverview: loadOverview,
     addDomain,
     deleteDomain,
   };

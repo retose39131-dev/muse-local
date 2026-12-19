@@ -23,9 +23,9 @@ import { SettingsView } from "../views/settings-view";
 import {
   BrowserSettingsPanel,
   NotificationsRoutinesPanel,
-  PermissionsSettingsPanel,
   VaultSettingsPanel,
 } from "./settings-panels";
+import { PermissionsSettingsPanel } from "./permissions-settings-panel";
 import { DataControlsPanel } from "./data-controls-panel";
 import { DevicesPanel, HelpPanel, LegalPanel, WalletPanel } from "./info-panels";
 import { GeneralSettingsPanel } from "./general-settings-panel";
