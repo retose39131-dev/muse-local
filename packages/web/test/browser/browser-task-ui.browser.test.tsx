@@ -191,10 +191,15 @@ function stubChat(
   );
 }
 
-function renderChat() {
+function renderChat(
+  overrides: {
+    browserOpenNonce?: number;
+    onBrowserOpenNonceConsumed?: () => void;
+  } = {},
+) {
   return render(
     <LocaleProvider>
-      <MainChatView threadId="main" />
+      <MainChatView threadId="main" {...overrides} />
     </LocaleProvider>,
   );
 }
@@ -209,7 +214,7 @@ afterEach(async () => {
 });
 
 describe("Browser task UI in a real browser", () => {
-  it("shows the chat card and docked Live Browser while a browser Run is active, and reopens from the card", async () => {
+  it("shows only the compact chat card until opened, then docks the Live Browser and reopens from the card", async () => {
     await page.viewport(1440, 710);
     const calls: Array<{ method: string; url: string }> = [];
     stubChat(activeRun(), browserState(), calls);
@@ -222,7 +227,13 @@ describe("Browser task UI in a real browser", () => {
       "打开浏览器",
     );
     expect(screen.getByTestId("browser-task-card-thumbnail")).toBeTruthy();
+    const cardRect = card.getBoundingClientRect();
+    expect(cardRect.width).toBeLessThanOrEqual(340);
+    expect(cardRect.width).toBeGreaterThan(200);
+    // A live browser session never auto-opens the docked panel.
+    expect(screen.queryByTestId("browser-panel")).toBeNull();
 
+    fireEvent.click(screen.getByTestId("browser-task-card-open"));
     const panel = await screen.findByTestId("browser-panel");
     expect(panel.getAttribute("data-mode")).toBe("docked");
     expect(screen.getAllByTestId("browser-panel")).toHaveLength(1);
@@ -308,9 +319,24 @@ describe("Browser task UI in a real browser", () => {
       expect(screen.queryByTestId("browser-task-card")).toBeNull(),
     );
     await waitFor(() => expect(screen.queryByTestId("browser-panel")).toBeNull());
+
+    // A new session starts closed again: the previous open state must not linger.
+    FakeWebSocket.instances.at(-1)?.emit({
+      type: "browser.updated",
+      threadId: "main",
+      browser: browserState(),
+    });
+    await screen.findByTestId("browser-task-card");
+    expect(screen.queryByTestId("browser-panel")).toBeNull();
+    fireEvent.click(screen.getByTestId("browser-task-card-open"));
+    await waitFor(() =>
+      expect(screen.getByTestId("browser-panel").getAttribute("data-mode")).toBe(
+        "docked",
+      ),
+    );
   });
 
-  it("shows the idle Browser Session card and Muse panel after a completed Run", async () => {
+  it("shows the idle Browser Session card after a completed Run and only opens the panel on click", async () => {
     await page.viewport(1440, 710);
     const completed: RunDto = {
       ...activeRun(),
@@ -327,11 +353,51 @@ describe("Browser task UI in a real browser", () => {
     expect(screen.getByTestId("browser-task-card-subtitle").textContent).toBe(
       "提交抽奖搜索",
     );
+    expect(screen.queryByTestId("browser-panel")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("browser-task-card-open"));
     const panel = await screen.findByTestId("browser-panel");
     expect(panel.getAttribute("data-mode")).toBe("docked");
     expect(screen.getByTestId("browser-run-context").textContent).toBe("提交抽奖搜索");
     expect(screen.getByTestId("browser-run-subtitle").textContent).toBe(
       "已就绪 · nodeseek.com",
+    );
+  });
+
+  it("defers a settings Open Live Browser request until browser state loads and docks on desktop", async () => {
+    await page.viewport(1440, 710);
+    stubChat(activeRun(), browserState());
+    const onConsumed = vi.fn();
+    renderChat({ browserOpenNonce: 1, onBrowserOpenNonceConsumed: onConsumed });
+
+    await screen.findByTestId("browser-task-card");
+    const panel = await screen.findByTestId("browser-panel");
+    expect(panel.getAttribute("data-mode")).toBe("docked");
+    expect(onConsumed).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the modal unavailable view from the settings request when no browser session exists", async () => {
+    await page.viewport(1440, 710);
+    stubChat(
+      null,
+      browserState({
+        available: false,
+        availability: "sandbox_not_configured",
+        detail: "Sandbox URL is not configured.",
+        activeRunId: null,
+        activeThreadId: null,
+        tabs: [],
+        url: "",
+        title: "",
+      }),
+    );
+    renderChat({ browserOpenNonce: 1 });
+
+    await screen.findByText("提交抽奖搜索");
+    const panel = await screen.findByTestId("browser-panel");
+    expect(panel.getAttribute("data-mode")).toBe("modal");
+    expect(screen.getByTestId("browser-unavailable-reason").textContent).toContain(
+      "沙箱浏览器未配置",
     );
   });
 
@@ -509,6 +575,9 @@ describe("Assistant drawer over docked Live Browser in a real browser", () => {
         />
       </LocaleProvider>,
     );
+    await screen.findByTestId("browser-task-card");
+    expect(screen.queryByTestId("browser-panel")).toBeNull();
+    window.dispatchEvent(new CustomEvent("muse-open-browser"));
     const panel = await screen.findByTestId("browser-panel");
     expect(panel.getAttribute("data-mode")).toBe("docked");
     const dockedWidth = panel.getBoundingClientRect().width;

@@ -1708,7 +1708,7 @@ async function main(): Promise<void> {
     });
     log("reload restores full message history and live Run state; WebSocket reconnects");
 
-    // --- Ticket 05: Sentinel approvals, inline cards, badge and Sentinel center ---
+    // --- Ticket 05: Sentinel approvals, inline cards and Sentinel center ---
     const composer2 = page.getByTestId("chat-composer");
     const countAssistantWithDone = async (): Promise<number> =>
       page.evaluate(() => {
@@ -1725,10 +1725,7 @@ async function main(): Promise<void> {
     assert.match(pendingText, /gmail/);
     assert.match(pendingText, /connector:send_email/);
     assert.match(pendingText, /boss@example\.com/);
-    await page.getByTestId("pending-approvals-badge").waitFor({ state: "attached" });
-    assert.equal(await page.getByTestId("pending-approvals-badge").textContent(), "1");
-    await page.getByTestId("topbar-pending-approvals").waitFor();
-    log("Ask action suspends the Run with an inline Approval card and global badge");
+    log("Ask action suspends the Run with an inline Approval card");
 
     await composer2.fill("what is on my calendar");
     await page.getByTestId("send-message").click();
@@ -1756,9 +1753,6 @@ async function main(): Promise<void> {
         ].filter((el) => el.textContent?.includes("Done:")).length >= expected,
       doneBeforeApprove + 1,
       { timeout: 15_000 },
-    );
-    await page.waitForFunction(
-      () => !document.querySelector('[data-testid="pending-approvals-badge"]'),
     );
     assert.match(await page.locator("body").innerText(), /"to":"boss@example\.com"/);
     log("Owner approves the pending action and the suspended Run resumes to completion");
@@ -1834,9 +1828,6 @@ async function main(): Promise<void> {
       { timeout: 15_000 },
     );
     assert.match(await page.locator("body").innerText(), /Not ready to send/);
-    await page.waitForFunction(
-      () => !document.querySelector('[data-testid="pending-approvals-badge"]'),
-    );
     log("Deny with feedback returns the reason to the model and resumes reasoning");
 
     await navTo("nav-sentinel");
@@ -2458,11 +2449,17 @@ async function main(): Promise<void> {
     assert.match(cardText, /正在工作/);
     assert.match(cardText, /打开浏览器/);
     await page.getByTestId("browser-task-card-thumbnail").waitFor();
+    assert.equal(
+      await page.getByTestId("browser-panel").count(),
+      0,
+      "the Live Browser stays closed until the Owner opens it from the card",
+    );
+    await page.getByTestId("browser-task-card-open").click();
     await page.getByTestId("browser-panel").waitFor({ timeout: 20_000 });
     assert.equal(
       await page.getByTestId("browser-panel").getAttribute("data-mode"),
       "docked",
-      "the Live Browser docks beside the chat while a browser Run is active",
+      "the Live Browser docks beside the chat after clicking the card",
     );
     assert.equal(await page.getByTestId("browser-panel").count(), 1);
     assert.match(
