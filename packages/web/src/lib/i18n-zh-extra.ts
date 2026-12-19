@@ -1400,5 +1400,8 @@ export const zhExtra: Record<string, string> = {
   "Direct network domain": "直连网络域名",
   "New tool policy": "新建工具策略",
   "Website policies": "网站策略",
+  "Show more": "展开",
+  "Allow {allow} · Ask {ask} · Deny {deny}": "放行 {allow} · 询问 {ask} · 拒绝 {deny}",
+  "{count} overridden": "已覆盖 {count} 项",
 
 };
