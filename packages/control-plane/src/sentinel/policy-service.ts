@@ -25,12 +25,14 @@ function normalizeNullable(value: string | null | undefined): string | null {
 }
 
 function normalizeConstraintFields(input: {
+  target?: string | null;
   connector?: string | null;
   action?: string | null;
   host?: string | null;
   method?: string | null;
   path?: string | null;
 }): {
+  target: string | null;
   connector: string | null;
   action: string | null;
   host: string | null;
@@ -38,6 +40,7 @@ function normalizeConstraintFields(input: {
   path: string | null;
 } {
   return {
+    target: normalizeNullable(input.target)?.toLowerCase() ?? null,
     connector: normalizeNullable(input.connector)?.toLowerCase() ?? null,
     action: normalizeNullable(input.action)?.toLowerCase() ?? null,
     host: normalizeNullable(input.host)?.toLowerCase() ?? null,
@@ -47,6 +50,7 @@ function normalizeConstraintFields(input: {
 }
 
 function hasConstraint(fields: {
+  target: string | null;
   connector: string | null;
   action: string | null;
   host: string | null;
@@ -54,7 +58,12 @@ function hasConstraint(fields: {
   path: string | null;
 }): boolean {
   return Boolean(
-    fields.connector || fields.action || fields.host || fields.method || fields.path,
+    fields.target ||
+      fields.connector ||
+      fields.action ||
+      fields.host ||
+      fields.method ||
+      fields.path,
   );
 }
 
@@ -63,6 +72,7 @@ function toDto(row: PolicyRow): PolicyDto {
     id: row.id,
     name: row.name,
     effect: row.effect as PolicyEffect,
+    target: row.target,
     connector: row.connector,
     action: row.action,
     host: row.host,
@@ -150,6 +160,7 @@ export class PolicyService {
       throw new AppError(404, "POLICY_NOT_FOUND", `Policy ${id} was not found`);
     }
     const nextConstraints = normalizeConstraintFields({
+      target: input.target !== undefined ? input.target : existing.target,
       connector: input.connector !== undefined ? input.connector : existing.connector,
       action: input.action !== undefined ? input.action : existing.action,
       host: input.host !== undefined ? input.host : existing.host,
@@ -232,6 +243,33 @@ export class PolicyService {
     }
   }
 
+  rememberSiteAllowRule(site: string): PolicyDto {
+    const normalizedSite = site.trim().toLowerCase();
+    const existing = this.db
+      .select()
+      .from(sentinelPolicies)
+      .all()
+      .find(
+        (row) =>
+          row.effect === "allow" &&
+          row.enabled &&
+          row.target === null &&
+          row.connector === null &&
+          row.action === null &&
+          row.host === normalizedSite &&
+          row.method === null &&
+          row.path === null &&
+          row.description === "Auto-created by Allow for this site",
+      );
+    if (existing) return toDto(existing);
+    return this.create({
+      name: `Remembered site: ${normalizedSite}`,
+      effect: "allow",
+      host: normalizedSite,
+      description: "Auto-created by Allow for this site",
+    });
+  }
+
   rememberAllowRule(action: SentinelAction): PolicyDto {
     this.assertRememberable(action, "always");
     let spec: RememberRuleSpec;
@@ -253,6 +291,7 @@ export class PolicyService {
         (row) =>
           row.effect === "allow" &&
           row.enabled &&
+          row.target === constraints.target &&
           row.connector === constraints.connector &&
           row.action === constraints.action &&
           row.host === constraints.host &&

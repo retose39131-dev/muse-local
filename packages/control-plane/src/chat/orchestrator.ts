@@ -3016,12 +3016,7 @@ export class ChatOrchestrator {
           "Allow for this site requires an action targeting a website host",
         );
       }
-      const policy = this.sentinel.policies.create({
-        name: `Remembered site: ${site}`,
-        effect: "allow",
-        host: site,
-        description: "Auto-created by Allow for this site",
-      });
+      const policy = this.sentinel.policies.rememberSiteAllowRule(site);
       policyId = policy.id;
     }
 

@@ -9,10 +9,12 @@ import type {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import { useRealtimeEvents } from "./use-realtime-events";
 
 export interface PolicyFormState {
   name: string;
   effect: PolicyEffect;
+  target: string;
   connector: string;
   action: string;
   host: string;
@@ -25,6 +27,7 @@ export interface PolicyFormState {
 export const EMPTY_POLICY_FORM: PolicyFormState = {
   name: "",
   effect: "ask",
+  target: "",
   connector: "",
   action: "",
   host: "",
@@ -34,10 +37,34 @@ export const EMPTY_POLICY_FORM: PolicyFormState = {
   enabled: true,
 };
 
+function compareApprovalRecency(a: ApprovalDto, b: ApprovalDto): number {
+  const aTime = a.decidedAt ?? a.createdAt;
+  const bTime = b.decidedAt ?? b.createdAt;
+  return aTime < bTime ? 1 : aTime > bTime ? -1 : 0;
+}
+
+function splitApprovals(approvals: ApprovalDto[]): {
+  pending: ApprovalDto[];
+  history: ApprovalDto[];
+} {
+  const pending = approvals.filter(
+    (approval) => approval.status === "pending",
+  );
+  const history = approvals
+    .filter((approval) => approval.status !== "pending")
+    .sort(compareApprovalRecency);
+  return { pending, history };
+}
+
+function sortApprovalHistory(approvals: ApprovalDto[]): ApprovalDto[] {
+  return [...approvals].sort(compareApprovalRecency);
+}
+
 export function policyToForm(policy: PolicyDto): PolicyFormState {
   return {
     name: policy.name,
     effect: policy.effect,
+    target: policy.target ?? "",
     connector: policy.connector ?? "",
     action: policy.action ?? "",
     host: policy.host ?? "",
@@ -53,6 +80,10 @@ export function useSentinel() {
   const [policies, setPolicies] = useState<PolicyDto[]>([]);
   const [audit, setAudit] = useState<AuditLogListResponse | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState<ApprovalDto[]>([]);
+  const [approvalHistory, setApprovalHistory] = useState<ApprovalDto[]>([]);
+  const [revokingApprovalId, setRevokingApprovalId] = useState<string | null>(
+    null,
+  );
   const [approvalPendingId, setApprovalPendingId] = useState<string | null>(
     null,
   );
@@ -99,6 +130,21 @@ export function useSentinel() {
     }
   }, []);
 
+  const loadApprovals = useCallback(async () => {
+    try {
+      const result = await api.approvals({ status: "all" });
+      const { pending, history } = splitApprovals(result.approvals);
+      setPendingApprovals(pending);
+      setApprovalHistory(history);
+    } catch (error) {
+      setNotice({ kind: "error", text: errorMessage(error) });
+    }
+  }, []);
+
+  useRealtimeEvents(["approval.created", "approval.updated"], () => {
+    void loadApprovals();
+  });
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -106,12 +152,14 @@ export function useSentinel() {
         const [policyResult, auditResult, approvalResult] = await Promise.all([
           api.sentinelPolicies(),
           api.sentinelAudit(),
-          api.approvals({ status: "pending" }),
+          api.approvals({ status: "all" }),
         ]);
         if (cancelled) return;
         setPolicies(policyResult.policies);
         setAudit(auditResult);
-        setPendingApprovals(approvalResult.approvals);
+        const { pending, history } = splitApprovals(approvalResult.approvals);
+        setPendingApprovals(pending);
+        setApprovalHistory(history);
       } catch (error) {
         if (cancelled) return;
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -139,6 +187,7 @@ export function useSentinel() {
       const payload = {
         name: form.name.trim(),
         effect: form.effect,
+        target: form.target.trim() || null,
         connector: form.connector.trim() || null,
         action: form.action.trim() || null,
         host: form.host.trim() || null,
@@ -271,6 +320,14 @@ export function useSentinel() {
         setPendingApprovals((current) =>
           current.filter((approval) => approval.id !== approvalId),
         );
+        if (result.approval.status !== "pending") {
+          setApprovalHistory((current) =>
+            sortApprovalHistory([
+              result.approval,
+              ...current.filter((approval) => approval.id !== approvalId),
+            ]),
+          );
+        }
         setNotice({
           kind: "ok",
           text: t("Approval {status} for {target}.", {
@@ -290,11 +347,43 @@ export function useSentinel() {
     [approvalPendingId, loadAudit, t],
   );
 
+  const handleRevokeApproval = useCallback(
+    async (approvalId: string): Promise<boolean> => {
+      if (revokingApprovalId) return false;
+      setRevokingApprovalId(approvalId);
+      setNotice(null);
+      try {
+        const result = await api.revokeApproval(approvalId);
+        setApprovalHistory((current) =>
+          current.map((approval) =>
+            approval.id === approvalId ? result.approval : approval,
+          ),
+        );
+        setNotice({
+          kind: "ok",
+          text: t("Revoked persistent allow Policy for {target}.", {
+            target: result.approval.target,
+          }),
+        });
+        await loadAudit();
+        return true;
+      } catch (error) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+        return false;
+      } finally {
+        setRevokingApprovalId(null);
+      }
+    },
+    [loadAudit, revokingApprovalId, t],
+  );
+
   return {
     policies,
     audit,
     pendingApprovals,
+    approvalHistory,
     approvalPendingId,
+    revokingApprovalId,
     loading,
     notice,
     setNotice,
@@ -307,6 +396,7 @@ export function useSentinel() {
     setFilters,
     loadAudit,
     loadPolicies,
+    loadApprovals,
     resetForm,
     handleSubmit,
     handleDelete,
@@ -314,5 +404,6 @@ export function useSentinel() {
     handleToggleEnabled,
     handleApplyFilters,
     handleDecideApproval,
+    handleRevokeApproval,
   };
 }

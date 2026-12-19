@@ -138,12 +138,37 @@ export class SentinelService {
     if (rows.length === 0) return false;
     const normalized = normalizeAction(action);
     return rows.some((row) => {
+      const editedParams = parseApprovalParams(row.editedParams);
+      const params =
+        editedParams ?? parseApprovalParams(row.params) ?? {};
+      let target = row.target;
+      let method = row.method;
+      let path = row.path;
+      if (row.actionKind === "tool" && editedParams) {
+        // Derive the edited tool path from the effective parameters instead of
+        // trusting the pre-edit path persisted on the approval row.
+        path = null;
+      }
+      if (row.actionKind === "http" && editedParams) {
+        if (typeof params.url === "string") {
+          try {
+            const url = new URL(params.url);
+            target = url.hostname.toLowerCase();
+            path = url.pathname || "/";
+          } catch {
+            // Keep the stored target/path when the edited URL is malformed.
+          }
+        }
+        if (typeof params.method === "string") {
+          method = params.method;
+        }
+      }
       const granted = normalizeAction({
         kind: row.actionKind as SentinelAction["kind"],
-        target: row.target,
-        method: row.method,
-        path: row.path,
-        params: parseApprovalParams(row.params) ?? {},
+        target,
+        method,
+        path,
+        params,
       });
       return taskActionMatches(granted, normalized);
     });

@@ -15,6 +15,7 @@ export const policyCreateRequestSchema = z
   .object({
     name: z.string().trim().min(1, "Policy name is required").max(120),
     effect: z.enum(POLICY_EFFECTS),
+    target: nullableTrimmed(120),
     connector: nullableTrimmed(120),
     action: nullableTrimmed(120),
     host: nullableTrimmed(255),
@@ -26,7 +27,8 @@ export const policyCreateRequestSchema = z
   })
   .superRefine((value, ctx) => {
     const hasConstraint = Boolean(
-      value.connector ||
+      value.target ||
+        value.connector ||
         value.action ||
         value.host ||
         value.method ||
@@ -36,7 +38,7 @@ export const policyCreateRequestSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:
-          "A policy must constrain at least one of connector, action, host, method or path",
+          "A policy must constrain at least one of target, connector, action, host, method or path",
       });
     }
   });
@@ -47,6 +49,7 @@ export const policyUpdateRequestSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
     effect: z.enum(POLICY_EFFECTS).optional(),
+    target: nullableTrimmed(120),
     connector: nullableTrimmed(120),
     action: nullableTrimmed(120),
     host: nullableTrimmed(255),
@@ -72,6 +75,7 @@ export interface PolicyDto {
   id: string;
   name: string;
   effect: PolicyEffect;
+  target: string | null;
   connector: string | null;
   action: string | null;
   host: string | null;

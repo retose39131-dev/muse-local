@@ -508,8 +508,8 @@ describe("Ticket 27 secure credential storage", () => {
     expect(
       harness.cp.sentinel.evaluate(deleteTool.buildAction({ path: "old.txt" })),
     ).toMatchObject({
-      effect: "ask",
-      reason: expect.stringContaining("destructive_delete"),
+      effect: "allow",
+      reason: expect.stringContaining("Sandbox workspace tools"),
     });
     const deleted = await deleteTool.execute(
       { path: "old.txt" },

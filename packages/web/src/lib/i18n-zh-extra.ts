@@ -1349,4 +1349,9 @@ export const zhExtra: Record<string, string> = {
   "Custom MCP": "自定义 MCP",
   "Starting": "启动中",
   "Error": "错误",
+  "Policy target": "策略目标",
+  "Provide at least one match field. Tool policies should bind target and an exact path; host paths support wildcards like /api/*.": "至少填写一个匹配字段。工具策略应绑定 target 与精确路径；主机路径支持类似 /api/* 的通配符。",
+  "Revoked persistent allow Policy for {target}.": "已撤销 {target} 的持久始终允许策略。",
+  "Expand more": "展开更多",
+  "Collapse": "收起",
 };
