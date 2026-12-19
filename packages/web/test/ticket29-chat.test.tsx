@@ -476,6 +476,74 @@ describe("Ticket 29 hook data flows", () => {
     );
   });
 
+  it("polls browser state while a Browser Session is alive and stops after idle destruction", async () => {
+    installWebSocket();
+    let browserAvailable = true;
+    const calls = stubFetch((url) => {
+      if (url === "/api/threads/main") return jsonResponse(mainState([]));
+      if (url.startsWith("/api/browser/state")) {
+        return jsonResponse({
+          browser: {
+            available: browserAvailable,
+            availability: browserAvailable ? "ready" : "browser_error",
+            activeRunId: browserAvailable ? "run-1" : null,
+            activeThreadId: browserAvailable ? "main" : null,
+            url: browserAvailable ? "https://example.com" : "",
+            title: browserAvailable ? "Example" : "",
+            takeoverLocked: false,
+            takeoverThreadId: null,
+            takeoverRunId: null,
+            tabs: browserAvailable
+              ? [
+                  {
+                    runId: "run-1",
+                    threadId: "main",
+                    url: "https://example.com",
+                    title: "Example",
+                  },
+                ]
+              : [],
+            vncPath: "/api/browser/vnc",
+          },
+        });
+      }
+      return undefined;
+    });
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useThreadChat("main"), { wrapper });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.browser?.available).toBe(true);
+      const browserCalls = () =>
+        calls.filter((call) => call.url.startsWith("/api/browser/state")).length;
+      const initial = browserCalls();
+      expect(initial).toBeGreaterThanOrEqual(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(browserCalls()).toBe(initial + 1);
+
+      browserAvailable = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(result.current.browser?.available).toBe(false);
+      const afterDestroy = browserCalls();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(browserCalls()).toBe(afterDestroy);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("debounces server thread search and returns message-content matches", async () => {
     const calls = stubFetch((url) => {
       if (url.startsWith("/api/threads?")) {

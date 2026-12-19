@@ -47,6 +47,7 @@ export interface SandboxAppOptions {
   defaultCommandTimeoutMs?: number;
   maxCommandTimeoutMs?: number;
   browserProfileDir?: string;
+  browserIdleTimeoutMs?: number;
   browserOptions?: Partial<SandboxBrowserOptions>;
 }
 
@@ -131,6 +132,9 @@ export function createSandboxRuntime(
   const workspace = new SandboxWorkspace(workspaceOptions);
   const browser = new SandboxBrowser({
     ...defaultBrowserOptions(workspaceOptions.root, options.browserProfileDir),
+    ...(options.browserIdleTimeoutMs !== undefined
+      ? { idleTimeoutMs: options.browserIdleTimeoutMs }
+      : {}),
     ...options.browserOptions,
   });
   const app = new Hono();

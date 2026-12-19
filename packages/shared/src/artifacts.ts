@@ -27,6 +27,8 @@ export interface ArtifactDto {
   threadId: string | null;
   runId: string | null;
   createdAt: string;
+  /** True when this Artifact was published from a browser_screenshot file. */
+  browserScreenshot?: boolean;
 }
 
 export interface ArtifactListResponse {

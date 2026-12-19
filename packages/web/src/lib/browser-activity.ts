@@ -7,6 +7,7 @@ import {
 
 export interface BrowserTaskState {
   visible: boolean;
+  active: boolean;
   takeover: boolean;
   title: string;
   actionTitle: string;
@@ -92,6 +93,7 @@ export function deriveBrowserTaskState(input: {
   const detail = browser?.detail ?? "";
   const empty: BrowserTaskState = {
     visible: false,
+    active: false,
     takeover: false,
     title: "浏览器",
     actionTitle: "",
@@ -103,13 +105,13 @@ export function deriveBrowserTaskState(input: {
     host: "",
   };
 
-  const runForThread =
-    run !== null &&
-    run.threadId === threadId &&
-    ACTIVE_RUN_STATUSES.includes(run.status);
+  const runForThread = run !== null && run.threadId === threadId ? run : null;
+  const runIsActive =
+    runForThread !== null &&
+    ACTIVE_RUN_STATUSES.includes(runForThread.status);
   const hasBrowserStep =
-    run !== null &&
-    (run.steps ?? []).some(
+    runForThread !== null &&
+    (runForThread.steps ?? []).some(
       (step) =>
         step.kind === "tool" &&
         (step.iconKind === "browser" ||
@@ -119,18 +121,19 @@ export function deriveBrowserTaskState(input: {
   const browserAvailable = browserIsAvailable(browser);
   if (!browserAvailable) {
     if (!browser) return empty;
-    if (runForThread && hasBrowserStep) {
+    if (runIsActive && hasBrowserStep) {
       const url = browser.url ?? "";
       return {
         visible: true,
+        active: true,
         takeover: false,
         title: "浏览器",
         actionTitle:
-          run?.title?.trim() ||
-          activeBrowserStepLabel(run) ||
+          runForThread?.title?.trim() ||
+          activeBrowserStepLabel(runForThread) ||
           "浏览器不可用",
         url,
-        runId: run?.id ?? null,
+        runId: runForThread?.id ?? null,
         unavailable: true,
         availability: availability ?? "browser_error",
         detail,
@@ -148,28 +151,20 @@ export function deriveBrowserTaskState(input: {
   const browserBelongsToThread =
     browser != null &&
     (browser.activeThreadId === threadId ||
-      browser.takeoverThreadId === threadId ||
+      takeoverForThread ||
       tabs.some((tab) => tab.threadId === threadId));
-
-  if (!takeoverForThread && !(runForThread && browserBelongsToThread)) {
-    return empty;
-  }
 
   const hasSession =
     browserBelongsToThread &&
     (tabs.length > 0 ||
       browser.activeThreadId === threadId ||
-      hasBrowserStep ||
       takeoverForThread);
 
-  if (!takeoverForThread && !(runForThread && hasSession)) {
-    return empty;
-  }
+  if (!hasSession) return empty;
 
   const actionTitle =
-    run?.title?.trim() ||
-    activeBrowserStepLabel(run) ||
-    browser.title?.trim() ||
+    runForThread?.title?.trim() ||
+    activeBrowserStepLabel(runForThread) ||
     (takeoverForThread ? "人工接管中" : "浏览器");
   const url =
     browser.url ||
@@ -178,11 +173,16 @@ export function deriveBrowserTaskState(input: {
 
   return {
     visible: true,
+    active: runIsActive,
     takeover: takeoverForThread,
     title: "浏览器",
     actionTitle,
     url,
-    runId: run?.id ?? browser.activeRunId ?? browser.takeoverRunId ?? null,
+    runId:
+      runForThread?.id ??
+      browser.activeRunId ??
+      browser.takeoverRunId ??
+      null,
     unavailable: false,
     availability: "ready",
     detail,

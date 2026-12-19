@@ -22,6 +22,8 @@ export interface StatusDrawerProps {
   activeTab?: number;
   onTabChange?: (tab: number) => void;
   closeLabel: string;
+  /** Overlay on top of a visible docked browser panel instead of reflowing it. */
+  overlay?: boolean;
   children: ReactNode;
 }
 
@@ -40,6 +42,7 @@ export function StatusDrawer({
   activeTab = 0,
   onTabChange,
   closeLabel,
+  overlay = false,
   children,
 }: StatusDrawerProps) {
   return (
@@ -48,13 +51,24 @@ export function StatusDrawer({
       data-print-hidden
       data-open={open ? "true" : "false"}
       data-tab={dataTab}
+      data-overlay={overlay ? "true" : "false"}
       aria-label={ariaLabel}
       aria-hidden={!open}
       className={cn(
-        "muse-drawer fixed inset-y-0 right-0 z-40 flex h-dvh w-[min(360px,94vw)] flex-col overflow-hidden border-l border-fill-divider bg-bg-primary text-text-primary md:static md:z-auto md:h-dvh md:shrink-0",
-        open
-          ? "pointer-events-auto translate-x-0 opacity-100 md:w-[360px]"
-          : "pointer-events-none translate-x-full opacity-0 md:w-0 md:border-l-0",
+        "muse-drawer flex h-dvh flex-col overflow-hidden border-l border-fill-divider bg-bg-primary text-text-primary",
+        overlay
+          ? cn(
+              "fixed inset-y-0 right-0 z-50 w-[min(360px,94vw)]",
+              open
+                ? "pointer-events-auto translate-x-0 opacity-100"
+                : "pointer-events-none translate-x-full opacity-0",
+            )
+          : cn(
+              "fixed inset-y-0 right-0 z-40 w-[min(360px,94vw)] md:static md:z-auto md:shrink-0",
+              open
+                ? "pointer-events-auto translate-x-0 opacity-100 md:w-[360px]"
+                : "pointer-events-none translate-x-full opacity-0 md:w-0 md:border-l-0",
+            ),
       )}
     >
       <div

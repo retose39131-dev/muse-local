@@ -9,7 +9,9 @@ import type {
   RunDetailResponse,
   SendMessageResponse,
 } from "@muse/shared";
+import { eq } from "drizzle-orm";
 import { createControlPlane, type ControlPlane } from "../src/app.js";
+import { artifacts, runSteps } from "../src/db/schema.js";
 import type { SandboxClientLike, SandboxHealthOutcome } from "../src/sandbox/client.js";
 import {
   createTempDir,
@@ -373,5 +375,75 @@ describe("Ticket 31 audio/video artifacts and update_artifact tool", () => {
     } finally {
       await socket.close();
     }
+  });
+  it("marks browser_screenshot artifacts for inline filtering while keeping them in Library", async () => {
+    harness = await createHarness(temp);
+    await harness.sandbox.writeFileBytes(
+      "screenshots/baidu.png",
+      Buffer.from("fake-png-bytes"),
+    );
+    await harness.sandbox.writeFileBytes(
+      "notes/regular.txt",
+      Buffer.from("hello"),
+    );
+    const run = await runTools(harness, [
+      {
+        id: "call-publish-shot",
+        name: "publish_artifact",
+        input: { path: "screenshots/baidu.png", title: "百度首页截图" },
+      },
+      {
+        id: "call-publish-note",
+        name: "publish_artifact",
+        input: { path: "notes/regular.txt", title: "Regular note" },
+      },
+    ]);
+    harness.cp.db
+      .insert(runSteps)
+      .values({
+        runId: run.runId,
+        stepIndex: 99,
+        kind: "tool",
+        status: "completed",
+        toolName: "browser_screenshot",
+        output: JSON.stringify({
+          path: "screenshots/baidu.png",
+          mimeType: "image/png",
+          bytes: 13,
+          url: "https://www.baidu.com/",
+          title: "百度一下，你就知道",
+        }),
+        startedAt: Date.now(),
+        completedAt: Date.now(),
+      })
+      .run();
+
+    const listed = await api<ArtifactListResponse>(harness, "/api/artifacts");
+    const screenshot = listed.artifacts.find((item) => item.title === "百度首页截图");
+    const note = listed.artifacts.find((item) => item.title === "Regular note");
+    expect(screenshot).toMatchObject({
+      kind: "image",
+      browserScreenshot: true,
+    });
+    expect(note?.browserScreenshot).toBe(false);
+    // Library still lists and serves the screenshot artifact unchanged.
+    expect(listed.artifacts.some((item) => item.id === screenshot?.id)).toBe(true);
+    const content = await fetch(
+      `${harness.server.url}/api/artifacts/${screenshot!.id}/content`,
+      { headers: { cookie: harness.cookie } },
+    );
+    expect(content.status).toBe(200);
+
+    // Historical artifacts without source_path still match via the step path basename.
+    harness.cp.db
+      .update(artifacts)
+      .set({ sourcePath: null })
+      .where(eq(artifacts.id, screenshot!.id))
+      .run();
+    const historical = await api<ArtifactListResponse>(harness, "/api/artifacts");
+    expect(
+      historical.artifacts.find((item) => item.id === screenshot!.id)
+        ?.browserScreenshot,
+    ).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { Globe, Hand, Keyboard, Maximize2, Monitor, X } from "lucide-react";
+import { Hand, Keyboard, Maximize2, Monitor, X } from "lucide-react";
 import type { BrowserStateDto } from "@muse/shared";
 import { useLiveBrowser } from "../../hooks/use-live-browser";
 import {
@@ -9,7 +9,6 @@ import {
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 
@@ -25,6 +24,7 @@ interface LiveBrowserPanelProps {
   onRelease: () => Promise<boolean>;
   onRetry?: () => void;
   runTitle?: string | null;
+  subtitle?: string | null;
   statusPhrase?: string | null;
   host?: string | null;
   onStop?: () => void;
@@ -44,6 +44,7 @@ export function LiveBrowserPanel({
   onRelease,
   onRetry,
   runTitle,
+  subtitle,
   statusPhrase,
   host,
   onStop,
@@ -56,6 +57,16 @@ export function LiveBrowserPanel({
   const availability = browserAvailability(browser);
   const unavailable = !browserIsAvailable(browser);
   const resolvedHost = host || browserHost(browser?.url);
+  const displayTitle = runTitle?.trim() || t("浏览器");
+  const hostSuffix = resolvedHost ? ` · ${resolvedHost}` : "";
+  const displaySubtitle =
+    subtitle ||
+    statusPhrase ||
+    (unavailable
+      ? t("浏览器不可用")
+      : locked
+        ? `${t("人工接管中")}${hostSuffix}`
+        : `${t("正在工作")}${hostSuffix}`);
 
   return (
     <aside
@@ -73,71 +84,33 @@ export function LiveBrowserPanel({
               "shadow-[0_24px_70px_-24px_rgba(24,24,27,0.35)]",
               modal
                 ? "fixed inset-0 z-50 h-dvh w-screen border-0 shadow-none"
-                : "fixed inset-x-0 bottom-0 z-30 h-[58dvh] rounded-t-3xl border-t xl:sticky xl:inset-x-auto xl:bottom-auto xl:top-28 xl:z-auto xl:mt-28 xl:h-[calc(100dvh-8rem)] xl:w-[420px] xl:shrink-0 xl:self-start xl:rounded-none xl:border-l xl:border-t-0 xl:shadow-none",
+                : "fixed inset-x-0 bottom-0 z-30 h-[58dvh] rounded-t-3xl border-t xl:sticky xl:inset-x-auto xl:bottom-auto xl:top-28 xl:z-auto xl:mt-28 xl:h-[calc(100dvh-8rem)] xl:w-[clamp(480px,46vw,720px)] xl:shrink-0 xl:self-start xl:rounded-none xl:border-l xl:border-t-0 xl:shadow-none",
             ),
       )}
     >
-      <header className="flex shrink-0 items-start gap-2 border-b border-fill-divider px-3.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
-        <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-text-primary text-fill-primary">
-          <Monitor className="size-3.5" />
-        </span>
+      <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="text-[13px] font-semibold text-text-primary">{t("Live Browser")}</h3>
-            <Badge
-              data-testid="browser-mode-badge"
-              tone={unavailable ? "neutral" : locked ? "warning" : "success"}
-              framed={unavailable || locked}
-              className="gap-1 px-2 py-0.5 text-[10px] font-semibold"
-            >
-              {!unavailable ? (
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    locked ? "bg-text-warning" : "bg-text-success",
-                  )}
-                />
-              ) : null}
-              {unavailable
-                ? t("Unavailable")
-                : locked
-                  ? t("Takeover active")
-                  : t("View only")}
-            </Badge>
-            {resolvedHost ? (
-              <span
-                data-testid="browser-site-host"
-                className="min-w-0 truncate text-[10.5px] text-text-tertiary"
-              >
-                {resolvedHost}
-              </span>
-            ) : null}
-          </div>
-          {runTitle || statusPhrase ? (
-            <p
-              data-testid="browser-run-context"
-              className="mt-1 truncate text-[11px] font-medium text-text-secondary"
-            >
-              {[runTitle, statusPhrase].filter(Boolean).join(" · ")}
-            </p>
-          ) : null}
-          <p
-            data-testid="browser-page-title"
-            className="mt-1 truncate text-[12px] font-medium text-text-secondary"
+          <h3
+            data-testid="browser-run-context"
+            className="truncate text-[14px] font-semibold text-text-primary"
           >
+            {displayTitle}
+          </h3>
+          <p
+            data-testid="browser-run-subtitle"
+            className="mt-0.5 truncate text-[11.5px] text-text-secondary"
+          >
+            {displaySubtitle}
+          </p>
+          <span data-testid="browser-page-title" className="sr-only">
             {browser?.title || t("No active page")}
-          </p>
-          <p
-            data-testid="browser-page-url"
-            className="mt-0.5 flex items-center gap-1 truncate font-mono text-[10.5px] text-text-tertiary"
-            title={browser?.url || ""}
-          >
-            <Globe className="size-3 shrink-0" />
-            <span className="truncate">{browser?.url || "about:blank"}</span>
-          </p>
+          </span>
+          <span data-testid="browser-page-url" className="sr-only">
+            {browser?.url || "about:blank"}
+          </span>
         </div>
         {!embedded ? (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             {onStop ? (
               <Button
                 type="button"
@@ -146,10 +119,39 @@ export function LiveBrowserPanel({
                 data-testid="browser-stop-run"
                 disabled={stopDisabled}
                 onClick={onStop}
-                className="h-7 rounded-full px-2.5 text-[11px]"
+                className="h-8 rounded-full px-3 text-[11.5px]"
               >
                 {stopLabel ?? t("Stop Run")}
               </Button>
+            ) : null}
+            {!unavailable ? (
+              locked ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="browser-release"
+                  disabled={actionPending}
+                  onClick={() => void onRelease()}
+                  className="h-8 rounded-full px-3 text-[11.5px]"
+                >
+                  <Hand data-icon="inline-start" />
+                  {t("交还 Muse")}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="browser-takeover"
+                  disabled={actionPending || !browser?.available}
+                  onClick={() => void onTakeover()}
+                  className="h-8 rounded-full px-3 text-[11.5px]"
+                >
+                  <Hand data-icon="inline-start" />
+                  {t("控制浏览器")}
+                </Button>
+              )
             ) : null}
             {!modal ? (
               <Button
@@ -160,9 +162,9 @@ export function LiveBrowserPanel({
                 aria-label={t("Expand browser panel")}
                 title={t("Expand browser panel")}
                 onClick={onToggleModal}
-                className="size-7 rounded-lg"
+                className="size-8 rounded-full"
               >
-                <Maximize2 className="size-3.5" />
+                <Maximize2 data-icon="inline-start" />
               </Button>
             ) : null}
             <Button
@@ -173,9 +175,9 @@ export function LiveBrowserPanel({
               aria-label={t("Hide browser panel")}
               title={t("Hide browser panel")}
               onClick={onClose}
-              className="size-7 rounded-lg"
+              className="size-8 rounded-full"
             >
-              <X className="size-3.5" />
+              <X data-icon="inline-start" />
             </Button>
           </div>
         ) : null}
@@ -271,43 +273,6 @@ export function LiveBrowserPanel({
             {t("Paste")}
           </Button>
         </form>
-      ) : null}
-
-      {!unavailable ? (
-        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-fill-divider px-3.5 py-2.5">
-          {locked ? (
-            <Button
-              type="button"
-              data-testid="browser-release"
-              disabled={actionPending}
-              onClick={() => void onRelease()}
-              className="h-8 rounded-lg px-3 text-xs"
-            >
-              <Hand className="size-3.5" />
-              {t("Hand back to Muse")}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="primary"
-              data-testid="browser-takeover"
-              disabled={actionPending || !browser?.available}
-              onClick={() => void onTakeover()}
-              className="h-8 rounded-lg px-3 text-xs"
-            >
-              <Hand className="size-3.5" />
-              {t("Takeover")}
-            </Button>
-          )}
-          <span
-            data-testid="browser-control-hint"
-            className="min-w-0 flex-1 truncate text-[10.5px] text-text-tertiary"
-          >
-            {locked
-              ? t("Agent browser tools are locked. Password input stays outside the model context.")
-              : t("Read-only live view. Takeover to control mouse, keyboard and IME.")}
-          </span>
-        </footer>
       ) : null}
 
       {error ? (

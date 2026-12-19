@@ -581,6 +581,7 @@ export const artifacts = sqliteTable(
     id: text("id").primaryKey(),
     title: text("title").notNull(),
     fileName: text("file_name").notNull(),
+    sourcePath: text("source_path"),
     storagePath: text("storage_path").notNull(),
     kind: text("kind").notNull().default("other"),
     mimeType: text("mime_type").notNull(),

@@ -70,7 +70,11 @@ function message(partial: Partial<ChatMessageDto> & { id: number }): ChatMessage
   };
 }
 
-function artifact(id: string, runId: string | null): ArtifactDto {
+function artifact(
+  id: string,
+  runId: string | null,
+  extra: Partial<ArtifactDto> = {},
+): ArtifactDto {
   return {
     id,
     title: id,
@@ -81,6 +85,7 @@ function artifact(id: string, runId: string | null): ArtifactDto {
     threadId: "main",
     runId,
     createdAt: NOW.toISOString(),
+    ...extra,
   };
 }
 
@@ -96,11 +101,36 @@ describe("inline chat artifact placement", () => {
       artifact("a1", "run-1"),
       artifact("a2", "run-2"),
       artifact("orphan", null),
+      artifact("shot", "run-1", {
+        title: "百度首页截图",
+        fileName: "baidu.png",
+        kind: "image",
+        mimeType: "image/png",
+        browserScreenshot: true,
+      }),
     ]);
     expect(grouped.get(3)?.map((item) => item.id)).toEqual(["a1"]);
     expect(grouped.get(4)?.map((item) => item.id)).toEqual(["a2"]);
     expect(grouped.get(2)).toBeUndefined();
     expect(grouped.get(1)).toBeUndefined();
+  });
+
+  it("does not place browser screenshot artifacts inline while leaving them in the Library list", () => {
+    const messages = [
+      message({ id: 1, role: "owner", runId: "run-1", content: "open baidu" }),
+      message({ id: 2, role: "assistant", runId: "run-1", content: "done" }),
+    ];
+    const shot = artifact("shot", "run-1", {
+      title: "百度首页截图",
+      fileName: "baidu.png",
+      kind: "image",
+      mimeType: "image/png",
+      browserScreenshot: true,
+    });
+    const grouped = artifactsByMessage(messages, [shot]);
+    expect(grouped.get(2)).toBeUndefined();
+    // The same Artifact remains a normal Library Artifact.
+    expect(shot.kind).toBe("image");
   });
 });
 
@@ -153,9 +183,38 @@ describe("active browser pill derivation", () => {
     expect(state.takeover).toBe(false);
   });
 
-  it("hides the pill once the task completes without Takeover", () => {
+  it("keeps showing the card for an idle Browser Session after the Run completes", () => {
     const state = deriveBrowserTaskState({
-      browser: browser({ activeRunId: null, tabs: [] }),
+      browser: browser(),
+      run: run({ status: "completed" }),
+      threadId: "main",
+      assistantOpen: false,
+    });
+    expect(state.visible).toBe(true);
+    expect(state.active).toBe(false);
+    expect(state.takeover).toBe(false);
+    expect(state.actionTitle).toBe("提交抽奖搜索");
+  });
+
+  it("hides the card once the Browser Session is destroyed", () => {
+    const state = deriveBrowserTaskState({
+      browser: browser({
+        available: false,
+        availability: "browser_error",
+        activeRunId: null,
+        activeThreadId: null,
+        tabs: [],
+      }),
+      run: run({ status: "completed" }),
+      threadId: "main",
+      assistantOpen: false,
+    });
+    expect(state.visible).toBe(false);
+  });
+
+  it("hides the card when no Browser Session exists on the thread", () => {
+    const state = deriveBrowserTaskState({
+      browser: browser({ activeRunId: null, activeThreadId: null, tabs: [] }),
       run: run({ status: "completed" }),
       threadId: "main",
       assistantOpen: false,

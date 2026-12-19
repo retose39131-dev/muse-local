@@ -89,7 +89,11 @@ describe("Sandbox Playwright headed Chromium control", () => {
   let sandboxServer: { close: (cb?: (err?: Error) => void) => void; closeAllConnections?: () => void } | null = null;
   let site: TargetSite;
 
-  async function startSandbox(profileDir: string, workspaceRoot: string) {
+  async function startSandbox(
+    profileDir: string,
+    workspaceRoot: string,
+    extraBrowserOptions: Record<string, unknown> = {},
+  ) {
     runtime = createSandboxRuntime({
       workspaceRoot,
       browserProfileDir: profileDir,
@@ -97,6 +101,7 @@ describe("Sandbox Playwright headed Chromium control", () => {
         headless: true,
         ignoreHttpsErrors: true,
         defaultTimeoutMs: 10_000,
+        ...extraBrowserOptions,
       },
     });
     const server = serve({
@@ -408,5 +413,121 @@ describe("Sandbox Playwright headed Chromium control", () => {
     expect(
       existsSync(path.join(workspaceRoot, "screenshots")),
     ).toBe(false);
+  }, 30_000);
+  it("auto-destroys an idle browser session, pauses during Takeover and allows re-navigation", async () => {
+    const workspaceRoot = path.join(temp.dir, "workspace");
+    const profileDir = path.join(temp.dir, "browser-profile");
+    await mkdir(workspaceRoot, { recursive: true });
+    const baseUrl = await startSandbox(profileDir, workspaceRoot, {
+      idleTimeoutMs: 250,
+    });
+
+    const navigated = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-idle",
+      url: `${site.url}/alpha`,
+    });
+    expect(navigated.status).toBe(200);
+
+    const locked = await rpc(baseUrl, { method: "browser.takeover.lock" });
+    expect(locked.status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const duringTakeover = await rpc(baseUrl, { method: "browser.state" });
+    expect(duringTakeover.body.result.available).toBe(true);
+    expect(duringTakeover.body.result.takeoverLocked).toBe(true);
+
+    const released = await rpc(baseUrl, { method: "browser.takeover.release" });
+    expect(released.status).toBe(200);
+
+    let destroyed = false;
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const state = await rpc(baseUrl, { method: "browser.state" });
+      if (state.body.result.available === false) {
+        destroyed = true;
+        expect(state.body.result.tabs).toEqual([]);
+        expect(state.body.result.takeoverLocked).toBe(false);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    expect(destroyed).toBe(true);
+
+    const again = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-idle",
+      url: `${site.url}/beta`,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body.result.title).toBe("Beta Tab");
+    const revived = await rpc(baseUrl, { method: "browser.state" });
+    expect(revived.body.result.available).toBe(true);
+    expect(revived.body.result.tabs.map((tab: any) => tab.runId)).toEqual([
+      "run-idle",
+    ]);
+  }, 30_000);
+
+  it("resets the idle timer on browser operations but not on state or thumbnail reads", async () => {
+    const workspaceRoot = path.join(temp.dir, "workspace");
+    const profileDir = path.join(temp.dir, "browser-profile");
+    await mkdir(workspaceRoot, { recursive: true });
+    const baseUrl = await startSandbox(profileDir, workspaceRoot, {
+      idleTimeoutMs: 400,
+    });
+
+    const start = Date.now();
+    await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-activity",
+      url: `${site.url}/alpha`,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A real browser operation resets the idle timer.
+    const read = await rpc(baseUrl, {
+      method: "browser.read",
+      runId: "run-activity",
+    });
+    expect(read.status).toBe(200);
+    const resetAt = Date.now();
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, start + 500 - Date.now())),
+    );
+    // Past the original deadline but still inside the reset window.
+    const stillAlive = await rpc(baseUrl, { method: "browser.state" });
+    expect(Date.now() - resetAt).toBeLessThan(400);
+    expect(stillAlive.body.result.available).toBe(true);
+
+    // State and thumbnail reads must not extend the session lifetime.
+    const thumbnail = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+      runId: "run-activity",
+    });
+    expect(thumbnail.status).toBe(200);
+    const stateRead = await rpc(baseUrl, { method: "browser.state" });
+    expect(stateRead.body.result.available).toBe(true);
+
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, resetAt + 550 - Date.now())),
+    );
+    const destroyedState = await rpc(baseUrl, { method: "browser.state" });
+    expect(destroyedState.body.result.available).toBe(false);
+    expect(destroyedState.body.result.tabs).toEqual([]);
+  }, 30_000);
+
+  it("disables idle destruction when the idle timeout is zero", async () => {
+    const workspaceRoot = path.join(temp.dir, "workspace");
+    const profileDir = path.join(temp.dir, "browser-profile");
+    await mkdir(workspaceRoot, { recursive: true });
+    const baseUrl = await startSandbox(profileDir, workspaceRoot, {
+      idleTimeoutMs: 0,
+    });
+    await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-forever",
+      url: `${site.url}/alpha`,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const state = await rpc(baseUrl, { method: "browser.state" });
+    expect(state.body.result.available).toBe(true);
   }, 30_000);
 });

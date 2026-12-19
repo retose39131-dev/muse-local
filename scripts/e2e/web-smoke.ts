@@ -2487,7 +2487,7 @@ async function main(): Promise<void> {
 
     await page.getByTestId("browser-task-card-open").click();
     await page.getByTestId("browser-panel").waitFor({ timeout: 20_000 });
-    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "modal");
+    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "docked");
     assert.equal(await page.getByTestId("browser-panel").count(), 1);
     await page.waitForFunction(
       () =>
@@ -2497,10 +2497,15 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 20_000 },
     );
-    assert.match(await page.getByTestId("browser-page-title").innerText(), /Target Live Page/);
-    assert.match(await page.getByTestId("browser-mode-badge").innerText(), /View only/);
+    assert.match(
+      (await page.getByTestId("browser-page-title").textContent()) ?? "",
+      /Target Live Page/,
+    );
+    assert.match(await page.getByTestId("browser-run-subtitle").innerText(), /正在工作/);
+    await page.getByTestId("browser-toggle-modal").click();
+    await page.getByTestId("browser-panel").waitFor({ timeout: 10_000 });
+    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "modal");
     await page.getByTestId("browser-panel-close").click();
-    await page.getByTestId("browser-panel").waitFor({ state: "detached" });
     await page.getByTestId("browser-panel").waitFor({ timeout: 10_000 });
     assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "docked");
 
@@ -2527,7 +2532,7 @@ async function main(): Promise<void> {
       undefined,
       { timeout: 10_000 },
     );
-    assert.match(await page.getByTestId("browser-mode-badge").innerText(), /Takeover active/);
+    assert.match(await page.getByTestId("browser-run-subtitle").innerText(), /人工接管中/);
     await page.getByTestId("browser-ime-input").waitFor();
     await page.screenshot({
       path: path.join(screenshotsDir, "live-browser-takeover.png"),
@@ -2543,18 +2548,14 @@ async function main(): Promise<void> {
       { timeout: 20_000 },
     );
     await page.waitForFunction(
-      () => !document.querySelector('[data-testid="browser-task-card"]'),
+      () => document.querySelector('[data-testid="browser-task-card"]') !== null,
       undefined,
       { timeout: 10_000 },
     );
-    await page.waitForFunction(
-      () => !document.querySelector('[data-testid="browser-panel"]'),
-      undefined,
-      { timeout: 10_000 },
-    );
+    assert.equal(await page.getByTestId("browser-panel").getAttribute("data-mode"), "docked");
     assert.ok(browserTarget.requests.includes("/page") && browserTarget.requests.includes("/slow"));
     log(
-      "Browser task card and docked Live Browser appear during the Run, card opens the modal, Takeover locks and task completion hides the task UI",
+      "Browser task card and docked Live Browser appear during the Run, card reopens the docked panel, Takeover locks and the idle session card remains until the Browser Session is destroyed",
     );
 
     // --- Ticket 14: Generic MCP Connector, tool policy matrix and stdio lifecycle ---

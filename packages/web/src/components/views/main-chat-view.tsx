@@ -57,6 +57,7 @@ interface MainChatViewProps {
   browserOpenNonce?: number;
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
+  onBrowserDockChange?: (visible: boolean) => void;
 }
 
 const SUGGESTIONS = [
@@ -479,6 +480,7 @@ export function MainChatView({
   browserOpenNonce = 0,
   pendingSend = null,
   onPendingSendConsumed,
+  onBrowserDockChange,
 }: MainChatViewProps) {
   const { t, locale } = useI18n();
   const chat = useThreadChat(threadId);
@@ -537,6 +539,13 @@ export function MainChatView({
   const browserTaskKey = browserTask.visible
     ? `${browserTask.runId ?? "none"}:${browserTask.takeover ? "takeover" : "run"}`
     : null;
+  const browserDockDismissed =
+    browserTaskKey !== null && dismissedBrowserTaskKey === browserTaskKey;
+  const showDockedBrowser =
+    browserTask.visible &&
+    isDesktopDock &&
+    !browserModalOpen &&
+    !browserDockDismissed;
   const browserThumbnail = useBrowserThumbnail(
     browserTask.runId,
     browserTask.visible && !browserTask.unavailable,
@@ -628,6 +637,11 @@ export function MainChatView({
       setBrowserModalOpen(false);
     }
   }, [browserTaskKey]);
+
+  useEffect(() => {
+    onBrowserDockChange?.(showDockedBrowser);
+    return () => onBrowserDockChange?.(false);
+  }, [onBrowserDockChange, showDockedBrowser]);
 
   const handleSuggestion = (prompt: string) => {
     setDraft(prompt);
@@ -725,21 +739,31 @@ export function MainChatView({
         : "Reconnecting…";
   const browserRun =
     activeRun ?? (browserTask.visible ? latestRun : null);
+  const browserHostSuffix = browserTask.host ? ` · ${browserTask.host}` : "";
   const browserTaskSubtitle = browserTask.unavailable
     ? t("浏览器不可用")
     : browserTask.takeover
-      ? `${t("人工接管中")}${browserTask.host ? ` · ${browserTask.host}` : ""}`
-      : browserTask.host
-        ? `${t("正在工作")} · ${browserTask.host}`
-        : browserTask.actionTitle || t("正在工作");
-  const browserDockDismissed =
-    browserTaskKey !== null && dismissedBrowserTaskKey === browserTaskKey;
-  const showDockedBrowser =
-    browserTask.visible &&
-    isDesktopDock &&
-    !browserModalOpen &&
-    !browserDockDismissed;
+      ? `${t("人工接管中")}${browserHostSuffix}`
+      : browserTask.active
+        ? `${t("正在工作")}${browserHostSuffix}`
+        : browserTask.actionTitle || t("浏览器");
+  const browserPanelSubtitle = browserTask.unavailable
+    ? t("浏览器不可用")
+    : browserTask.takeover
+      ? `${t("人工接管中")}${browserHostSuffix}`
+      : browserTask.active
+        ? `${t("正在工作")}${browserHostSuffix}`
+        : `${t("已就绪")}${browserHostSuffix}`;
   const showBrowserPanel = showDockedBrowser || browserModalOpen;
+
+  const openBrowserFromCard = () => {
+    if (isDesktopDock) {
+      setDismissedBrowserTaskKey(null);
+      setBrowserModalOpen(false);
+    } else {
+      setBrowserModalOpen(true);
+    }
+  };
 
   return (
     <div className="relative flex min-h-full bg-bg-primary">
@@ -916,7 +940,7 @@ export function MainChatView({
                 unavailable={browserTask.unavailable}
                 availability={browserTask.availability}
                 detail={browserTask.detail}
-                onOpen={() => setBrowserModalOpen(true)}
+                onOpen={openBrowserFromCard}
               />
             </div>
           ) : null}
@@ -1143,11 +1167,8 @@ export function MainChatView({
           onTakeover={chat.takeoverBrowser}
           onRelease={chat.releaseBrowser}
           onRetry={() => void chat.refreshBrowser()}
-          runTitle={
-            browserRun?.title ??
-            (browserTask.visible ? browserTask.actionTitle : null)
-          }
-          statusPhrase={browserRun?.statusPhrase ?? null}
+          runTitle={browserRun?.title ?? null}
+          subtitle={browserPanelSubtitle}
           host={browserTask.host || undefined}
           onStop={
             activeRun

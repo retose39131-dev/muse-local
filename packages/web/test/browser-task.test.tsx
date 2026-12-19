@@ -87,11 +87,25 @@ describe("browser task derivation", () => {
       threadId: "main",
     });
     expect(state.visible).toBe(true);
+    expect(state.active).toBe(true);
     expect(state.unavailable).toBe(false);
     expect(state.availability).toBe("ready");
     expect(state.host).toBe("nodeseek.com");
     expect(state.actionTitle).toBe("提交抽奖搜索");
     expect(state.runId).toBe("run-1");
+  });
+
+  it("exposes an idle session for a completed Run so the card and panel stay visible", () => {
+    const state = deriveBrowserTaskState({
+      browser: browserState(),
+      run: { ...runWithBrowserStep, status: "completed" },
+      threadId: "main",
+    });
+    expect(state.visible).toBe(true);
+    expect(state.active).toBe(false);
+    expect(state.takeover).toBe(false);
+    expect(state.actionTitle).toBe("提交抽奖搜索");
+    expect(state.host).toBe("nodeseek.com");
   });
 
   it("shows an unavailable task when an active run has browser steps", () => {

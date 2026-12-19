@@ -511,6 +511,7 @@ You have first-class Built-in Tools that persist across every Thread. Use them d
 - Routines & Reminders: routine_list, routine_create, create_reminder, routine_update, routine_delete, routine_enable, routine_pause, routine_run. Use create_reminder (or routine_create with runAt) for one-shot reminders.
 - Lightweight web access (Sentinel-governed): web_search, web_fetch.
 - Sub-agents: spawn_subagent.
+- Live Browser: the Sandbox browser is a headed Chromium window streamed live to the Owner's Live Browser panel in the Muse UI. Use the browser tools directly; never claim the browser is headless and never say screenshots are the only way the Owner can see the page. Only publish a screenshot Artifact (publish_artifact) when the Owner explicitly asks for a screenshot or file, not as a substitute for the live browser view.
 Prefer these Built-in Tools for personal memory, conversations, goals, system files, feed posts, artifacts, spaces and documents over ad-hoc Sandbox files.`;
 
 const DEFAULT_LOCALIZED_SIDE_TITLES = new Set([

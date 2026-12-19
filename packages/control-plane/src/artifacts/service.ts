@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import {
   MAX_ARTIFACT_FILE_NAME_LENGTH,
   MAX_ARTIFACT_TITLE_LENGTH,
@@ -12,7 +12,7 @@ import {
   type ArtifactKind,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { artifacts } from "../db/schema.js";
+import { artifacts, runSteps } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
@@ -62,7 +62,54 @@ function isEditableArtifactMime(mimeType: string): boolean {
   );
 }
 
-function toDto(row: ArtifactRow): ArtifactDto {
+interface BrowserScreenshotPaths {
+  exact: Set<string>;
+  names: Set<string>;
+}
+
+function normalizeBrowserPath(raw: string): string {
+  return path.posix.normalize(raw.trim().replace(/\\/g, "/"));
+}
+
+function screenshotPathFromStepOutput(output: string | null): string | null {
+  if (!output) return null;
+  try {
+    const parsed = JSON.parse(output) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const candidate = (parsed as { path?: unknown }).path;
+    if (typeof candidate !== "string" || !candidate.trim()) return null;
+    const normalized = normalizeBrowserPath(candidate);
+    if (!normalized || normalized === ".") return null;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
+function pathBaseNameLower(value: string): string {
+  return path.posix.basename(value.replace(/\\/g, "/")).toLowerCase();
+}
+
+function isBrowserScreenshotArtifact(
+  row: ArtifactRow,
+  paths: Map<string, BrowserScreenshotPaths>,
+): boolean {
+  if (!row.runId) return false;
+  const bucket = paths.get(row.runId);
+  if (!bucket) return false;
+  if (row.sourcePath) {
+    return bucket.exact.has(normalizeBrowserPath(row.sourcePath));
+  }
+  // Historical rows predate source_path; fall back to the published fileName.
+  return bucket.names.has(pathBaseNameLower(row.fileName));
+}
+
+function toDto(
+  row: ArtifactRow,
+  screenshotPaths: Map<string, BrowserScreenshotPaths>,
+): ArtifactDto {
   const kind = isArtifactKind(row.kind)
     ? row.kind
     : artifactKindForFileName(row.fileName, row.mimeType);
@@ -76,6 +123,7 @@ function toDto(row: ArtifactRow): ArtifactDto {
     threadId: row.threadId,
     runId: row.runId,
     createdAt: new Date(row.createdAt).toISOString(),
+    browserScreenshot: isBrowserScreenshotArtifact(row, screenshotPaths),
   };
 }
 
@@ -146,6 +194,36 @@ export class ArtifactService {
     return this.clock().getTime();
   }
 
+  private loadBrowserScreenshotPaths(
+    runIds: Iterable<string | null>,
+  ): Map<string, BrowserScreenshotPaths> {
+    const ids = [...new Set([...runIds].filter((id): id is string => Boolean(id)))];
+    const map = new Map<string, BrowserScreenshotPaths>();
+    if (ids.length === 0) return map;
+    const rows = this.db
+      .select({
+        runId: runSteps.runId,
+        toolName: runSteps.toolName,
+        output: runSteps.output,
+      })
+      .from(runSteps)
+      .where(inArray(runSteps.runId, ids))
+      .all();
+    for (const row of rows) {
+      if (row.toolName !== "browser_screenshot") continue;
+      const screenshotPath = screenshotPathFromStepOutput(row.output);
+      if (!screenshotPath) continue;
+      let bucket = map.get(row.runId);
+      if (!bucket) {
+        bucket = { exact: new Set<string>(), names: new Set<string>() };
+        map.set(row.runId, bucket);
+      }
+      bucket.exact.add(screenshotPath);
+      bucket.names.add(pathBaseNameLower(screenshotPath));
+    }
+    return map;
+  }
+
   private getRow(artifactId: string): ArtifactRow {
     const row = this.db
       .select()
@@ -189,6 +267,7 @@ export class ArtifactService {
           id,
           title,
           fileName,
+          sourcePath,
           storagePath: id,
           kind,
           mimeType,
@@ -208,7 +287,7 @@ export class ArtifactService {
       throw error;
     }
 
-    const dto = toDto(row);
+    const dto = toDto(row, this.loadBrowserScreenshotPaths([row.runId]));
     this.realtime?.broadcast({
       type: "artifact.published",
       threadId: dto.threadId,
@@ -231,8 +310,11 @@ export class ArtifactService {
           .orderBy(desc(artifacts.createdAt), asc(artifacts.id))
           .all();
     const needle = filter.q?.trim().toLowerCase() ?? "";
+    const screenshotPaths = this.loadBrowserScreenshotPaths(
+      rows.map((row) => row.runId),
+    );
     return rows
-      .map(toDto)
+      .map((row) => toDto(row, screenshotPaths))
       .filter((artifact) => {
         if (filter.kind && artifact.kind !== filter.kind) return false;
         if (!needle) return true;
@@ -244,7 +326,8 @@ export class ArtifactService {
   }
 
   get(artifactId: string): ArtifactDto {
-    return toDto(this.getRow(artifactId));
+    const row = this.getRow(artifactId);
+    return toDto(row, this.loadBrowserScreenshotPaths([row.runId]));
   }
 
   async readContent(
@@ -257,7 +340,7 @@ export class ArtifactService {
         signal: options.signal,
       });
       return {
-        artifact: toDto(row),
+        artifact: toDto(row, this.loadBrowserScreenshotPaths([row.runId])),
         bytes: Buffer.from(result.contentBase64, "base64"),
       };
     } catch (error) {
@@ -327,7 +410,10 @@ export class ArtifactService {
       .where(eq(artifacts.id, row.id))
       .returning()
       .get();
-    const dto = toDto(updated ?? row);
+    const dto = toDto(
+      updated ?? row,
+      this.loadBrowserScreenshotPaths([row.runId]),
+    );
     this.realtime?.broadcast({
       type: "artifact.updated",
       threadId: dto.threadId,

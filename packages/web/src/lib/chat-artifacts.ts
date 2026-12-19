@@ -16,6 +16,7 @@ export function artifactsByMessage(
   const grouped = new Map<number, ArtifactDto[]>();
   for (const artifact of artifacts) {
     if (!artifact.runId) continue;
+    if (artifact.browserScreenshot) continue;
     const messageId = lastAssistantForRun.get(artifact.runId);
     if (messageId === undefined) continue;
     const bucket = grouped.get(messageId);

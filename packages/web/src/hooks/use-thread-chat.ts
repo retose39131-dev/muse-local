@@ -13,6 +13,7 @@ import {
   type RunStepDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
+import { browserIsAvailable } from "../lib/browser-activity";
 import { errorMessage } from "../lib/errors";
 
 export type ConnectionState = "connecting" | "online" | "reconnecting";
@@ -199,6 +200,15 @@ export function useThreadChat(threadId: string): ThreadChatController {
       // Browser state is optional; ignore unavailable Sandbox responses here.
     }
   }, [threadId]);
+
+  const browserAlive = browserIsAvailable(browser);
+  useEffect(() => {
+    if (!browserAlive) return;
+    const timer = window.setInterval(() => {
+      void refreshBrowser();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [browserAlive, refreshBrowser]);
 
   const refresh = useCallback(async () => {
     try {

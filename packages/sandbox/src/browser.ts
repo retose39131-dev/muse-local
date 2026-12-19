@@ -7,6 +7,7 @@ import {
   type Page,
 } from "playwright-core";
 import {
+  SANDBOX_DEFAULT_BROWSER_IDLE_TIMEOUT_MS,
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
   type SandboxBrowserClearCookiesResult,
   type SandboxBrowserCloseTabResult,
@@ -44,6 +45,8 @@ export interface SandboxBrowserOptions {
   defaultTimeoutMs?: number;
   viewportWidth?: number;
   viewportHeight?: number;
+  /** Idle timeout before the Browser Session self-destructs; 0 disables it. */
+  idleTimeoutMs?: number;
 }
 
 const CHROMIUM_CANDIDATES = [
@@ -94,6 +97,12 @@ function parsePositiveInt(raw: string | undefined): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
+function parseNonNegativeInt(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
 function proxyFromEnvironment(): string | null {
   const raw =
     process.env.HTTPS_PROXY ??
@@ -130,6 +139,9 @@ export function defaultBrowserOptions(
     ),
     viewportWidth: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_WIDTH),
     viewportHeight: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_HEIGHT),
+    idleTimeoutMs: parseNonNegativeInt(
+      process.env.MUSE_SANDBOX_BROWSER_IDLE_TIMEOUT_MS,
+    ),
   };
 }
 
@@ -171,6 +183,8 @@ export class SandboxBrowser {
   private queue: Promise<void> = Promise.resolve();
   private starting: Promise<void> | null = null;
   private closing = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleGeneration = 0;
 
   constructor(options: SandboxBrowserOptions) {
     this.options = options;
@@ -196,6 +210,56 @@ export class SandboxBrowser {
     } finally {
       release();
     }
+  }
+
+  private idleTimeoutValue(): number {
+    return this.options.idleTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_IDLE_TIMEOUT_MS;
+  }
+
+  private clearIdleTimer(): void {
+    this.idleGeneration += 1;
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  private scheduleIdleTimer(): void {
+    this.clearIdleTimer();
+    const timeoutMs = this.idleTimeoutValue();
+    if (timeoutMs <= 0) return;
+    if (!this.context || this.takeoverLocked || this.closing) return;
+    const generation = this.idleGeneration;
+    const timer = setTimeout(() => {
+      if (generation !== this.idleGeneration) return;
+      this.idleTimer = null;
+      void this.destroyIdleSession(generation);
+    }, timeoutMs);
+    (timer as { unref?: () => void }).unref?.();
+    this.idleTimer = timer;
+  }
+
+  /**
+   * Runs a real browser operation while keeping the idle timer paused until
+   * the operation settles. Read-only state and thumbnail probes deliberately
+   * bypass this so UI polling never keeps a session alive.
+   */
+  private async runActivity<T>(operation: () => Promise<T>): Promise<T> {
+    this.clearIdleTimer();
+    try {
+      return await this.withLock(operation);
+    } finally {
+      this.scheduleIdleTimer();
+    }
+  }
+
+  private async destroyIdleSession(generation: number): Promise<void> {
+    await this.withLock(async () => {
+      if (generation !== this.idleGeneration) return;
+      if (this.takeoverLocked) return;
+      this.clearIdleTimer();
+      await this.closeContext();
+    });
   }
 
   private assertAgentAccess(): void {
@@ -255,6 +319,8 @@ export class SandboxBrowser {
           this.pages.clear();
           this.lastTitles.clear();
           this.lastActiveRunId = null;
+          this.takeoverLocked = false;
+          this.clearIdleTimer();
         }
       });
       for (const existing of context.pages()) {
@@ -340,7 +406,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const response = await page.goto(input.url, {
@@ -353,7 +419,7 @@ export class SandboxBrowser {
 
   async read(runId: string): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(runId);
       return this.snapshot(runId, page);
@@ -366,7 +432,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
@@ -388,7 +454,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
@@ -410,7 +476,7 @@ export class SandboxBrowser {
     path?: string;
   }): Promise<SandboxBrowserScreenshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const relative = sanitizeScreenshotPath(input.path, input.runId);
@@ -448,7 +514,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
@@ -467,7 +533,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       await page.goBack({
@@ -484,7 +550,7 @@ export class SandboxBrowser {
     targetRunId?: string;
   }): Promise<SandboxBrowserTabsResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const target = input.targetRunId ?? input.runId;
       if (input.action === "switch") {
@@ -546,7 +612,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
@@ -567,7 +633,7 @@ export class SandboxBrowser {
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
@@ -619,7 +685,8 @@ export class SandboxBrowser {
   }
 
   async clearCookies(): Promise<SandboxBrowserClearCookiesResult> {
-    return this.withLock(async () => {
+    this.clearIdleTimer();
+    return this.runActivity(async () => {
       const context = this.context;
       this.context = null;
       this.pages.clear();
@@ -641,7 +708,7 @@ export class SandboxBrowser {
   }
 
   async closeTab(runId: string): Promise<SandboxBrowserCloseTabResult> {
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       const page = this.pages.get(runId);
       if (!page) return { runId, closed: false };
       this.pages.delete(runId);
@@ -709,11 +776,12 @@ export class SandboxBrowser {
         409,
       );
     }
+    this.clearIdleTimer();
     return { locked: true, state: this.buildState() };
   }
 
   async releaseTakeover(): Promise<SandboxBrowserTakeoverReleaseResult> {
-    return this.withLock(async () => {
+    return this.runActivity(async () => {
       if (!this.context) {
         this.takeoverLocked = false;
         return {
@@ -744,6 +812,7 @@ export class SandboxBrowser {
    * reset that clears the browser profile directory.
    */
   async closeContext(): Promise<void> {
+    this.clearIdleTimer();
     const context = this.context;
     this.context = null;
     this.pages.clear();

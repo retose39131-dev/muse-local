@@ -1387,4 +1387,8 @@ export const zhExtra: Record<string, string> = {
   "Sandbox is not running or unreachable.": "沙箱未启动或无法连接。",
   "This Sandbox does not support the browser.": "当前沙箱不支持浏览器。",
   "The browser is unavailable right now.": "浏览器当前不可用。",
+  "已就绪": "已就绪",
+  "控制浏览器": "控制浏览器",
+  "交还 Muse": "交还 Muse",
+
 };

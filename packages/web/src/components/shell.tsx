@@ -162,6 +162,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const [pendingGoal, setPendingGoal] = useState<string | null>(null);
   const [pendingMemoryOpen, setPendingMemoryOpen] = useState(false);
   const [browserOpenNonce, setBrowserOpenNonce] = useState(0);
+  const [browserDockVisible, setBrowserDockVisible] = useState(false);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const threads = useThreads();
@@ -439,6 +440,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
 
   const handlePendingSendConsumed = useCallback(() => {
     setPendingSend(null);
+  }, []);
+
+  const handleBrowserDockChange = useCallback((visible: boolean) => {
+    setBrowserDockVisible(visible);
   }, []);
 
   const focusComposer = useCallback(() => {
@@ -892,6 +897,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
                 pendingSend && pendingSend.threadId === activeThreadId ? pendingSend : null
               }
               onPendingSendConsumed={handlePendingSendConsumed}
+              onBrowserDockChange={handleBrowserDockChange}
             />
           ) : activeView === "library" ? (
             <LibraryView
@@ -924,6 +930,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               browserOpenNonce={browserOpenNonce}
               pendingSend={null}
               onPendingSendConsumed={() => undefined}
+              onBrowserDockChange={handleBrowserDockChange}
             />
           )}
         </main>
@@ -997,6 +1004,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
 
       <AssistantDrawer
         open={assistantOpen}
+        overlay={browserDockVisible}
         onClose={() => setAssistantOpen(false)}
         onOpenThread={(threadId) => {
           setActiveThreadId(threadId);

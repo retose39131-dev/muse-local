@@ -52,6 +52,7 @@ import { Input } from "./ui/input";
 interface AssistantDrawerProps {
   open: boolean;
   onClose: () => void;
+  overlay?: boolean;
   onOpenThread?: (threadId: string) => void;
   onOpenSettings?: (
     tab?:
@@ -127,6 +128,7 @@ function ActivityGroupHeader({
 export function AssistantDrawer({
   open,
   onClose,
+  overlay = false,
   onOpenThread,
   onOpenSettings,
   onOpenSystemFile,
@@ -395,6 +397,7 @@ export function AssistantDrawer({
         activeTab={tab}
         onTabChange={(next) => setTab(next as 0 | 1 | 2 | 3)}
         closeLabel={t("Close assistant panel")}
+        overlay={overlay}
       >
         {drawerError ? (
           <AlertBanner tone="error" className="mb-3">
