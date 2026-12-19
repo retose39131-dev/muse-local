@@ -61,6 +61,7 @@ import {
   sandboxFileWriteRequestSchema,
   sandboxResetRequestSchema,
   sendMessageRequestSchema,
+  threadCommandRequestSchema,
   normalizeMimeType,
   SERVICE_NAMES,
   setupRequestSchema,
@@ -148,6 +149,7 @@ import {
   type SandboxResetResponse,
   type SelectMessageOptionResponse,
   type SendMessageResponse,
+  type ThreadCommandResponse,
   type SessionResponse,
   type StandInTokenListResponse,
   type StandInTokenResponse,
@@ -1883,6 +1885,16 @@ export function createControlPlane(
       parsed.data.replyToMessageId ?? null,
     );
     return c.json(body, 201);
+  });
+
+  app.post("/api/threads/:threadId/commands", async (c) => {
+    const parsed = await readValidatedBody(c, threadCommandRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: ThreadCommandResponse = await chat.executeThreadCommand(
+      c.req.param("threadId"),
+      parsed.data,
+    );
+    return c.json(body, 200);
   });
 
   app.post("/api/threads/:threadId/read", (c) => {

@@ -1,4 +1,14 @@
-import { and, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   DEFAULT_BUDGET_SETTINGS,
   USAGE_ROLES,
@@ -21,6 +31,8 @@ import {
   budgetSettings,
   runBudgetOverrides,
   runSteps,
+  runSubagents,
+  runs,
   threads,
   usageRecords,
 } from "../db/schema.js";
@@ -68,6 +80,23 @@ export interface BudgetRunEvaluation {
   exceeded: boolean;
   kind: BudgetExceededKind | null;
   message: string | null;
+}
+
+/**
+ * Fallback context window used by `/status` because the provider model catalog
+ * does not carry per-model context-window metadata. Context usage itself is
+ * read from the latest completed model step's input token count.
+ */
+export const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
+
+export interface ThreadTokenStatus {
+  totalTokens: number;
+  sessionTokens: number;
+  subagentTokens: number;
+  contextUsed: number;
+  contextWindow: number;
+  contextPercent: number;
+  contextAvailable: number;
 }
 
 interface MicrosTotals {
@@ -562,6 +591,73 @@ export class UsageService {
       );
     }
     return this.getBudgetSettings();
+  }
+
+  getThreadTokenStatus(threadId: string): ThreadTokenStatus {
+    const total = normalizeTotals(
+      this.db
+        .select({
+          inputTokens: sumInput,
+          outputTokens: sumOutput,
+          costMicros: sumCost,
+          calls: sumCalls,
+        })
+        .from(usageRecords)
+        .get(),
+    );
+    const session = normalizeTotals(
+      this.db
+        .select({
+          inputTokens: sumInput,
+          outputTokens: sumOutput,
+          costMicros: sumCost,
+          calls: sumCalls,
+        })
+        .from(usageRecords)
+        .where(eq(usageRecords.threadId, threadId))
+        .get(),
+    );
+    const subagentRow = this.db
+      .select({
+        inputTokens: sql<number>`coalesce(sum(${runSubagents.inputTokens}), 0)`,
+        outputTokens: sql<number>`coalesce(sum(${runSubagents.outputTokens}), 0)`,
+      })
+      .from(runSubagents)
+      .innerJoin(runs, eq(runSubagents.runId, runs.id))
+      .where(eq(runs.threadId, threadId))
+      .get();
+    const latestStep = this.db
+      .select({ inputTokens: runSteps.inputTokens })
+      .from(runSteps)
+      .innerJoin(runs, eq(runSteps.runId, runs.id))
+      .where(
+        and(
+          eq(runs.threadId, threadId),
+          eq(runSteps.kind, "model"),
+          isNull(runSteps.subagentIndex),
+          isNotNull(runSteps.inputTokens),
+        ),
+      )
+      .orderBy(desc(runSteps.id))
+      .limit(1)
+      .get();
+    const contextWindow = DEFAULT_CONTEXT_WINDOW_TOKENS;
+    const contextUsed = Math.max(0, Number(latestStep?.inputTokens ?? 0));
+    const contextPercent =
+      contextWindow > 0
+        ? Math.min(100, (contextUsed / contextWindow) * 100)
+        : 100;
+    return {
+      totalTokens: total.inputTokens + total.outputTokens,
+      sessionTokens: session.inputTokens + session.outputTokens,
+      subagentTokens:
+        Number(subagentRow?.inputTokens ?? 0) +
+        Number(subagentRow?.outputTokens ?? 0),
+      contextUsed,
+      contextWindow,
+      contextPercent,
+      contextAvailable: Math.max(0, contextWindow - contextUsed),
+    };
   }
 
   getOverview(now: Date = this.clock()): UsageOverviewResponse {

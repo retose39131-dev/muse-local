@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -53,6 +53,7 @@ interface AssistantDrawerProps {
   open: boolean;
   onClose: () => void;
   overlay?: boolean;
+  tabRequest?: { tab: 0 | 1 | 2 | 3; nonce: number } | null;
   onOpenThread?: (threadId: string) => void;
   onOpenSettings?: (
     tab?:
@@ -129,6 +130,7 @@ export function AssistantDrawer({
   open,
   onClose,
   overlay = false,
+  tabRequest = null,
   onOpenThread,
   onOpenSettings,
   onOpenSystemFile,
@@ -176,6 +178,10 @@ export function AssistantDrawer({
     requestRoutineEdit,
   } = useAssistantDrawer({ open, onStatusChange, onOpenSettings });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
+  useEffect(() => {
+    if (!tabRequest) return;
+    setTab(tabRequest.tab);
+  }, [tabRequest?.nonce, tabRequest?.tab, setTab]);
   const [collapsedActivityDates, setCollapsedActivityDates] = useState<
     Record<string, boolean>
   >({});

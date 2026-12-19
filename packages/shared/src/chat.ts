@@ -312,3 +312,30 @@ export interface MessageResponse {
 export interface MessageReactionResponse {
   message: ChatMessageDto;
 }
+
+export const THREAD_SESSION_COMMANDS = [
+  "/status",
+  "/compact",
+  "/clear",
+] as const;
+
+export type ThreadSessionCommand = (typeof THREAD_SESSION_COMMANDS)[number];
+
+export const threadCommandRequestSchema = z.object({
+  command: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      if (!trimmed) return trimmed;
+      return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    },
+    z.enum(THREAD_SESSION_COMMANDS),
+  ),
+  usageDisplay: z.boolean().optional(),
+});
+
+export type ThreadCommandRequest = z.infer<typeof threadCommandRequestSchema>;
+
+export interface ThreadCommandResponse {
+  messages: ChatMessageDto[];
+}

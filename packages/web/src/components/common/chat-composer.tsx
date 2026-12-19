@@ -4,6 +4,15 @@ import { cn } from "../../lib/utils";
 import { useAutogrowTextarea } from "../../hooks/use-autogrow-textarea";
 import { Spinner } from "../ui/spinner";
 
+export interface SlashMenuBinding {
+  open: boolean;
+  itemCount: number;
+  activeIndex: number;
+  onActiveIndexChange: (index: number) => void;
+  onSelect: (index: number) => void;
+  onDismiss: () => void;
+}
+
 export interface ChatComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -34,6 +43,8 @@ export interface ChatComposerProps {
   onDrop?: (event: React.DragEvent<HTMLFormElement>) => void;
   quote?: { label: string; dismissLabel: string; onDismiss: () => void } | null;
   topSlot?: ReactNode;
+  menuOverlay?: ReactNode;
+  slashMenu?: SlashMenuBinding;
   footer?: ReactNode;
   className?: string;
 }
@@ -73,6 +84,8 @@ export function ChatComposer({
   onDrop,
   quote,
   topSlot,
+  menuOverlay,
+  slashMenu,
   footer,
   className,
 }: ChatComposerProps) {
@@ -103,12 +116,13 @@ export function ChatComposer({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
-        "rounded-[32px] bg-fill-blur-thick p-3 shadow-elevation-1 backdrop-blur-[36px] transition-colors duration-150 focus-within:shadow-elevation-2",
+        "relative rounded-[32px] bg-fill-blur-thick p-3 shadow-elevation-1 backdrop-blur-[36px] transition-colors duration-150 focus-within:shadow-elevation-2",
         dragging &&
           "bg-fill-primary ring-4 ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]",
         className,
       )}
     >
+      {menuOverlay}
       {topSlot}
       {quote ? (
         <div
@@ -156,6 +170,38 @@ export function ChatComposer({
               composingRef.current ||
               event.nativeEvent.isComposing ||
               event.keyCode === 229;
+            if (
+              !composing &&
+              slashMenu?.open &&
+              slashMenu.itemCount > 0
+            ) {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                slashMenu.onActiveIndexChange(
+                  (slashMenu.activeIndex + 1) % slashMenu.itemCount,
+                );
+                return;
+              }
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                slashMenu.onActiveIndexChange(
+                  (slashMenu.activeIndex - 1 + slashMenu.itemCount) %
+                    slashMenu.itemCount,
+                );
+                return;
+              }
+              if (event.key === "Enter" || event.key === "Tab") {
+                event.preventDefault();
+                slashMenu.onSelect(slashMenu.activeIndex);
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                slashMenu.onDismiss();
+                return;
+              }
+            }
             if (event.key === "Enter" && !event.shiftKey && !composing) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
