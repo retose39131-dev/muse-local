@@ -1,11 +1,12 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import type {
-  ApprovalHistoryFilter,
-  ApprovalStatus,
-  AuditLogEntryDto,
-  AuditLogListResponse,
-  PolicyDto,
-  PolicyEffect,
+import {
+  formatSentinelReason,
+  type ApprovalHistoryFilter,
+  type ApprovalStatus,
+  type AuditLogEntryDto,
+  type AuditLogListResponse,
+  type PolicyDto,
+  type PolicyEffect,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelApprovals } from "../db/schema.js";
@@ -110,7 +111,11 @@ export class SentinelService {
         source: "default",
         policyId: null,
         policyName: null,
-        reason: `Task-scoped approval for Run ${options.runId}`,
+        reason: formatSentinelReason("task_scoped_approval", {
+          runId: options.runId,
+        }),
+        reasonCode: "task_scoped_approval",
+        reasonParams: { runId: options.runId },
       };
     }
     return decision;

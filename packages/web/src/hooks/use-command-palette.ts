@@ -36,8 +36,14 @@ export interface CommandPaletteOptions {
   onOpenMemory: () => void;
 }
 
+const LEGACY_MAIN_CHAT_TITLE = "Main Chat";
+
 function threadTitle(thread: ThreadDto, t: (key: string) => string): string {
-  return thread.title?.trim() || (thread.kind === "main" ? t("Main Chat") : t("New side chat"));
+  const title = thread.title?.trim();
+  if (thread.kind === "main" || title === LEGACY_MAIN_CHAT_TITLE) {
+    return t("Main Chat");
+  }
+  return title || t("New side chat");
 }
 
 export function useCommandPalette({

@@ -4,6 +4,10 @@ import {
   ACTIVE_RUN_STATUSES,
   ACTIVITY_RUN_STATUSES,
   isActiveRunStatus,
+  formatSentinelReason,
+  isConciseActivityTitle,
+  normalizeActivitySummaryText,
+  normalizeActivityTitleText,
   DEFAULT_SIDE_THREAD_TITLE,
   MAIN_THREAD_ID,
   MAX_THREAD_TITLE_LENGTH,
@@ -74,8 +78,6 @@ import {
   threads,
 } from "../db/schema.js";
 import {
-  MAX_ACTIVITY_SUMMARY_LENGTH,
-  MAX_ACTIVITY_TITLE_LENGTH,
   deriveActivitySummary,
   deriveModelStatusPhrase,
   deriveRunTitle,
@@ -83,11 +85,11 @@ import {
   deriveToolStatusPhrase,
   extractPublishedArtifactId,
   parseBrowserSnapshot,
+  parseGeneratedActivitySummary,
   parsePresentedOptions,
   resolveStepIconKind,
   serializePresentedOptions,
   summarizeRunText,
-  truncateChars,
 } from "./presentation.js";
 import { AppError } from "../errors.js";
 import {
@@ -557,135 +559,6 @@ function sanitizeGeneratedSideTitle(raw: string): string | null {
   if (chars.length < 4 || chars.length > 12) return null;
   if (!/[\u4e00-\u9fff]/.test(text)) return null;
   return chars.join("");
-}
-
-function normalizeComparable(value: string): string {
-  return value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
-}
-
-function cleanGeneratedActivityTitle(
-  raw: string,
-  ownerContent: string,
-): string | null {
-  let text = raw.trim();
-  if (!text) return null;
-  text = text
-    .replace(/^(?:标题|title)\s*[:：]\s*/i, "")
-    .replace(/^["'“”‘’`《》「」『』]+|["'“”‘’`《》「」『』]+$/g, "")
-    .replace(/^[-*#>\d.\s]+/, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
-  text = text.replace(/[。.!！?？,，;；:：]+$/g, "").trim();
-  if (!text) return null;
-  if (!/[\u4e00-\u9fff]/.test(text)) return null;
-  if (
-    ownerContent.trim().length > 0 &&
-    normalizeComparable(text) === normalizeComparable(ownerContent)
-  ) {
-    return null;
-  }
-  return truncateChars(text, MAX_ACTIVITY_TITLE_LENGTH);
-}
-
-function cleanGeneratedActivitySummary(
-  raw: string,
-  ownerContent: string,
-): string | null {
-  let text = raw.trim();
-  if (!text) return null;
-  text = text
-    .replace(/^(?:摘要|summary|活动摘要|结果摘要)\s*[:：]\s*/i, "")
-    .replace(/```[a-zA-Z0-9_-]*/g, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
-  text = text.replace(/^["'“”‘’`「」『』]+|["'“”‘’`「」『』]+$/g, "").trim();
-  text = text.replace(/^[-*+#>\s]+/, "").trim();
-  if (!text) return null;
-  if (!/[\u4e00-\u9fff]/.test(text)) return null;
-  if (
-    ownerContent.trim().length > 0 &&
-    normalizeComparable(text) === normalizeComparable(ownerContent)
-  ) {
-    return null;
-  }
-  return truncateChars(text, MAX_ACTIVITY_SUMMARY_LENGTH);
-}
-
-function parseGeneratedActivitySummary(
-  raw: string,
-  options: { ownerContent: string; fallbackTitle: string },
-): { title: string | null; summary: string | null } | null {
-  let text = raw.trim();
-  if (!text) return null;
-  const fenced = text.match(/```(?:json|\w+)?\s*([\s\S]*?)```/i);
-  if (fenced?.[1]) text = fenced[1].trim();
-  let titleRaw: string | null = null;
-  let summaryRaw: string | null = null;
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try {
-      const parsed = JSON.parse(text.slice(start, end + 1)) as Record<
-        string,
-        unknown
-      >;
-      if (typeof parsed.title === "string") titleRaw = parsed.title;
-      else if (typeof parsed.activityTitle === "string") {
-        titleRaw = parsed.activityTitle;
-      }
-      if (typeof parsed.summary === "string") summaryRaw = parsed.summary;
-      else if (typeof parsed.activitySummary === "string") {
-        summaryRaw = parsed.activitySummary;
-      }
-    } catch {
-      // Fall through to line-based extraction below.
-    }
-  }
-  if (titleRaw === null && summaryRaw === null) {
-    const lines = text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
-    for (const line of lines) {
-      const titleMatch = /^(?:标题|title)\s*[:：]\s*(.+)$/i.exec(line);
-      if (titleMatch?.[1]) {
-        titleRaw = titleMatch[1];
-        continue;
-      }
-      const summaryMatch = /^(?:摘要|summary|结果|成果)\s*[:：]\s*(.+)$/i.exec(
-        line,
-      );
-      if (summaryMatch?.[1]) {
-        summaryRaw = summaryMatch[1];
-      }
-    }
-    if (titleRaw === null && summaryRaw === null) {
-      if (lines.length >= 2) {
-        titleRaw = lines[0] ?? null;
-        summaryRaw = lines.slice(1).join(" ");
-      } else if (lines.length === 1) {
-        titleRaw = lines[0] ?? null;
-      }
-    }
-  }
-  const title = titleRaw
-    ? cleanGeneratedActivityTitle(titleRaw, options.ownerContent)
-    : null;
-  const summary = summaryRaw
-    ? cleanGeneratedActivitySummary(summaryRaw, options.ownerContent)
-    : null;
-  if (title === null && summary === null) return null;
-  if (
-    title !== null &&
-    title === options.fallbackTitle &&
-    summary === null
-  ) {
-    return null;
-  }
-  return { title, summary };
 }
 
 function approvalToAction(approval: ApprovalDto): SentinelAction {
@@ -1689,17 +1562,68 @@ export class ChatOrchestrator {
     return this.toRunDto(row);
   }
 
-  private runTitleForRow(row: RunRow): string {
-    if (row.title && row.title.trim().length > 0) return row.title;
-    if (row.triggerMessageId !== null) {
-      const trigger = this.db
+  private triggerContentForRow(row: RunRow): string {
+    if (row.triggerMessageId === null) return "";
+    return (
+      this.db
         .select({ content: messages.content })
         .from(messages)
         .where(eq(messages.id, row.triggerMessageId))
-        .get();
-      if (trigger?.content) return deriveRunTitle(trigger.content);
-    }
+        .get()?.content ?? ""
+    );
+  }
+
+  private isLegacyRawActivitySummary(
+    summary: string,
+    ownerContent: string,
+  ): boolean {
+    if (!ownerContent) return false;
+    const owner = ownerContent
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLocaleLowerCase();
+    const candidate = summary
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/(?:…|\.\.\.)$/u, "")
+      .toLocaleLowerCase();
+    if (candidate.length < 20) return false;
+    return owner.startsWith(candidate) || candidate.startsWith(owner);
+  }
+
+  private runTitleForRow(row: RunRow): string {
+    const stored = row.title?.trim() ?? "";
+    if (isConciseActivityTitle(stored)) return stored;
+    const triggerContent = this.triggerContentForRow(row);
+    if (triggerContent) return deriveRunTitle(triggerContent);
+    if (stored) return normalizeActivityTitleText(stored);
     return "New activity";
+  }
+
+  private activitySummaryForRow(row: RunRow, title: string): string | null {
+    const stored = normalizeActivitySummaryText(row.activitySummary);
+    let ownerContent: string | null = null;
+    if (stored) {
+      if (Array.from(stored).length < 20) return stored;
+      ownerContent = this.triggerContentForRow(row);
+      if (!this.isLegacyRawActivitySummary(stored, ownerContent)) return stored;
+    }
+    ownerContent ??= this.triggerContentForRow(row);
+    const outcome = this.runSummaryForRow(row);
+    if (outcome) {
+      return normalizeActivitySummaryText(
+        deriveActivitySummary({
+          assistantContent: outcome,
+          title,
+          ownerContent,
+        }),
+      );
+    }
+    return row.status === "completed"
+      ? normalizeActivitySummaryText(
+          deriveActivitySummary({ title, ownerContent }),
+        )
+      : null;
   }
 
   private runSummaryForRow(row: RunRow): string | null {
@@ -1744,11 +1668,12 @@ export class ChatOrchestrator {
   }
 
   private toRunDto(row: RunRow): RunDto {
+    const title = this.runTitleForRow(row);
     return {
       id: row.id,
       threadId: row.threadId,
-      title: this.runTitleForRow(row),
-      activitySummary: row.activitySummary ?? null,
+      title,
+      activitySummary: this.activitySummaryForRow(row, title),
       statusPhrase: row.statusPhrase ?? null,
       summary: this.runSummaryForRow(row),
       status: row.status as RunStatus,
@@ -3386,7 +3311,15 @@ export class ChatOrchestrator {
         source: "rule",
         policyId: approval.policyId,
         policyName: policy?.name ?? "Revoked Policy",
-        reason: `Owner revoked persistent allow Policy ${approval.policyId} created by Approval ${approval.id}`,
+        reason: formatSentinelReason("owner_revoked_policy", {
+          policyId: approval.policyId,
+          approvalId: approval.id,
+        }),
+        reasonCode: "owner_revoked_policy",
+        reasonParams: {
+          policyId: approval.policyId,
+          approvalId: approval.id,
+        },
       },
       {
         threadId: approval.threadId,
@@ -3697,12 +3630,13 @@ export class ChatOrchestrator {
     threadTitle: string | null = null,
   ): ActivityDto {
     const createdAt = new Date(row.createdAt);
+    const title = this.runTitleForRow(row);
     return {
       runId: row.id,
       threadId: row.threadId,
       threadTitle,
-      title: this.runTitleForRow(row),
-      activitySummary: row.activitySummary ?? null,
+      title,
+      activitySummary: this.activitySummaryForRow(row, title),
       statusPhrase: row.statusPhrase ?? null,
       summary: this.runSummaryForRow(row),
       status: row.status as RunStatus,
@@ -5507,6 +5441,7 @@ export class ChatOrchestrator {
           .set({
             status: "completed",
             completedAt,
+            title: fallbackTitle,
             summary: summary ?? finalRow.summary,
             activitySummary,
           })

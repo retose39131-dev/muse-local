@@ -21,6 +21,7 @@ import {
 } from "../../hooks/use-sentinel";
 import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { sentinelReasonText } from "../../lib/sentinel-reason";
 import { ApprovalCard } from "../approval-card";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
 import { Button } from "../ui/button";
@@ -728,7 +729,7 @@ export function SentinelView({
                       </span>
                     </div>
                     <p className="mt-1.5 text-[11px] text-text-secondary">
-                      {t(entry.reason)}
+                      {sentinelReasonText(entry, t)}
                       {entry.policyName ? ` · ${t("policy")} "${entry.policyName}"` : ""}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-text-tertiary">

@@ -24,6 +24,7 @@ import {
 } from "@muse/shared";
 import { useAssistantDrawer } from "../hooks/use-assistant-drawer";
 import { useI18n } from "../lib/i18n";
+import { displayActivitySummary, displayActivityTitle } from "../lib/activity-status";
 import {
   describeRoutineCadence,
   formatActivityDateLabel,
@@ -534,13 +535,11 @@ export function AssistantDrawer({
                             }
                             title={
                               activity.runKind === "heartbeat"
-                                ? `${t("Heartbeat")} · ${activity.title}`
-                                : activity.title
+                                ? `${t("Heartbeat")} · ${displayActivityTitle(activity.title, t("Untitled task"))}`
+                                : displayActivityTitle(activity.title, t("Untitled task"))
                             }
                             meta={
-                              activity.activitySummary ??
-                              (running ? activity.statusPhrase : null) ??
-                              activity.summary ??
+                              displayActivitySummary(activity.activitySummary, running ? activity.statusPhrase : null, activity.summary) ??
                               t("Tap to view steps and outputs")
                             }
                             timestamp={formatActivityTime(

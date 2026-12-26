@@ -18,7 +18,7 @@ const THREADS: ThreadDto[] = [
   {
     id: "main",
     kind: "main",
-    title: "主聊天",
+    title: "Main Chat",
     pinned: false,
     titleManuallySet: false,
     archived: false,
@@ -88,6 +88,7 @@ describe("Ticket 34 real browser Command Palette and modal surfaces", () => {
       '[data-testid="command-palette-result"][data-active="true"]',
     );
     expect(active?.textContent).toContain("主聊天");
+    expect(active?.textContent).not.toContain("Main Chat");
     expect(Math.round(active!.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48);
     await waitFor(() =>
       expect(getComputedStyle(active!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)"),

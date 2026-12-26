@@ -5,7 +5,10 @@ import tls from "node:tls";
 import {
   DEFAULT_APPROVAL_TIMEOUT_MS,
   SENTINEL_PROXY_TOOL_NAME,
+  formatSentinelReason,
   type ApprovalDto,
+  type SentinelReasonCode,
+  type SentinelReasonParams,
 } from "@muse/shared";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { Vault } from "../vault/vault.js";
@@ -369,6 +372,11 @@ type StandInValidation =
   | {
       ok: false;
       reason: string;
+      reasonCode: Extract<
+        SentinelReasonCode,
+        `security_standin_token_${string}`
+      >;
+      reasonParams: SentinelReasonParams;
       details: Record<string, unknown>;
     };
 
@@ -552,9 +560,15 @@ export class SentinelProxy {
     for (const token of tokens) {
       const record = this.sentinel.standInTokens.findByToken(token);
       if (!record) {
+        const reasonParams: SentinelReasonParams = { host };
         return {
           ok: false,
-          reason: `High-risk security event: unrecognized Stand-in Token was sent to ${host}`,
+          reason: formatSentinelReason(
+            "security_standin_token_unknown",
+            reasonParams,
+          ),
+          reasonCode: "security_standin_token_unknown",
+          reasonParams,
           details: {
             severity: "high",
             event: "standin_token_binding_violation",
@@ -569,9 +583,19 @@ export class SentinelProxy {
         hostMatchesPattern(host, pattern),
       );
       if (!hostAllowed) {
+        const reasonParams: SentinelReasonParams = {
+          tokenLabel: record.label,
+          boundHosts: record.allowedHosts.join(", "),
+          host,
+        };
         return {
           ok: false,
-          reason: `High-risk security event: Stand-in Token "${record.label}" bound to ${record.allowedHosts.join(", ")} was sent to unbound domain ${host}`,
+          reason: formatSentinelReason(
+            "security_standin_token_cross_domain",
+            reasonParams,
+          ),
+          reasonCode: "security_standin_token_cross_domain",
+          reasonParams,
           details: {
             severity: "high",
             event: "standin_token_binding_violation",
@@ -588,9 +612,19 @@ export class SentinelProxy {
         record.allowedMethods &&
         !record.allowedMethods.includes(method.toUpperCase())
       ) {
+        const reasonParams: SentinelReasonParams = {
+          tokenLabel: record.label,
+          method,
+          host,
+        };
         return {
           ok: false,
-          reason: `High-risk security event: Stand-in Token "${record.label}" is not bound to method ${method} on ${host}`,
+          reason: formatSentinelReason(
+            "security_standin_token_unbound_method",
+            reasonParams,
+          ),
+          reasonCode: "security_standin_token_unbound_method",
+          reasonParams,
           details: {
             severity: "high",
             event: "standin_token_binding_violation",
@@ -637,6 +671,8 @@ export class SentinelProxy {
           policyId: null,
           policyName: "Stand-in Token binding",
           reason: validation.reason,
+          reasonCode: validation.reasonCode,
+          reasonParams: validation.reasonParams,
         },
         params: {
           url: `${host}`,
@@ -663,7 +699,17 @@ export class SentinelProxy {
             source: "security",
             policyId: null,
             policyName: "Stand-in Token binding",
-            reason: `Vault secret ${binding.record.vaultScope}/${binding.record.vaultName} is unavailable for Stand-in Token "${binding.record.label}"`,
+            reason: formatSentinelReason("security_standin_secret_unavailable", {
+              vaultScope: binding.record.vaultScope,
+              vaultName: binding.record.vaultName,
+              tokenLabel: binding.record.label,
+            }),
+            reasonCode: "security_standin_secret_unavailable",
+            reasonParams: {
+              vaultScope: binding.record.vaultScope,
+              vaultName: binding.record.vaultName,
+              tokenLabel: binding.record.label,
+            },
           },
           params: {
             url: `${host}`,
@@ -1096,6 +1142,8 @@ export class SentinelProxy {
         policyId: null,
         policyName: "Stand-in Token binding",
         reason: initialValidation.reason,
+        reasonCode: initialValidation.reasonCode,
+        reasonParams: initialValidation.reasonParams,
       };
       this.appendAudit(
         this.auditActionFor(action, approvalParams, initialTokens, initialValidation.details),
@@ -1366,6 +1414,8 @@ export class SentinelProxy {
           policyId: null,
           policyName: "Stand-in Token binding",
           reason: validation.reason,
+          reasonCode: validation.reasonCode,
+          reasonParams: validation.reasonParams,
         },
         validation.details,
       );

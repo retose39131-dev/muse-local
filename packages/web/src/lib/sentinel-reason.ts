@@ -1,0 +1,131 @@
+import {
+  SENTINEL_REASON_TEMPLATES,
+  type SentinelReasonCode,
+  type SentinelReasonParams,
+} from "@muse/shared";
+
+export type TranslateReasonFn = (
+  key: string,
+  vars?: Record<string, string | number>,
+) => string;
+
+
+
+const EFFECT_PARAM_KEYS: Record<string, string> = {
+  allow: "Allow",
+  ask: "Ask",
+  deny: "Deny",
+};
+
+const ACCESS_PARAM_KEYS: Record<string, string> = {
+  read: "read",
+  write: "write",
+};
+
+const TARGET_PARAM_KEYS: Record<string, string> = {
+  thread: "Thread",
+  memory: "Memory",
+  goal: "Goal",
+  feed: "Feed",
+  idea: "Idea",
+  artifact: "Artifact",
+  agent: "Agent",
+};
+
+const CATEGORY_PARAM_KEYS: Record<string, string> = {
+  credential_fill: "credential_fill",
+  protected_system_file: "protected_system_file",
+  email_send: "email_send",
+  destructive_delete: "destructive_delete",
+  payment_submit: "payment_submit",
+};
+
+const BROWSER_PERMISSION_PARAM_KEYS: Record<string, string> = {
+  visit: "visit",
+  form: "form",
+  download: "download",
+  upload: "upload",
+  credentials: "credentials",
+};
+
+function localizeParam(key: string, value: string, t: TranslateReasonFn): string {
+  switch (key) {
+    case "effect":
+      return t(EFFECT_PARAM_KEYS[value] ?? value);
+    case "access":
+      return t(ACCESS_PARAM_KEYS[value] ?? value);
+    case "target":
+      return t(TARGET_PARAM_KEYS[value] ?? value);
+    case "category":
+      return t(CATEGORY_PARAM_KEYS[value] ?? value);
+    case "permission":
+      return t(BROWSER_PERMISSION_PARAM_KEYS[value] ?? value);
+    default:
+      return value;
+  }
+}
+
+interface LegacyMatcher {
+  code: SentinelReasonCode;
+  names: string[];
+  regex: RegExp;
+}
+
+const LEGACY_MATCHERS: LegacyMatcher[] = (
+  Object.entries(SENTINEL_REASON_TEMPLATES) as Array<
+    [SentinelReasonCode, string]
+  >
+).map(([code, template]) => {
+  const names: string[] = [];
+  const pattern = template
+    .split(/(\{\w+\})/)
+    .map((part) => {
+      const placeholder = /^\{(\w+)\}$/.exec(part);
+      if (placeholder?.[1]) {
+        names.push(placeholder[1]);
+        return "(.+?)";
+      }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  return { code, names, regex: new RegExp(`^${pattern}$`) };
+});
+
+export function parseLegacySentinelReason(
+  reason: string,
+): { code: SentinelReasonCode; params: SentinelReasonParams } | null {
+  for (const matcher of LEGACY_MATCHERS) {
+    const match = matcher.regex.exec(reason);
+    if (!match) continue;
+    const params: SentinelReasonParams = {};
+    matcher.names.forEach((name, index) => {
+      params[name] = match[index + 1] ?? "";
+    });
+    return { code: matcher.code, params };
+  }
+  return null;
+}
+
+export interface SentinelReasonSource {
+  reason: string;
+  reasonCode: SentinelReasonCode | null;
+  reasonParams: SentinelReasonParams | null;
+}
+
+export function sentinelReasonText(
+  entry: SentinelReasonSource,
+  t: TranslateReasonFn,
+): string {
+  const legacy = parseLegacySentinelReason(entry.reason);
+  const code = entry.reasonCode ?? legacy?.code ?? null;
+  if (!code || !(code in SENTINEL_REASON_TEMPLATES)) {
+    return t(entry.reason);
+  }
+  const rawParams = entry.reasonParams ?? legacy?.params ?? {};
+  const params: Record<string, string> = {};
+  for (const [key, value] of Object.entries(rawParams)) {
+    params[key] = localizeParam(key, value, t);
+  }
+  const rendered = t(SENTINEL_REASON_TEMPLATES[code], params);
+  return /\{\w+\}/.test(rendered) ? entry.reason : rendered;
+}
