@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-test-behavior-not-implementation/SKILL.md, .agents/skills/domain-modeling/SKILL.md, .agents/skills/shadcn/SKILL.md
 
@@ -21,3 +21,6 @@
 - Control Plane 活动 API / Sentinel 策略与审计 API（真实 SQLite）。
 - Web 单元测试 + `@vitest/browser-playwright`（⌘K、审计日志渲染、目标创建弹窗尺寸）。
 - `pnpm run check:guardrails && pnpm run check:traceability`。
+
+## Resolution
+- [2026-12-26T17:33:35.107Z] Integrated at 766c414 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
