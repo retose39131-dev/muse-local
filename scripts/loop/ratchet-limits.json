@@ -7,12 +7,12 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 5491,
+      "maxLines": 3463,
       "targetLines": 3500,
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 3361,
+      "maxLines": 585,
       "targetLines": 800,
       "ownerTicket": "02"
     },

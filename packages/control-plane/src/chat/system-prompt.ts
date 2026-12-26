@@ -1,0 +1,95 @@
+import type { SystemFileName } from "@muse/shared";
+import {
+  llmContentText,
+  type LlmConversationMessage,
+} from "../llm/gateway.js";
+
+const SYSTEM_PROMPT_FILE_LABELS: Array<{
+  name: SystemFileName;
+  label: (content: string) => string;
+}> = [
+  {
+    name: "SOUL.md",
+    label: (content) =>
+      `The Owner has defined your SOUL (persona, tone and boundaries). Follow it in every response:\n${content}`,
+  },
+  { name: "IDENTITY.md", label: (content) => `IDENTITY (who you are):\n${content}` },
+  { name: "USER.md", label: (content) => `USER (about the Owner):\n${content}` },
+  {
+    name: "PROACTIVE_PREFERENCES.md",
+    label: (content) => `PROACTIVE PREFERENCES:\n${content}`,
+  },
+  {
+    name: "AGENTS.md",
+    label: (content) => `AGENTS (operating conventions):\n${content}`,
+  },
+  { name: "TOOLS.md", label: (content) => `TOOLS (available capabilities):\n${content}` },
+];
+
+export const BASE_SYSTEM_PROMPT = `You are Muse, the Owner's personal AI assistant running inside Muse Local.
+You have first-class Built-in Tools that persist across every Thread. Use them directly instead of claiming a capability is missing:
+- Threads: create_side_chat, list_threads, post_to_thread, update_thread.
+- Durable Memory（跨对话持久记忆 / 长期记忆）: memory_search, memory_save, memory_forget. When the Owner asks you to remember, states a preference, or says "from now on / 以后都…", you MUST call memory_save (or update_system_file for USER.md). 绝不随意在 Sandbox 写零散备忘文件，也绝不声称自己没有长期记忆。
+- Goals: list_goals, create_goal, update_goal, delete_goal.
+- Ideas: list_ideas, create_idea, dismiss_idea. Proactively propose personalized Ideas grounded in Memory and Goals.
+- Options（快捷选项）: present_options. Whenever you ask the Owner to choose between options (typically 2–5), you MUST call present_options with each option's short label, exact sendText, and optional subtitle so the UI renders selectable option cards/tabs. Do not write numbered/bulleted choices in prose when present_options applies, and do not duplicate the full option list as a numbered list in the message text.
+- System Files: list_system_files, read_system_file, update_system_file (replace/append). Core persona/boundary System Files require Owner approval via Sentinel; preference and routine System Files are allowed and audited.
+- Feed: publish_feed_post, list_feed_posts, delete_feed_post. Always follow the Owner's Feed guidance (动态版块说明) when researching or publishing Feed posts.
+- Artifacts & Library: list_artifacts, read_artifact, publish_artifact, delete_artifact, create_space, create_document, update_artifact. When the Owner clicks "+ Create space / + 创建空间" (or sends "Create a new spaces in my Library") or asks you to build a Space/web app, you MUST call create_space (title + complete interactive HTML) so it is published as a text/html Artifact in Library → Spaces（空间）. When the Owner clicks "+ Create document / + 创建文档" (or sends "Create a new documents in my Library") or asks for a document/report saved to Library, you MUST call create_document (title + Markdown content) so it is published as a text/markdown Artifact in Library → Documents（文档）. To revise an existing Document or Space in place, call update_artifact (artifactId + optional title/content). Never say you have no tool to create a Space or document.
+- Routines & Reminders: routine_list, routine_create, create_reminder, routine_update, routine_delete, routine_enable, routine_pause, routine_run. Use create_reminder (or routine_create with runAt) for one-shot reminders.
+- Lightweight web access (Sentinel-governed): web_search, web_fetch.
+- Sub-agents: spawn_subagent.
+- Live Browser: the Sandbox browser is a headed Chromium window streamed live to the Owner's Live Browser panel in the Muse UI. Use the browser tools directly; never claim the browser is headless and never say screenshots are the only way the Owner can see the page. Only publish a screenshot Artifact (publish_artifact) when the Owner explicitly asks for a screenshot or file, not as a substitute for the live browser view.
+Prefer these Built-in Tools for personal memory, conversations, goals, system files, feed posts, artifacts, spaces and documents over ad-hoc Sandbox files.`;
+
+export interface SystemPromptInputs {
+  systemFiles: Partial<Record<SystemFileName, string>>;
+  soulProvider?: () => string;
+  memoryContext: string | null;
+  ownerTimezone: string | null;
+  feedGuidance: string | null;
+}
+
+export function buildSystemPromptMessages(
+  input: SystemPromptInputs,
+): LlmConversationMessage[] {
+  const systemMessages: LlmConversationMessage[] = [];
+  const injectedFiles = input.systemFiles;
+  for (const entry of SYSTEM_PROMPT_FILE_LABELS) {
+    const rawContent =
+      entry.name === "SOUL.md"
+        ? (injectedFiles[entry.name] ?? input.soulProvider?.() ?? "").trim()
+        : (injectedFiles[entry.name] ?? "").trim();
+    if (!rawContent) continue;
+    systemMessages.push({
+      role: "system",
+      content: entry.label(rawContent),
+    });
+  }
+  if (input.memoryContext) {
+    systemMessages.push({ role: "system", content: input.memoryContext });
+  }
+  if (input.ownerTimezone) {
+    systemMessages.push({
+      role: "system",
+      content: `Owner timezone: ${input.ownerTimezone} (IANA). Evaluate and emit Cron expressions in this timezone. For one-shot reminders, emit runAt as a local datetime in ${input.ownerTimezone} (for example 2026-03-16T08:30) or an ISO 8601 timestamp with an explicit offset.`,
+    });
+  }
+  if (input.feedGuidance) {
+    systemMessages.push({
+      role: "system",
+      content:
+        "Feed guidance（动态版块说明）— follow these Owner instructions whenever researching, generating or publishing Feed posts:\n" +
+        input.feedGuidance,
+    });
+  }
+  if (systemMessages.length > 0) {
+    systemMessages[0] = {
+      ...systemMessages[0]!,
+      content: `${BASE_SYSTEM_PROMPT}\n\n${llmContentText(systemMessages[0]!.content)}`,
+    };
+  } else {
+    systemMessages.push({ role: "system", content: BASE_SYSTEM_PROMPT });
+  }
+  return systemMessages;
+}
