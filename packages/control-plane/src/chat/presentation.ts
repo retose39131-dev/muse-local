@@ -1,4 +1,12 @@
-import { MODEL_STATUS_PHRASE, toolStatusPhrase } from "@muse/shared";
+import {
+  MAX_ACTIVITY_SUMMARY_LENGTH,
+  MAX_ACTIVITY_TITLE_LENGTH,
+  MODEL_STATUS_PHRASE,
+  collapseActivityText,
+  stripActivityPolitePrefix,
+  toolStatusPhrase,
+  truncateActivityText,
+} from "@muse/shared";
 import type {
   BrowserSnapshotDto,
   PresentedOptionDto,
@@ -7,35 +15,10 @@ import type {
 } from "@muse/shared";
 
 export const MAX_RUN_SUMMARY_LENGTH = 240;
-export const MAX_ACTIVITY_TITLE_LENGTH = 20;
-export const MAX_ACTIVITY_SUMMARY_LENGTH = 160;
 export const MAX_STATUS_PHRASE_LENGTH = 80;
-
-function collapseWhitespace(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-export function truncateChars(value: string, maxLength: number): string {
-  const chars = Array.from(value);
-  if (chars.length <= maxLength) return value;
-  return `${chars.slice(0, Math.max(1, maxLength - 1)).join("")}…`;
-}
 
 function containsCjk(value: string): boolean {
   return /[\u3400-\u9fff]/u.test(value);
-}
-
-const POLITE_PREFIX =
-  /^(?:请(?:你)?(?:帮我)?|帮我|帮忙|麻烦(?:你)?|能不能|可以(?:帮我)?|我想(?:要)?|我要|我需要|给我|替我|please\b|can you\b|could you\b|help me\b|i want to\b|i need to\b)\s*[，,：:]?\s*/i;
-
-function stripPolitePrefix(value: string): string {
-  let current = value.trim();
-  for (let index = 0; index < 3; index += 1) {
-    const next = current.replace(POLITE_PREFIX, "").trim();
-    if (next === current) break;
-    current = next;
-  }
-  return current;
 }
 
 function stripTaskDecoration(value: string): string {
@@ -62,27 +45,27 @@ export function deriveRunTitle(
   input: string,
   options: { preserveExact?: boolean; maxLength?: number } = {},
 ): string {
-  const raw = collapseWhitespace(input);
+  const raw = collapseActivityText(input);
   if (!raw) return "处理任务";
   const routineMatch = /^\[Routine:\s*([^\]]+)\]/i.exec(raw);
   if (routineMatch?.[1]) {
-    const routineName = collapseWhitespace(routineMatch[1]);
+    const routineName = collapseActivityText(routineMatch[1]);
     if (routineName) {
-      return truncateChars(routineName, options.maxLength ?? 24);
+      return truncateActivityText(routineName, options.maxLength ?? 24);
     }
   }
   if (/^\[Heartbeat\]/i.test(raw)) return "Heartbeat";
   if (options.preserveExact) {
-    return truncateChars(
+    return truncateActivityText(
       raw,
       options.maxLength ?? MAX_ACTIVITY_TITLE_LENGTH,
     );
   }
   const firstLine = raw.split(/\r?\n/)[0] ?? raw;
-  const stripped = stripTaskDecoration(stripPolitePrefix(firstLine));
+  const stripped = stripTaskDecoration(stripActivityPolitePrefix(firstLine));
   const fallback = stripped.length > 0 ? stripped : raw;
   const maxLength = options.maxLength ?? MAX_ACTIVITY_TITLE_LENGTH;
-  const truncated = truncateChars(fallback, maxLength);
+  const truncated = truncateActivityText(fallback, maxLength);
   const unchangedFromRaw =
     fallback.toLocaleLowerCase() === firstLine.toLocaleLowerCase();
   const wasTruncated = Array.from(fallback).length > maxLength;
@@ -93,16 +76,16 @@ export function deriveRunTitle(
     return truncated;
   }
   const framed = `处理：${truncated}`;
-  return truncateChars(framed, maxLength + 4);
+  return truncateActivityText(framed, maxLength + 4);
 }
 
 /** Short task label used inside live sub-agent status phrases. */
 export function compactTaskLabel(input: string, maxLength = 16): string {
-  const raw = collapseWhitespace(input);
+  const raw = collapseActivityText(input);
   if (!raw) return "执行任务";
   const firstLine = raw.split(/\r?\n/)[0] ?? raw;
-  const stripped = stripTaskDecoration(stripPolitePrefix(firstLine));
-  return truncateChars(stripped || firstLine, maxLength);
+  const stripped = stripTaskDecoration(stripActivityPolitePrefix(firstLine));
+  return truncateActivityText(stripped || firstLine, maxLength);
 }
 
 /**
@@ -114,14 +97,14 @@ export function summarizeRunText(
   input: string,
   maxLength = MAX_RUN_SUMMARY_LENGTH,
 ): string {
-  const clean = collapseWhitespace(input);
+  const clean = collapseActivityText(input);
   if (!clean) return "";
   if (clean.length <= maxLength) return clean;
   return `${clean.slice(0, maxLength - 1)}…`;
 }
 
 function stripMarkdownForSummary(value: string): string {
-  return collapseWhitespace(
+  return collapseActivityText(
     value
       .replace(/```[a-zA-Z0-9_-]*\n?/g, "")
       .replace(/`([^`]+)`/g, "$1")
@@ -146,12 +129,12 @@ export function deriveActivitySummary(input: {
   ownerContent?: string | null;
 }): string {
   const owner = input.ownerContent
-    ? collapseWhitespace(input.ownerContent).toLocaleLowerCase()
+    ? collapseActivityText(input.ownerContent).toLocaleLowerCase()
     : null;
   const details: string[] = [];
   const seen = new Set<string>();
   for (const rawDetail of input.stepDetails ?? []) {
-    const detail = collapseWhitespace(rawDetail ?? "");
+    const detail = collapseActivityText(rawDetail ?? "");
     if (!detail || !containsCjk(detail)) continue;
     if (/^[a-z0-9_]+\s/i.test(detail)) continue;
     const key = detail.toLocaleLowerCase();
@@ -163,7 +146,7 @@ export function deriveActivitySummary(input: {
   if (details.length > 0) {
     const joined = details.join("；");
     if (!owner || joined.toLocaleLowerCase() !== owner) {
-      return truncateChars(joined, MAX_ACTIVITY_SUMMARY_LENGTH);
+      return truncateActivityText(joined, MAX_ACTIVITY_SUMMARY_LENGTH);
     }
   }
   const content = input.assistantContent
@@ -171,7 +154,7 @@ export function deriveActivitySummary(input: {
     : "";
   if (content) {
     const firstSentence = content.split(/(?<=[。.!！?？])\s*/u)[0] ?? content;
-    const candidate = truncateChars(
+    const candidate = truncateActivityText(
       firstSentence.trim(),
       MAX_ACTIVITY_SUMMARY_LENGTH,
     );
@@ -184,7 +167,7 @@ export function deriveActivitySummary(input: {
   }
   const title = input.title?.trim();
   const fallback = title ? `已完成：${title}` : "任务已完成";
-  return truncateChars(fallback, MAX_ACTIVITY_SUMMARY_LENGTH);
+  return truncateActivityText(fallback, MAX_ACTIVITY_SUMMARY_LENGTH);
 }
 
 /** Concise Chinese status phrase for a tool invocation. */
@@ -198,7 +181,133 @@ export function deriveModelStatusPhrase(): string {
 
 export function deriveSubagentStatusPhrase(label: string, task: string): string {
   const phrase = `${label}：${compactTaskLabel(task)}`;
-  return truncateChars(phrase, MAX_STATUS_PHRASE_LENGTH);
+  return truncateActivityText(phrase, MAX_STATUS_PHRASE_LENGTH);
+}
+
+
+function normalizeComparable(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
+}
+
+function cleanGeneratedActivityTitle(
+  raw: string,
+  ownerContent: string,
+): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  text = text
+    .replace(/^(?:标题|title)\s*[:：]\s*/i, "")
+    .replace(/^["'“”‘’`《》「」『』]+|["'“”‘’`《》「」『』]+$/g, "")
+    .replace(/^[-*#>\d.\s]+/, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  text = text.replace(/[。.!！?？,，;；:：]+$/g, "").trim();
+  if (!text) return null;
+  if (!/[\u4e00-\u9fff]/.test(text)) return null;
+  if (
+    ownerContent.trim().length > 0 &&
+    normalizeComparable(text) === normalizeComparable(ownerContent)
+  ) {
+    return null;
+  }
+  return truncateActivityText(text, MAX_ACTIVITY_TITLE_LENGTH);
+}
+
+function cleanGeneratedActivitySummary(
+  raw: string,
+  ownerContent: string,
+): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  text = text
+    .replace(/^(?:摘要|summary|活动摘要|结果摘要)\s*[:：]\s*/i, "")
+    .replace(/```[a-zA-Z0-9_-]*/g, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  text = text.replace(/^["'“”‘’`「」『』]+|["'“”‘’`「」『』]+$/g, "").trim();
+  text = text.replace(/^[-*+#>\s]+/, "").trim();
+  if (!text) return null;
+  if (!/[\u4e00-\u9fff]/.test(text)) return null;
+  if (
+    ownerContent.trim().length > 0 &&
+    normalizeComparable(text) === normalizeComparable(ownerContent)
+  ) {
+    return null;
+  }
+  return truncateActivityText(text, MAX_ACTIVITY_SUMMARY_LENGTH);
+}
+
+export function parseGeneratedActivitySummary(
+  raw: string,
+  options: { ownerContent: string; fallbackTitle: string },
+): { title: string | null; summary: string | null } | null {
+  let text = raw.trim();
+  if (!text) return null;
+  const fenced = text.match(/```(?:json|\w+)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) text = fenced[1].trim();
+  let titleRaw: string | null = null;
+  let summaryRaw: string | null = null;
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1)) as Record<
+        string,
+        unknown
+      >;
+      if (typeof parsed.title === "string") titleRaw = parsed.title;
+      else if (typeof parsed.activityTitle === "string") {
+        titleRaw = parsed.activityTitle;
+      }
+      if (typeof parsed.summary === "string") summaryRaw = parsed.summary;
+      else if (typeof parsed.activitySummary === "string") {
+        summaryRaw = parsed.activitySummary;
+      }
+    } catch {
+      // Fall through to line-based extraction below.
+    }
+  }
+  if (titleRaw === null && summaryRaw === null) {
+    const lines = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    for (const line of lines) {
+      const titleMatch = /^(?:标题|title)\s*[:：]\s*(.+)$/i.exec(line);
+      if (titleMatch?.[1]) {
+        titleRaw = titleMatch[1];
+        continue;
+      }
+      const summaryMatch = /^(?:摘要|summary|结果|成果)\s*[:：]\s*(.+)$/i.exec(
+        line,
+      );
+      if (summaryMatch?.[1]) {
+        summaryRaw = summaryMatch[1];
+      }
+    }
+    if (titleRaw === null && summaryRaw === null) {
+      if (lines.length >= 2) {
+        titleRaw = lines[0] ?? null;
+        summaryRaw = lines.slice(1).join(" ");
+      } else if (lines.length === 1) {
+        titleRaw = lines[0] ?? null;
+      }
+    }
+  }
+  const title = titleRaw
+    ? cleanGeneratedActivityTitle(titleRaw, options.ownerContent)
+    : null;
+  const summary = summaryRaw
+    ? cleanGeneratedActivitySummary(summaryRaw, options.ownerContent)
+    : null;
+  if (title === null && summary === null) return null;
+  if (title !== null && title === options.fallbackTitle && summary === null) {
+    return null;
+  }
+  return { title, summary };
 }
 
 export function resolveStepIconKind(

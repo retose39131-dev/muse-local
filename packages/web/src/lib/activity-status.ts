@@ -1,5 +1,8 @@
 import {
   MODEL_STATUS_PHRASE,
+  isConciseActivityTitle,
+  normalizeActivitySummaryText,
+  normalizeActivityTitleText,
   toolStatusPhrase,
 } from "@muse/shared";
 import type {
@@ -63,4 +66,25 @@ export function activeRunPhrase(run: ActiveRunSummary): string {
     default:
       return "正在执行…";
   }
+}
+
+/** Keeps legacy long titles from leaking raw truncated prompts into the UI. */
+export function displayActivityTitle(
+  title: string | null | undefined,
+  fallback: string,
+): string {
+  const candidate = title?.trim() ?? "";
+  if (isConciseActivityTitle(candidate)) return candidate;
+  return normalizeActivityTitleText(candidate, fallback);
+}
+
+/** Collapses historical or realtime summary fallbacks into one concise line. */
+export function displayActivitySummary(
+  ...candidates: Array<string | null | undefined>
+): string | null {
+  for (const candidate of candidates) {
+    const clean = normalizeActivitySummaryText(candidate);
+    if (clean) return clean;
+  }
+  return null;
 }

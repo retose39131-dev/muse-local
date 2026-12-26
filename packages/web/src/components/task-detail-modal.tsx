@@ -25,7 +25,7 @@ import { ModalDialog } from "./ui/modal-dialog";
 import { MarkdownContent } from "./ui/markdown-content";
 import { localeCode, useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
-import { stepDisplayTitle } from "../lib/activity-status";
+import { displayActivitySummary, displayActivityTitle, stepDisplayTitle } from "../lib/activity-status";
 import { LiveBrowserPanel } from "./views/live-browser-panel";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -161,7 +161,7 @@ export function TaskDetailModal({
             </Badge>
           ) : null}
           <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.015em] text-text-primary sm:text-[19px]">
-            {detail?.title ?? t("Task details")}
+            {detail ? displayActivityTitle(detail.title, t("Untitled task")) : t("Task details")}
           </h2>
           {detail && onOpenThread ? (
             <Button
@@ -333,7 +333,7 @@ export function TaskDetailModal({
                   <MarkdownContent
                     content={
                       detail.summary ||
-                      detail.activitySummary ||
+                      displayActivitySummary(detail.activitySummary) ||
                       (detail.status === "completed"
                         ? t("This Run finished successfully.")
                         : t("This Run is still in progress."))

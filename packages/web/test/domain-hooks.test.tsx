@@ -760,9 +760,19 @@ describe("useCommandPalette and useShellStatus", () => {
     await waitFor(() => expect(result.current.results.length).toBeGreaterThan(0));
     expect(result.current.results[0]).toMatchObject({
       kind: "thread",
+      title: "主聊天",
       subtitle: "Recent preview",
     });
     expect(result.current.results[0]?.timeLabel).toBeTruthy();
+
+    act(() => result.current.setQuery("主聊天"));
+    await waitFor(() =>
+      expect(
+        result.current.results.some(
+          (item) => item.kind === "thread" && item.title === "主聊天",
+        ),
+      ).toBe(true),
+    );
 
     act(() => result.current.setQuery("Report"));
     await waitFor(() =>

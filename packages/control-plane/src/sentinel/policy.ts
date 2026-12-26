@@ -6,6 +6,9 @@ import {
   type PolicyEffect,
   type SentinelActionKind,
   type AuditSource,
+  formatSentinelReason,
+  type SentinelReasonCode,
+  type SentinelReasonParams,
   SENSITIVE_WRITE_CATEGORIES,
   type SensitiveWriteCategory,
 } from "@muse/shared";
@@ -31,6 +34,8 @@ export interface PolicyDecision {
   policyId: string | null;
   policyName: string | null;
   reason: string;
+  reasonCode: SentinelReasonCode;
+  reasonParams?: SentinelReasonParams;
 }
 
 export interface NormalizedAction {
@@ -361,7 +366,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Permission preset: Always ask before Connector actions",
+          reason: formatSentinelReason("connector_preset_always_ask"),
+          reasonCode: "connector_preset_always_ask",
         };
       }
       const connectorEffect =
@@ -370,12 +376,22 @@ function defaultDecision(
             null
           : null;
       if (connectorEffect) {
+        const reasonParams: SentinelReasonParams = {
+          connector: action.connector ?? "",
+          access: action.access,
+          effect: connectorEffect,
+        };
         return {
           effect: connectorEffect,
           source: "default",
           policyId: null,
           policyName: null,
-          reason: `Connector permission: ${action.connector} ${action.access} is ${connectorEffect}`,
+          reason: formatSentinelReason(
+            "connector_permission_effect",
+            reasonParams,
+          ),
+          reasonCode: "connector_permission_effect",
+          reasonParams,
         };
       }
       if (action.access === "read") {
@@ -384,7 +400,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Connector read actions are allowed",
+          reason: formatSentinelReason("connector_read_allowed"),
+          reasonCode: "connector_read_allowed",
         };
       }
       return {
@@ -392,7 +409,8 @@ function defaultDecision(
         source: "default",
         policyId: null,
         policyName: null,
-        reason: "Default: Connector write actions require approval",
+        reason: formatSentinelReason("connector_write_requires_approval"),
+        reasonCode: "connector_write_requires_approval",
       };
     }
     case "http": {
@@ -402,7 +420,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Permission preset: Always ask before network access",
+          reason: formatSentinelReason("network_preset_always_ask"),
+          reasonCode: "network_preset_always_ask",
         };
       }
       if (action.params.operation === "web_search") {
@@ -411,7 +430,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Built-in web search is allowed; domain policies still apply",
+          reason: formatSentinelReason("web_search_allowed"),
+          reasonCode: "web_search_allowed",
         };
       }
       if (action.httpMethod === "CONNECT") {
@@ -421,8 +441,8 @@ function defaultDecision(
             source: "default",
             policyId: null,
             policyName: null,
-            reason:
-              "Default: Script outbound connections require approval",
+            reason: formatSentinelReason("script_connect_requires_approval"),
+            reasonCode: "script_connect_requires_approval",
           };
         }
         return {
@@ -430,7 +450,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Passthrough domain-level connection is allowed",
+          reason: formatSentinelReason("passthrough_connect_allowed"),
+          reasonCode: "passthrough_connect_allowed",
         };
       }
       if (
@@ -444,8 +465,8 @@ function defaultDecision(
             source: "default",
             policyId: null,
             policyName: null,
-            reason:
-              "Default: Script outbound HTTP requests require approval",
+            reason: formatSentinelReason("script_http_requires_approval"),
+            reasonCode: "script_http_requires_approval",
           };
         }
         return {
@@ -453,7 +474,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Public web GET browsing is allowed",
+          reason: formatSentinelReason("public_web_get_allowed"),
+          reasonCode: "public_web_get_allowed",
         };
       }
       if (isBrowserBackgroundTelemetry(action)) {
@@ -462,8 +484,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason:
-            "Default: Browser background telemetry requests are low-risk and allowed",
+          reason: formatSentinelReason("browser_telemetry_allowed"),
+          reasonCode: "browser_telemetry_allowed",
         };
       }
       return {
@@ -471,8 +493,8 @@ function defaultDecision(
         source: "default",
         policyId: null,
         policyName: null,
-        reason:
-          "Default: Non-whitelisted outbound HTTP write requests require approval",
+        reason: formatSentinelReason("http_write_requires_approval"),
+        reasonCode: "http_write_requires_approval",
       };
     }
     case "tool": {
@@ -483,7 +505,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Sandbox workspace tools are allowed",
+          reason: formatSentinelReason("sandbox_tools_allowed"),
+          reasonCode: "sandbox_tools_allowed",
         };
       }
       if (target === "browser") {
@@ -492,12 +515,21 @@ function defaultDecision(
           ? options.browserPermission?.(permissionKey) ?? null
           : null;
         if (permissionEffect) {
+          const reasonParams: SentinelReasonParams = {
+            permission: permissionKey ?? "",
+            effect: permissionEffect,
+          };
           return {
             effect: permissionEffect,
             source: "default",
             policyId: null,
             policyName: null,
-            reason: `Browser permission: ${permissionKey} is ${permissionEffect}`,
+            reason: formatSentinelReason(
+              "browser_permission_effect",
+              reasonParams,
+            ),
+            reasonCode: "browser_permission_effect",
+            reasonParams,
           };
         }
         return {
@@ -505,8 +537,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason:
-            "Default: Browser control tools are allowed; outbound requests are governed by the Sentinel proxy",
+          reason: formatSentinelReason("browser_tools_allowed"),
+          reasonCode: "browser_tools_allowed",
         };
       }
       if (target === "routine") {
@@ -515,7 +547,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Routine management tools are allowed",
+          reason: formatSentinelReason("routine_tools_allowed"),
+          reasonCode: "routine_tools_allowed",
         };
       }
       if (
@@ -532,7 +565,9 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: `Default: Built-in ${target} tools are allowed`,
+          reason: formatSentinelReason("builtin_tools_allowed", { target }),
+          reasonCode: "builtin_tools_allowed",
+          reasonParams: { target },
         };
       }
       if (target === "system_file") {
@@ -547,7 +582,8 @@ function defaultDecision(
             source: "default",
             policyId: null,
             policyName: null,
-            reason: "Default: Reading System Files is allowed",
+            reason: formatSentinelReason("system_file_read_allowed"),
+            reasonCode: "system_file_read_allowed",
           };
         }
         const file = systemFileNameFromParams(action.params);
@@ -557,7 +593,12 @@ function defaultDecision(
             source: "default",
             policyId: null,
             policyName: null,
-            reason: `Default: Modifying protected System File ${file} requires Owner approval`,
+            reason: formatSentinelReason(
+              "protected_system_file_requires_approval",
+              { file },
+            ),
+            reasonCode: "protected_system_file_requires_approval",
+            reasonParams: { file },
           };
         }
         return {
@@ -565,9 +606,11 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: `Default: Updating ${
-            file || "System File"
-          } is allowed and audited`,
+          reason: formatSentinelReason("system_file_update_allowed", {
+            file: file || "System File",
+          }),
+          reasonCode: "system_file_update_allowed",
+          reasonParams: { file: file || "System File" },
         };
       }
       if (action.access === "read") {
@@ -576,7 +619,8 @@ function defaultDecision(
           source: "default",
           policyId: null,
           policyName: null,
-          reason: "Default: Read-only tool actions are allowed",
+          reason: formatSentinelReason("read_only_tool_allowed"),
+          reasonCode: "read_only_tool_allowed",
         };
       }
       return {
@@ -584,7 +628,8 @@ function defaultDecision(
         source: "default",
         policyId: null,
         policyName: null,
-        reason: "Default: Tool actions require approval",
+        reason: formatSentinelReason("tool_requires_approval"),
+        reasonCode: "tool_requires_approval",
       };
     }
   }
@@ -624,7 +669,11 @@ export function evaluatePolicy(
       source: "rule",
       policyId: deny.id,
       policyName: deny.name,
-      reason: `Deny rule "${deny.name}" matched`,
+      reason: formatSentinelReason("rule_deny_matched", {
+        policyName: deny.name,
+      }),
+      reasonCode: "rule_deny_matched",
+      reasonParams: { policyName: deny.name },
     };
   }
 
@@ -642,7 +691,12 @@ export function evaluatePolicy(
       source: "default",
       policyId: null,
       policyName: null,
-      reason: `Browser permission: ${browserKey} is deny`,
+      reason: formatSentinelReason("browser_permission_effect", {
+        permission: browserKey ?? "",
+        effect: "deny",
+      }),
+      reasonCode: "browser_permission_effect",
+      reasonParams: { permission: browserKey ?? "", effect: "deny" },
     };
   }
 
@@ -657,7 +711,11 @@ export function evaluatePolicy(
       source: "default",
       policyId: null,
       policyName: null,
-      reason: `Sensitive Write (${risk.category}) always requires Owner approval and cannot use Always allow`,
+      reason: formatSentinelReason("sensitive_write_always_requires_approval", {
+        category: risk.category,
+      }),
+      reasonCode: "sensitive_write_always_requires_approval",
+      reasonParams: { category: risk.category },
     };
   }
 
@@ -670,7 +728,13 @@ export function evaluatePolicy(
       source: "rule",
       policyId: explicit.id,
       policyName: explicit.name,
-      reason: `${explicit.effect === "allow" ? "Allow" : "Ask"} rule "${explicit.name}" matched`,
+      reason: formatSentinelReason(
+        explicit.effect === "allow" ? "rule_allow_matched" : "rule_ask_matched",
+        { policyName: explicit.name },
+      ),
+      reasonCode:
+        explicit.effect === "allow" ? "rule_allow_matched" : "rule_ask_matched",
+      reasonParams: { policyName: explicit.name },
     };
   }
 
@@ -678,14 +742,18 @@ export function evaluatePolicy(
   if (
     risk.riskLevel === "sensitive_write" &&
     fallback.effect === "allow" &&
-    !fallback.reason.startsWith("Connector permission:")
+    fallback.reasonCode !== "connector_permission_effect"
   ) {
     return {
       effect: "ask",
       source: "default",
       policyId: null,
       policyName: null,
-      reason: `Sensitive Write (${risk.category}) requires Owner approval and cannot use Always allow`,
+      reason: formatSentinelReason("sensitive_write_requires_approval", {
+        category: risk.category ?? "",
+      }),
+      reasonCode: "sensitive_write_requires_approval",
+      reasonParams: { category: risk.category ?? "" },
     };
   }
   return fallback;

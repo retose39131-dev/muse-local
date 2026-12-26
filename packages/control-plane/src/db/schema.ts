@@ -475,6 +475,8 @@ export const sentinelAuditLogs = sqliteTable(
     policyId: text("policy_id"),
     policyName: text("policy_name"),
     reason: text("reason").notNull(),
+    reasonCode: text("reason_code"),
+    reasonParams: text("reason_params"),
     approvalId: text("approval_id"),
   },
   (table) => [

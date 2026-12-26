@@ -1,11 +1,14 @@
 import { and, desc, eq, gte, like, lte, type SQL } from "drizzle-orm";
-import type {
-  AuditLogEntryDto,
-  AuditLogListResponse,
-  AuditSource,
-  ApprovalStatus,
-  PolicyEffect,
-  SentinelActionKind,
+import {
+  SENTINEL_REASON_CODES,
+  type AuditLogEntryDto,
+  type AuditLogListResponse,
+  type AuditSource,
+  type ApprovalStatus,
+  type PolicyEffect,
+  type SentinelActionKind,
+  type SentinelReasonCode,
+  type SentinelReasonParams,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelApprovals, sentinelAuditLogs } from "../db/schema.js";
@@ -35,6 +38,23 @@ function toAuditSource(raw: string): AuditSource {
   if (raw === "rule") return "rule";
   if (raw === "security") return "security";
   return "default";
+}
+
+function toReasonCode(raw: string | null): SentinelReasonCode | null {
+  if (!raw) return null;
+  return (SENTINEL_REASON_CODES as readonly string[]).includes(raw)
+    ? (raw as SentinelReasonCode)
+    : null;
+}
+
+function parseReasonParams(raw: string | null): SentinelReasonParams | null {
+  if (!raw) return null;
+  const parsed = safeParseParams(raw);
+  const params: SentinelReasonParams = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value === "string") params[key] = value;
+  }
+  return Object.keys(params).length > 0 ? params : null;
 }
 
 function safeParseParams(raw: string): Record<string, unknown> {
@@ -82,6 +102,10 @@ export class AuditService {
         policyId: decision.policyId,
         policyName: decision.policyName,
         reason: decision.reason,
+        reasonCode: decision.reasonCode ?? null,
+        reasonParams: decision.reasonParams
+          ? JSON.stringify(decision.reasonParams)
+          : null,
         approvalId: context.approvalId ?? null,
       })
       .returning()
@@ -103,6 +127,8 @@ export class AuditService {
       policyId: inserted.policyId,
       policyName: inserted.policyName,
       reason: inserted.reason,
+      reasonCode: toReasonCode(inserted.reasonCode),
+      reasonParams: parseReasonParams(inserted.reasonParams),
       approvalId: inserted.approvalId,
       approvalStatus: null,
       approvalFeedback: null,
@@ -175,6 +201,8 @@ export class AuditService {
         policyId: log.policyId,
         policyName: log.policyName,
         reason: log.reason,
+        reasonCode: toReasonCode(log.reasonCode),
+        reasonParams: parseReasonParams(log.reasonParams),
         approvalId: log.approvalId,
         approvalStatus: (approvalStatus as ApprovalStatus | null) ?? null,
         approvalFeedback: approvalFeedback ?? null,

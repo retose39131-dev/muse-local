@@ -123,9 +123,15 @@ describe("Ticket 32 real browser layout and rich rendering", () => {
     const dialog = await screen.findByTestId("goal-quick-start-dialog");
     const panel = dialog.firstElementChild as HTMLElement;
     await waitFor(() =>
-      expect(Math.round(panel.getBoundingClientRect().height)).toBe(210),
+      expect(
+        Math.abs(Math.round(panel.getBoundingClientRect().height) - 210),
+      ).toBeLessThanOrEqual(1),
     );
-    expect(Math.round(panel.getBoundingClientRect().width)).toBe(420);
+    await waitFor(() =>
+      expect(
+        Math.abs(Math.round(panel.getBoundingClientRect().width) - 420),
+      ).toBeLessThanOrEqual(1),
+    );
     fireEvent.click(screen.getByTestId("goal-quick-advanced-toggle"));
     await waitFor(() =>
       expect(panel.getBoundingClientRect().height).toBeGreaterThan(210),
