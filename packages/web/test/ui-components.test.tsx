@@ -38,7 +38,7 @@ describe("ModalDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "设置" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(screen.getByTestId("demo-modal")).toBe(dialog);
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(dialog);
     expect(onClose).toHaveBeenCalledTimes(2);

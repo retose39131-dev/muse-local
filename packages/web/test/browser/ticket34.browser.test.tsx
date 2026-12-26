@@ -143,9 +143,9 @@ describe("Ticket 34 real browser Command Palette and modal surfaces", () => {
     const last = screen.getByTestId("last-focus");
     expect(document.activeElement).toBe(first);
     last.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
+    fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(first);
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(last);
   });
 });

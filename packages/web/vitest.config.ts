@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      "@": path.resolve(here, "src"),
       "@muse/shared": path.resolve(here, "../shared/src/index.ts"),
     },
   },

@@ -15,9 +15,22 @@
   /* Legacy aliases kept so existing semantic utilities resolve to Muse tokens */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
   /* Meta Muse measured live tokens */
   --color-bg-primary: #fcfcfc;
@@ -81,9 +94,23 @@
   color-scheme: light;
   --background: #fcfcfc;
   --foreground: #111112;
+  --card: #ffffff;
+  --card-foreground: #111112;
+  --popover: #ffffff;
+  --popover-foreground: #111112;
+  --primary: #111112;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f5;
+  --secondary-foreground: #111112;
   --muted: #f3f4f5;
   --muted-foreground: rgba(0, 4, 9, 0.59);
+  --accent-foreground: #ffffff;
+  --destructive: #c01f37;
+  --destructive-foreground: #ffffff;
   --border: rgba(0, 0, 0, 0.1);
+  --input: rgba(0, 0, 0, 0.1);
+  --ring: #0064d4;
+  --radius: 16px;
 
   --accent: #0064d4;
   --accent-hover: #004eab;
@@ -128,9 +155,23 @@ html.dark {
   color-scheme: dark;
   --background: #111112;
   --foreground: #fafafa;
+  --card: #1c1c1e;
+  --card-foreground: #fafafa;
+  --popover: #1c1c1e;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #111112;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #fafafa;
   --muted: rgba(255, 255, 255, 0.06);
   --muted-foreground: rgba(255, 255, 255, 0.62);
+  --accent-foreground: #ffffff;
+  --destructive: #ff7a88;
+  --destructive-foreground: #111112;
   --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: #0064d4;
+  --radius: 16px;
 
   --bg-primary: #111112;
   --bg-secondary: #1c1c1e;

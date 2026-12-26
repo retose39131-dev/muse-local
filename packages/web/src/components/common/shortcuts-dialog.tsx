@@ -34,7 +34,7 @@ export function ShortcutsDialog({
       size="shortcuts"
       onClose={onClose}
       testId="shortcuts-modal"
-      overlayClassName="z-[70] items-start pt-8 sm:pt-8"
+      overlayClassName="items-start pt-8 sm:pt-8"
       panelClassName="flex max-h-[min(646px,92vh)] max-w-[448px] flex-col overflow-hidden p-0"
     >
       <header className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-5">

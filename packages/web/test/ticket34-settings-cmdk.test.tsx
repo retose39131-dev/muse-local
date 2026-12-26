@@ -308,9 +308,9 @@ describe("Ticket 34 ModalDialog focus trap and restoration", () => {
     expect(document.activeElement).toBe(screen.getByTestId("first"));
     const last = screen.getByTestId("last");
     last.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
+    fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByTestId("first"));
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId("first"), { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(last);
     fireEvent.click(last);
     expect(document.activeElement).toBe(trigger);
@@ -319,21 +319,28 @@ describe("Ticket 34 ModalDialog focus trap and restoration", () => {
   it("keeps Escape scoped to the topmost nested dialog", () => {
     const closeOuter = vi.fn();
     const closeInner = vi.fn();
-    render(
-      <ModalDialog title="Outer" onClose={closeOuter} testId="outer-modal">
-        <button type="button" data-testid="outer-button">
-          Outer action
-        </button>
-        <ModalDialog title="Inner" onClose={closeInner} testId="inner-modal">
-          <button type="button" data-testid="inner-button">
-            Inner action
+    const globalKeydown = vi.fn();
+    window.addEventListener("keydown", globalKeydown);
+    try {
+      render(
+        <ModalDialog title="Outer" onClose={closeOuter} testId="outer-modal">
+          <button type="button" data-testid="outer-button">
+            Outer action
           </button>
-        </ModalDialog>
-      </ModalDialog>,
-    );
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(closeInner).toHaveBeenCalledTimes(1);
-    expect(closeOuter).not.toHaveBeenCalled();
+          <ModalDialog title="Inner" onClose={closeInner} testId="inner-modal">
+            <button type="button" data-testid="inner-button">
+              Inner action
+            </button>
+          </ModalDialog>
+        </ModalDialog>,
+      );
+      fireEvent.keyDown(screen.getByTestId("inner-modal"), { key: "Escape" });
+      expect(closeInner).toHaveBeenCalledTimes(1);
+      expect(closeOuter).not.toHaveBeenCalled();
+      expect(globalKeydown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", globalKeydown);
+    }
   });
 });
 

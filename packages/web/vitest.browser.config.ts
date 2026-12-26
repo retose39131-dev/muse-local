@@ -36,6 +36,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
+      "@": path.resolve(here, "src"),
       "@muse/shared": path.resolve(here, "../shared/src/index.ts"),
     },
   },

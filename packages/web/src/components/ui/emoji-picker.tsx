@@ -25,7 +25,6 @@ export function EmojiPicker({
     <AnchoredPopover
       position={position}
       width={228}
-      height={72}
       onClose={onClose}
       testId={testId}
       role="dialog"

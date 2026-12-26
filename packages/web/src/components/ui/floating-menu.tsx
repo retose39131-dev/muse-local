@@ -1,6 +1,6 @@
-import type { ComponentType } from "react";
-import { cn } from "../../lib/utils";
-import { AnchoredPopover } from "./anchored-popover";
+import { Fragment, useLayoutEffect, useRef, type ComponentType } from "react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { cn } from "@/lib/utils";
 
 export interface FloatingMenuItem {
   id: string;
@@ -24,7 +24,6 @@ interface FloatingMenuProps {
 
 export const FLOATING_MENU_WIDTH = 224;
 const MENU_WIDTH = FLOATING_MENU_WIDTH;
-const MENU_ITEM_HEIGHT = 36;
 
 /** Anchors a FloatingMenu below a trigger element's right edge. */
 export function menuPositionFromTrigger(
@@ -43,50 +42,97 @@ export function FloatingMenu({
   testId = "floating-menu",
   width = MENU_WIDTH,
 }: FloatingMenuProps) {
-  const estimatedHeight = items.length * MENU_ITEM_HEIGHT + 16;
+  const open = position !== null;
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    restoreFocusRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }, [open]);
+
+  if (!position) return null;
+
   return (
-    <AnchoredPopover
-      position={position}
-      width={width}
-      height={estimatedHeight}
-      onClose={onClose}
-      testId={testId}
-      role="menu"
-      className="flex flex-col rounded-16 p-1.5"
+    <DropdownMenu.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      modal={false}
     >
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <div key={item.id} onContextMenu={(event) => event.preventDefault()}>
-            {item.separatorBefore ? (
-              <div className="my-1 h-px bg-fill-divider" role="separator" />
-            ) : null}
-            <button
-              type="button"
-              role="menuitem"
-              data-testid={item.testId ?? `floating-menu-${item.id}`}
-              disabled={item.disabled}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (item.disabled) return;
-                onSelect(item.id);
-              }}
-              className={cn(
-                "flex h-9 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-body-muse transition-colors duration-150 hover:bg-fill-secondary-elevated disabled:cursor-not-allowed disabled:opacity-40",
-                item.danger
-                  ? "text-text-destructive hover:bg-[color-mix(in_srgb,var(--text-destructive)_8%,transparent)]"
-                  : "text-text-primary",
-              )}
-            >
-              {Icon ? <Icon className="size-[15px] shrink-0" aria-hidden /> : null}
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.shortcut ? (
-                <span className="shrink-0 text-caption-1 text-text-secondary">{item.shortcut}</span>
-              ) : null}
-            </button>
-          </div>
-        );
-      })}
-    </AnchoredPopover>
+      <DropdownMenu.Trigger asChild>
+        <span
+          aria-hidden="true"
+          tabIndex={-1}
+          style={{
+            position: "fixed",
+            left: position.x,
+            top: position.y,
+            width: 0,
+            height: 0,
+            pointerEvents: "none",
+          }}
+        />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          data-testid={testId}
+          align="start"
+          side="bottom"
+          sideOffset={0}
+          collisionPadding={8}
+          style={{ width }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const previous = restoreFocusRef.current;
+            if (previous && previous.isConnected) {
+              previous.focus({ preventScroll: true });
+            }
+          }}
+          onEscapeKeyDown={(event) => event.stopPropagation()}
+          className="muse-backdrop-in flex flex-col rounded-16 bg-fill-blur-thick p-1.5 text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]"
+        >
+          <DropdownMenu.Group>
+            {items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Fragment key={item.id}>
+                  {item.separatorBefore ? (
+                    <DropdownMenu.Separator className="my-1 h-px bg-fill-divider" />
+                  ) : null}
+                  <DropdownMenu.Item
+                    asChild
+                    disabled={item.disabled}
+                    onSelect={() => onSelect(item.id)}
+                    className={cn(
+                      "flex h-9 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-body-muse outline-none transition-colors duration-150 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-fill-secondary-elevated",
+                      item.danger
+                        ? "text-text-destructive data-[highlighted]:bg-[color-mix(in_srgb,var(--text-destructive)_8%,transparent)]"
+                        : "text-text-primary",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      data-testid={item.testId ?? `floating-menu-${item.id}`}
+                      disabled={item.disabled}
+                    >
+                      {Icon ? <Icon className="size-[15px] shrink-0" aria-hidden /> : null}
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {item.shortcut ? (
+                        <span className="shrink-0 text-caption-1 text-text-secondary">
+                          {item.shortcut}
+                        </span>
+                      ) : null}
+                    </button>
+                  </DropdownMenu.Item>
+                </Fragment>
+              );
+            })}
+          </DropdownMenu.Group>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
