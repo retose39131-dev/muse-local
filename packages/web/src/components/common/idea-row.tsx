@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MessageCircle, MoreHorizontal } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export interface IdeaRowProps {
@@ -7,6 +7,8 @@ export interface IdeaRowProps {
   title: string;
   description: string;
   onStart: () => void;
+  onDiscuss?: () => void;
+  discussLabel?: string;
   onMore: (event: MouseEvent<HTMLButtonElement>) => void;
   moreLabel?: string;
   className?: string;
@@ -17,6 +19,8 @@ export function IdeaRow({
   title,
   description,
   onStart,
+  onDiscuss,
+  discussLabel = "Discuss",
   onMore,
   moreLabel,
   className,
@@ -46,6 +50,17 @@ export function IdeaRow({
           {description}
         </span>
       </button>
+      {onDiscuss ? (
+        <button
+          type="button"
+          data-testid="idea-discuss"
+          onClick={onDiscuss}
+          className="mt-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-footnote-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
+        >
+          <MessageCircle className="size-4" strokeWidth={1.7} aria-hidden />
+          {discussLabel}
+        </button>
+      ) : null}
       <button
         type="button"
         data-testid="idea-more"

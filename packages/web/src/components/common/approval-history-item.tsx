@@ -121,7 +121,7 @@ export function ApprovalHistoryItem({
         />
       </button>
       {expanded ? (
-        <div className="flex flex-col gap-1.5 px-2 pb-2 pl-[42px]">
+        <div className="flex flex-col gap-1.5 px-2 pb-2">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -149,7 +149,7 @@ export function ApprovalHistoryItem({
           <CodeBlock
             code={detailText}
             testId="approval-history-details"
-            className="max-h-44"
+            className="max-h-44 whitespace-pre break-normal"
           />
         </div>
       ) : null}

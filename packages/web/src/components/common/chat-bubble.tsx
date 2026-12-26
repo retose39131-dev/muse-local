@@ -27,8 +27,11 @@ export function ChatBubble({
   const tightenTop = groupPosition === "middle" || groupPosition === "last";
   return (
     <div
+      data-testid="chat-bubble"
+      data-role={role}
+      data-group-position={groupPosition}
       className={cn(
-        "w-fit rounded-[22px] text-[16px] leading-6",
+        "muse-chat-bubble w-fit min-h-[44px] text-[16px] leading-6",
         isOwner
           ? "max-w-[520px] self-end bg-chat-user-bubble px-[15px] py-[11px] text-chat-user-text"
           : "w-full max-w-[720px] self-start bg-chat-agent-bubble px-[15px] py-[11px] text-chat-agent-text",

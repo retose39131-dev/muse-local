@@ -10,9 +10,8 @@ import { EmptyState } from "../ui/empty-state";
 import { MarkdownContent } from "../ui/markdown-content";
 import { ModalDialog } from "../ui/modal-dialog";
 import { useI18n, localeCode } from "../../lib/i18n";
-import { ChatBubble } from "../common/chat-bubble";
-import { ChatComposer } from "../common/chat-composer";
-import { ChatDockPane } from "../common/chat-dock-pane";
+import { cn } from "../../lib/utils";
+import { DockedDiscussionPane } from "../common/docked-discussion-pane";
 import { FeedGuidanceDialog } from "../common/feed-guidance-dialog";
 import { FeedPost } from "../common/feed-post";
 import { WorkspaceHeader } from "../common/workspace-header";
@@ -98,84 +97,40 @@ export function FeedView(_props: {
 
   return (
     <div data-testid="feed-view" className="flex min-h-full w-full">
-      <ChatDockPane
+      <DockedDiscussionPane
         open={discuss !== null}
         onClose={closeDiscuss}
-        title={t("讨论")}
-        closeLabel={t("Close")}
-        composer={
-          <ChatComposer
-            value={dockDraft}
-            onChange={setDockDraft}
-            onSubmit={() => {
-              const text = dockDraft.trim();
-              if (!text) return;
-              setDockDraft("");
-              void sendDiscuss(text);
-            }}
-            sending={discuss?.sending ?? false}
-            placeholder={t("Message")}
-            inputId="feed-dock-composer"
-            formTestId="feed-dock-composer-form"
-            attachLabel={t("Attach files")}
-            sendLabel={t("Send message")}
-            quote={
-              discuss
-                ? {
-                    label: t("Replying to {title}", {
-                      title: discuss.post.title,
-                    }),
-                    dismissLabel: t("Ignore quote"),
-                    onDismiss: closeDiscuss,
-                  }
-                : null
-            }
-            className="text-[15px]"
-          />
+        targetTitle={discuss?.post.title ?? null}
+        targetSummary={
+          discuss ? discuss.post.summary || discuss.post.content : null
         }
-      >
-        {discuss ? (
-          <div className="flex flex-col gap-3">
-            <div className="rounded-16 bg-fill-secondary p-3 text-footnote text-text-secondary">
-              <p className="font-medium text-text-primary">
-                {discuss.post.title}
-              </p>
-              <p className="mt-1 line-clamp-4">
-                {discuss.post.summary || discuss.post.content}
-              </p>
-            </div>
-            {discuss.loading ? (
-              <p className="text-footnote text-text-secondary">
-                {t("Loading…")}
-              </p>
-            ) : discuss.messages.length === 0 ? (
-              <p className="text-footnote text-text-secondary">
-                {t("Ask Muse anything about this post.")}
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {discuss.messages.map((message) => (
-                  <ChatBubble
-                    key={message.id}
-                    role={message.role === "owner" ? "owner" : "assistant"}
-                  >
-                    <MarkdownContent
-                      content={message.content}
-                      testId="feed-dock-message"
-                    />
-                  </ChatBubble>
-                ))}
-              </div>
-            )}
-            {discuss.error ? (
-              <AlertBanner tone="error">{discuss.error}</AlertBanner>
-            ) : null}
-          </div>
-        ) : null}
-      </ChatDockPane>
+        messages={discuss?.messages ?? []}
+        loading={discuss?.loading ?? false}
+        sending={discuss?.sending ?? false}
+        error={discuss?.error ?? null}
+        draft={dockDraft}
+        onDraftChange={setDockDraft}
+        onSubmit={() => {
+          const text = dockDraft.trim();
+          if (!text) return;
+          setDockDraft("");
+          void sendDiscuss(text);
+        }}
+        inputId="feed-dock-composer"
+        formTestId="feed-dock-composer-form"
+        messageTestId="feed-dock-message"
+      />
 
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[896px] px-6 pb-28 pt-10 sm:px-16 sm:pt-11">
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-y-auto",
+          discuss !== null && "max-md:hidden",
+        )}
+      >
+        <div
+          data-testid="feed-content"
+          className="mx-auto w-full max-w-[896px] px-6 pb-28 pt-10 sm:px-16 sm:pt-11"
+        >
           <WorkspaceHeader
             title={t("Feed")}
             actions={

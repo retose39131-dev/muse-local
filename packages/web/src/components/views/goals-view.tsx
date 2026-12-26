@@ -12,14 +12,17 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { GoalCategory, GoalDto } from "@muse/shared";
 import { GOAL_CATEGORIES } from "@muse/shared";
+import { useDockedDiscussion } from "../../hooks/use-docked-discussion";
 import { emptyGoalForm, useGoals } from "../../hooks/use-goals";
 import { useI18n, localeCode } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import {
   FloatingMenu,
   menuPositionFromTrigger,
 } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
+import { DockedDiscussionPane } from "../common/docked-discussion-pane";
 import { GoalCategoryRow } from "../common/goal-category-row";
 import { GoalCreateDialog } from "../common/goal-create-dialog";
 import {
@@ -89,6 +92,8 @@ export function GoalsView({
   const [quickCategory, setQuickCategory] = useState<GoalCategory | null>(null);
   const [quickForm, setQuickForm] =
     useState<GoalQuickStartValues>(EMPTY_QUICK_FORM);
+  const discussion = useDockedDiscussion();
+  const [dockDraft, setDockDraft] = useState("");
 
   useEffect(() => {
     if (!focusGoalId || loading) return;
@@ -133,6 +138,15 @@ export function GoalsView({
         checked={done}
         toggleLabel={t(done ? "Mark as active" : "Mark as completed")}
         busy={busyId === goal.id}
+        discussLabel={t("Discuss")}
+        onDiscuss={() => {
+          setDockDraft("");
+          void discussion.open({
+            key: goal.id,
+            title: goal.title,
+            summary: goal.description,
+          });
+        }}
         onToggle={() => void toggleStatus(goal)}
         onOpen={() => {
           if (onSendPrompt) {
@@ -187,11 +201,40 @@ export function GoalsView({
   };
 
   return (
-    <div
-      data-testid="goals-view"
-      className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-10 sm:pt-11"
-    >
-      <WorkspaceHeader
+    <div className="flex min-h-full w-full">
+      <DockedDiscussionPane
+        open={discussion.target !== null}
+        onClose={discussion.close}
+        targetTitle={discussion.target?.title ?? null}
+        targetSummary={discussion.target?.summary ?? null}
+        messages={discussion.messages}
+        loading={discussion.loading}
+        sending={discussion.sending}
+        error={discussion.error}
+        draft={dockDraft}
+        onDraftChange={setDockDraft}
+        onSubmit={() => {
+          const text = dockDraft.trim();
+          if (!text) return;
+          setDockDraft("");
+          void discussion.send(text);
+        }}
+        inputId="goals-dock-composer"
+        formTestId="goals-dock-composer-form"
+        messageTestId="goals-dock-message"
+      />
+
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-y-auto",
+          discussion.target !== null && "max-md:hidden",
+        )}
+      >
+        <div
+          data-testid="goals-view"
+          className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-10 sm:pt-11"
+        >
+          <WorkspaceHeader
         title={t("Goals")}
         actions={
           <IconButton
@@ -377,6 +420,8 @@ export function GoalsView({
           cancel: t("Cancel"),
         }}
       />
+        </div>
+      </div>
 
       <FloatingMenu
         position={menu?.position ?? null}
