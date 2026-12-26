@@ -308,9 +308,9 @@ describe("Ticket 34 ModalDialog focus trap and restoration", () => {
     expect(document.activeElement).toBe(screen.getByTestId("first"));
     const last = screen.getByTestId("last");
     last.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
+    fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByTestId("first"));
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId("first"), { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(last);
     fireEvent.click(last);
     expect(document.activeElement).toBe(trigger);
@@ -331,7 +331,7 @@ describe("Ticket 34 ModalDialog focus trap and restoration", () => {
         </ModalDialog>
       </ModalDialog>,
     );
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(screen.getByTestId("inner-modal"), { key: "Escape" });
     expect(closeInner).toHaveBeenCalledTimes(1);
     expect(closeOuter).not.toHaveBeenCalled();
   });

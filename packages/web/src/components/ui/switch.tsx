@@ -1,4 +1,5 @@
-import { cn } from "../../lib/utils";
+import * as SwitchPrimitive from "@radix-ui/react-switch";
+import { cn } from "@/lib/utils";
 
 export interface SwitchProps {
   checked: boolean;
@@ -21,14 +22,12 @@ export function Switch({
 }: SwitchProps) {
   const compact = size === "sm";
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <SwitchPrimitive.Root
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      disabled={disabled}
       aria-label={ariaLabel}
       data-testid={testId}
-      disabled={disabled}
-      onClick={() => onCheckedChange(!checked)}
       className={cn(
         "relative inline-flex shrink-0 items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
         compact ? "h-4 w-7" : "h-6 w-11",
@@ -36,7 +35,7 @@ export function Switch({
         className,
       )}
     >
-      <span
+      <SwitchPrimitive.Thumb
         aria-hidden="true"
         className={cn(
           "inline-block rounded-full bg-fill-primary shadow-elevation-1 transition-transform duration-150",
@@ -44,6 +43,6 @@ export function Switch({
           checked ? (compact ? "translate-x-3.5" : "translate-x-[22px]") : "translate-x-0.5",
         )}
       />
-    </button>
+    </SwitchPrimitive.Root>
   );
 }

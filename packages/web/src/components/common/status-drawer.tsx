@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -88,9 +89,12 @@ export function StatusDrawer({
         {header}
 
         {tabs && tabs.length > 0 ? (
-          <div className="shrink-0 px-4">
-            <div
-              role="tablist"
+          <TabsPrimitive.Root
+            value={String(activeTab)}
+            onValueChange={(value) => onTabChange?.(Number(value))}
+            className="shrink-0 px-4"
+          >
+            <TabsPrimitive.List
               aria-label={ariaLabel}
               className="flex h-9 items-center rounded-full bg-fill-secondary p-1"
             >
@@ -98,14 +102,14 @@ export function StatusDrawer({
                 const Icon = tab.icon;
                 const active = tab.id === activeTab;
                 return (
-                  <button
+                  <TabsPrimitive.Trigger
                     key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
+                    value={String(tab.id)}
                     aria-label={tab.label}
                     data-testid={tab.testId}
-                    onClick={() => onTabChange?.(tab.id)}
+                    onClick={() => {
+                      if (!active) onTabChange?.(tab.id);
+                    }}
                     className={cn(
                       "relative inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
                       active
@@ -120,11 +124,11 @@ export function StatusDrawer({
                         className="absolute right-2 top-0.5 size-2 rounded-full bg-status-error ring-2 ring-fill-primary"
                       />
                     ) : null}
-                  </button>
+                  </TabsPrimitive.Trigger>
                 );
               })}
-            </div>
-          </div>
+            </TabsPrimitive.List>
+          </TabsPrimitive.Root>
         ) : null}
 
         <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">

@@ -1,0 +1,114 @@
+import { Fragment, type RefObject } from "react";
+import type { ArtifactDto, ChatMessageDto } from "@muse/shared";
+import { useI18n } from "../../../lib/i18n";
+import { formatDateSeparator } from "../../../lib/time";
+import type { BubbleGroupPosition } from "../../common/chat-bubble";
+import { DateSeparator } from "../../common/date-separator";
+import { ChatMessageBubble } from "./chat-message-bubble";
+
+export interface ChatMessageListProps {
+  messages: ChatMessageDto[];
+  sending: boolean;
+  copiedMessageId: number | null;
+  highlightMessageId: number | null;
+  showUsage: boolean;
+  isRunning: boolean;
+  artifactsForMessages: Map<number, ArtifactDto[]>;
+  bottomRef: RefObject<HTMLDivElement | null>;
+  onQuickOption: (messageId: number, sendText: string) => void;
+  onReply: (message: ChatMessageDto) => void;
+  onCopy: (message: ChatMessageDto) => void;
+  onToggleReaction: (messageId: number, emoji: string) => void;
+  onDeleteMessage: (messageId: number) => void;
+  onJumpToMessage: (messageId: number) => void;
+  onOpenArtifact: (artifact: ArtifactDto) => void;
+  onDeleteArtifact: (artifact: ArtifactDto) => void;
+}
+
+export function ChatMessageList({
+  messages,
+  sending,
+  copiedMessageId,
+  highlightMessageId,
+  showUsage,
+  isRunning,
+  artifactsForMessages,
+  bottomRef,
+  onQuickOption,
+  onReply,
+  onCopy,
+  onToggleReaction,
+  onDeleteMessage,
+  onJumpToMessage,
+  onOpenArtifact,
+  onDeleteArtifact,
+}: ChatMessageListProps) {
+  const { t, locale } = useI18n();
+  if (messages.length === 0) return null;
+  const lastMessage = messages[messages.length - 1];
+  return (
+    <div
+      data-testid="chat-messages"
+      className="mt-7 flex flex-col gap-5 pb-4"
+    >
+      {messages.map((message, index) => {
+        const prev = messages[index - 1];
+        const next = messages[index + 1];
+        const samePrev = prev?.role === message.role;
+        const sameNext = next?.role === message.role;
+        const groupPosition: BubbleGroupPosition =
+          samePrev && sameNext
+            ? "middle"
+            : samePrev
+              ? "last"
+              : sameNext
+                ? "first"
+                : "single";
+        const currentDay = new Date(message.createdAt).toDateString();
+        const previousDay = prev
+          ? new Date(prev.createdAt).toDateString()
+          : null;
+        const showDate = index === 0 || currentDay !== previousDay;
+        return (
+          <Fragment key={message.id}>
+            {showDate ? (
+              <DateSeparator
+                label={formatDateSeparator(
+                  message.createdAt,
+                  new Date(),
+                  locale,
+                )}
+              />
+            ) : null}
+            <ChatMessageBubble
+              message={message}
+              groupPosition={groupPosition}
+              sending={sending}
+              copied={copiedMessageId === message.id}
+              highlighted={highlightMessageId === message.id}
+              showUsage={showUsage}
+              onQuickOption={onQuickOption}
+              onReply={onReply}
+              onCopy={onCopy}
+              onToggleReaction={onToggleReaction}
+              onDeleteMessage={onDeleteMessage}
+              onJumpToMessage={onJumpToMessage}
+              artifacts={artifactsForMessages.get(message.id)}
+              onOpenArtifact={onOpenArtifact}
+              onDeleteArtifact={onDeleteArtifact}
+            />
+          </Fragment>
+        );
+      })}
+      {isRunning &&
+      (lastMessage?.role !== "assistant" ||
+        lastMessage.status !== "streaming") ? (
+        <div className="flex items-center gap-2 text-xs text-text-tertiary">
+          <span className="size-3.5 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+          {t("Muse is thinking…")}
+        </div>
+      ) : null}
+      <div ref={bottomRef} className="scroll-mb-36" />
+    </div>
+  );
+}

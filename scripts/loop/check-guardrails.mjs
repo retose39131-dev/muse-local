@@ -77,6 +77,49 @@ for (const [fileRel, rule] of Object.entries(ratchetConfig.limits ?? {})) {
   }
 }
 
+// 2b. shadcn/ui project configuration stays aligned with Vite + Radix + semantic tokens.
+const shadcnConfigPath = path.join(REPO_ROOT, "packages/web/components.json");
+if (!existsSync(shadcnConfigPath)) {
+  violations.push("[shadcn] Missing packages/web/components.json (Radix-based shadcn/ui config).");
+} else {
+  try {
+    const shadcnConfig = JSON.parse(readFileSync(shadcnConfigPath, "utf8"));
+    if (!String(shadcnConfig.style ?? "").startsWith("radix")) {
+      violations.push(
+        `[shadcn] packages/web/components.json must use a Radix base style (got ${JSON.stringify(shadcnConfig.style)}).`,
+      );
+    }
+    if (shadcnConfig.rsc !== false || shadcnConfig.tsx !== true) {
+      violations.push("[shadcn] packages/web/components.json must set rsc=false and tsx=true.");
+    }
+    if (shadcnConfig.iconLibrary !== "lucide") {
+      violations.push("[shadcn] packages/web/components.json must configure iconLibrary=lucide.");
+    }
+    if (
+      shadcnConfig.tailwind?.css !== "src/styles.css" ||
+      shadcnConfig.tailwind?.cssVariables !== true
+    ) {
+      violations.push(
+        "[shadcn] packages/web/components.json must point tailwind.css at src/styles.css with cssVariables=true.",
+      );
+    }
+    const aliases = shadcnConfig.aliases ?? {};
+    if (
+      !String(aliases.ui ?? "").endsWith("components/ui") ||
+      !String(aliases.utils ?? "").endsWith("lib/utils") ||
+      !String(aliases.components ?? "").endsWith("components")
+    ) {
+      violations.push(
+        "[shadcn] packages/web/components.json aliases must resolve components, ui and utils under the web src tree.",
+      );
+    }
+  } catch (error) {
+    violations.push(
+      `[shadcn] packages/web/components.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 // 3. Presentation/Business isolation for shared UI & common components (AGENTS.md).
 const isolatedDirs = [
   path.join(REPO_ROOT, "packages/web/src/components/ui"),

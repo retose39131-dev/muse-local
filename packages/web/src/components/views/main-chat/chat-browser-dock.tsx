@@ -1,0 +1,115 @@
+import type { BrowserStateDto } from "@muse/shared";
+import type { BrowserTaskState } from "../../../lib/browser-activity";
+import { useI18n } from "../../../lib/i18n";
+import { BrowserTaskCard } from "../../common/browser-task-card";
+import { LiveBrowserPanel } from "../live-browser-panel";
+
+export interface ChatBrowserTaskCardProps {
+  task: BrowserTaskState;
+  thumbnail: {
+    src: string;
+    failed: boolean;
+    onError: () => void;
+  };
+  onOpen: () => void;
+}
+
+function browserHostSuffix(task: BrowserTaskState): string {
+  return task.host ? ` · ${task.host}` : "";
+}
+
+export function ChatBrowserTaskCard({
+  task,
+  thumbnail,
+  onOpen,
+}: ChatBrowserTaskCardProps) {
+  const { t } = useI18n();
+  if (!task.visible) return null;
+  const subtitle = task.unavailable
+    ? t("浏览器不可用")
+    : task.takeover
+      ? `${t("人工接管中")}${browserHostSuffix(task)}`
+      : task.active
+        ? `${t("正在工作")}${browserHostSuffix(task)}`
+        : task.actionTitle || t("浏览器");
+  return (
+    <div className="mt-4">
+      <BrowserTaskCard
+        title={t("浏览器")}
+        subtitle={subtitle}
+        openLabel={t("打开浏览器")}
+        thumbnailSrc={thumbnail.failed ? undefined : thumbnail.src}
+        thumbnailFailed={thumbnail.failed}
+        onThumbnailError={thumbnail.onError}
+        unavailable={task.unavailable}
+        availability={task.availability}
+        detail={task.detail}
+        onOpen={onOpen}
+      />
+    </div>
+  );
+}
+
+export interface ChatBrowserPanelProps {
+  show: boolean;
+  task: BrowserTaskState;
+  browser: BrowserStateDto | null;
+  modal: boolean;
+  actionPending: boolean;
+  error: string | null;
+  runTitle: string | null;
+  onToggleModal: () => void;
+  onClose: () => void;
+  onTakeover: () => Promise<boolean>;
+  onRelease: () => Promise<boolean>;
+  onRetry: () => void;
+  onStop?: () => void;
+  stopDisabled?: boolean;
+}
+
+export function ChatBrowserPanel({
+  show,
+  task,
+  browser,
+  modal,
+  actionPending,
+  error,
+  runTitle,
+  onToggleModal,
+  onClose,
+  onTakeover,
+  onRelease,
+  onRetry,
+  onStop,
+  stopDisabled = false,
+}: ChatBrowserPanelProps) {
+  const { t } = useI18n();
+  if (!show) return null;
+  const hostSuffix = browserHostSuffix(task);
+  const subtitle = task.unavailable
+    ? t("浏览器不可用")
+    : task.takeover
+      ? `${t("人工接管中")}${hostSuffix}`
+      : task.active
+        ? `${t("正在工作")}${hostSuffix}`
+        : `${t("已就绪")}${hostSuffix}`;
+  return (
+    <LiveBrowserPanel
+      browser={browser}
+      modal={modal}
+      actionPending={actionPending}
+      error={error}
+      onToggleModal={onToggleModal}
+      onClose={onClose}
+      onTakeover={onTakeover}
+      onRelease={onRelease}
+      onRetry={onRetry}
+      runTitle={runTitle}
+      subtitle={subtitle}
+      host={task.host || undefined}
+      onStop={onStop}
+      stopLabel={t("停止任务")}
+      stopDisabled={stopDisabled}
+    />
+  );
+}

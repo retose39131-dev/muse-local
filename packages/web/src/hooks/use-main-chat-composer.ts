@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChatMessageDto } from "@muse/shared";
+import { useI18n } from "../lib/i18n";
+import {
+  matchSlashCommands,
+  parseSlashInput,
+  slashCommandCategoryKey,
+  slashCommandDescriptionKey,
+  type SlashCommandName,
+} from "../lib/slash-commands";
+import type { SlashCommandMenuEntry } from "../components/common/slash-command-menu";
+import { useAttachmentUpload } from "./use-attachments";
+import type { ThreadChatController } from "./use-thread-chat";
+import type { UsageDisplayPreference } from "./use-usage-display";
+
+export interface MainChatComposerNotice {
+  tone: "info" | "error" | "ok";
+  text: string;
+}
+
+export interface UseMainChatComposerOptions {
+  threadId: string;
+  chat: ThreadChatController;
+  usageDisplay: UsageDisplayPreference;
+  onOpenActivity?: () => void;
+  onJumpToLatest: () => void;
+}
+
+export function useMainChatComposer({
+  threadId,
+  chat,
+  usageDisplay,
+  onOpenActivity,
+  onJumpToLatest,
+}: UseMainChatComposerOptions) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState("");
+  const [slashActiveIndex, setSlashActiveIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [commandNotice, setCommandNotice] =
+    useState<MainChatComposerNotice | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ChatMessageDto | null>(null);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    pendingAttachments,
+    setPendingAttachments,
+    uploading,
+    attachmentError,
+    setAttachmentError,
+    uploadFiles,
+  } = useAttachmentUpload(threadId);
+
+  const messages = chat.state?.messages ?? [];
+  const activeRun = chat.state?.activeRun ?? null;
+  const slashMatches = useMemo(() => matchSlashCommands(draft), [draft]);
+  const slashMenuOpen =
+    !slashDismissed &&
+    slashMatches.length > 0 &&
+    !chat.sending &&
+    !chat.commandBusy &&
+    !uploading;
+  const slashActive = slashMatches.length
+    ? Math.min(slashActiveIndex, slashMatches.length - 1)
+    : 0;
+  const slashMenuEntries = useMemo<SlashCommandMenuEntry[]>(
+    () =>
+      slashMatches.map((definition) => ({
+        name: definition.name,
+        command: definition.command,
+        ...(definition.argsHint ? { argsHint: definition.argsHint } : {}),
+        description: t(slashCommandDescriptionKey(definition.name)),
+        categoryLabel: t(slashCommandCategoryKey(definition.name)),
+        categoryTone: definition.category === "View" ? "accent" : "neutral",
+      })),
+    [slashMatches, t],
+  );
+
+  useEffect(() => {
+    if (!replyTarget) return;
+    if (!messages.some((message) => message.id === replyTarget.id)) {
+      setReplyTarget(null);
+    }
+  }, [messages, replyTarget]);
+
+  const handleSuggestion = (prompt: string) => {
+    setDraft(prompt);
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    setCommandNotice(null);
+    textareaRef.current?.focus();
+  };
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    if (commandNotice) setCommandNotice(null);
+  };
+
+  const resetComposerAfterCommand = () => {
+    setDraft("");
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+  };
+
+  const executeSlashCommand = async (input: string): Promise<void> => {
+    const parsed = parseSlashInput(input);
+    if (parsed.type === "message") return;
+    if (parsed.type === "unknown") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Unknown command: {command}", { command: parsed.raw }),
+      });
+      return;
+    }
+    if (parsed.type === "invalid-usage") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Usage: /usage on or /usage off"),
+      });
+      return;
+    }
+    if (parsed.type === "invalid-args") {
+      setCommandNotice({
+        tone: "error",
+        text: t("Command {command} does not take arguments", {
+          command: parsed.command,
+        }),
+      });
+      return;
+    }
+    if (parsed.type === "usage") {
+      usageDisplay.setEnabled(parsed.enabled);
+      resetComposerAfterCommand();
+      setCommandNotice({
+        tone: "ok",
+        text: parsed.enabled
+          ? t("Usage display enabled.")
+          : t("Usage display disabled."),
+      });
+      return;
+    }
+    const name: Exclude<SlashCommandName, "usage"> = parsed.name;
+    if (name === "stop") {
+      resetComposerAfterCommand();
+      if (!activeRun) {
+        setCommandNotice({
+          tone: "info",
+          text: t("No active Run to stop."),
+        });
+        return;
+      }
+      setCommandNotice(null);
+      await chat.stopRun(activeRun.id, "cancel");
+      return;
+    }
+    if (name === "latest") {
+      resetComposerAfterCommand();
+      setCommandNotice(null);
+      onJumpToLatest();
+      return;
+    }
+    if (name === "activity") {
+      resetComposerAfterCommand();
+      setCommandNotice(null);
+      if (onOpenActivity) onOpenActivity();
+      else window.dispatchEvent(new CustomEvent("muse-open-activity"));
+      return;
+    }
+    resetComposerAfterCommand();
+    setCommandNotice(null);
+    if (name === "status" || name === "compact" || name === "clear") {
+      await chat.sendThreadCommand(`/${name}`, usageDisplay.enabled);
+    }
+  };
+
+  const handleSlashSelect = (index: number) => {
+    const definition = slashMatches[index];
+    if (!definition) return;
+    setCommandNotice(null);
+    if (definition.name === "usage") {
+      setDraft("/usage ");
+      setSlashActiveIndex(0);
+      setSlashDismissed(false);
+      textareaRef.current?.focus();
+      return;
+    }
+    setSlashActiveIndex(0);
+    void executeSlashCommand(definition.command);
+  };
+
+  const handleSubmit = async () => {
+    if (!draft.trim() || chat.sending || chat.commandBusy || uploading) return;
+    const content = draft;
+    if (content.trim().startsWith("/")) {
+      await executeSlashCommand(content);
+      return;
+    }
+    const attachmentsToSend = pendingAttachments;
+    const replyToMessageId = replyTarget?.id ?? null;
+    setCommandNotice(null);
+    setDraft("");
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    setPendingAttachments([]);
+    setAttachmentError(null);
+    const ok = await chat.sendMessage(
+      content,
+      attachmentsToSend.map((attachment) => attachment.id),
+      replyToMessageId,
+    );
+    if (ok) {
+      setReplyTarget(null);
+    } else {
+      setDraft(content);
+      setPendingAttachments(attachmentsToSend);
+    }
+  };
+
+  const handleReply = (message: ChatMessageDto) => {
+    setReplyTarget(message);
+    textareaRef.current?.focus();
+  };
+
+  const clearReply = () => setReplyTarget(null);
+
+  const removePendingAttachment = (attachmentId: string) => {
+    setPendingAttachments((current) =>
+      current.filter((item) => item.id !== attachmentId),
+    );
+  };
+
+  const handleComposerFocus = () => {
+    setComposerFocused(true);
+    window.dispatchEvent(
+      new CustomEvent("muse-composer-focus", {
+        detail: { focused: true },
+      }),
+    );
+  };
+
+  const handleComposerBlur = () => {
+    setComposerFocused(false);
+    window.dispatchEvent(
+      new CustomEvent("muse-composer-focus", {
+        detail: { focused: false },
+      }),
+    );
+  };
+
+  return {
+    draft,
+    handleDraftChange,
+    handleSuggestion,
+    handleSubmit,
+    slashMenu: {
+      open: slashMenuOpen,
+      itemCount: slashMatches.length,
+      activeIndex: slashActive,
+      onActiveIndexChange: setSlashActiveIndex,
+      onSelect: handleSlashSelect,
+      onDismiss: () => setSlashDismissed(true),
+    },
+    slashMenuEntries,
+    commandNotice,
+    textareaRef,
+    pendingAttachments,
+    removePendingAttachment,
+    uploadFiles,
+    uploading,
+    attachmentError,
+    replyTarget,
+    handleReply,
+    clearReply,
+    composerFocused,
+    handleComposerFocus,
+    handleComposerBlur,
+  };
+}

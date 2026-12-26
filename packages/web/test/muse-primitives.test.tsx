@@ -59,13 +59,14 @@ describe("upgraded Muse UI primitives", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("exposes Tooltip content with role=tooltip", () => {
+  it("exposes Tooltip content with role=tooltip on focus", async () => {
     render(
       <Tooltip content="动态" side="right" testId="tooltip">
         <button type="button">Feed</button>
       </Tooltip>,
     );
-    expect(screen.getByRole("tooltip").textContent).toBe("动态");
+    fireEvent.focus(screen.getByRole("button", { name: "Feed" }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("动态");
     expect(screen.getByTestId("tooltip").className).toContain("bg-fill-blur-thick");
   });
 
