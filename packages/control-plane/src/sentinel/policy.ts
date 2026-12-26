@@ -636,6 +636,16 @@ function defaultDecision(
   }
 }
 
+function isLoopbackIpv4Literal(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts[0] !== "127") return false;
+  return parts.slice(1).every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    const value = Number(part);
+    return value <= 255 && String(value) === part;
+  });
+}
+
 function isTrustedLoopbackHost(host: string): boolean {
   const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
   return (
@@ -643,7 +653,7 @@ function isTrustedLoopbackHost(host: string): boolean {
     normalized.endsWith(".localhost") ||
     normalized === "::1" ||
     normalized === "0:0:0:0:0:0:0:1" ||
-    normalized.startsWith("127.")
+    isLoopbackIpv4Literal(normalized)
   );
 }
 

@@ -78,4 +78,32 @@ describe("Ticket 01 browser_navigate tainted egress policy", () => {
       policyName: "Allow external.example.com",
     });
   });
+
+  it("does not trust external domains that merely start with 127.", () => {
+    for (const url of [
+      "https://127.0.0.1.evil.com/page",
+      "https://127.evil.com/page",
+      "https://127.0.0.1.attacker.example/",
+    ]) {
+      expect(
+        evaluatePolicy(navigateAction(url), [], { runTainted: true }),
+      ).toMatchObject({
+        effect: "ask",
+        source: "default",
+        reasonCode: "tainted_egress_requires_approval",
+      });
+    }
+  });
+
+  it("still trusts valid IPv4 loopback literals across the 127.0.0.0/8 range", () => {
+    for (const url of [
+      "http://127.0.0.1:8080/",
+      "http://127.0.0.2/",
+      "http://127.255.255.254:9000/path",
+    ]) {
+      expect(
+        evaluatePolicy(navigateAction(url), [], { runTainted: true }),
+      ).toMatchObject({ effect: "allow", source: "default" });
+    }
+  });
 });

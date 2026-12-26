@@ -30,6 +30,16 @@ describe("Ticket 01 email sensitive content filtering", () => {
     expect(result.text).toContain("Invoice #2026 for $12.99 or $123 456 is ready.");
   });
 
+  it("does not mask separated monetary amounts prefixed with a currency code near a verification prompt", () => {
+    const result = sanitizeEmailText(
+      "Your verification code is 482910. Total due USD 1234 or EUR 2500 is not a code.",
+    );
+    expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+    expect(result.redactions?.otpCodes).toBe(1);
+    expect(result.text).toContain("USD 1234");
+    expect(result.text).toContain("EUR 2500");
+  });
+
   it("aggregates notices across multiple messages with different redaction categories", () => {
     const otp = sanitizeEmailText(
       "Your verification code is 482910",

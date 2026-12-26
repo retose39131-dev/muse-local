@@ -109,6 +109,10 @@ function looksLikeMonetaryAmount(
   start: number,
   end: number,
 ): boolean {
+  const matched = input.slice(start, end);
+  if (/^(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)[-\s]?\d/i.test(matched)) {
+    return true;
+  }
   const before = input.slice(Math.max(0, start - 4), start);
   if (/[$€£¥₩₹]\s*$/.test(before)) return true;
   const beforeLong = input.slice(Math.max(0, start - 10), start);
