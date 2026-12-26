@@ -487,6 +487,12 @@ export const sentinelAuditLogs = sqliteTable(
   ],
 );
 
+export const runTaints = sqliteTable("run_taints", {
+  runId: text("run_id").primaryKey(),
+  sources: text("sources").notNull(),
+  taintedAt: integer("tainted_at").notNull(),
+});
+
 export const memories = sqliteTable(
   "memories",
   {

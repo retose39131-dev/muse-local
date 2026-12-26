@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import {
+  ACTIVITY_RUN_STATUSES,
   formatSentinelReason,
   type ApprovalHistoryFilter,
   type ApprovalStatus,
@@ -9,7 +10,7 @@ import {
   type PolicyEffect,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { sentinelApprovals } from "../db/schema.js";
+import { runs, sentinelApprovals } from "../db/schema.js";
 import { ApprovalService, parseApprovalParams } from "./approval-service.js";
 import { AuditService, type AuditContext, type AuditQuery } from "./audit-service.js";
 import { PassthroughService } from "./passthrough-service.js";
@@ -83,7 +84,7 @@ export class SentinelService {
     this.passthrough = new PassthroughService(db, { clock });
     this.standInTokens = new StandInTokenService(db, { clock });
     this.securitySettings = new SecuritySettingsService({ db, clock });
-    this.taint = new RunTaintService({ clock });
+    this.taint = new RunTaintService({ clock, db });
   }
 
   markRunTainted(runId: string, source: RunTaintSource): boolean {
@@ -98,17 +99,41 @@ export class SentinelService {
     return this.db;
   }
 
+  runExists(runId: string): boolean {
+    const key = runId.trim();
+    if (!key) return false;
+    return Boolean(
+      this.db.select({ id: runs.id }).from(runs).where(eq(runs.id, key)).get(),
+    );
+  }
+
+  isRunActive(runId: string): boolean {
+    const key = runId.trim();
+    if (!key) return false;
+    const row = this.db
+      .select({ status: runs.status })
+      .from(runs)
+      .where(eq(runs.id, key))
+      .get();
+    if (!row) return false;
+    return (
+      row.status !== "budget_exceeded" &&
+      (ACTIVITY_RUN_STATUSES as readonly string[]).includes(row.status)
+    );
+  }
+
   nowMs(): number {
     return this.clock().getTime();
   }
 
   evaluate(
     action: SentinelAction,
-    options: { runId?: string | null } = {},
+    options: { runId?: string | null; runTainted?: boolean } = {},
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
     const runTainted = Boolean(
-      options.runId && this.taint.isTainted(options.runId),
+      options.runTainted ||
+        (options.runId && this.taint.isTainted(options.runId)),
     );
     const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect

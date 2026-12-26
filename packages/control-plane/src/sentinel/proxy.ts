@@ -6,6 +6,7 @@ import {
   DEFAULT_APPROVAL_TIMEOUT_MS,
   SENTINEL_PROXY_TOOL_NAME,
   formatSentinelReason,
+  type ActiveRunSummary,
   type ApprovalDto,
   type SentinelReasonCode,
   type SentinelReasonParams,
@@ -27,9 +28,23 @@ import {
 
 type HeaderMap = Record<string, string>;
 
+const RUN_ID_HEADER = "x-muse-run-id";
+
+function stripControlHeaders(headers: HeaderMap): HeaderMap {
+  const next = { ...headers };
+  delete next[RUN_ID_HEADER];
+  return next;
+}
+
 export interface SentinelProxyUpstreamTlsOptions {
   ca?: string | Buffer | Array<string | Buffer>;
   rejectUnauthorized?: boolean;
+}
+
+export interface SentinelProxyRunResolution {
+  headers: HeaderMap;
+  host: string;
+  method: string;
 }
 
 export interface SentinelProxyOptions {
@@ -41,12 +56,32 @@ export interface SentinelProxyOptions {
   approvalTimeoutMs?: number;
   upstreamTls?: SentinelProxyUpstreamTlsOptions;
   maxBodyBytes?: number;
+  resolveActiveRunId?: (
+    request: SentinelProxyRunResolution,
+  ) => string | null | undefined;
 }
 
 export interface SentinelProxyAddress {
   host: string;
   port: number;
   url: string;
+}
+
+/**
+ * Picks the Run that Sentinel attributes proxy egress to. When multiple Runs
+ * are active concurrently, a tainted Run takes precedence so a spoofed header
+ * or a newer untainted Run can never weaken tainted-egress enforcement.
+ */
+export function resolveProxyActiveRunId(
+  activeRuns: readonly ActiveRunSummary[],
+  isTainted: (runId: string) => boolean,
+): string | null {
+  const candidates = activeRuns.filter(
+    (run) => run.status !== "budget_exceeded",
+  );
+  const preferred =
+    candidates.find((run) => isTainted(run.runId)) ?? candidates[0];
+  return preferred?.runId ?? null;
 }
 
 const HOP_BY_HOP_HEADERS = new Set([
@@ -397,6 +432,7 @@ export class SentinelProxy {
   private readonly approvalTimeoutMs: number;
   private readonly upstreamTls: SentinelProxyUpstreamTlsOptions;
   private readonly maxBodyBytes: number;
+  private readonly resolveActiveRunId?: SentinelProxyOptions["resolveActiveRunId"];
   private readonly server: http.Server;
   private readonly interceptedServer: http.Server;
   private readonly sockets = new Set<Socket>();
@@ -413,6 +449,7 @@ export class SentinelProxy {
       options.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
     this.upstreamTls = options.upstreamTls ?? {};
     this.maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+    this.resolveActiveRunId = options.resolveActiveRunId;
 
     this.server = http.createServer((req, res) => {
       void this.handleProxyHttpRequest(req, res);
@@ -524,15 +561,48 @@ export class SentinelProxy {
   private appendAudit(
     action: SentinelAction,
     decision: PolicyDecision,
-    approvalId: string | null = null,
+    options: { approvalId?: string | null; runId?: string | null } = {},
   ): void {
     this.sentinel.audit.append(action, decision, {
       threadId: null,
-      runId: null,
+      runId: options.runId ?? null,
       toolCallId: null,
       toolName: SENTINEL_PROXY_TOOL_NAME,
-      approvalId,
+      approvalId: options.approvalId ?? null,
       createdAt: this.nowMs(),
+    });
+  }
+
+  private resolveRunId(input: {
+    headers: HeaderMap;
+    host: string;
+    method: string;
+  }): string | null {
+    if (this.resolveActiveRunId) {
+      try {
+        const resolved = this.resolveActiveRunId({
+          headers: { ...input.headers },
+          host: input.host,
+          method: input.method,
+        })?.trim();
+        if (!resolved) return null;
+        return this.sentinel.isRunActive(resolved) ? resolved : null;
+      } catch {
+        return null;
+      }
+    }
+    const headerValue = extractHeaderValue(input.headers, RUN_ID_HEADER)?.trim();
+    if (!headerValue) return null;
+    return this.sentinel.isRunActive(headerValue) ? headerValue : null;
+  }
+
+  private evaluateForRun(
+    action: SentinelAction,
+    runId: string | null,
+  ): PolicyDecision {
+    return this.sentinel.evaluate(action, {
+      runId,
+      runTainted: runId ? this.sentinel.isRunTainted(runId) : false,
     });
   }
 
@@ -766,11 +836,16 @@ export class SentinelProxy {
     auditAction: SentinelAction;
     decision: PolicyDecision;
     signal: AbortSignal;
+    runId: string | null;
   }): Promise<ApprovalDto | null> {
     if (input.signal.aborted) return null;
     const createdAt = this.nowMs();
+    const approvalRunId =
+      input.runId && this.sentinel.runExists(input.runId)
+        ? input.runId
+        : null;
     const approval = this.sentinel.approvals.create({
-      runId: null,
+      runId: approvalRunId,
       threadId: null,
       toolCallId: null,
       toolName: SENTINEL_PROXY_TOOL_NAME,
@@ -778,11 +853,14 @@ export class SentinelProxy {
       createdAt,
       expiresAt: createdAt + this.approvalTimeoutMs,
     });
-    this.appendAudit(input.auditAction, input.decision, approval.id);
+    this.appendAudit(input.auditAction, input.decision, {
+      approvalId: approval.id,
+      runId: input.runId,
+    });
     this.realtime?.broadcast({
       type: "approval.created",
       threadId: null,
-      runId: null,
+      runId: approvalRunId,
       approval,
     });
     const decided = await this.sentinel.approvals.waitForDecision(approval.id, {
@@ -848,6 +926,7 @@ export class SentinelProxy {
     approvalParams: ProxyApprovalParams;
     appendAllowAudit: boolean;
     decision?: PolicyDecision;
+    runId: string | null;
   }): Promise<void> {
     const targetHost = normalizeHost(input.request.url.hostname);
     const method = input.request.method.toUpperCase();
@@ -870,7 +949,7 @@ export class SentinelProxy {
           substitution.security,
         ),
         substitution.decision,
-        null,
+        { runId: input.runId },
       );
       sendJsonResponse(input.res, substitution.status, {
         error: { code: substitution.code, message: substitution.decision.reason },
@@ -891,7 +970,7 @@ export class SentinelProxy {
           substitution.tokens,
         ),
         input.decision,
-        null,
+        { runId: input.runId },
       );
     }
 
@@ -1111,9 +1190,15 @@ export class SentinelProxy {
     }
 
     const method = (req.method ?? "GET").toUpperCase();
-    const headers = toHeaderMapIncoming(req.headers);
+    const rawHeaders = toHeaderMapIncoming(req.headers);
     const targetHost = normalizeHost(context.url.hostname);
-    const client = detectClient(headers);
+    const client = detectClient(rawHeaders);
+    const runId = this.resolveRunId({
+      headers: rawHeaders,
+      host: targetHost,
+      method,
+    });
+    const headers = stripControlHeaders(rawHeaders);
     const approvalParams = this.buildApprovalParams({
       url: context.url,
       method,
@@ -1148,7 +1233,7 @@ export class SentinelProxy {
       this.appendAudit(
         this.auditActionFor(action, approvalParams, initialTokens, initialValidation.details),
         decision,
-        null,
+        { runId },
       );
       sendJsonResponse(res, 403, {
         error: {
@@ -1159,12 +1244,12 @@ export class SentinelProxy {
       return;
     }
 
-    const decision = this.sentinel.evaluate(action);
+    const decision = this.evaluateForRun(action, runId);
     if (decision.effect === "deny") {
       this.appendAudit(
         this.auditActionFor(action, approvalParams, initialTokens),
         decision,
-        null,
+        { runId },
       );
       sendJsonResponse(res, 403, {
         error: { code: "SENTINEL_DENIED", message: decision.reason },
@@ -1195,6 +1280,7 @@ export class SentinelProxy {
           auditAction: this.auditActionFor(action, approvalParams, initialTokens),
           decision,
           signal: waitAbort.signal,
+          runId,
         });
       } finally {
         req.off("aborted", onAborted);
@@ -1244,6 +1330,7 @@ export class SentinelProxy {
         auditActionBase: action,
         approvalParams,
         appendAllowAudit: false,
+        runId,
       });
       return;
     }
@@ -1255,6 +1342,7 @@ export class SentinelProxy {
       approvalParams,
       appendAllowAudit: true,
       decision,
+      runId,
     });
   }
 
@@ -1327,8 +1415,14 @@ export class SentinelProxy {
     }
     const host = authority.host;
     const port = authority.port;
-    const headers = toHeaderMapIncoming(req.headers);
-    const client = detectClient(headers);
+    const rawHeaders = toHeaderMapIncoming(req.headers);
+    const client = detectClient(rawHeaders);
+    const runId = this.resolveRunId({
+      headers: rawHeaders,
+      host,
+      method: "CONNECT",
+    });
+    const headers = stripControlHeaders(rawHeaders);
     const isPassthrough = this.sentinel.passthrough.isPassthrough(host);
 
     if (!isPassthrough) {
@@ -1397,7 +1491,7 @@ export class SentinelProxy {
       this.appendAudit(
         this.auditActionFor(action, approvalParams, tokens, security),
         decision,
-        null,
+        { runId },
       );
       sendRawSocketResponse(clientSocket, status, statusText, {
         error: { code, message: decision.reason },
@@ -1422,7 +1516,7 @@ export class SentinelProxy {
       return;
     }
 
-    const decision = this.sentinel.evaluate(action);
+    const decision = this.evaluateForRun(action, runId);
     if (decision.effect === "deny") {
       rejectRaw(403, "Forbidden", "SENTINEL_DENIED", decision);
       return;
@@ -1438,6 +1532,7 @@ export class SentinelProxy {
           auditAction: this.auditActionFor(action, approvalParams, tokens),
           decision,
           signal: waitAbort.signal,
+          runId,
         });
       } finally {
         clientSocket.off("close", onClose);
@@ -1468,7 +1563,7 @@ export class SentinelProxy {
       this.appendAudit(
         this.auditActionFor(action, approvalParams, tokens),
         decision,
-        null,
+        { runId },
       );
     }
 

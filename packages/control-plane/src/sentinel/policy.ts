@@ -636,6 +636,41 @@ function defaultDecision(
   }
 }
 
+function isLoopbackIpv4Literal(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts[0] !== "127") return false;
+  return parts.slice(1).every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    const value = Number(part);
+    return value <= 255 && String(value) === part;
+  });
+}
+
+function isTrustedLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "::1" ||
+    normalized === "0:0:0:0:0:0:0:1" ||
+    isLoopbackIpv4Literal(normalized)
+  );
+}
+
+function taintedEgressHostFor(action: NormalizedAction): string | null {
+  if (action.kind === "http") return action.host ?? action.target;
+  if (
+    action.kind === "tool" &&
+    action.target.toLowerCase() === "browser" &&
+    action.action === "browser_navigate"
+  ) {
+    const host = action.host;
+    if (!host || isTrustedLoopbackHost(host)) return null;
+    return host;
+  }
+  return null;
+}
+
 export interface EvaluatePolicyOptions {
   connectorDefaultEffect?: (
     connector: string,
@@ -741,13 +776,12 @@ export function evaluatePolicy(
   }
 
   const fallback = defaultDecision(normalized, options);
-  if (
-    options.runTainted &&
-    fallback.effect === "allow" &&
-    normalized.kind === "http"
-  ) {
-    const host = normalized.host ?? normalized.target;
-    const reasonParams: SentinelReasonParams = { host };
+  const taintedEgressHost =
+    options.runTainted && fallback.effect === "allow"
+      ? taintedEgressHostFor(normalized)
+      : null;
+  if (taintedEgressHost) {
+    const reasonParams: SentinelReasonParams = { host: taintedEgressHost };
     return {
       effect: "ask",
       source: "default",

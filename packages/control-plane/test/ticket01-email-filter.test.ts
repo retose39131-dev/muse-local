@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { aggregateRedactions } from "../src/connectors/tools.js";
+import {
+  EMAIL_REDACTION_PLACEHOLDERS,
+  sanitizeEmailText,
+} from "../src/sentinel/email-filter.js";
+
+describe("Ticket 01 email sensitive content filtering", () => {
+  it("redacts separated and newline-separated OTP codes in context", () => {
+    const samples = [
+      "Your verification code is:\n\n482910",
+      "Your login code: 123-456",
+      "Your verification code is 123 456",
+      "Your verification code is G-829104",
+    ];
+    for (const sample of samples) {
+      const result = sanitizeEmailText(sample);
+      expect(result.redactions?.otpCodes).toBe(1);
+      expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+      expect(result.text).not.toMatch(/482910|123-456|123 456|G-829104/);
+    }
+  });
+
+  it("does not mask ordinary years or monetary amounts near a verification prompt", () => {
+    const result = sanitizeEmailText(
+      "Your verification code is 482910. Invoice #2026 for $12.99 or $123 456 is ready.",
+    );
+    expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+    expect(result.redactions?.otpCodes).toBe(1);
+    expect(result.text).toContain("Invoice #2026 for $12.99 or $123 456 is ready.");
+  });
+
+  it("does not mask separated monetary amounts prefixed with a currency code near a verification prompt", () => {
+    const result = sanitizeEmailText(
+      "Your verification code is 482910. Total due USD 1234 or EUR 2500 is not a code.",
+    );
+    expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+    expect(result.redactions?.otpCodes).toBe(1);
+    expect(result.text).toContain("USD 1234");
+    expect(result.text).toContain("EUR 2500");
+  });
+
+  it("aggregates notices across multiple messages with different redaction categories", () => {
+    const otp = sanitizeEmailText(
+      "Your verification code is 482910",
+    ).redactions;
+    const reset = sanitizeEmailText(
+      "Reset your password: https://accounts.example.com/reset-password?token=reset-secret",
+    ).redactions;
+    const magic = sanitizeEmailText(
+      "Sign in with https://app.example.com/magic-link?token=magic-secret",
+    ).redactions;
+
+    const merged = aggregateRedactions([otp, reset, magic]);
+    expect(merged).toMatchObject({
+      otpCodes: 1,
+      resetLinks: 1,
+      magicLinks: 1,
+      total: 3,
+      categories: ["one_time_code", "reset_link", "magic_link"],
+    });
+    expect(merged?.notice).toContain("一次性验证码");
+    expect(merged?.notice).toContain("密码重置链接");
+    expect(merged?.notice).toContain("Magic Link");
+  });
+});

@@ -441,7 +441,7 @@ describe("Ticket 03 Sentinel email filtering and Run tainted egress", () => {
       reasonCode: "tainted_egress_requires_approval",
       reasonParams: { host: "example.com" },
     });
-    expect(taintEntry?.reason).toContain("主人审批");
+    expect(taintEntry?.reason).toContain("Owner approval");
     expect(taintEntry?.reason).toContain("example.com");
 
     await approve(harness, pending.id);

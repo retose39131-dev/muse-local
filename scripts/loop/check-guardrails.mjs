@@ -61,6 +61,35 @@ for (const doc of requiredDocs) {
   }
 }
 
+// 1b. Sentinel reason templates stay locale-neutral English; Chinese belongs in Web i18n.
+const sentinelSharedPath = path.join(REPO_ROOT, "packages/shared/src/sentinel.ts");
+if (!existsSync(sentinelSharedPath)) {
+  violations.push("[i18n-sentinel] Missing packages/shared/src/sentinel.ts.");
+} else {
+  const sentinelShared = readFileSync(sentinelSharedPath, "utf8");
+  const blockStart = sentinelShared.indexOf("export const SENTINEL_REASON_TEMPLATES");
+  const blockEnd =
+    blockStart === -1 ? -1 : sentinelShared.indexOf("};", blockStart);
+  if (blockStart === -1 || blockEnd === -1) {
+    violations.push(
+      "[i18n-sentinel] Could not locate SENTINEL_REASON_TEMPLATES in packages/shared/src/sentinel.ts.",
+    );
+  } else {
+    const block = sentinelShared.slice(blockStart, blockEnd + 2);
+    const blockOffset = sentinelShared.slice(0, blockStart).split(/\r?\n/).length - 1;
+    const blockLines = block.split(/\r?\n/);
+    for (let i = 0; i < blockLines.length; i += 1) {
+      const line = blockLines[i];
+      if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
+      if (/[\u3400-\u9fff\uf900-\ufaff]/.test(line)) {
+        violations.push(
+          `[i18n-sentinel] packages/shared/src/sentinel.ts:${blockOffset + i + 1} SENTINEL_REASON_TEMPLATES must stay locale-neutral English; move Chinese copy into packages/web i18n.`,
+        );
+      }
+    }
+  }
+}
+
 // 2. Ratchet file-size checks (prevent god-file regressions).
 const ratchetPath = path.join(REPO_ROOT, "scripts/loop/ratchet-limits.json");
 const ratchetConfig = JSON.parse(readFileSync(ratchetPath, "utf8"));

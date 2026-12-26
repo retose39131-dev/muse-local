@@ -9,6 +9,9 @@ import {
 
 const REDACTED_VALUE = "[redacted]";
 
+const SENSITIVE_FIELD_SELECTOR =
+  'input[type="password"], input[autocomplete*="password"], input[autocomplete="one-time-code"], [data-muse-sensitive]';
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -40,14 +43,22 @@ export function maskSensitiveValues(
   return maskValues(text, sensitiveValues);
 }
 
-async function collectSensitivePageValues(page: Page): Promise<Set<string>> {
+interface SensitivePageInfo {
+  values: Set<string>;
+  identifiers: Set<string>;
+}
+
+/**
+ * Collects every sensitive input field (password, autocomplete password/OTP
+ * or explicitly marked) together with its identifiers and plaintext value in a
+ * single page evaluate round trip.
+ */
+async function collectSensitivePageInfo(page: Page): Promise<SensitivePageInfo> {
   const values = new Set<string>();
-  const evaluate = (page as unknown as {
-    evaluate?: (fn: () => unknown) => Promise<unknown>;
-  }).evaluate;
-  if (typeof evaluate !== "function") return values;
+  const identifiers = new Set<string>();
+  let result: unknown;
   try {
-    const result = await evaluate.call(page, () => {
+    result = await page.evaluate((selector) => {
       const doc = (
         globalThis as unknown as {
           document?: {
@@ -56,101 +67,376 @@ async function collectSensitivePageValues(page: Page): Promise<Set<string>> {
         }
       ).document;
       if (!doc) return [];
-      const nodes = Array.from(
-        doc.querySelectorAll(
-          'input[type="password"], input[autocomplete*="password"], input[autocomplete="one-time-code"], [data-muse-sensitive]',
-        ),
-      );
-      return nodes
-        .map((node) => {
-          const value = (node as { value?: unknown }).value;
-          return typeof value === "string" ? value : "";
-        })
-        .filter((value) => value.length > 0);
-    });
-    if (Array.isArray(result)) {
-      for (const value of result) {
-        if (typeof value === "string" && value.length > 0) values.add(value);
-      }
-    }
+      const nodes = Array.from(doc.querySelectorAll(selector));
+      return nodes.map((node) => {
+        const element = node as {
+          id?: string;
+          value?: unknown;
+          textContent?: string | null;
+          labels?: ArrayLike<{ textContent?: string | null }>;
+          getAttribute?: (name: string) => string | null;
+        };
+        const found: string[] = [];
+        const add = (raw: string | null | undefined) => {
+          const trimmed = raw?.trim();
+          if (trimmed) found.push(trimmed);
+        };
+        add(element.getAttribute?.("aria-label"));
+        add(element.getAttribute?.("placeholder"));
+        add(element.getAttribute?.("name"));
+        add(element.id);
+        const labels = element.labels;
+        if (labels) {
+          for (const label of Array.from(labels)) add(label.textContent);
+        }
+        const rawValue = typeof element.value === "string" ? element.value : "";
+        const value =
+          rawValue.length > 0 ? rawValue : (element.textContent?.trim() ?? "");
+        return { identifiers: found, value };
+      });
+    }, SENSITIVE_FIELD_SELECTOR);
   } catch {
-    // Masking is best-effort when a page is mid-navigation.
+    return { values, identifiers };
   }
-  return values;
+  if (!Array.isArray(result)) return { values, identifiers };
+  for (const item of result) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const value = asString(record.value);
+    if (value && value.length > 0) values.add(value);
+    const found = record.identifiers;
+    if (!Array.isArray(found)) continue;
+    for (const raw of found) {
+      const identifier = asString(raw)?.trim().toLowerCase();
+      if (identifier) identifiers.add(identifier);
+    }
+  }
+  return { values, identifiers };
 }
 
-function collectRawRefs(rawNodes: unknown[]): string[] {
-  const refs: string[] = [];
-  const visit = (node: unknown): void => {
-    const record = asRecord(node);
-    if (!record) return;
-    const ref = asString(record.ref);
-    if (ref) refs.push(ref);
-    const children = Array.isArray(record.children) ? record.children : [];
-    for (const child of children) visit(child);
-  };
-  for (const node of rawNodes) visit(node);
-  return refs;
-}
-
-async function collectSensitiveRefs(
-  page: Page,
-  rawNodes: unknown[],
-): Promise<{ refs: Set<string>; values: Set<string> }> {
-  const refs = new Set<string>();
-  const values = await collectSensitivePageValues(page);
-  const candidateRefs = collectRawRefs(rawNodes);
-  if (candidateRefs.length === 0) return { refs, values };
-  const outcome = await Promise.all(
-    candidateRefs.map(async (ref) => {
+function parseQuotedAt(
+  input: string,
+  start: number,
+): { value: string; end: number } | null {
+  if (input[start] !== '"') return null;
+  let index = start + 1;
+  let escaped = false;
+  while (index < input.length) {
+    const char = input[index];
+    if (escaped) {
+      escaped = false;
+    } else if (char === "\\") {
+      escaped = true;
+    } else if (char === '"') {
+      const literal = input.slice(start, index + 1);
+      let value: string;
       try {
-        const locator = page.locator(`aria-ref=${ref}`);
-        const info = await locator.evaluate((node) => {
-          const element = node as {
-            tagName?: string;
-            type?: string;
-            value?: unknown;
-            getAttribute?: (name: string) => string | null;
-            hasAttribute?: (name: string) => boolean;
-          };
-          const tag = element.tagName?.toLowerCase() ?? "";
-          if (tag !== "input" && tag !== "textarea" && tag !== "select") {
-            return null;
-          }
-          const type =
-            tag === "input"
-              ? String(element.type || "").toLowerCase()
-              : "";
-          const autocomplete = (
-            element.getAttribute?.("autocomplete") ?? ""
-          ).toLowerCase();
-          const sensitive =
-            type === "password" ||
-            autocomplete.includes("password") ||
-            autocomplete.split(/\s+/).includes("one-time-code") ||
-            element.hasAttribute?.("data-muse-sensitive") === true;
-          if (!sensitive) return null;
-          return {
-            value: typeof element.value === "string" ? element.value : "",
-          };
-        });
-        return { ref, value: info?.value ?? null };
+        value = JSON.parse(literal) as string;
       } catch {
-        return { ref, value: null };
+        value = literal
+          .slice(1, -1)
+          .replace(/\\n/g, "\n")
+          .replace(/\\r/g, "\r")
+          .replace(/\\t/g, "\t")
+          .replace(/\\(["\\])/g, "$1");
       }
-    }),
-  );
-  for (const item of outcome) {
-    if (item.value === null) continue;
-    refs.add(item.ref);
-    if (item.value.length > 0) values.add(item.value);
+      return { value, end: index + 1 };
+    }
+    index += 1;
   }
-  return { refs, values };
+  return null;
+}
+
+function parseNodeAttributes(
+  target: Record<string, unknown>,
+  raw: string,
+): void {
+  const pattern = /([A-Za-z0-9_-]+)(?:=("[^"]*"|'[^']*'|[^\s]+))?/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(raw)) !== null) {
+    const key = match[1];
+    if (!key) continue;
+    const rawValue = match[2];
+    if (rawValue === undefined) {
+      target[key] = true;
+      continue;
+    }
+    let value: string;
+    if (rawValue.startsWith('"')) {
+      try {
+        value = JSON.parse(rawValue) as string;
+      } catch {
+        value = rawValue.slice(1, -1);
+      }
+    } else if (rawValue.startsWith("'")) {
+      value = rawValue.slice(1, -1);
+    } else {
+      value = rawValue;
+    }
+    if (key === "ref") {
+      target.ref = value;
+    } else if (value === "true") {
+      target[key] = true;
+    } else if (value === "false") {
+      target[key] = false;
+    } else if (/^-?\d+$/.test(value)) {
+      target[key] = Number(value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+function parseAriaSnapshotLine(content: string): Record<string, unknown> | null {
+  const roleMatch = /^([A-Za-z0-9_-]+)/.exec(content);
+  if (!roleMatch?.[1]) return null;
+  const node: Record<string, unknown> = { role: roleMatch[1] };
+  let index = roleMatch[0].length;
+  while (index < content.length) {
+    while (content[index] === " ") index += 1;
+    if (index >= content.length) break;
+    const char = content[index];
+    if (char === '"') {
+      const quoted = parseQuotedAt(content, index);
+      if (!quoted) break;
+      node.name = quoted.value;
+      index = quoted.end;
+      continue;
+    }
+    if (char === "[") {
+      const closing = content.indexOf("]", index + 1);
+      if (closing === -1) break;
+      parseNodeAttributes(node, content.slice(index + 1, closing));
+      index = closing + 1;
+      continue;
+    }
+    if (char === ":") {
+      const rest = content.slice(index + 1).trim();
+      if (rest.length > 0) {
+        if (rest.startsWith('"')) {
+          const quoted = parseQuotedAt(rest, 0);
+          node.text = quoted ? quoted.value : rest;
+        } else {
+          node.text = rest;
+        }
+      }
+      break;
+    }
+    index += 1;
+  }
+  return node;
+}
+
+/**
+ * Parses Playwright's public ariaSnapshot() YAML-style output into the raw
+ * node shape produced by ariaSnapshotJSON().
+ */
+function parseAriaSnapshotYaml(yaml: string): unknown[] {
+  const roots: Record<string, unknown>[] = [];
+  const stack: Array<{ indent: number; node: Record<string, unknown> }> = [];
+  for (const rawLine of yaml.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    const indent = rawLine.length - rawLine.trimStart().length;
+    const content = rawLine.trimStart();
+    if (!content.startsWith("- ")) continue;
+    const node = parseAriaSnapshotLine(content.slice(2));
+    if (!node) continue;
+    const children: unknown[] = [];
+    node.children = children;
+    while (stack.length > 0 && indent <= stack[stack.length - 1]!.indent) {
+      stack.pop();
+    }
+    const parent = stack[stack.length - 1]?.node;
+    if (parent) {
+      (parent.children as unknown[]).push(node);
+    } else {
+      roots.push(node);
+    }
+    stack.push({ indent, node });
+  }
+  return roots;
+}
+
+async function captureRawNodesFromPublicSnapshot(
+  page: Page,
+): Promise<unknown[]> {
+  try {
+    const locator = page.locator(":root") as unknown as {
+      ariaSnapshot?: (options?: {
+        mode?: "ai" | "default";
+      }) => Promise<string>;
+    };
+    if (typeof locator.ariaSnapshot !== "function") return [];
+    const yaml = await locator.ariaSnapshot({ mode: "ai" });
+    if (typeof yaml !== "string" || yaml.trim().length === 0) return [];
+    return parseAriaSnapshotYaml(yaml);
+  } catch {
+    return [];
+  }
+}
+
+async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
+  try {
+    const result = await page.evaluate(() => {
+      const doc = (
+        globalThis as unknown as {
+          document?: {
+            body?: unknown;
+            documentElement?: unknown;
+          };
+        }
+      ).document;
+      const root = doc?.body ?? doc?.documentElement;
+      if (!doc || !root) return [];
+      const elementOf = (node: unknown) =>
+        node as {
+          tagName?: string;
+          type?: string;
+          href?: string | null;
+          value?: unknown;
+          textContent?: string | null;
+          children?: ArrayLike<unknown>;
+          getAttribute?: (name: string) => string | null;
+          labels?: ArrayLike<{ textContent?: string | null }>;
+          disabled?: boolean;
+          checked?: boolean;
+          required?: boolean;
+          selected?: boolean;
+          multiple?: boolean;
+        };
+      const roleFor = (element: ReturnType<typeof elementOf>): string | null => {
+        const tag = element.tagName?.toLowerCase() ?? "";
+        if (tag === "button") return "button";
+        if (/^h[1-6]$/.test(tag)) return "heading";
+        if (tag === "a" && element.href) return "link";
+        if (tag === "textarea") return "textbox";
+        if (tag === "select") return "combobox";
+        if (tag === "input") {
+          const type = String(element.type ?? "").toLowerCase();
+          if (type === "checkbox") return "checkbox";
+          if (type === "radio") return "radio";
+          if (type === "button" || type === "submit" || type === "reset") {
+            return "button";
+          }
+          if (type !== "hidden") return "textbox";
+        }
+        if (element.getAttribute?.("role")) {
+          return element.getAttribute("role");
+        }
+        return null;
+      };
+      const walk = (
+        rawNode: unknown,
+      ): Record<string, unknown> | null => {
+        const element = elementOf(rawNode);
+        const tag = element.tagName?.toLowerCase() ?? "";
+        if (["script", "style", "noscript", "head"].includes(tag)) return null;
+        const children: Record<string, unknown>[] = [];
+        const rawChildren = element.children;
+        if (rawChildren) {
+          for (const child of Array.from(rawChildren)) {
+            const normalized = walk(child);
+            if (normalized) children.push(normalized);
+          }
+        }
+        const role = roleFor(element);
+        const label = element.labels
+          ? Array.from(element.labels)
+              .map((item) => item.textContent?.trim() ?? "")
+              .find(Boolean)
+          : null;
+        const name =
+          element.getAttribute?.("aria-label")?.trim() ||
+          label ||
+          (role && ["button", "link", "heading", "checkbox", "radio"].includes(role)
+            ? element.textContent?.trim()
+            : null) ||
+          null;
+        if (!role) {
+          const text = element.textContent?.trim() ?? "";
+          if (children.length > 0) {
+            return {
+              role: "generic",
+              ...(name ? { name } : {}),
+              children,
+            };
+          }
+          if (!text) return null;
+          return { role: "text", text };
+        }
+        const rawValue =
+          typeof element.value === "string" ? element.value : null;
+        const node: Record<string, unknown> = { role };
+        if (name) node.name = name;
+        if (rawValue !== null && rawValue.length > 0) node.text = rawValue;
+        if (element.disabled) node.disabled = true;
+        if (element.checked) node.checked = true;
+        if (element.required) node.required = true;
+        if (element.selected) node.selected = true;
+        if (element.multiple) node.pressed = true;
+        node.children = children;
+        return node;
+      };
+      const tree = walk(root);
+      return tree ? [tree] : [];
+    });
+    return Array.isArray(result) ? result : [];
+  } catch {
+    return [];
+  }
+}
+
+async function captureRawNodes(page: Page): Promise<unknown[]> {
+  const snapshotFn = (
+    page as unknown as {
+      ariaSnapshotJSON?: (options?: {
+        mode?: "ai" | "default";
+      }) => Promise<unknown>;
+    }
+  ).ariaSnapshotJSON;
+  if (typeof snapshotFn === "function") {
+    try {
+      const raw = await snapshotFn.call(page, { mode: "ai" });
+      if (Array.isArray(raw) && raw.length > 0) return raw;
+    } catch {
+      // Fall back to Playwright's public aria snapshot API below.
+    }
+  }
+  const fromPublicSnapshot = await captureRawNodesFromPublicSnapshot(page);
+  if (fromPublicSnapshot.length > 0) return fromPublicSnapshot;
+  return captureDomA11yNodes(page);
+}
+
+const SENSITIVE_FORM_ROLES = new Set([
+  "textbox",
+  "searchbox",
+  "combobox",
+  "spinbutton",
+]);
+
+function nodeIsSensitive(
+  record: Record<string, unknown>,
+  info: SensitivePageInfo,
+): boolean {
+  const role = asString(record.role)?.trim().toLowerCase();
+  if (role === "text") return false;
+  const rawValue = asString(record.text);
+  if (rawValue && info.values.has(rawValue)) return true;
+  const rawName = asString(record.name);
+  if (
+    rawName &&
+    role &&
+    SENSITIVE_FORM_ROLES.has(role) &&
+    info.identifiers.has(rawName.trim().toLowerCase())
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function normalizeNode(
   raw: unknown,
-  sensitiveRefs: ReadonlySet<string>,
+  sensitiveInfo: SensitivePageInfo,
   sensitiveValues: ReadonlySet<string>,
 ): SandboxBrowserA11yNode {
   if (typeof raw === "string") {
@@ -167,7 +453,7 @@ function normalizeNode(
   const role =
     asString(record.role)?.trim() || (record.text !== undefined ? "text" : "generic");
   const ref = asString(record.ref);
-  const sensitive = ref !== null && sensitiveRefs.has(ref);
+  const sensitive = nodeIsSensitive(record, sensitiveInfo);
   const rawName = asString(record.name);
   const rawValue = asString(record.text);
   const name = rawName !== null ? maskValues(rawName, sensitiveValues) : null;
@@ -187,7 +473,7 @@ function normalizeNode(
   }
   const childrenRaw = Array.isArray(record.children) ? record.children : [];
   const children = childrenRaw.map((child) =>
-    normalizeNode(child, sensitiveRefs, sensitiveValues),
+    normalizeNode(child, sensitiveInfo, sensitiveValues),
   );
   return {
     role,
@@ -242,23 +528,12 @@ export async function captureAccessibilitySnapshot(
     maxChars: 20_000,
   },
 ): Promise<{ snapshot: SandboxBrowserA11ySnapshot; sensitiveValues: Set<string> }> {
-  const snapshotFn = (
-    page as unknown as {
-      ariaSnapshotJSON?: (options?: {
-        mode?: "ai" | "default";
-      }) => Promise<unknown>;
-    }
-  ).ariaSnapshotJSON;
-  const rawUnknown =
-    typeof snapshotFn === "function"
-      ? await snapshotFn.call(page, { mode: "ai" }).catch(() => [])
-      : [];
-  const rawNodes = Array.isArray(rawUnknown) ? rawUnknown : [];
-  const collected = await collectSensitiveRefs(page, rawNodes);
+  const rawNodes = await captureRawNodes(page);
+  const sensitiveInfo = await collectSensitivePageInfo(page);
   const sensitiveValues = options.sensitiveValues ?? new Set<string>();
-  for (const value of collected.values) sensitiveValues.add(value);
+  for (const value of sensitiveInfo.values) sensitiveValues.add(value);
   const nodes = rawNodes.map((node) =>
-    normalizeNode(node, collected.refs, sensitiveValues),
+    normalizeNode(node, sensitiveInfo, sensitiveValues),
   );
   let text = renderAccessibilityTree(nodes);
   if (options.maxChars > 0 && text.length > options.maxChars) {

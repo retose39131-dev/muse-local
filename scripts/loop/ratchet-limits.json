@@ -37,7 +37,7 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 585,
+      "maxLines": 584,
       "targetLines": 800,
       "ownerTicket": "02"
     },

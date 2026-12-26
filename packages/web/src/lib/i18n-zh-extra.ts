@@ -1458,7 +1458,7 @@ export const zhExtra: Record<string, string> = {
   "High-risk security event: Stand-in Token \"{tokenLabel}\" bound to {boundHosts} was sent to unbound domain {host}": "高风险安全事件：绑定到 {boundHosts} 的替身令牌“{tokenLabel}”被发送到未绑定域名 {host}",
   "High-risk security event: Stand-in Token \"{tokenLabel}\" is not bound to method {method} on {host}": "高风险安全事件：替身令牌“{tokenLabel}”未绑定 {host} 上的 {method} 方法",
   "Vault secret {vaultScope}/{vaultName} is unavailable for Stand-in Token \"{tokenLabel}\"": "替身令牌“{tokenLabel}”所需的凭证库密钥 {vaultScope}/{vaultName} 不可用",
-  "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批": "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批",
+  "Run accessed sensitive data; outbound access to {host} requires Owner approval": "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批",
   "Sensitive email content redacted: {categories}": "已脱敏敏感邮件内容：{categories}",
   "one_time_code": "一次性验证码",
   "reset_link": "密码重置链接",

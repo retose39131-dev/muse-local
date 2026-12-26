@@ -2,8 +2,10 @@ import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
+import { chromium, type Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSandboxRuntime, type SandboxRuntime } from "../src/app.js";
+import { captureAccessibilitySnapshot } from "../src/a11y.js";
 import { createTempDir, type TempDir } from "./browser-helpers.js";
 
 interface TargetSite {
@@ -27,6 +29,33 @@ async function startA11ySite(): Promise<TargetSite> {
         <button id="disabled" disabled>Disabled action</button>
         <input id="remember" type="checkbox" aria-label="Remember me" checked />
         <div id="status">idle</div>
+      </body></html>`;
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+    if (url === "/complex") {
+      const controls: string[] = [];
+      for (let i = 0; i < 25; i += 1) {
+        controls.push(
+          `<label for="field-${i}">Field ${i}</label><input id="field-${i}" value="safe-${i}" />`,
+        );
+      }
+      for (let i = 0; i < 25; i += 1) {
+        controls.push(`<button type="button">Action ${i}</button>`);
+      }
+      for (let i = 0; i < 10; i += 1) {
+        controls.push(`<input type="checkbox" aria-label="Check ${i}" />`);
+      }
+      const html = `<!doctype html><html><head><title>A11y Complex</title></head><body>
+        <h1>Complex Form</h1>
+        <label for="pw">Password</label>
+        <input id="pw" type="password" value="hunter2-secret" />
+        <label for="otp">One-time code</label>
+        <input id="otp" autocomplete="one-time-code" value="777111" />
+        <label for="recovery">Recovery phrase</label>
+        <input id="recovery" data-muse-sensitive value="phrase-secret-999" />
+        ${controls.join("\n")}
       </body></html>`;
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(html);
@@ -243,5 +272,93 @@ describe("Sandbox Browser Accessibility Tree snapshot and ref interaction", () =
     });
     expect(blocked.status).toBe(423);
     expect(blocked.body.error.code).toBe("BROWSER_TAKEOVER_LOCKED");
+  }, 30_000);
+
+  it("captures and redacts a complex page with 60+ interactive controls in one snapshot", async () => {
+    const browser = runtime!.browser;
+    const result = await browser.navigate({
+      runId: "run-complex",
+      url: `${site.url}/complex`,
+    });
+    const nodes = flattenNodes(result.accessibility?.nodes);
+    const interactive = nodes.filter((node) =>
+      ["button", "textbox", "checkbox", "link", "combobox"].includes(
+        String(node.role),
+      ),
+    );
+    expect(interactive.length).toBeGreaterThanOrEqual(60);
+    expect(findNode(result, (node) => node.name === "Field 0")?.value).toBe(
+      "safe-0",
+    );
+    expect(findNode(result, (node) => node.name === "Password")?.value).toBe(
+      "[redacted]",
+    );
+    expect(findNode(result, (node) => node.name === "One-time code")?.value).toBe(
+      "[redacted]",
+    );
+    expect(
+      findNode(result, (node) => node.name === "Recovery phrase")?.value,
+    ).toBe("[redacted]");
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("hunter2-secret");
+    expect(serialized).not.toContain("777111");
+    expect(serialized).not.toContain("phrase-secret-999");
+  }, 30_000);
+
+  it("falls back to public ariaSnapshot parsing and DOM collection when ariaSnapshotJSON throws or is unavailable", async () => {
+    const browser = await chromium.launch({
+      executablePath: process.env.MUSE_CHROMIUM_BIN ?? "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${site.url}/login`);
+      const publicOnly = {
+        evaluate: page.evaluate.bind(page),
+        locator: page.locator.bind(page),
+      } as unknown as Page;
+      const publicSnapshot = await captureAccessibilitySnapshot(publicOnly);
+      expect(publicSnapshot.snapshot.nodes.length).toBeGreaterThan(0);
+      expect(
+        flattenNodes(publicSnapshot.snapshot.nodes as unknown as Array<Record<string, unknown>>)
+          .find((node) => node.role === "button" && node.name === "Sign in"),
+      ).toBeDefined();
+      expect(JSON.stringify(publicSnapshot)).not.toContain("hunter2-secret");
+      expect(JSON.stringify(publicSnapshot)).not.toContain("777111");
+
+      const throwingJson = {
+        ariaSnapshotJSON: async () => {
+          throw new Error("ariaSnapshotJSON is unavailable");
+        },
+        evaluate: page.evaluate.bind(page),
+        locator: page.locator.bind(page),
+      } as unknown as Page;
+      const fallbackSnapshot = await captureAccessibilitySnapshot(throwingJson);
+      expect(
+        flattenNodes(fallbackSnapshot.snapshot.nodes as unknown as Array<Record<string, unknown>>)
+          .find((node) => node.role === "textbox" && node.name === "Password")
+          ?.value,
+      ).toBe("[redacted]");
+      expect(JSON.stringify(fallbackSnapshot)).not.toContain("hunter2-secret");
+
+      const domOnly = {
+        evaluate: page.evaluate.bind(page),
+        locator: () => ({
+          ariaSnapshot: async () => {
+            throw new Error("ariaSnapshot is unavailable");
+          },
+        }),
+      } as unknown as Page;
+      const domSnapshot = await captureAccessibilitySnapshot(domOnly);
+      expect(domSnapshot.snapshot.nodes.length).toBeGreaterThan(0);
+      expect(
+        flattenNodes(domSnapshot.snapshot.nodes as unknown as Array<Record<string, unknown>>)
+          .find((node) => node.role === "button" && node.name === "Sign in"),
+      ).toBeDefined();
+      expect(JSON.stringify(domSnapshot)).not.toContain("hunter2-secret");
+    } finally {
+      await browser.close();
+    }
   }, 30_000);
 });

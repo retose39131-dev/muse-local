@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
+  ApprovalListResponse,
+  AuditLogListResponse,
   BrowserPermissionsResponse,
   MainChatStateResponse,
   SendMessageResponse,
@@ -69,6 +71,7 @@ function snapshotResult(runId: string) {
 
 class FakeBrowserSandbox implements SandboxClientLike {
   locked = false;
+  navigations: Array<{ runId: string; url?: string }> = [];
   clicks: Array<{ runId: string; target: unknown }> = [];
   fills: Array<{
     runId: string;
@@ -118,7 +121,8 @@ class FakeBrowserSandbox implements SandboxClientLike {
       artifactsPreserved: true as const,
     };
   }
-  async browserNavigate(runId: string) {
+  async browserNavigate(runId: string, url?: string) {
+    this.navigations.push({ runId, url });
     return snapshotResult(runId);
   }
   async browserRead(runId: string) {
@@ -267,6 +271,23 @@ async function waitForStatus(
   throw new Error(`Timed out waiting for run ${runId} status ${status}`);
 }
 
+async function waitForPendingApproval(
+  harness: Harness,
+  predicate: (approval: ApprovalListResponse["approvals"][number]) => boolean,
+): Promise<ApprovalListResponse["approvals"][number]> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const response = await fetch(`${harness.server.url}/api/approvals?status=pending`, {
+      headers: { cookie: harness.cookie },
+    });
+    const body = await readJson<ApprovalListResponse>(response);
+    const found = body.approvals.find(predicate);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  throw new Error("Timed out waiting for pending approval");
+}
+
 describe("Ticket 03 browser built-in tools expose A11y snapshot and ref interactions", () => {
   let temp: TempDir;
   let harness: Harness | null = null;
@@ -365,6 +386,92 @@ describe("Ticket 03 browser built-in tools expose A11y snapshot and ref interact
         access: "read",
       }).effect,
     ).toBe("deny");
+  });
+
+  it("taints a Run after private Memory reads and downgrades external browser_navigate to Owner approval", async () => {
+    harness = await createHarness(temp);
+    harness.gateway.enqueue(
+      streamToolCalls([
+        {
+          id: "call-memory-search",
+          name: "memory_search",
+          input: { query: "private notes" },
+        },
+        {
+          id: "call-browser-navigate",
+          name: "browser_navigate",
+          input: { url: "https://external.example.com/page" },
+        },
+      ]),
+    );
+    harness.gateway.enqueue(streamText(["Ready after approval."]));
+    const response = await fetch(
+      `${harness.server.url}/api/threads/main/messages`,
+      {
+        method: "POST",
+        headers: {
+          cookie: harness.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          content: "Search memory and then navigate to an external page",
+        }),
+      },
+    );
+    expect(response.status).toBe(201);
+    const sent = await readJson<SendMessageResponse>(response);
+
+    const approval = await waitForPendingApproval(
+      harness,
+      (item) => item.runId === sent.run.id && item.toolName === "browser_navigate",
+    );
+    expect(approval).toMatchObject({
+      runId: sent.run.id,
+      actionKind: "tool",
+      target: "browser",
+      method: "browser_navigate",
+      toolName: "browser_navigate",
+      params: expect.objectContaining({
+        url: "https://external.example.com/page",
+      }),
+    });
+    expect(harness.sandbox.navigations).toHaveLength(0);
+
+    const auditResponse = await fetch(
+      `${harness.server.url}/api/sentinel/audit?runId=${sent.run.id}`,
+      { headers: { cookie: harness.cookie } },
+    );
+    const audit = await readJson<AuditLogListResponse>(auditResponse);
+    expect(audit.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          runId: sent.run.id,
+          decision: "ask",
+          actionKind: "tool",
+          target: "browser",
+          method: "browser_navigate",
+          reasonCode: "tainted_egress_requires_approval",
+          reasonParams: { host: "external.example.com" },
+        }),
+      ]),
+    );
+
+    const decisionResponse = await fetch(
+      `${harness.server.url}/api/approvals/${approval.id}/decision`,
+      {
+        method: "POST",
+        headers: {
+          cookie: harness.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ action: "approve", scope: "once" }),
+      },
+    );
+    expect(decisionResponse.status).toBe(200);
+    await waitForStatus(harness, sent.run.id, "completed");
+    expect(harness.sandbox.navigations).toEqual([
+      { runId: sent.run.id, url: "https://external.example.com/page" },
+    ]);
   });
 
   it("returns a clear ToolExecutionError when Takeover has locked browser_snapshot", async () => {
