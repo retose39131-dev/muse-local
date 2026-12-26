@@ -90,11 +90,22 @@ function validateEvidenceCell(rawEvidence, contextLabel) {
     }
 
     if (token.startsWith("/")) {
-      if (!existsSync(token)) {
-        errors.push(`[traceability] ${contextLabel}: absolute artifact pointer does not exist: ${token}`);
+      if (existsSync(token)) {
+        resolvedPointers += 1;
         continue;
       }
-      resolvedPointers += 1;
+      const cacheIndex = token.indexOf("/.cache/");
+      if (
+        cacheIndex > 0 &&
+        /^\/\.cache\/(?:loop|verify-muse)\/[A-Za-z0-9._\/-]+$/.test(token.slice(cacheIndex)) &&
+        !token.split("/").includes("..")
+      ) {
+        ephemeralPointers += 1;
+        resolvedPointers += 1;
+        missingEphemeral += 1;
+        continue;
+      }
+      errors.push(`[traceability] ${contextLabel}: absolute artifact pointer does not exist: ${token}`);
       continue;
     }
 

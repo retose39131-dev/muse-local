@@ -357,7 +357,7 @@ while true; do
       log_decision "t${PICKED_NUM}-brake1" \
         "Brake 1 deterministic gates failed on attempt ${ATTEMPT}" \
         "Refusing to advance without green gates per .agents/skills/principle-prove-it-works/SKILL.md and .agents/skills/software-factory/SKILL.md" \
-        "${GATE_LOG}" \
+        ".cache/loop/${FEATURE}/logs/t${PICKED_NUM}-gate-${ATTEMPT}.log" \
         "retry"
       FEEDBACK_FILE="$GATE_LOG"
       ATTEMPT=$((ATTEMPT + 1))
@@ -370,7 +370,7 @@ while true; do
       log_decision "t${PICKED_NUM}-brake2" \
         "Cold two-axis Code Review requested rework on attempt ${ATTEMPT}" \
         "Independent Standards+Spec review caught blocking findings per .agents/skills/code-review/SKILL.md" \
-        "${REVIEW_LOG}" \
+        ".cache/loop/${FEATURE}/reviews/t${PICKED_NUM}-review-${ATTEMPT}.md" \
         "rework"
       FEEDBACK_FILE="$REVIEW_LOG"
       ATTEMPT=$((ATTEMPT + 1))
@@ -388,7 +388,7 @@ while true; do
     log_decision "t${PICKED_NUM}-escalate" \
       "Escalated ticket #${PICKED_NUM} to ready-for-human after ${MAX_RETRIES} failed rounds" \
       "Cap loop retries before human review per .agents/skills/software-factory/SKILL.md" \
-      "${LOG_ROOT}/logs/t${PICKED_NUM}-gate-${MAX_RETRIES}.log" \
+      ".cache/loop/${FEATURE}/logs/t${PICKED_NUM}-gate-${MAX_RETRIES}.log" \
       "ready-for-human"
     git add "$PICKED_ABS" "${REPO_ROOT}/.scratch/${FEATURE}/decisions.tsv"
     git commit -m "chore(loop): mark ticket ${PICKED_NUM} ready-for-human after ${MAX_RETRIES} attempts
