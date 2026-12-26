@@ -10,6 +10,7 @@ import {
 } from "../lib/slash-commands";
 import type { SlashCommandMenuEntry } from "../components/common/slash-command-menu";
 import { useAttachmentUpload } from "./use-attachments";
+import { useStopStreamingEvent } from "./use-stop-streaming-event";
 import type { ThreadChatController } from "./use-thread-chat";
 import type { UsageDisplayPreference } from "./use-usage-display";
 
@@ -34,6 +35,7 @@ export function useMainChatComposer({
   onJumpToLatest,
 }: UseMainChatComposerOptions) {
   const { t } = useI18n();
+  useStopStreamingEvent(chat.cancelActiveRun);
   const [draft, setDraft] = useState("");
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);

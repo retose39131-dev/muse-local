@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Clock, Pin } from "lucide-react";
@@ -356,99 +356,120 @@ describe("Ticket 04 MainChatView core interaction in a real browser", () => {
   });
 });
 
+const SHELL_NOW = "2026-12-18T10:00:00.000Z";
+const SHELL_PROFILE = {
+  name: "Phoenix",
+  locale: "zh-CN",
+  avatar: { kind: "preset", preset: "phoenix", url: null },
+  updatedAt: SHELL_NOW,
+};
+
+function stubShellApi(options: {
+  state?: MainChatStateResponse;
+  calls?: Array<{ method: string; url: string; body?: string }>;
+} = {}) {
+  const state: MainChatStateResponse = options.state ?? {
+    thread: THREAD,
+    messages: [],
+    activeRun: null,
+    latestRun: null,
+    approvals: [],
+    artifacts: [],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      options.calls?.push({
+        method,
+        url,
+        ...(typeof init?.body === "string" ? { body: init.body } : {}),
+      });
+      if (url.startsWith("/api/threads?archived=all")) {
+        return jsonResponse({ threads: [THREAD] });
+      }
+      if (url === "/api/threads/main" && method === "GET") {
+        return jsonResponse(state);
+      }
+      if (url === "/api/threads/main/read" && method === "POST") {
+        return jsonResponse({ thread: THREAD });
+      }
+      if (url === "/api/runs/run-1/cancel" && method === "POST") {
+        return jsonResponse({ ...state.activeRun, status: "cancelled" });
+      }
+      if (url.startsWith("/api/browser/state")) {
+        return jsonResponse(BROWSER_STATE);
+      }
+      if (url === "/api/system/overview") {
+        return jsonResponse({
+          version: "test",
+          sandbox: { status: "online" },
+          vault: { unlocked: true },
+        });
+      }
+      if (url === "/api/system/activity") {
+        return jsonResponse({ pendingApprovals: 0, activeRuns: [] });
+      }
+      if (url === "/api/assistant/profile") {
+        return jsonResponse({ profile: SHELL_PROFILE });
+      }
+      if (url === "/api/assistant/status") {
+        return jsonResponse({
+          status: "connected",
+          profile: SHELL_PROFILE,
+          activeRunCount: 0,
+          pendingApprovalCount: 0,
+          updatedAt: SHELL_NOW,
+        });
+      }
+      if (url.startsWith("/api/artifacts")) {
+        return jsonResponse({ artifacts: [] });
+      }
+      if (url.startsWith("/api/approvals")) {
+        return jsonResponse({ approvals: [] });
+      }
+      if (url === "/api/system-files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/routines") {
+        return jsonResponse({ routines: [] });
+      }
+      if (url.startsWith("/api/activities")) {
+        return jsonResponse({ groups: [] });
+      }
+      if (url === "/api/sentinel/policies") {
+        return jsonResponse({ policies: [] });
+      }
+      if (url === "/api/connectors") {
+        return jsonResponse({ connectors: [], permissions: {} });
+      }
+      if (url === "/api/connectors/mcp") {
+        return jsonResponse({ servers: [] });
+      }
+      return jsonResponse({ error: { message: "not found" } }, 404);
+    }),
+  );
+}
+
+function renderShell() {
+  return render(
+    <LocaleProvider>
+      <Shell
+        session={{ authenticated: true, owner: { id: 1, createdAt: SHELL_NOW } }}
+        onSignOut={async () => undefined}
+      />
+    </LocaleProvider>,
+  );
+}
+
 describe("Ticket 04 Shell shortcuts and view routing in a real browser", () => {
   it("toggles the sidebar, opens and closes global search, and routes rails to views", async () => {
     const user = userEvent.setup();
     FakeWebSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
-    const now = "2026-12-18T10:00:00.000Z";
-    const profile = {
-      name: "Phoenix",
-      locale: "zh-CN",
-      avatar: { kind: "preset", preset: "phoenix", url: null },
-      updatedAt: now,
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? "GET";
-        if (url.startsWith("/api/threads?archived=all")) {
-          return jsonResponse({ threads: [THREAD] });
-        }
-        if (url === "/api/threads/main" && method === "GET") {
-          return jsonResponse({
-            thread: THREAD,
-            messages: [],
-            activeRun: null,
-            latestRun: null,
-            approvals: [],
-            artifacts: [],
-          });
-        }
-        if (url === "/api/threads/main/read" && method === "POST") {
-          return jsonResponse({ thread: THREAD });
-        }
-        if (url.startsWith("/api/browser/state")) {
-          return jsonResponse(BROWSER_STATE);
-        }
-        if (url === "/api/system/overview") {
-          return jsonResponse({
-            version: "test",
-            sandbox: { status: "online" },
-            vault: { unlocked: true },
-          });
-        }
-        if (url === "/api/system/activity") {
-          return jsonResponse({ pendingApprovals: 0, activeRuns: [] });
-        }
-        if (url === "/api/assistant/profile") {
-          return jsonResponse({ profile });
-        }
-        if (url === "/api/assistant/status") {
-          return jsonResponse({
-            status: "connected",
-            profile,
-            activeRunCount: 0,
-            pendingApprovalCount: 0,
-            updatedAt: now,
-          });
-        }
-        if (url.startsWith("/api/artifacts")) {
-          return jsonResponse({ artifacts: [] });
-        }
-        if (url.startsWith("/api/approvals")) {
-          return jsonResponse({ approvals: [] });
-        }
-        if (url === "/api/system-files") {
-          return jsonResponse({ files: [] });
-        }
-        if (url === "/api/routines") {
-          return jsonResponse({ routines: [] });
-        }
-        if (url.startsWith("/api/activities")) {
-          return jsonResponse({ groups: [] });
-        }
-        if (url === "/api/sentinel/policies") {
-          return jsonResponse({ policies: [] });
-        }
-        if (url === "/api/connectors") {
-          return jsonResponse({ connectors: [], permissions: {} });
-        }
-        if (url === "/api/connectors/mcp") {
-          return jsonResponse({ servers: [] });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
-    render(
-      <LocaleProvider>
-        <Shell
-          session={{ authenticated: true, owner: { id: 1, createdAt: now } }}
-          onSignOut={async () => undefined}
-        />
-      </LocaleProvider>,
-    );
+    stubShellApi();
+    renderShell();
     await screen.findByTestId("chat-composer");
     const sidebar = screen.getByTestId("sidebar");
     expect(sidebar.getAttribute("data-collapsed")).toBe("false");
@@ -472,5 +493,49 @@ describe("Ticket 04 Shell shortcuts and view routing in a real browser", () => {
     await user.click(screen.getByTestId("rail-library"));
     expect(await screen.findByTestId("library-view")).toBeTruthy();
     expect(screen.getByTestId("view-title").textContent).toBeTruthy();
+  });
+
+  it("stops the active Run on Escape when no overlay is open", async () => {
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    const calls: Array<{ method: string; url: string; body?: string }> = [];
+    stubShellApi({
+      calls,
+      state: {
+        thread: THREAD,
+        messages: [],
+        activeRun: {
+          id: "run-1",
+          threadId: "main",
+          title: "执行中",
+          summary: null,
+          status: "running",
+          triggerMessageId: 1,
+          routineId: null,
+          error: null,
+          inputTokens: 0,
+          outputTokens: 0,
+          createdAt: SHELL_NOW,
+          startedAt: SHELL_NOW,
+          completedAt: null,
+          steps: [],
+        },
+        latestRun: null,
+        approvals: [],
+        artifacts: [],
+      },
+    });
+    renderShell();
+    await screen.findByTestId("composer-stop-run");
+    await act(async () => undefined);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.method === "POST" && call.url === "/api/runs/run-1/cancel",
+        ),
+      ).toBe(true),
+    );
   });
 });
