@@ -128,14 +128,24 @@ export interface SandboxClientLike {
     runId: string,
     options?: SandboxOperationOptions,
   ): Promise<SandboxBrowserSnapshotResult>;
+  browserSnapshot?(
+    runId: string,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserSnapshotResult>;
   browserClick?(
     runId: string,
-    selector: string,
+    target: string | { selector?: string; ref?: string },
     options?: { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<SandboxBrowserSnapshotResult>;
   browserFill?(
     runId: string,
-    input: { selector: string; value: string; submit?: boolean; timeoutMs?: number },
+    input: {
+      selector?: string;
+      ref?: string;
+      value: string;
+      submit?: boolean;
+      timeoutMs?: number;
+    },
     options?: SandboxOperationOptions,
   ): Promise<SandboxBrowserSnapshotResult>;
   browserScreenshot?(
@@ -618,16 +628,29 @@ export class SandboxClient implements SandboxClientLike {
     );
   }
 
+  browserSnapshot(
+    runId: string,
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserSnapshotResult> {
+    return this.rpc<SandboxBrowserSnapshotResult>(
+      { method: "browser.snapshot", runId },
+      { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, 20_000) },
+    );
+  }
+
   browserClick(
     runId: string,
-    selector: string,
+    target: string | { selector?: string; ref?: string },
     options: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<SandboxBrowserSnapshotResult> {
+    const fields =
+      typeof target === "string" ? { selector: target } : target;
     return this.rpc<SandboxBrowserSnapshotResult>(
       {
         method: "browser.click",
         runId,
-        selector,
+        ...(fields.selector !== undefined ? { selector: fields.selector } : {}),
+        ...(fields.ref !== undefined ? { ref: fields.ref } : {}),
         ...(options.timeoutMs !== undefined
           ? { timeoutMs: options.timeoutMs }
           : {}),
@@ -642,7 +665,8 @@ export class SandboxClient implements SandboxClientLike {
   browserFill(
     runId: string,
     input: {
-      selector: string;
+      selector?: string;
+      ref?: string;
       value: string;
       submit?: boolean;
       timeoutMs?: number;
@@ -653,7 +677,8 @@ export class SandboxClient implements SandboxClientLike {
       {
         method: "browser.fill",
         runId,
-        selector: input.selector,
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        ...(input.ref !== undefined ? { ref: input.ref } : {}),
         value: input.value,
         ...(input.submit !== undefined ? { submit: input.submit } : {}),
         ...(input.timeoutMs !== undefined

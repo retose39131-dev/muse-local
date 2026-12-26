@@ -11,6 +11,7 @@ export const SANDBOX_RPC_METHODS = [
   "shell.exec",
   "browser.navigate",
   "browser.read",
+  "browser.snapshot",
   "browser.click",
   "browser.fill",
   "browser.scroll",
@@ -148,6 +149,23 @@ const browserSelectorSchema = z
   .min(1, "selector is required")
   .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH, "selector is too long");
 
+export const SANDBOX_BROWSER_REF_PATTERN = /^(?:\[?ref=)?e\d+\]?$/i;
+
+export const browserRefSchema = z
+  .string()
+  .trim()
+  .min(2, "ref is required")
+  .max(32, "ref is too long")
+  .regex(SANDBOX_BROWSER_REF_PATTERN, "ref must look like e12 or [ref=e12]");
+
+export function normalizeBrowserRef(raw: string): string {
+  const match = /^(?:\[?ref=)?(e\d+)\]?$/i.exec(raw.trim());
+  if (!match) {
+    throw new Error("Invalid browser element ref");
+  }
+  return match[1]!.toLowerCase();
+}
+
 export const sandboxBrowserNavigateRequestSchema = z.object({
   method: z.literal("browser.navigate"),
   runId: browserRunIdSchema,
@@ -161,17 +179,24 @@ export const sandboxBrowserReadRequestSchema = z.object({
   runId: browserRunIdSchema,
 });
 
+export const sandboxBrowserSnapshotRequestSchema = z.object({
+  method: z.literal("browser.snapshot"),
+  runId: browserRunIdSchema,
+});
+
 export const sandboxBrowserClickRequestSchema = z.object({
   method: z.literal("browser.click"),
   runId: browserRunIdSchema,
-  selector: browserSelectorSchema,
+  selector: browserSelectorSchema.optional(),
+  ref: browserRefSchema.optional(),
   timeoutMs: browserTimeoutSchema,
 });
 
 export const sandboxBrowserFillRequestSchema = z.object({
   method: z.literal("browser.fill"),
   runId: browserRunIdSchema,
-  selector: browserSelectorSchema,
+  selector: browserSelectorSchema.optional(),
+  ref: browserRefSchema.optional(),
   value: z
     .string()
     .max(SANDBOX_MAX_BROWSER_VALUE_LENGTH, "value is too long"),
@@ -282,6 +307,7 @@ export const sandboxRpcRequestSchema = z.discriminatedUnion("method", [
   sandboxShellExecRequestSchema,
   sandboxBrowserNavigateRequestSchema,
   sandboxBrowserReadRequestSchema,
+  sandboxBrowserSnapshotRequestSchema,
   sandboxBrowserClickRequestSchema,
   sandboxBrowserFillRequestSchema,
   sandboxBrowserScrollRequestSchema,
@@ -364,12 +390,44 @@ export interface SandboxShellExecResult {
   durationMs: number;
 }
 
+export const SANDBOX_BROWSER_A11Y_STATE_KEYS = [
+  "active",
+  "checked",
+  "disabled",
+  "expanded",
+  "invalid",
+  "level",
+  "pressed",
+  "required",
+  "selected",
+] as const;
+export type SandboxBrowserA11yStateKey =
+  (typeof SANDBOX_BROWSER_A11Y_STATE_KEYS)[number];
+export type SandboxBrowserA11yStateValue = boolean | number;
+
+export interface SandboxBrowserA11yNode {
+  role: string;
+  name: string | null;
+  value: string | null;
+  ref: string | null;
+  states: Partial<
+    Record<SandboxBrowserA11yStateKey, SandboxBrowserA11yStateValue>
+  >;
+  children: SandboxBrowserA11yNode[];
+}
+
+export interface SandboxBrowserA11ySnapshot {
+  nodes: SandboxBrowserA11yNode[];
+  text: string;
+}
+
 export interface SandboxBrowserSnapshotResult {
   runId: string;
   url: string;
   title: string;
   text: string;
   status: number | null;
+  accessibility?: SandboxBrowserA11ySnapshot;
 }
 
 export interface SandboxBrowserScreenshotResult {

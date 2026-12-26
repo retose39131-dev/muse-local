@@ -34,6 +34,8 @@ export const SENTINEL_REASON_CODES = [
   "rule_ask_matched",
   "sensitive_write_always_requires_approval",
   "sensitive_write_requires_approval",
+  "tainted_egress_requires_approval",
+  "email_sensitive_content_redacted",
   "task_scoped_approval",
   "owner_revoked_policy",
   "security_standin_token_unknown",
@@ -87,6 +89,10 @@ export const SENTINEL_REASON_TEMPLATES: Record<SentinelReasonCode, string> = {
     "Sensitive Write ({category}) always requires Owner approval and cannot use Always allow",
   sensitive_write_requires_approval:
     "Sensitive Write ({category}) requires Owner approval and cannot use Always allow",
+  tainted_egress_requires_approval:
+    "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批",
+  email_sensitive_content_redacted:
+    "Sensitive email content redacted: {categories}",
   task_scoped_approval: "Task-scoped approval for Run {runId}",
   owner_revoked_policy:
     "Owner revoked persistent allow Policy {policyId} created by Approval {approvalId}",

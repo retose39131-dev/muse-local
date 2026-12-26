@@ -295,6 +295,7 @@ export function browserPermissionKeyForTool(
   if (
     name === "browser_navigate" ||
     name === "browser_read" ||
+    name === "browser_snapshot" ||
     name === "browser_screenshot" ||
     name === "browser_thumbnail" ||
     name === "browser_click" ||
@@ -643,6 +644,7 @@ export interface EvaluatePolicyOptions {
   connectorPreset?: "partial" | "always";
   networkPreset?: "partial" | "always";
   browserPermission?: (key: BrowserPermissionKey) => PolicyEffect | null;
+  runTainted?: boolean;
 }
 
 /**
@@ -739,6 +741,26 @@ export function evaluatePolicy(
   }
 
   const fallback = defaultDecision(normalized, options);
+  if (
+    options.runTainted &&
+    fallback.effect === "allow" &&
+    normalized.kind === "http"
+  ) {
+    const host = normalized.host ?? normalized.target;
+    const reasonParams: SentinelReasonParams = { host };
+    return {
+      effect: "ask",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: formatSentinelReason(
+        "tainted_egress_requires_approval",
+        reasonParams,
+      ),
+      reasonCode: "tainted_egress_requires_approval",
+      reasonParams,
+    };
+  }
   if (
     risk.riskLevel === "sensitive_write" &&
     fallback.effect === "allow" &&

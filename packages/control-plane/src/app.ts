@@ -291,7 +291,7 @@ export function createControlPlane(
   for (const tool of [createSpawnSubagentTool(), createPresentOptionsTool()]) {
     if (!tools.get(tool.name)) tools.register(tool);
   }
-  for (const tool of createGoogleConnectorTools(connectors)) {
+  for (const tool of createGoogleConnectorTools(connectors, { sentinel })) {
     if (!tools.get(tool.name)) tools.register(tool);
   }
   const mcp = new McpConnectorService({

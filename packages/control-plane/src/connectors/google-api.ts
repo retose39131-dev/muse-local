@@ -1,3 +1,5 @@
+import type { EmailRedactionSummary } from "../sentinel/email-filter.js";
+
 export interface GoogleWorkspaceEndpoints {
   authorizeUrl: string;
   tokenUrl: string;
@@ -66,6 +68,7 @@ export interface GmailMessageSummary {
   date: string | null;
   snippet: string | null;
   labelIds: string[];
+  redactions?: EmailRedactionSummary;
 }
 
 export interface GmailMessageDetail extends GmailMessageSummary {

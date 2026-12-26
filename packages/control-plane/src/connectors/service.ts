@@ -20,6 +20,10 @@ import {
   connectorPermissionSettings,
 } from "../db/schema.js";
 import { AppError } from "../errors.js";
+import {
+  sanitizeGmailDetail,
+  sanitizeGmailSummary,
+} from "../sentinel/email-filter.js";
 import type { Vault } from "../vault/vault.js";
 import {
   GOOGLE_WORKSPACE_SCOPES,
@@ -558,24 +562,26 @@ export class GoogleWorkspaceConnectorService {
     }
   }
 
-  listGmailMessages(
+  async listGmailMessages(
     input: { query?: string; maxResults: number },
     signal?: AbortSignal,
   ): Promise<GmailMessageSummary[]> {
-    return this.withAccessToken(
+    const messages = await this.withAccessToken(
       (token) => this.api.gmailListMessages(token, input, signal),
       signal,
     );
+    return messages.map((message) => sanitizeGmailSummary(message).value);
   }
 
-  getGmailMessage(
+  async getGmailMessage(
     messageId: string,
     signal?: AbortSignal,
   ): Promise<GmailMessageDetail> {
-    return this.withAccessToken(
+    const message = await this.withAccessToken(
       (token) => this.api.gmailGetMessage(token, messageId, signal),
       signal,
     );
+    return sanitizeGmailDetail(message).value;
   }
 
   createGmailDraft(

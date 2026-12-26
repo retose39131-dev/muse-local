@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatSentinelReason } from "@muse/shared";
 import {
   ToolExecutionError,
   type AgentTool,
@@ -6,7 +7,13 @@ import {
 } from "../agent/tools.js";
 import { AppError } from "../errors.js";
 import type { SentinelAction } from "../sentinel/policy.js";
-import { GoogleApiError } from "./google-api.js";
+import type { EmailRedactionSummary } from "../sentinel/email-filter.js";
+import type { SentinelService } from "../sentinel/service.js";
+import {
+  GoogleApiError,
+  type GmailMessageDetail,
+  type GmailMessageSummary,
+} from "./google-api.js";
 import {
   ConnectorError,
   type GoogleWorkspaceConnectorService,
@@ -236,8 +243,68 @@ function emailPayload(params: Record<string, unknown>) {
   };
 }
 
+export interface GoogleConnectorToolsOptions {
+  sentinel?: SentinelService;
+}
+
+function aggregateRedactions(
+  redactions: Array<EmailRedactionSummary | undefined>,
+): EmailRedactionSummary | null {
+  const present = redactions.filter(
+    (item): item is EmailRedactionSummary => Boolean(item && item.total > 0),
+  );
+  if (present.length === 0) return null;
+  const otpCodes = present.reduce((sum, item) => sum + item.otpCodes, 0);
+  const resetLinks = present.reduce((sum, item) => sum + item.resetLinks, 0);
+  const magicLinks = present.reduce((sum, item) => sum + item.magicLinks, 0);
+  const categories = [
+    ...new Set(present.flatMap((item) => item.categories)),
+  ];
+  return {
+    otpCodes,
+    resetLinks,
+    magicLinks,
+    total: otpCodes + resetLinks + magicLinks,
+    categories,
+    notice: present[0]!.notice,
+  };
+}
+
+function auditEmailRedactions(input: {
+  sentinel?: SentinelService;
+  action: SentinelAction;
+  toolName: string;
+  context: AgentToolContext;
+  redactions: EmailRedactionSummary | null;
+}): void {
+  if (!input.sentinel || !input.redactions) return;
+  const categories = input.redactions.categories.join(",");
+  input.sentinel.audit.append(
+    input.action,
+    {
+      effect: "allow",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: formatSentinelReason("email_sensitive_content_redacted", {
+        categories,
+      }),
+      reasonCode: "email_sensitive_content_redacted",
+      reasonParams: { categories },
+    },
+    {
+      threadId: input.context.threadId,
+      runId: input.context.runId,
+      toolCallId: input.context.toolCallId,
+      toolName: input.toolName,
+      approvalId: null,
+    },
+  );
+}
+
 export function createGoogleConnectorTools(
   connectors: GoogleWorkspaceConnectorService,
+  options: GoogleConnectorToolsOptions = {},
 ): AgentTool[] {
   const contextSignal = (context: AgentToolContext) => context.signal;
 
@@ -251,12 +318,20 @@ export function createGoogleConnectorTools(
         return gmailAction("list_messages", "read", params);
       },
       async execute(params, context) {
-        return executeConnector(() =>
+        const messages = await executeConnector(() =>
           connectors.listGmailMessages(
             { maxResults: Number(params.maxResults ?? 10) },
             contextSignal(context),
           ),
         );
+        auditEmailRedactions({
+          sentinel: options.sentinel,
+          action: gmailAction("list_messages", "read", params),
+          toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailListMessages,
+          context,
+          redactions: aggregateRedactions(messages.map((item) => item.redactions)),
+        });
+        return messages;
       },
     },
     {
@@ -268,7 +343,7 @@ export function createGoogleConnectorTools(
         return gmailAction("search_messages", "read", params);
       },
       async execute(params, context) {
-        return executeConnector(() =>
+        const messages = await executeConnector(() =>
           connectors.listGmailMessages(
             {
               query: String(params.query),
@@ -277,6 +352,14 @@ export function createGoogleConnectorTools(
             contextSignal(context),
           ),
         );
+        auditEmailRedactions({
+          sentinel: options.sentinel,
+          action: gmailAction("search_messages", "read", params),
+          toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailSearchMessages,
+          context,
+          redactions: aggregateRedactions(messages.map((item) => item.redactions)),
+        });
+        return messages;
       },
     },
     {
@@ -288,12 +371,20 @@ export function createGoogleConnectorTools(
         return gmailAction("get_message", "read", params);
       },
       async execute(params, context) {
-        return executeConnector(() =>
+        const message = await executeConnector(() =>
           connectors.getGmailMessage(
             String(params.messageId),
             contextSignal(context),
           ),
         );
+        auditEmailRedactions({
+          sentinel: options.sentinel,
+          action: gmailAction("get_message", "read", params),
+          toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailGetMessage,
+          context,
+          redactions: aggregateRedactions([message.redactions]),
+        });
+        return message;
       },
     },
     {
