@@ -25,7 +25,7 @@ MAX_TICKETS=0
 MAX_RETRIES=3
 TARGET_TICKET=""
 DRY_RUN=0
-RUN_BROWSER_TESTS=0
+RUN_BROWSER_TESTS=1
 
 while [ "$#" -gt 0 ]; do
   case "$1" in

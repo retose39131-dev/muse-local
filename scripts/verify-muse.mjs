@@ -14,6 +14,7 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -78,30 +79,120 @@ function findChromiumExecutable() {
   return undefined;
 }
 
-async function waitForHealth(baseUrl, child, timeoutMs = 20_000) {
+async function waitForHealth(baseUrl, healthPath, child, expectedService, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      throw new Error(`Control Plane exited prematurely with code ${child.exitCode}`);
+      throw new Error(`${expectedService} exited prematurely with code ${child.exitCode}`);
     }
     try {
-      const res = await fetch(`${baseUrl}/api/health`);
+      const res = await fetch(`${baseUrl}${healthPath}`);
       if (res.ok) {
         const body = await res.json();
-        if (body?.status === "ok") return body;
+        if (body?.status === "ok" && body?.service === expectedService) return body;
       }
     } catch {
       // retry until ready
     }
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error(`Timed out waiting for ${baseUrl}/api/health`);
+  throw new Error(`Timed out waiting for ${baseUrl}${healthPath}`);
+}
+
+function startFixtureSite() {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/login") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html>
+<html>
+  <head><title>Muse Verify A11y Login</title></head>
+  <body>
+    <h1>Owner sign in</h1>
+    <label for="email">Email</label>
+    <input id="email" type="email" value="owner@example.com" />
+    <label for="pw">Password</label>
+    <input id="pw" type="password" value="hunter2-secret" />
+    <label for="otp">One-time code</label>
+    <input id="otp" autocomplete="one-time-code" value="777111" />
+    <button id="signin" type="button">Sign in</button>
+  </body>
+</html>`);
+      return;
+    }
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("not found");
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("Fixture site has no numeric port"));
+        return;
+      }
+      resolve({
+        url: `http://127.0.0.1:${address.port}`,
+        close: () =>
+          new Promise((done) => {
+            server.closeAllConnections?.();
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+async function callSandboxRpc(sandboxUrl, payload) {
+  const res = await fetch(`${sandboxUrl}/rpc`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => null);
+  return { status: res.status, body };
+}
+
+function flattenNodes(nodes) {
+  const out = [];
+  for (const node of nodes ?? []) {
+    out.push(node);
+    if (Array.isArray(node.children)) out.push(...flattenNodes(node.children));
+  }
+  return out;
+}
+
+function sendHttpViaProxy(proxyPort, targetUrl) {
+  const target = new URL(targetUrl);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: proxyPort,
+        method: "GET",
+        path: targetUrl,
+        headers: { host: target.host },
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 async function main() {
   const controlEntry = path.join(REPO_ROOT, "packages/control-plane/dist/index.js");
+  const sandboxEntry = path.join(REPO_ROOT, "packages/sandbox/dist/index.js");
   const webDist = path.join(REPO_ROOT, "packages/web/dist");
-  if (!existsSync(controlEntry) || !existsSync(webDist)) {
+  if (!existsSync(controlEntry) || !existsSync(sandboxEntry) || !existsSync(webDist)) {
     throw new Error("Build artifacts missing. Run `pnpm build` before `pnpm run verify:muse`.");
   }
 
@@ -114,9 +205,30 @@ async function main() {
 
   const port = await getFreePort();
   const sentinelPort = await getFreePort();
+  const sandboxPort = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
+  const sandboxUrl = `http://127.0.0.1:${sandboxPort}`;
   const masterKey = crypto.randomBytes(32).toString("base64");
   const ownerPassword = "muse-verify-password-2026!";
+  const executablePath = findChromiumExecutable();
+
+  const sandboxLogs = [];
+  const sandboxChild = spawn(process.execPath, [sandboxEntry], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      MUSE_SANDBOX_HOST: "127.0.0.1",
+      MUSE_SANDBOX_PORT: String(sandboxPort),
+      MUSE_SANDBOX_WORKSPACE_ROOT: path.join(disposableDataDir, "sandbox-workspace"),
+      MUSE_SANDBOX_ARTIFACTS_ROOT: path.join(disposableDataDir, "sandbox-artifacts"),
+      MUSE_SANDBOX_BROWSER_PROFILE: path.join(disposableDataDir, "sandbox-browser-profile"),
+      MUSE_SANDBOX_BROWSER_HEADLESS: "1",
+      ...(executablePath ? { MUSE_CHROMIUM_BIN: executablePath } : {}),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  sandboxChild.stdout.on("data", (chunk) => sandboxLogs.push(String(chunk)));
+  sandboxChild.stderr.on("data", (chunk) => sandboxLogs.push(String(chunk)));
 
   const serverLogs = [];
   const child = spawn(process.execPath, [controlEntry], {
@@ -130,6 +242,7 @@ async function main() {
       MUSE_MASTER_KEY: masterKey,
       MUSE_WEB_DIST: webDist,
       MUSE_SENTINEL_PROXY_PORT: String(sentinelPort),
+      MUSE_SANDBOX_URL: sandboxUrl,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -138,10 +251,12 @@ async function main() {
   child.stderr.on("data", (chunk) => serverLogs.push(String(chunk)));
 
   let browser;
+  let fixtureSite = null;
   const checks = [];
   const pageErrors = [];
   const consoleErrors = [];
   const computedStyles = {};
+  const evidence = {};
 
   const record = (id, pass, detail) => {
     checks.push({ id, pass, detail });
@@ -183,16 +298,27 @@ async function main() {
 
   try {
     // 1. Doctor check
-    const health = await waitForHealth(baseUrl, child);
+    const health = await waitForHealth(baseUrl, "/api/health", child, "muse-control");
+    const sandboxHealth = await waitForHealth(
+      sandboxUrl,
+      "/health",
+      sandboxChild,
+      "muse-sandbox",
+    );
+    fixtureSite = await startFixtureSite();
     const authStatus = await fetch(`${baseUrl}/api/auth/status`).then((r) => r.json());
     record(
       "doctor.health_and_fresh_auth",
       health.status === "ok" && authStatus.setupRequired === true && authStatus.authenticated === false,
       `service=${health.service}, setupRequired=${authStatus.setupRequired}, authenticated=${authStatus.authenticated}, pid=${child.pid}`,
     );
+    record(
+      "doctor.sandbox_running",
+      sandboxHealth.status === "ok" && sandboxHealth.service === "muse-sandbox",
+      `service=${sandboxHealth.service}, version=${sandboxHealth.version}, sandbox=${sandboxUrl}, pid=${sandboxChild.pid}`,
+    );
 
     // 2. Launch real Chromium
-    const executablePath = findChromiumExecutable();
     browser = await chromium.launch({
       headless: true,
       ...(executablePath ? { executablePath } : {}),
@@ -225,6 +351,18 @@ async function main() {
     await page.waitForTimeout(300);
 
     await page.screenshot({ path: path.join(screenshotsDir, "02-main-chat-light.png") });
+
+    const cpSandboxHealth = await page.evaluate(async () => {
+      const res = await fetch("/api/sandbox/health");
+      return { status: res.status, body: await res.json() };
+    });
+    record(
+      "feature.sandbox_health",
+      cpSandboxHealth.status === 200 &&
+        cpSandboxHealth.body?.status === "ok" &&
+        cpSandboxHealth.body?.service === "muse-sandbox",
+      JSON.stringify(cpSandboxHealth),
+    );
 
     // 4. Measure Main Chat & Shell parity metrics (1440x710)
     const lightTokens = await readTokens(page);
@@ -608,6 +746,166 @@ async function main() {
       JSON.stringify({ darkMetrics, darkTokens }),
     );
 
+    // 11. Live Sandbox A11y snapshot + ref interaction + sensitive input masking
+    const a11ySiteUrl = `${fixtureSite.url}/login`;
+    const navigateResponse = await callSandboxRpc(sandboxUrl, {
+      method: "browser.navigate",
+      runId: "verify-a11y",
+      url: a11ySiteUrl,
+    });
+    const snapshotResponse = await callSandboxRpc(sandboxUrl, {
+      method: "browser.snapshot",
+      runId: "verify-a11y",
+    });
+    const snapshotResult = snapshotResponse.body?.result ?? {};
+    const snapshotNodes = flattenNodes(snapshotResult.accessibility?.nodes);
+    const emailNode = snapshotNodes.find(
+      (node) => node.role === "textbox" && node.name === "Email",
+    );
+    const passwordNode = snapshotNodes.find(
+      (node) => node.role === "textbox" && node.name === "Password",
+    );
+    const otpNode = snapshotNodes.find(
+      (node) => node.role === "textbox" && node.name === "One-time code",
+    );
+    const snapshotJson = JSON.stringify(snapshotResult);
+    const hasStableRefs =
+      snapshotNodes.some((node) => /^e\d+$/.test(String(node.ref ?? ""))) &&
+      String(snapshotResult.accessibility?.text ?? "").includes("[ref=e");
+    const masksSensitiveValues =
+      snapshotJson.includes("[redacted]") &&
+      !snapshotJson.includes("hunter2-secret") &&
+      !snapshotJson.includes("777111") &&
+      passwordNode?.value === "[redacted]" &&
+      otpNode?.value === "[redacted]";
+    let refFillOk = false;
+    if (typeof emailNode?.ref === "string") {
+      const fillResponse = await callSandboxRpc(sandboxUrl, {
+        method: "browser.fill",
+        runId: "verify-a11y",
+        ref: emailNode.ref,
+        value: "verify@example.com",
+      });
+      const fillJson = JSON.stringify(fillResponse.body?.result ?? {});
+      refFillOk =
+        fillResponse.status === 200 &&
+        fillResponse.body?.ok === true &&
+        fillJson.includes("verify@example.com") &&
+        !fillJson.includes("hunter2-secret") &&
+        !fillJson.includes("777111");
+    }
+    evidence.sandboxA11y = {
+      url: a11ySiteUrl,
+      title: snapshotResult.title ?? null,
+      nodeCount: snapshotNodes.length,
+      emailRef: emailNode?.ref ?? null,
+      passwordMasked: passwordNode?.value === "[redacted]",
+      otpMasked: otpNode?.value === "[redacted]",
+      snapshotResponseStatus: snapshotResponse.status,
+    };
+    record(
+      "feature.sandbox_a11y_snapshot",
+      navigateResponse.status === 200 &&
+        navigateResponse.body?.ok === true &&
+        snapshotResponse.status === 200 &&
+        snapshotResponse.body?.ok === true &&
+        hasStableRefs &&
+        masksSensitiveValues &&
+        refFillOk,
+      JSON.stringify({
+        navigateStatus: navigateResponse.status,
+        snapshotStatus: snapshotResponse.status,
+        hasStableRefs,
+        masksSensitiveValues,
+        refFillOk,
+        emailRef: emailNode?.ref ?? null,
+        passwordNode,
+        otpNode,
+      }),
+    );
+
+    // 12. Sentinel Chinese audit reason rendered from a live denied proxy request
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="chat-composer"]', { timeout: 10_000 });
+    const auditPolicyName = "验证审计拒绝策略";
+    const auditTarget = "audit-verify.example";
+    const policyCreate = await page.evaluate(
+      async ({ name, target }) => {
+        const res = await fetch("/api/sentinel/policies", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name, effect: "deny", target }),
+        });
+        return { status: res.status, body: await res.json() };
+      },
+      { name: auditPolicyName, target: auditTarget },
+    );
+    const deniedProxy = await sendHttpViaProxy(
+      sentinelPort,
+      `http://${auditTarget}/verify-audit`,
+    );
+    const auditApi = await page.evaluate(async (target) => {
+      const res = await fetch(`/api/sentinel/audit?target=${encodeURIComponent(target)}`);
+      return { status: res.status, body: await res.json() };
+    }, auditTarget);
+    const auditEntry = (auditApi.body?.entries ?? []).find(
+      (entry) => entry.target === auditTarget,
+    );
+    await page.locator('[data-testid="rail-menu"]').click();
+    await page.waitForSelector('[data-testid="rail-menu-settings"]', { timeout: 5000 });
+    await page.locator('[data-testid="rail-menu-settings"]').click();
+    await page.waitForSelector('[data-testid="settings-modal"]', { timeout: 5000 });
+    await page.locator('[data-testid="settings-nav-permissions"]').click();
+    await page.waitForSelector('[data-testid="permissions-group-connectors"]', {
+      timeout: 5000,
+    });
+    await page.locator('[data-testid="permissions-group-connectors"]').click();
+    await page.waitForSelector('[data-testid="permissions-new-tool-policy"]', {
+      timeout: 5000,
+    });
+    await page.locator('[data-testid="permissions-new-tool-policy"]').click();
+    const auditEntryLocator = page.locator(
+      `[data-testid="audit-entry"][data-target="${auditTarget}"]`,
+    );
+    await auditEntryLocator.first().waitFor({ timeout: 8000 });
+    await auditEntryLocator.first().scrollIntoViewIfNeeded();
+    const auditUiText = (await auditEntryLocator.first().textContent()) ?? "";
+    await page.screenshot({
+      path: path.join(screenshotsDir, "12-sentinel-audit-zh.png"),
+    });
+    evidence.sentinelZhAudit = {
+      policyName: auditPolicyName,
+      target: auditTarget,
+      proxyStatus: deniedProxy.status,
+      auditReasonCode: auditEntry?.reasonCode ?? null,
+      auditReasonText: auditUiText.replace(/\s+/g, " ").trim(),
+    };
+    record(
+      "feature.sentinel_zh_audit",
+      policyCreate.status === 201 &&
+        deniedProxy.status === 403 &&
+        auditApi.status === 200 &&
+        auditEntry?.decision === "deny" &&
+        auditEntry?.reasonCode === "rule_deny_matched" &&
+        auditEntry?.reasonParams?.policyName === auditPolicyName &&
+        auditUiText.includes(auditPolicyName) &&
+        /拒绝规则/.test(auditUiText) &&
+        !/Deny rule|Default:/.test(auditUiText),
+      JSON.stringify({
+        policyStatus: policyCreate.status,
+        deniedProxyStatus: deniedProxy.status,
+        auditEntry: auditEntry
+          ? {
+              decision: auditEntry.decision,
+              reasonCode: auditEntry.reasonCode,
+              reasonParams: auditEntry.reasonParams,
+            }
+          : null,
+        auditUiReason: auditUiText.replace(/\s+/g, " ").trim(),
+      }),
+    );
+    await page.locator('[data-testid="settings-close"]').click();
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0,
@@ -620,6 +918,7 @@ async function main() {
       timestamp: new Date().toISOString(),
       checks,
       computedStyles,
+      evidence,
       pageErrors,
       consoleErrors,
       screenshotsDir: path.relative(REPO_ROOT, screenshotsDir),
@@ -633,12 +932,19 @@ async function main() {
     }
   } finally {
     if (browser) await browser.close().catch(() => {});
+    if (sandboxChild.exitCode === null) {
+      sandboxChild.kill("SIGTERM");
+      await new Promise((r) => setTimeout(r, 400));
+      if (sandboxChild.exitCode === null) sandboxChild.kill("SIGKILL");
+    }
     if (child.exitCode === null) {
       child.kill("SIGTERM");
       await new Promise((r) => setTimeout(r, 400));
       if (child.exitCode === null) child.kill("SIGKILL");
     }
+    if (fixtureSite) await fixtureSite.close().catch(() => {});
     writeFileSync(path.join(artifactDir, "control-plane.log"), serverLogs.join(""), "utf8");
+    writeFileSync(path.join(artifactDir, "sandbox.log"), sandboxLogs.join(""), "utf8");
     // Cleanup disposable DB while preserving proof artifacts (screenshots + report.json + logs).
     rmSync(disposableDataDir, { recursive: true, force: true });
   }

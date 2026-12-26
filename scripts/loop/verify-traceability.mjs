@@ -28,8 +28,110 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 const errors = [];
+const notices = [];
 
 const SKILL_PATH_RE = /\.agents\/skills\/[a-zA-Z0-9._\/-]+\.(?:md|sh|ts|mjs|tsv)/g;
+const SHA_RE = /^[0-9a-f]{7,40}$/i;
+
+function git(cmdArgs) {
+  return execFileSync("git", cmdArgs, {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function commitExists(sha) {
+  try {
+    git(["cat-file", "-e", `${sha}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validateEvidenceCell(rawEvidence, contextLabel) {
+  const evidence = rawEvidence.trim();
+  if (!evidence) {
+    errors.push(`[traceability] ${contextLabel} has an empty evidence pointer.`);
+    return;
+  }
+  const tokens = evidence.split(/[\s,]+/).filter(Boolean);
+  let resolvedPointers = 0;
+  let ephemeralPointers = 0;
+  let missingEphemeral = 0;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (/^commit$/i.test(token)) {
+      const sha = tokens[i + 1];
+      i += 1;
+      if (!sha || !SHA_RE.test(sha)) {
+        errors.push(`[traceability] ${contextLabel}: "commit" must be followed by a git SHA.`);
+        continue;
+      }
+      if (!commitExists(sha)) {
+        errors.push(`[traceability] ${contextLabel}: referenced commit does not exist: ${sha}`);
+        continue;
+      }
+      resolvedPointers += 1;
+      continue;
+    }
+
+    if (token.startsWith(".cache/")) {
+      if (!/^\.cache\/[A-Za-z0-9._\/-]+$/.test(token) || token.split("/").includes("..")) {
+        errors.push(`[traceability] ${contextLabel}: invalid cache artifact pointer ${token}`);
+        continue;
+      }
+      ephemeralPointers += 1;
+      resolvedPointers += 1;
+      if (!existsSync(path.join(REPO_ROOT, token))) missingEphemeral += 1;
+      continue;
+    }
+
+    if (token.startsWith("/")) {
+      if (!existsSync(token)) {
+        errors.push(`[traceability] ${contextLabel}: absolute artifact pointer does not exist: ${token}`);
+        continue;
+      }
+      resolvedPointers += 1;
+      continue;
+    }
+
+    if (/^(?:\.scratch|scripts|packages|docs|\.agents)\//.test(token)) {
+      let filePath = token;
+      let commitRef = null;
+      const atIndex = token.lastIndexOf("@");
+      if (atIndex > 0 && SHA_RE.test(token.slice(atIndex + 1))) {
+        filePath = token.slice(0, atIndex);
+        commitRef = token.slice(atIndex + 1);
+      }
+      if (!existsSync(path.join(REPO_ROOT, filePath))) {
+        errors.push(`[traceability] ${contextLabel}: referenced path does not exist: ${filePath}`);
+        continue;
+      }
+      if (commitRef && !commitExists(commitRef)) {
+        errors.push(`[traceability] ${contextLabel}: referenced commit does not exist: ${commitRef}`);
+        continue;
+      }
+      resolvedPointers += 1;
+      continue;
+    }
+
+    errors.push(
+      `[traceability] ${contextLabel}: unrecognized evidence pointer "${token}" (expected commit SHA, repo path, .cache artifact, or absolute artifact path).`,
+    );
+  }
+
+  if (resolvedPointers === 0) {
+    errors.push(`[traceability] ${contextLabel}: evidence has no resolvable pointer.`);
+  }
+  if (ephemeralPointers > 0 && missingEphemeral > 0) {
+    notices.push(
+      `[traceability] ${contextLabel}: ${missingEphemeral} ephemeral .cache artifact pointer(s) are not present in this worktree (gitignored proof artifacts).`,
+    );
+  }
+}
 
 function validateSkillPaths(pathsFound, contextLabel) {
   if (pathsFound.length === 0) {
@@ -108,24 +210,15 @@ if (existsSync(decisionsPath)) {
         );
         continue;
       }
+      const rowLabel = `.scratch/${args.feature}/decisions.tsv:${i + 1} (phase=${cols[1]})`;
       const skillRefs = `${cols[3]} ${cols[4]}`.match(SKILL_PATH_RE) ?? [];
-      validateSkillPaths(
-        skillRefs,
-        `.scratch/${args.feature}/decisions.tsv:${i + 1} (phase=${cols[1]})`,
-      );
+      validateSkillPaths(skillRefs, rowLabel);
+      validateEvidenceCell(cols[4], rowLabel);
     }
   }
 }
 
 // 3. Validate non-merge commits since base ref carry valid Skills: trailer.
-function git(cmdArgs) {
-  return execFileSync("git", cmdArgs, {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
-}
-
 function resolveBaseRef(explicitBase) {
   if (explicitBase) return explicitBase;
   for (const candidate of ["main", "master"]) {
@@ -169,6 +262,11 @@ if (!args.skipCommits) {
       }
     }
   }
+}
+
+if (notices.length > 0) {
+  console.log("Traceability notices:");
+  for (const notice of notices) console.log(`  - ${notice}`);
 }
 
 if (errors.length > 0) {

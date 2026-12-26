@@ -13,17 +13,23 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 - **Specs & Vertical Slices**: `.agents/skills/to-spec/SKILL.md`, `.agents/skills/to-tickets/SKILL.md`, `.agents/skills/domain-modeling/SKILL.md`
 - **Architecture & Deep Modules**: `.agents/skills/improve-codebase-architecture/SKILL.md`, `.agents/skills/codebase-design/SKILL.md`, `.agents/skills/principle-redesign-from-first-principles/SKILL.md`, `.agents/skills/principle-minimize-reader-load/SKILL.md`
 - **Implementation Discipline**: `.agents/skills/poteto-tdd/SKILL.md`, `.agents/skills/shadcn/SKILL.md`, `.agents/skills/poteto-mode/worker.md`
-- **Three Brakes & Self-Bootstrap**: `.agents/skills/code-review/SKILL.md`, `.agents/skills/verify-muse/SKILL.md`, `.agents/skills/show-me-your-work/SKILL.md`, `.agents/skills/retro/SKILL.md`, `.agents/skills/principle-encode-lessons-in-structure/SKILL.md`
+- **Three Brakes & Self-Bootstrap**: `.agents/skills/code-review/SKILL.md`, `.agents/skills/verify-muse/SKILL.md`, `.agents/skills/maintain-verification-skill/SKILL.md`, `.agents/skills/show-me-your-work/SKILL.md`, `.agents/skills/retro/SKILL.md`, `.agents/skills/principle-encode-lessons-in-structure/SKILL.md`
 
 ## Loop State Machine (Per Frontier Ticket)
 
 1. **Frontier Selection**: Scan `.scratch/<feature>/issues/*.md`, pick the lowest-numbered unresolved ticket whose `Blocked by` edges are all `resolved`.
 2. **Isolated Worktree**: Create/reset an isolated git worktree (`../muse-bootstrap-wt-<feature>/tNN`) on branch `v5/tNN` (`principle-separate-before-serializing-shared-state`).
 3. **Implementer Run**: Dispatch fresh `pi --model opencode-go/deepseek-v4.1-flash --thinking max --no-session --approve -p ...` with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
-4. **Brake 1 (Deterministic Gates)**: Independently execute `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm run check:guardrails && pnpm run check:traceability`. Never trust worker self-reports (`principle-prove-it-works`).
+4. **Brake 1 (Deterministic Gates)**: Independently execute `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature <feature> --base <base>`. Never trust worker self-reports (`principle-prove-it-works`). Browser tests are on by default.
 5. **Brake 2 (Cold Dual-Axis Code Review)**: Dispatch a separate cold-start `pi` following `.agents/skills/code-review/SKILL.md` (`## Standards` + `## Spec`). Fail triggers fresh rework (capped at `--max-retries 3`, else escalate to `ready-for-human`).
 6. **Serial Integration & Audit Trail**: Single writer merges into integration branch, marks ticket `resolved`, appends a skill-cited row to `.scratch/<feature>/decisions.tsv` via `scripts/loop/log-decision.sh`, and cleans up the worktree.
-7. **Brake 3 & Retro Bootstrap**: Run local `pnpm test:browser` + `pnpm run verify:muse`, then run Ticket #06 Retro to tighten `scripts/loop/ratchet-limits.json` and update `verify-muse` so the next wave starts strictly stronger.
+7. **Brake 3 & Retro Bootstrap**: Run local `pnpm test:browser` + `pnpm run verify:muse` (now drives Sandbox A11y snapshot, Sentinel Chinese audit, and 378px docked discussion pane), then run the Retro ticket to tighten `scripts/loop/ratchet-limits.json` and update `.agents/skills/verify-muse/` so the next wave starts strictly stronger.
+
+## Hard Guards (do not bypass)
+
+- `pnpm run check:guardrails`: required docs; exact file-line Ratchet ceilings (growing past **or** shrinking below a ceiling fails until `ratchet-limits.json` is tightened); exact `rawHexAllowlist` caps; shadcn `components.json`; no manual z-index on Radix overlays; every dispatched `CustomEvent` has a live listener; global Escape handlers honor `event.defaultPrevented`; no `api.*`/fetch/WebSocket in shared UI; Brake 1 keeps `pnpm test:browser` on by default.
+- `pnpm run check:traceability`: spec/ticket `**Skills:**` paths, `decisions.tsv` Skill references, and non-merge commit `Skills:` trailers must resolve; decision evidence must resolve commit SHAs, repo paths, cache artifact patterns, or existing absolute artifact paths.
+- Retro lesson placement: mechanical lessons become a rule in `scripts/loop/check-guardrails.mjs` or `scripts/loop/verify-traceability.mjs`; only judgement calls stay in written standards/comments.
 
 ## Running on Remote Host via Rex
 
