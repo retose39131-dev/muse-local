@@ -7,7 +7,10 @@ import {
 } from "../agent/tools.js";
 import { AppError } from "../errors.js";
 import type { SentinelAction } from "../sentinel/policy.js";
-import type { EmailRedactionSummary } from "../sentinel/email-filter.js";
+import {
+  aggregateEmailRedactions,
+  type EmailRedactionSummary,
+} from "../sentinel/email-filter.js";
 import type { SentinelService } from "../sentinel/service.js";
 import {
   GoogleApiError,
@@ -247,28 +250,7 @@ export interface GoogleConnectorToolsOptions {
   sentinel?: SentinelService;
 }
 
-function aggregateRedactions(
-  redactions: Array<EmailRedactionSummary | undefined>,
-): EmailRedactionSummary | null {
-  const present = redactions.filter(
-    (item): item is EmailRedactionSummary => Boolean(item && item.total > 0),
-  );
-  if (present.length === 0) return null;
-  const otpCodes = present.reduce((sum, item) => sum + item.otpCodes, 0);
-  const resetLinks = present.reduce((sum, item) => sum + item.resetLinks, 0);
-  const magicLinks = present.reduce((sum, item) => sum + item.magicLinks, 0);
-  const categories = [
-    ...new Set(present.flatMap((item) => item.categories)),
-  ];
-  return {
-    otpCodes,
-    resetLinks,
-    magicLinks,
-    total: otpCodes + resetLinks + magicLinks,
-    categories,
-    notice: present[0]!.notice,
-  };
-}
+export { aggregateEmailRedactions as aggregateRedactions };
 
 function auditEmailRedactions(input: {
   sentinel?: SentinelService;
@@ -329,7 +311,7 @@ export function createGoogleConnectorTools(
           action: gmailAction("list_messages", "read", params),
           toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailListMessages,
           context,
-          redactions: aggregateRedactions(messages.map((item) => item.redactions)),
+          redactions: aggregateEmailRedactions(messages.map((item) => item.redactions)),
         });
         return messages;
       },
@@ -357,7 +339,7 @@ export function createGoogleConnectorTools(
           action: gmailAction("search_messages", "read", params),
           toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailSearchMessages,
           context,
-          redactions: aggregateRedactions(messages.map((item) => item.redactions)),
+          redactions: aggregateEmailRedactions(messages.map((item) => item.redactions)),
         });
         return messages;
       },
@@ -382,7 +364,7 @@ export function createGoogleConnectorTools(
           action: gmailAction("get_message", "read", params),
           toolName: GOOGLE_CONNECTOR_TOOL_NAMES.gmailGetMessage,
           context,
-          redactions: aggregateRedactions([message.redactions]),
+          redactions: aggregateEmailRedactions([message.redactions]),
         });
         return message;
       },

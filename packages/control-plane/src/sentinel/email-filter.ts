@@ -104,6 +104,21 @@ function replaceSensitiveUrls(input: string): {
   return { text, counts };
 }
 
+function looksLikeMonetaryAmount(
+  input: string,
+  start: number,
+  end: number,
+): boolean {
+  const before = input.slice(Math.max(0, start - 4), start);
+  if (/[$€£¥₩₹]\s*$/.test(before)) return true;
+  const beforeLong = input.slice(Math.max(0, start - 10), start);
+  if (/\b(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)\s*$/i.test(beforeLong)) {
+    return true;
+  }
+  const after = input.slice(end, end + 8);
+  return /^\s*(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)\b/i.test(after);
+}
+
 const OTP_CONTEXT_PATTERN =
   /(?:验证码|校验码|动态码|安全码|一次性(?:验证码|密码|口令|代码)|verification\s+code|one[-\s]?time\s+(?:passcode|password|code|pin)|security\s+code|login\s+code|sign[-\s]?in\s+code|authentication\s+code|confirmation\s+code|passcode|\botp\b|sign[-\s]?in|log[-\s]?in|verify|认证|登录)/gi;
 
@@ -124,25 +139,28 @@ function replaceOtpCodes(input: string): {
   }
   if (contexts.length === 0) return { text: input, counts };
 
-  const tokenPattern = /\b[A-Z0-9]{4,8}\b/g;
+  const tokenPattern =
+    /\b(?:[A-Z]{1,4}[- ]\d{4,8}|\d{2,4}(?:[- ]\d{2,4}){1,2}|\d{4,8}|[A-Z0-9]{4,8})\b/g;
+  const contextWindow = 80;
   const replacements: Array<{ start: number; end: number }> = [];
   let tokenMatch: RegExpExecArray | null;
   while ((tokenMatch = tokenPattern.exec(input)) !== null) {
     const token = tokenMatch[0];
     if (!/\d/.test(token)) continue;
+    const start = tokenMatch.index;
+    const end = start + token.length;
     if (/^(?:19|20)\d{2}$/.test(token) && token.length === 4) {
       // Avoid masking plain years unless they sit right inside a code phrase.
       const nearContext = contexts.some(
-        (ctx) =>
-          tokenMatch!.index >= ctx.start - 8 &&
-          tokenMatch!.index + token.length <= ctx.end + 8,
+        (ctx) => start >= ctx.start - 8 && end <= ctx.end + 8,
       );
       if (!nearContext) continue;
     }
-    const start = tokenMatch.index;
-    const end = start + token.length;
+    if (looksLikeMonetaryAmount(input, start, end)) continue;
     const nearContext = contexts.some(
-      (ctx) => start >= ctx.start - 24 && end <= ctx.end + 24,
+      (ctx) =>
+        start >= ctx.start - contextWindow &&
+        end <= ctx.end + contextWindow,
     );
     if (!nearContext) continue;
     replacements.push({ start, end });
@@ -178,30 +196,55 @@ function sanitizeText(input: string): {
   };
 }
 
+const EMAIL_REDACTION_LABELS: Record<EmailRedactionCategory, string> = {
+  one_time_code: "一次性验证码",
+  reset_link: "密码重置链接",
+  magic_link: "Magic Link",
+};
+
+function buildNotice(categories: readonly EmailRedactionCategory[]): string {
+  const labels = EMAIL_REDACTION_CATEGORIES.filter((category) =>
+    categories.includes(category),
+  ).map((category) => EMAIL_REDACTION_LABELS[category]);
+  return `安全过滤：已脱敏邮件中的敏感内容（${labels.join("、")}）。`;
+}
+
 function buildSummary(counts: RedactionCounts): EmailRedactionSummary | null {
   const total = counts.one_time_code + counts.reset_link + counts.magic_link;
   if (total === 0) return null;
-  const categories: EmailRedactionCategory[] = [];
-  const labels: string[] = [];
-  if (counts.one_time_code > 0) {
-    categories.push("one_time_code");
-    labels.push("一次性验证码");
-  }
-  if (counts.reset_link > 0) {
-    categories.push("reset_link");
-    labels.push("密码重置链接");
-  }
-  if (counts.magic_link > 0) {
-    categories.push("magic_link");
-    labels.push("Magic Link");
-  }
+  const categories = EMAIL_REDACTION_CATEGORIES.filter(
+    (category) => counts[category] > 0,
+  );
   return {
     otpCodes: counts.one_time_code,
     resetLinks: counts.reset_link,
     magicLinks: counts.magic_link,
     total,
     categories,
-    notice: `安全过滤：已脱敏邮件中的敏感内容（${labels.join("、")}）。`,
+    notice: buildNotice(categories),
+  };
+}
+
+export function aggregateEmailRedactions(
+  redactions: ReadonlyArray<EmailRedactionSummary | null | undefined>,
+): EmailRedactionSummary | null {
+  const present = redactions.filter(
+    (item): item is EmailRedactionSummary => Boolean(item && item.total > 0),
+  );
+  if (present.length === 0) return null;
+  const otpCodes = present.reduce((sum, item) => sum + item.otpCodes, 0);
+  const resetLinks = present.reduce((sum, item) => sum + item.resetLinks, 0);
+  const magicLinks = present.reduce((sum, item) => sum + item.magicLinks, 0);
+  const categories = EMAIL_REDACTION_CATEGORIES.filter((category) =>
+    present.some((item) => item.categories.includes(category)),
+  );
+  return {
+    otpCodes,
+    resetLinks,
+    magicLinks,
+    total: otpCodes + resetLinks + magicLinks,
+    categories,
+    notice: buildNotice(categories),
   };
 }
 

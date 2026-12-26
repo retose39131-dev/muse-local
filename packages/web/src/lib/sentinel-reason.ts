@@ -83,11 +83,10 @@ interface LegacyMatcher {
   regex: RegExp;
 }
 
-const LEGACY_MATCHERS: LegacyMatcher[] = (
-  Object.entries(SENTINEL_REASON_TEMPLATES) as Array<
-    [SentinelReasonCode, string]
-  >
-).map(([code, template]) => {
+function legacyMatcher(
+  code: SentinelReasonCode,
+  template: string,
+): LegacyMatcher {
   const names: string[] = [];
   const pattern = template
     .split(/(\{\w+\})/)
@@ -101,7 +100,21 @@ const LEGACY_MATCHERS: LegacyMatcher[] = (
     })
     .join("");
   return { code, names, regex: new RegExp(`^${pattern}$`) };
-});
+}
+
+const LEGACY_REASON_TEMPLATES: Array<[SentinelReasonCode, string]> = [
+  ...(Object.entries(SENTINEL_REASON_TEMPLATES) as Array<
+    [SentinelReasonCode, string]
+  >),
+  [
+    "tainted_egress_requires_approval",
+    "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批",
+  ],
+];
+
+const LEGACY_MATCHERS: LegacyMatcher[] = LEGACY_REASON_TEMPLATES.map(
+  ([code, template]) => legacyMatcher(code, template),
+);
 
 export function parseLegacySentinelReason(
   reason: string,

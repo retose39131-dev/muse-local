@@ -1,7 +1,10 @@
+import { eq } from "drizzle-orm";
 import {
   PROTECTED_SYSTEM_FILE_NAMES,
   normalizeSystemFileName,
 } from "@muse/shared";
+import type { MuseDatabase } from "../db/client.js";
+import { runTaints } from "../db/schema.js";
 import { normalizeAction, type SentinelAction } from "./policy.js";
 
 export const RUN_TAINT_SOURCES = [
@@ -70,14 +73,73 @@ export class RunTaintService {
     { sources: Set<RunTaintSource>; taintedAt: number }
   >();
   private readonly clock: () => Date;
+  private readonly db?: MuseDatabase;
 
-  constructor(options: { clock?: () => Date } = {}) {
+  constructor(options: { clock?: () => Date; db?: MuseDatabase } = {}) {
     this.clock = options.clock ?? (() => new Date());
+    this.db = options.db;
+  }
+
+  private parseSources(raw: string): RunTaintSource[] {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const sources: RunTaintSource[] = [];
+      for (const item of parsed) {
+        if (
+          typeof item === "string" &&
+          (RUN_TAINT_SOURCES as readonly string[]).includes(item) &&
+          !sources.includes(item as RunTaintSource)
+        ) {
+          sources.push(item as RunTaintSource);
+        }
+      }
+      return sources;
+    } catch {
+      return [];
+    }
+  }
+
+  private readPersisted(
+    key: string,
+  ): { sources: RunTaintSource[]; taintedAt: number } | null {
+    if (!this.db) return null;
+    const row = this.db
+      .select()
+      .from(runTaints)
+      .where(eq(runTaints.runId, key))
+      .get();
+    if (!row) return null;
+    return {
+      sources: this.parseSources(row.sources),
+      taintedAt: row.taintedAt,
+    };
   }
 
   mark(runId: string, source: RunTaintSource): boolean {
     const key = runId.trim();
     if (!key) return false;
+    if (this.db) {
+      const existing = this.readPersisted(key);
+      if (existing) {
+        if (existing.sources.includes(source)) return false;
+        this.db
+          .update(runTaints)
+          .set({ sources: JSON.stringify([...existing.sources, source]) })
+          .where(eq(runTaints.runId, key))
+          .run();
+        return true;
+      }
+      this.db
+        .insert(runTaints)
+        .values({
+          runId: key,
+          sources: JSON.stringify([source]),
+          taintedAt: this.clock().getTime(),
+        })
+        .run();
+      return true;
+    }
     const existing = this.runs.get(key);
     if (existing) {
       if (existing.sources.has(source)) return false;
@@ -96,16 +158,29 @@ export class RunTaintService {
   }
 
   isTainted(runId: string): boolean {
-    return this.runs.has(runId.trim());
+    const key = runId.trim();
+    if (this.db) return this.readPersisted(key) !== null;
+    return this.runs.has(key);
   }
 
   sources(runId: string): RunTaintSource[] {
-    const record = this.runs.get(runId.trim());
+    const key = runId.trim();
+    if (this.db) return this.readPersisted(key)?.sources ?? [];
+    const record = this.runs.get(key);
     return record ? [...record.sources] : [];
   }
 
   record(runId: string): RunTaintRecord | null {
     const key = runId.trim();
+    if (this.db) {
+      const persisted = this.readPersisted(key);
+      if (!persisted) return null;
+      return {
+        runId: key,
+        sources: persisted.sources,
+        taintedAt: persisted.taintedAt,
+      };
+    }
     const record = this.runs.get(key);
     if (!record) return null;
     return {
@@ -116,6 +191,11 @@ export class RunTaintService {
   }
 
   clear(runId: string): void {
-    this.runs.delete(runId.trim());
+    const key = runId.trim();
+    if (this.db) {
+      this.db.delete(runTaints).where(eq(runTaints.runId, key)).run();
+      return;
+    }
+    this.runs.delete(key);
   }
 }

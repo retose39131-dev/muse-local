@@ -64,6 +64,7 @@ import { createSandboxAgentTools } from "./sandbox/tools.js";
 import { InternalCertificateAuthority } from "./sentinel/certificate-authority.js";
 import {
   SentinelProxy,
+  resolveProxyActiveRunId,
   type SentinelProxyUpstreamTlsOptions,
 } from "./sentinel/proxy.js";
 import { SentinelService } from "./sentinel/service.js";
@@ -246,19 +247,6 @@ export function createControlPlane(
     auth,
     resolveUpstream: () => browserSession.vncUpstreamUrl(),
   });
-  const sentinelProxy = new SentinelProxy({
-    sentinel,
-    vault,
-    ca,
-    realtime,
-    clock,
-    ...(options.approvalTimeoutMs !== undefined
-      ? { approvalTimeoutMs: options.approvalTimeoutMs }
-      : {}),
-    ...(options.sentinelUpstreamTls !== undefined
-      ? { upstreamTls: options.sentinelUpstreamTls }
-      : {}),
-  });
   const artifacts = new ArtifactService({
     db: handle.db,
     sandboxClient,
@@ -350,6 +338,17 @@ export function createControlPlane(
     feedGuidanceProvider: () => feed.getSettings().guidance,
     approvalTimeoutMs: options.approvalTimeoutMs,
     approvalSweepIntervalMs: options.approvalSweepIntervalMs,
+  });
+  const sentinelProxy = new SentinelProxy({
+    sentinel, vault, ca, realtime, clock,
+    resolveActiveRunId: () =>
+      resolveProxyActiveRunId(chat.listActiveRunSummaries(), (runId) => sentinel.isRunTainted(runId)),
+    ...(options.approvalTimeoutMs !== undefined
+      ? { approvalTimeoutMs: options.approvalTimeoutMs }
+      : {}),
+    ...(options.sentinelUpstreamTls !== undefined
+      ? { upstreamTls: options.sentinelUpstreamTls }
+      : {}),
   });
   const routines = new RoutineService({
     db: handle.db,
