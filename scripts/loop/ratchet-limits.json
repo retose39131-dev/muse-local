@@ -7,7 +7,7 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 5556,
+      "maxLines": 5491,
       "targetLines": 3500,
       "ownerTicket": "02"
     },
@@ -47,7 +47,7 @@
       "ownerTicket": "05"
     },
     "packages/web/src/components/assistant-drawer.tsx": {
-      "maxLines": 838,
+      "maxLines": 837,
       "targetLines": 550,
       "ownerTicket": "05"
     },

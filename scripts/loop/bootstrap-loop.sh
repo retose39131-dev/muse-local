@@ -48,7 +48,7 @@ SPEC_REL=".scratch/${FEATURE}/spec.md"
 ISSUES_DIR="${REPO_ROOT}/.scratch/${FEATURE}/issues"
 LOG_ROOT="${REPO_ROOT}/.cache/loop/${FEATURE}"
 WT_ROOT="$(dirname "$REPO_ROOT")/muse-bootstrap-wt-${FEATURE}"
-mkdir -p "${LOG_ROOT}/prompts" "${LOG_ROOT}/logs" "${LOG_ROOT}/reviews"
+mkdir -p "${LOG_ROOT}/prompts" "${LOG_ROOT}/logs" "${LOG_ROOT}/reviews" "${LOG_ROOT}/sessions"
 
 log_decision() {
   bash "${REPO_ROOT}/scripts/loop/log-decision.sh" "$FEATURE" "$@"
@@ -177,6 +177,7 @@ run_brake2_review() {
   local base_sha="$2"
   local ticket_rel="$3"
   local review_log="$4"
+  local gate_log="$5"
   local prompt_file="${LOG_ROOT}/prompts/review-${RANDOM}.md"
 
   cat > "$prompt_file" <<EOF
@@ -186,13 +187,14 @@ You are a cold-start independent two-axis Code Reviewer following ${wt_dir}/.age
 Review the diff between ${base_sha} and HEAD in ${wt_dir}. Do NOT edit any files.
 
 1. Read ${wt_dir}/AGENTS.md, ${wt_dir}/GLOSSARY.md, ${wt_dir}/.agents/skills/code-review/SKILL.md, ${wt_dir}/.agents/skills/shadcn/SKILL.md, ${wt_dir}/${SPEC_REL}, and ${wt_dir}/${ticket_rel}.
-2. Inspect the commit list: git log ${base_sha}..HEAD --oneline
-3. Inspect the diff: git diff --stat ${base_sha}..HEAD and git diff ${base_sha}..HEAD
-4. Evaluate BOTH axes separately:
+2. Read the freshly verified Brake 1 deterministic gate output at ${gate_log} instead of re-running the full test suite (all build, typecheck, unit tests, guardrails, and traceability already passed on HEAD).
+3. Inspect the commit list: git log ${base_sha}..HEAD --oneline
+4. Inspect the diff: git diff --stat ${base_sha}..HEAD and git diff ${base_sha}..HEAD
+5. Evaluate BOTH axes separately:
    - \`## Standards\`: adherence to AGENTS.md, GLOSSARY.md, shadcn rules, UI/business isolation, Fowler smell baseline, and valid Skills: commit trailers.
    - \`## Spec\`: every acceptance criterion in ${ticket_rel} checked against real code and behavior tests (missing/partial items, scope creep, wrong behavior).
-5. Only fail for real blocking violations: missing/broken acceptance criteria, broken isolation/security invariants, untested behavior claims, or missing skill traceability. Ignore nitpicks.
-6. End your reply with ONE exact final line:
+6. Only fail for real blocking violations: missing/broken acceptance criteria, broken isolation/security invariants, untested behavior claims, or missing skill traceability. Ignore nitpicks.
+7. End your reply with ONE exact final line:
    REVIEW_VERDICT: PASS
    or
    REVIEW_VERDICT: FAIL
@@ -200,7 +202,7 @@ EOF
 
   (
     cd "$wt_dir"
-    pi --model "$MODEL" --thinking "$THINKING" --no-session --approve -p "$(cat "$prompt_file")"
+    pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$prompt_file")"
   ) > "$review_log" 2>&1 || true
 
   if grep -qE '^REVIEW_VERDICT:[[:space:]]*PASS[[:space:]]*$' "$review_log"; then
@@ -235,6 +237,7 @@ Implement ticket \`${ticket_rel}\` in worktree \`${wt_dir}\` (base commit \`${ba
 - Follow \`.agents/skills/shadcn/SKILL.md\` and AGENTS.md UI/business isolation whenever touching \`packages/web/\`.
 - Follow \`.agents/skills/codebase-design/SKILL.md\` for deep modules and clean seams.
 - Do NOT edit \`.scratch/${FEATURE}/issues/*.md\` status (the orchestrator updates ticket status after merge).
+- Do NOT spawn nested \`code-review\` subagents inside this implementer turn; commit as soon as all deterministic gates below pass, because the outer loop automatically runs an isolated cold-start dual-axis \`code-review\` (Brake 2) right after you finish.
 - Before finishing, run and verify ALL of:
   - \`pnpm --filter @muse/shared build\`
   - \`pnpm typecheck\`
@@ -346,7 +349,7 @@ while true; do
 
     (
       cd "$WT_DIR"
-      pi --model "$MODEL" --thinking "$THINKING" --no-session --approve -p "$(cat "$PROMPT_FILE")"
+      pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$PROMPT_FILE")"
     ) > "$IMPL_LOG" 2>&1 || true
 
     if ! run_brake1_gates "$WT_DIR" "$BASE_SHA" "$GATE_LOG"; then
@@ -362,7 +365,7 @@ while true; do
     fi
 
     echo "[t${PICKED_NUM}] Brake 1 PASSED. Running Brake 2 cold dual-axis Code Review..."
-    if ! run_brake2_review "$WT_DIR" "$BASE_SHA" "$PICKED_REL" "$REVIEW_LOG"; then
+    if ! run_brake2_review "$WT_DIR" "$BASE_SHA" "$PICKED_REL" "$REVIEW_LOG" "$GATE_LOG"; then
       echo "[t${PICKED_NUM}] Brake 2 Code Review FAILED on attempt ${ATTEMPT}. See ${REVIEW_LOG}"
       log_decision "t${PICKED_NUM}-brake2" \
         "Cold two-axis Code Review requested rework on attempt ${ATTEMPT}" \
