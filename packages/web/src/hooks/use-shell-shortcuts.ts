@@ -65,6 +65,7 @@ export function useShellShortcuts({
         setPaletteOpen(false);
         return;
       }
+      if (event.key === "Escape" && event.defaultPrevented) return;
       if (event.shiftKey && event.key === "Escape") {
         event.preventDefault();
         focusComposer();

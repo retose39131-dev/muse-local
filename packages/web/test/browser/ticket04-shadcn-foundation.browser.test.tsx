@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -85,20 +85,75 @@ describe("Ticket 04 Radix interaction primitives in a real browser", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it("closes FloatingMenu on Escape", async () => {
+  it("closes FloatingMenu on Escape without leaking to global shortcuts", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
+    const globalKeydown = vi.fn();
+    window.addEventListener("keydown", globalKeydown);
+    try {
+      render(
+        <FloatingMenu
+          position={{ x: 40, y: 40 }}
+          items={[{ id: "pin", label: "置顶", testId: "menu-pin" }]}
+          onSelect={() => undefined}
+          onClose={onClose}
+        />,
+      );
+      await screen.findByRole("menu");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(globalKeydown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", globalKeydown);
+    }
+  });
+
+  it("restores focus to the trigger when FloatingMenu closes", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    function Harness() {
+      const [position, setPosition] = useState<{ x: number; y: number } | null>(
+        null,
+      );
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="menu-trigger"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setPosition({ x: rect.right, y: rect.bottom + 4 });
+            }}
+          >
+            Open menu
+          </button>
+          <FloatingMenu
+            position={position}
+            items={[{ id: "pin", label: "置顶", testId: "menu-pin" }]}
+            onSelect={onSelect}
+            onClose={() => setPosition(null)}
+          />
+        </div>
+      );
+    }
     render(
-      <FloatingMenu
-        position={{ x: 40, y: 40 }}
-        items={[{ id: "pin", label: "置顶", testId: "menu-pin" }]}
-        onSelect={() => undefined}
-        onClose={onClose}
-      />,
+      <StrictMode>
+        <Harness />
+      </StrictMode>,
     );
+    const trigger = screen.getByTestId("menu-trigger");
+    await user.click(trigger);
     await screen.findByRole("menu");
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+
+    await user.click(trigger);
+    await screen.findByRole("menu");
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("pin"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
   it("moves StatusDrawer tabs with arrow keys using Radix Tabs semantics", async () => {
@@ -363,6 +418,22 @@ const SHELL_PROFILE = {
   avatar: { kind: "preset", preset: "phoenix", url: null },
   updatedAt: SHELL_NOW,
 };
+const ACTIVE_RUN: NonNullable<MainChatStateResponse["activeRun"]> = {
+  id: "run-1",
+  threadId: "main",
+  title: "执行中",
+  summary: null,
+  status: "running",
+  triggerMessageId: 1,
+  routineId: null,
+  error: null,
+  inputTokens: 0,
+  outputTokens: 0,
+  createdAt: SHELL_NOW,
+  startedAt: SHELL_NOW,
+  completedAt: null,
+  steps: [],
+};
 
 function stubShellApi(options: {
   state?: MainChatStateResponse;
@@ -504,22 +575,7 @@ describe("Ticket 04 Shell shortcuts and view routing in a real browser", () => {
       state: {
         thread: THREAD,
         messages: [],
-        activeRun: {
-          id: "run-1",
-          threadId: "main",
-          title: "执行中",
-          summary: null,
-          status: "running",
-          triggerMessageId: 1,
-          routineId: null,
-          error: null,
-          inputTokens: 0,
-          outputTokens: 0,
-          createdAt: SHELL_NOW,
-          startedAt: SHELL_NOW,
-          completedAt: null,
-          steps: [],
-        },
+        activeRun: ACTIVE_RUN,
         latestRun: null,
         approvals: [],
         artifacts: [],
@@ -536,6 +592,59 @@ describe("Ticket 04 Shell shortcuts and view routing in a real browser", () => {
             call.method === "POST" && call.url === "/api/runs/run-1/cancel",
         ),
       ).toBe(true),
+    );
+  });
+
+  it("closes TaskDetailModal on Escape without cancelling the active Run", async () => {
+    const user = userEvent.setup();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    const calls: Array<{ method: string; url: string; body?: string }> = [];
+    stubShellApi({
+      calls,
+      state: {
+        thread: THREAD,
+        messages: [],
+        activeRun: ACTIVE_RUN,
+        latestRun: null,
+        approvals: [],
+        artifacts: [],
+      },
+    });
+    renderShell();
+    await screen.findByTestId("composer-stop-run");
+    await user.click(screen.getByTestId("open-task-detail"));
+    await screen.findByTestId("task-detail-modal");
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("task-detail-modal")).toBeNull(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(
+      calls.some((call) => call.url === "/api/runs/run-1/cancel"),
+    ).toBe(false);
+  });
+
+  it("closes nested Settings dialogs one Escape layer at a time", async () => {
+    const user = userEvent.setup();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    stubShellApi();
+    renderShell();
+    await screen.findByTestId("chat-composer");
+    fireEvent.keyDown(window, { key: ",", metaKey: true });
+    await screen.findByTestId("settings-modal");
+    await user.click(screen.getByTestId("settings-nav-help"));
+    await user.click(await screen.findByTestId("help-security-architecture"));
+    await screen.findByTestId("settings-info-modal");
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("settings-info-modal")).toBeNull(),
+    );
+    expect(screen.getByTestId("settings-modal")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("settings-modal")).toBeNull(),
     );
   });
 });

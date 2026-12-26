@@ -71,8 +71,9 @@ export function AnchoredPopover({
           style={{ width }}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => event.stopPropagation()}
           className={cn(
-            "muse-backdrop-in z-[90] bg-fill-blur-thick text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]",
+            "muse-backdrop-in bg-fill-blur-thick text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]",
             className,
           )}
         >

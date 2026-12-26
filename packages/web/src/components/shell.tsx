@@ -323,7 +323,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   return (
     <div
       data-print-surface
-      className="relative flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary"
+      className="relative isolate flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary"
     >
       <span data-testid="view-title" className="sr-only">
         {headingTitle}

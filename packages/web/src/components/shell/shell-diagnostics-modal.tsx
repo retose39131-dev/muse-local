@@ -24,7 +24,7 @@ export function ShellDiagnosticsModal({
       title={t("Diagnostics")}
       onClose={onClose}
       testId="diagnostics-modal"
-      overlayClassName="z-[70] bg-black/25 p-4 backdrop-blur-[2px] sm:p-4"
+      overlayClassName="bg-black/25 p-4 backdrop-blur-[2px] sm:p-4"
       panelClassName="max-w-md rounded-2xl border-fill-divider p-5 shadow-2xl"
     >
       <div className="flex items-center gap-2">

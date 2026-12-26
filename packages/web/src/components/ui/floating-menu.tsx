@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ComponentType } from "react";
+import { Fragment, useLayoutEffect, useRef, type ComponentType } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +45,7 @@ export function FloatingMenu({
   const open = position !== null;
   const restoreFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
     restoreFocusRef.current =
@@ -91,7 +91,8 @@ export function FloatingMenu({
               previous.focus({ preventScroll: true });
             }
           }}
-          className="muse-backdrop-in z-[90] flex flex-col rounded-16 bg-fill-blur-thick p-1.5 text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]"
+          onEscapeKeyDown={(event) => event.stopPropagation()}
+          className="muse-backdrop-in flex flex-col rounded-16 bg-fill-blur-thick p-1.5 text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]"
         >
           <DropdownMenu.Group>
             {items.map((item) => {

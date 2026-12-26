@@ -25,7 +25,7 @@ export function Tooltip({ content, side = "top", children, className, testId }: 
             side={side}
             sideOffset={8}
             data-testid={testId}
-            className="pointer-events-none z-[95] inline-flex h-7 max-w-[240px] items-center whitespace-nowrap rounded-10 bg-fill-blur-thick px-2.5 text-caption-1 font-medium text-text-primary opacity-0 shadow-elevation-1 backdrop-blur-[36px] transition-opacity duration-150 data-[state=delayed-open]:opacity-100 data-[state=instant-open]:opacity-100"
+            className="pointer-events-none inline-flex h-7 max-w-[240px] items-center whitespace-nowrap rounded-10 bg-fill-blur-thick px-2.5 text-caption-1 font-medium text-text-primary opacity-0 shadow-elevation-1 backdrop-blur-[36px] transition-opacity duration-150 data-[state=delayed-open]:opacity-100 data-[state=instant-open]:opacity-100"
           >
             {content}
           </TooltipPrimitive.Content>

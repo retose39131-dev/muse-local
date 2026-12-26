@@ -12,8 +12,6 @@ const sizeClasses: Record<ModalSize, string> = {
   shortcuts: "max-w-[448px]",
 };
 
-let modalRenderSequence = 0;
-
 export interface ModalDialogProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
   /** Accessible dialog title. Rendered as a visually hidden heading. */
   title: string;
@@ -47,8 +45,6 @@ export function ModalDialog({
   ...props
 }: ModalDialogProps) {
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const orderRef = useRef<number | null>(null);
-  if (orderRef.current === null) orderRef.current = ++modalRenderSequence;
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -74,13 +70,14 @@ export function ModalDialog({
           aria-modal="true"
           data-testid={testId}
           data-print-hidden
-          style={{ zIndex: 60 + (orderRef.current ?? 0), ...style }}
+          style={style}
           className={cn(
             "muse-backdrop-in fixed inset-0 flex items-center justify-center bg-fill-dialog-overlay p-3 outline-none sm:p-6",
             overlayClassName,
             className,
           )}
           onEscapeKeyDown={(event) => {
+            event.stopPropagation();
             if (!closeOnEscape) event.preventDefault();
           }}
           onPointerDownOutside={(event) => {
