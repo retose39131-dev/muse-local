@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Skills:** .agents/skills/poteto-mode/playbooks/visual-parity.md, .agents/skills/shadcn/SKILL.md, .agents/skills/principle-experience-first/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/create-verification-skill/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -20,3 +20,6 @@
 
 - `@vitest/browser-playwright`（停靠讨论栏几何与重排、分组气泡圆角、Quick Options 选中态、Drawer/TaskDetail 尺寸与暗色模式）。
 - `scripts/verify-muse.mjs` 实机浏览器驱动与 computed-style 对标输出。
+
+## Resolution
+- [2026-12-26T21:10:51.595Z] Integrated at 71ca6ff via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
