@@ -400,11 +400,18 @@ Skills: .agents/skills/software-factory/SKILL.md, .agents/skills/show-me-your-wo
   # Serial merge into integration branch by single writer.
   echo "[t${PICKED_NUM}] Merging ${BRANCH_NAME} into ${INTEGRATION_BRANCH}..."
   cd "$REPO_ROOT"
-  # Ensure integration repo doesn't have unstaged status edit blocking merge
-  git checkout -- "$PICKED_ABS" >/dev/null 2>&1 || true
+  # Preserve any unstaged rows appended to decisions.tsv during claim/retries so
+  # retro tickets that also append to decisions.tsv never abort git merge.
+  DECISIONS_REL=".scratch/${FEATURE}/decisions.tsv"
+  PENDING_DECISIONS_ROWS="$(git diff -- "$DECISIONS_REL" | grep -E '^\+[0-9]{4}-' | sed 's/^+//' || true)"
+  git checkout -- "$PICKED_ABS" "$DECISIONS_REL" >/dev/null 2>&1 || true
   git merge --no-ff "$BRANCH_NAME" -m "merge(v5): integrate ticket ${PICKED_NUM} (${PICKED_TITLE})
 
 Skills: ${PICKED_SKILLS}, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md"
+
+  if [ -n "$PENDING_DECISIONS_ROWS" ]; then
+    printf '%s\n' "$PENDING_DECISIONS_ROWS" >> "${REPO_ROOT}/${DECISIONS_REL}"
+  fi
 
   MERGED_SHA="$(git rev-parse --short HEAD)"
   update_ticket_status "$PICKED_ABS" "resolved" "Integrated at ${MERGED_SHA} via ${MODEL} (${THINKING}); Brake 1 gates & Brake 2 dual-axis review passed."
