@@ -3,6 +3,7 @@
  * Deterministic repository guardrails encoded from AGENTS.md, shadcn, codebase-design,
  * software-factory (Ratchet), and principle-encode-lessons-in-structure.
  */
+
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,10 @@ function countLines(filePath) {
   return content.split(/\r?\n/).length;
 }
 
+function lineNumberAt(content, index) {
+  return content.slice(0, index).split(/\r?\n/).length;
+}
+
 // 1. Core domain and steering docs must exist and be non-empty.
 const requiredDocs = [
   "AGENTS.md",
@@ -59,6 +64,12 @@ for (const doc of requiredDocs) {
 const ratchetPath = path.join(REPO_ROOT, "scripts/loop/ratchet-limits.json");
 const ratchetConfig = JSON.parse(readFileSync(ratchetPath, "utf8"));
 
+for (const skillPath of ratchetConfig.skills ?? []) {
+  if (!existsSync(path.join(REPO_ROOT, skillPath))) {
+    violations.push(`[ratchet] scripts/loop/ratchet-limits.json references missing skill file: ${skillPath}`);
+  }
+}
+
 for (const [fileRel, rule] of Object.entries(ratchetConfig.limits ?? {})) {
   const full = path.join(REPO_ROOT, fileRel);
   if (!existsSync(full)) {
@@ -71,8 +82,8 @@ for (const [fileRel, rule] of Object.entries(ratchetConfig.limits ?? {})) {
       `[ratchet] ${fileRel} has ${lines} lines (limit ${rule.maxLines}, target ${rule.targetLines}, ticket #${rule.ownerTicket}). Extract deep modules instead of growing god files.`,
     );
   } else if (lines < rule.maxLines) {
-    notices.push(
-      `[ratchet-can-tighten] ${fileRel}: ${lines} lines < limit ${rule.maxLines} (target ${rule.targetLines})`,
+    violations.push(
+      `[ratchet] ${fileRel} dropped to ${lines} lines below its ceiling ${rule.maxLines}. Tighten maxLines to ${lines} in scripts/loop/ratchet-limits.json so the smaller baseline cannot grow back.`,
     );
   }
 }
@@ -151,12 +162,108 @@ for (const dir of isolatedDirs) {
   }
 }
 
-// 4. shadcn styling discipline: no space-x-*/space-y-*, no untracked raw hex colors.
+// 3b. Brake 1 must include browser tests and the deterministic loop gates by default.
+const loopScriptPath = path.join(REPO_ROOT, "scripts/loop/bootstrap-loop.sh");
+if (!existsSync(loopScriptPath)) {
+  violations.push("[gate] Missing scripts/loop/bootstrap-loop.sh.");
+} else {
+  const loopScript = readFileSync(loopScriptPath, "utf8");
+  for (const command of [
+    "pnpm test:browser",
+    "pnpm run check:guardrails",
+    "pnpm run check:traceability",
+  ]) {
+    if (!loopScript.includes(command)) {
+      violations.push(`[gate] scripts/loop/bootstrap-loop.sh Brake 1 must run ${command}.`);
+    }
+  }
+  if (!/^RUN_BROWSER_TESTS=1$/m.test(loopScript)) {
+    violations.push(
+      "[gate] scripts/loop/bootstrap-loop.sh must default RUN_BROWSER_TESTS=1 so Brake 1 catches browser regressions before review.",
+    );
+  }
+}
+
+// 4. Web presentation guards: shared event contracts, Radix overlay stacking, shadcn styling.
 const webSrcDir = path.join(REPO_ROOT, "packages/web/src");
 const webFiles = walkFiles(
   webSrcDir,
   (p) => /\.(ts|tsx)$/.test(p) && !p.endsWith(".test.ts") && !p.endsWith(".test.tsx"),
 );
+
+const stringConstRe =
+  /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(?:"([^"]+)"|'([^']+)'|`([^`]+)`)/g;
+const customEventDispatchRe =
+  /\bnew\s+CustomEvent\s*\(\s*(?:"([^"]+)"|'([^']+)'|`([^`]+)`|([A-Za-z_$][\w$]*))/g;
+const eventListenerRe =
+  /\baddEventListener\s*\(\s*(?:"([^"]+)"|'([^']+)'|`([^`]+)`|([A-Za-z_$][\w$]*))/g;
+const radixOverlayImportRe =
+  /from\s+["']@radix-ui\/react-(?:dialog|popover|dropdown-menu|tooltip)["']/;
+
+const eventListeners = new Set();
+const eventDispatches = [];
+
+for (const file of webFiles) {
+  const content = readFileSync(file, "utf8");
+  const fileRel = rel(file);
+  const consts = new Map();
+  for (const match of content.matchAll(stringConstRe)) {
+    const [, name, doubleQuoted, singleQuoted, templateQuoted] = match;
+    consts.set(name, doubleQuoted ?? singleQuoted ?? templateQuoted ?? "");
+  }
+  const resolveName = (match) => {
+    const [, doubleQuoted, singleQuoted, templateQuoted, identifier] = match;
+    if (doubleQuoted ?? singleQuoted ?? templateQuoted) {
+      return doubleQuoted ?? singleQuoted ?? templateQuoted;
+    }
+    return consts.get(identifier) ?? null;
+  };
+  for (const match of content.matchAll(eventListenerRe)) {
+    const name = resolveName(match);
+    if (name) eventListeners.add(name);
+  }
+  for (const match of content.matchAll(customEventDispatchRe)) {
+    const name = resolveName(match);
+    if (!name) continue;
+    eventDispatches.push({
+      name,
+      fileRel,
+      line: lineNumberAt(content, match.index ?? 0),
+    });
+  }
+
+  if (radixOverlayImportRe.test(content)) {
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+      if (/(?<![\w-])zIndex\b/.test(line) || /(?<![\w-])z(?:-\[[^\]]+\]|-\d+\b|-auto\b)/.test(line)) {
+        violations.push(
+          `[shadcn] ${fileRel}:${i + 1} sets a manual z-index on a Radix overlay surface (let the primitive own stacking per .agents/skills/shadcn/rules/styling.md).`,
+        );
+      }
+    }
+  }
+
+  if (
+    /window\.addEventListener\(\s*["']keydown["']/.test(content) &&
+    /\bEscape\b/.test(content) &&
+    !/\bdefaultPrevented\b/.test(content)
+  ) {
+    violations.push(
+      `[event-contract] ${fileRel} handles global Escape without honoring event.defaultPrevented first; Radix overlays would leak Escape into Shell shortcuts.`,
+    );
+  }
+}
+
+for (const dispatch of eventDispatches) {
+  if (!eventListeners.has(dispatch.name)) {
+    violations.push(
+      `[event-contract] ${dispatch.fileRel}:${dispatch.line} dispatches CustomEvent "${dispatch.name}" with no addEventListener handler in packages/web/src.`,
+    );
+  }
+}
+
 const rawHexAllowlist = ratchetConfig.rawHexAllowlist ?? {};
 const hexRegex = /#[0-9a-fA-F]{3,8}\b/g;
 
@@ -198,4 +305,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log("Guardrails PASSED (docs, ratchet limits, UI isolation, shadcn styling).");
+console.log("Guardrails PASSED (docs, ratchet limits, event contracts, UI isolation, shadcn styling, gate ladder).");

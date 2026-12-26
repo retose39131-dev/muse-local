@@ -4,10 +4,10 @@ Maintained user-facing verification map for **Muse Local**. Read this index befo
 
 ## Baseline preconditions
 
-- Run `pnpm build` first so `packages/control-plane/dist/index.js` and `packages/web/dist` reflect HEAD.
+- Run `pnpm build` first so `packages/control-plane/dist/index.js`, `packages/sandbox/dist/index.js`, and `packages/web/dist` reflect HEAD.
 - Never connect to Chrome CDP `9333` or mutate an already running `http://127.0.0.1:8787` Owner instance.
 - All automated live runs use ephemeral ports + disposable data dirs under `.cache/verify-muse/<runId>/`.
-- Keep proof artifacts (`report.json`, `screenshots/*.png`) after teardown.
+- Keep proof artifacts (`report.json`, `screenshots/*.png`, `control-plane.log`, `sandbox.log`) after teardown.
 
 ## Proof conventions
 
@@ -18,6 +18,6 @@ Maintained user-facing verification map for **Muse Local**. Read this index befo
 
 ## Features
 
-- [Main Chat & Right Status Drawer](./main-chat-and-drawer.md) covers Owner setup, Main Chat geometry, 360px Right Status Drawer flex reflow, and ⌘K Chinese localization.
-- [Security & Sentinel](./security-and-sentinel.md) covers Sentinel Chinese audit reasons, OTP filtering, Tainted Egress, and Sandbox A11y Tree browser isolation.
-- [Visual Parity Audit](./visual-parity-audit.md) covers side-by-side verification against `.scratch/muse-live-audit/MUSE_LIVE_AUDIT_SPEC.md`.
+- [Main Chat & Right Status Drawer](./main-chat-and-drawer.md) covers Owner setup, Main Chat geometry, 360px Right Status Drawer flex reflow, identity cards, and ⌘K Chinese localization.
+- [Security & Sentinel](./security-and-sentinel.md) covers Sentinel Chinese audit reasons, OTP filtering, Tainted Egress, and live Sandbox A11y Tree snapshots with sensitive-input masking.
+- [Visual Parity Audit](./visual-parity-audit.md) covers side-by-side verification against `.scratch/muse-live-audit/MUSE_LIVE_AUDIT_SPEC.md`, including the 378px docked discussion pane across Feed / Ideas / Goals.

@@ -1,5 +1,5 @@
 {
-  "$schema_note": "File-line Ratchet limits (software-factory/EXAMPLE-TASKS.md + codebase-design). maxLines must never increase; tighten after each refactoring ticket.",
+  "$schema_note": "File-line Ratchet limits (software-factory/EXAMPLE-TASKS.md + codebase-design). maxLines must never increase and is hard-checked: check-guardrails fails whenever a file grows past or shrinks below its ceiling until the baseline is tightened. rawHexAllowlist counts are exact caps.",
   "skills": [
     ".agents/skills/software-factory/EXAMPLE-TASKS.md",
     ".agents/skills/codebase-design/SKILL.md",
@@ -9,6 +9,31 @@
     "packages/control-plane/src/chat/orchestrator.ts": {
       "maxLines": 3463,
       "targetLines": 3500,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/chat/subagent-executor.ts": {
+      "maxLines": 696,
+      "targetLines": 650,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/chat/activity-summarizer.ts": {
+      "maxLines": 495,
+      "targetLines": 450,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/http/routes/settings-routes.ts": {
+      "maxLines": 643,
+      "targetLines": 550,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/http/routes/workspace-routes.ts": {
+      "maxLines": 443,
+      "targetLines": 400,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/http/routes/chat-routes.ts": {
+      "maxLines": 427,
+      "targetLines": 400,
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
@@ -58,8 +83,8 @@
     }
   },
   "rawHexAllowlist": {
-    "packages/web/src/styles.css": 999,
-    "packages/web/src/lib/theme.ts": 999,
-    "packages/web/src/components/common/quick-option-list.tsx": 1
+    "packages/web/src/styles.css": 149,
+    "packages/web/src/lib/theme.ts": 40,
+    "packages/web/src/components/common/quick-option-list.tsx": 0
   }
 }
