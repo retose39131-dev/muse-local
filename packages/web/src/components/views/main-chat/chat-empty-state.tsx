@@ -1,5 +1,6 @@
 import { CalendarDays, FileSpreadsheet, Inbox } from "lucide-react";
 import { useI18n } from "../../../lib/i18n";
+import { Spinner } from "../../ui/spinner";
 
 const SUGGESTIONS = [
   {
@@ -51,7 +52,7 @@ export function ChatEmptyState({
           {t(
             isSideChat
               ? "This Side Chat keeps one topic focused while sharing your global Memory with Main Chat and every other Thread."
-              : "This is your continuous thread with Muse. Delegate research, files, browser work and follow-ups — your Memory follows you across every conversation.",
+              : "This is your continuous thread with Muse. Delegate research, files, browser work and follow-ups — your Memory follows you across every Thread.",
           )}
         </p>
       </section>
@@ -91,7 +92,7 @@ export function ChatLoadingState({ isSideChat }: { isSideChat: boolean }) {
   const { t } = useI18n();
   return (
     <div className="mt-10 flex items-center gap-2 text-sm text-text-tertiary">
-      <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+      <Spinner />
       {t(
         isSideChat
           ? "Restoring your Side Chat…"

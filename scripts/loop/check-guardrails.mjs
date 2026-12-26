@@ -327,6 +327,70 @@ for (const file of webFiles) {
   }
 }
 
+// 4b. Radix Tabs must render matching TabsPrimitive.Content and never duplicate
+// Trigger callbacks (Ticket 02 / shadcn composition rules).
+for (const file of webFiles) {
+  const content = readFileSync(file, "utf8");
+  if (!content.includes("@radix-ui/react-tabs")) continue;
+  const fileRel = rel(file);
+  if (content.includes("TabsPrimitive.Root") && !content.includes("TabsPrimitive.Content")) {
+    violations.push(
+      `[shadcn-tabs] ${fileRel} renders TabsPrimitive.Root without a matching TabsPrimitive.Content tabpanel.`,
+    );
+  }
+  const triggerRe = /<TabsPrimitive\.Trigger\b/g;
+  for (const match of content.matchAll(triggerRe)) {
+    const start = match.index ?? 0;
+    let index = start + match[0].length;
+    let braceDepth = 0;
+    let quote = null;
+    while (index < content.length) {
+      const ch = content[index];
+      if (quote) {
+        if (ch === "\\") index += 1;
+        else if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'" || ch === "`") {
+        quote = ch;
+      } else if (ch === "{") {
+        braceDepth += 1;
+      } else if (ch === "}") {
+        braceDepth -= 1;
+      } else if (ch === ">" && braceDepth === 0) {
+        break;
+      }
+      index += 1;
+    }
+    const openingTag = content.slice(start, index + 1);
+    if (/\bonClick\s*=/.test(openingTag)) {
+      violations.push(
+        `[shadcn-tabs] ${fileRel}:${lineNumberAt(content, start)} TabsPrimitive.Trigger must not attach onClick; rely on TabsPrimitive.Root onValueChange so onTabChange fires once.`,
+      );
+    }
+  }
+}
+
+// 4c. ModalDialog must keep explicit Overlay + Description semantics
+// (Ticket 02 / shadcn composition rules).
+const modalDialogPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/ui/modal-dialog.tsx",
+);
+if (!existsSync(modalDialogPath)) {
+  violations.push("[shadcn-dialog] Missing packages/web/src/components/ui/modal-dialog.tsx.");
+} else {
+  const modalDialog = readFileSync(modalDialogPath, "utf8");
+  if (!modalDialog.includes("DialogPrimitive.Overlay")) {
+    violations.push(
+      "[shadcn-dialog] packages/web/src/components/ui/modal-dialog.tsx must render DialogPrimitive.Overlay separately from DialogPrimitive.Content.",
+    );
+  }
+  if (!modalDialog.includes("DialogPrimitive.Description")) {
+    violations.push(
+      "[shadcn-dialog] packages/web/src/components/ui/modal-dialog.tsx must render DialogPrimitive.Description (with sr-only fallback).",
+    );
+  }
+}
+
 if (notices.length > 0) {
   console.log("Guardrail notices:");
   for (const note of notices) console.log(`  - ${note}`);

@@ -59,7 +59,10 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["test/browser/**/*.test.{ts,tsx}"],
+    include: [
+      "test/browser/**/*.test.{ts,tsx}",
+      "src/test/**/*.browser.test.{ts,tsx}",
+    ],
     setupFiles: ["test/browser/setup.ts"],
     browser: {
       enabled: true,

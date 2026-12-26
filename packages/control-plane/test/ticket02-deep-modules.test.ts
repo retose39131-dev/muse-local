@@ -512,6 +512,30 @@ describe("Ticket 02 deep modules", () => {
     expect(completion.activitySummary).toContain("整理");
   });
 
+  it("ActivitySummarizer keeps empty Runs free of hardcoded English fallback titles", () => {
+    insertRun(fixture, { id: "empty-run", status: "queued" });
+    const runRow = fixture.handle.db
+      .select()
+      .from(runs)
+      .where(eq(runs.id, "empty-run"))
+      .get()!;
+    const summarizer = new ActivitySummarizer({
+      db: fixture.handle.db,
+      clock: fixture.clock,
+      models: fixture.models,
+      gateway: fixture.gateway,
+      usage: fixture.usage,
+      isClosed: () => false,
+      onRunUpdated: () => undefined,
+      onActivityUpdated: () => undefined,
+      onThreadUpdated: () => undefined,
+    });
+    const title = summarizer.titleForRun(runRow);
+    expect(title).not.toBe("New activity");
+    expect(title).not.toMatch(/new activity/i);
+    expect(title).toBe("处理任务");
+  });
+
   it("ActivitySummarizer refines completed Run summaries and side-chat titles asynchronously", async () => {
     const sideThreadId = "side-deep-module";
     fixture.handle.db

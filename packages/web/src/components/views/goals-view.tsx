@@ -93,7 +93,6 @@ export function GoalsView({
   const [quickForm, setQuickForm] =
     useState<GoalQuickStartValues>(EMPTY_QUICK_FORM);
   const discussion = useDockedDiscussion();
-  const [dockDraft, setDockDraft] = useState("");
 
   useEffect(() => {
     if (!focusGoalId || loading) return;
@@ -140,7 +139,6 @@ export function GoalsView({
         busy={busyId === goal.id}
         discussLabel={t("Discuss")}
         onDiscuss={() => {
-          setDockDraft("");
           void discussion.open({
             key: goal.id,
             title: goal.title,
@@ -211,14 +209,11 @@ export function GoalsView({
         loading={discussion.loading}
         sending={discussion.sending}
         error={discussion.error}
-        draft={dockDraft}
-        onDraftChange={setDockDraft}
-        onSubmit={() => {
-          const text = dockDraft.trim();
-          if (!text) return;
-          setDockDraft("");
-          void discussion.send(text);
-        }}
+        quoteDismissed={discussion.quoteDismissed}
+        onDismissQuote={discussion.dismissQuote}
+        draft={discussion.draft}
+        onDraftChange={discussion.setDraft}
+        onSubmit={discussion.submitDraft}
         inputId="goals-dock-composer"
         formTestId="goals-dock-composer-form"
         messageTestId="goals-dock-message"

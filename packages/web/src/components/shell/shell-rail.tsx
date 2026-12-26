@@ -15,6 +15,7 @@ import {
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { AppRail } from "../common/app-rail";
+import { Toast } from "../ui/toast";
 
 export interface ShellRailProps {
   profileName: string;
@@ -202,11 +203,7 @@ export function ShellRail({
         preferencesShortcut="⌘,"
       />
 
-      {menuNotice ? (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-fill-inverted px-4 py-2 text-caption-1 text-fill-primary shadow-elevation-2">
-          {menuNotice}
-        </div>
-      ) : null}
+      <Toast message={menuNotice} testId="shell-rail-toast" />
     </>
   );
 }

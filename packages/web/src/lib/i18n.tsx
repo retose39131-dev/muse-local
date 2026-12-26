@@ -238,8 +238,8 @@ const zhBaseTranslations: Record<string, string> = {
   "Restoring your Main Chat…": "正在恢复主聊天…",
   "Restoring your Side Chat…": "正在恢复旁聊…",
   "Response interrupted": "响应已中断",
-  "This is your continuous thread with Muse. Delegate research, files, browser work and follow-ups — your Memory follows you across every conversation.":
-    "这是你与 Muse 的连续对话。可以委派调研、文件处理、浏览器操作与后续跟进，记忆会贯穿每一次对话。",
+  "This is your continuous thread with Muse. Delegate research, files, browser work and follow-ups — your Memory follows you across every Thread.":
+    "这是你与 Muse 的连续对话。可以委派调研、文件处理、浏览器操作与后续跟进，记忆会跟随你进入每个对话。",
   "This Side Chat keeps one topic focused while sharing your global Memory with Main Chat and every other Thread.":
     "旁聊用于聚焦单个话题，同时与主聊天及其他对话共享全局记忆。",
   "Example requests": "示例请求",

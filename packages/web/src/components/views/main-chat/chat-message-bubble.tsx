@@ -19,7 +19,11 @@ import { ChatBubble, type BubbleGroupPosition } from "../../common/chat-bubble";
 import { MessageActions } from "../../common/message-actions";
 import { QuickOptionList } from "../../common/quick-option-list";
 import { EmojiPicker } from "../../ui/emoji-picker";
-import { FloatingMenu, type FloatingMenuItem } from "../../ui/floating-menu";
+import {
+  FloatingMenu,
+  menuPositionFromTrigger,
+  type FloatingMenuItem,
+} from "../../ui/floating-menu";
 
 export interface ChatMessageBubbleProps {
   message: ChatMessageDto;
@@ -78,11 +82,7 @@ export function ChatMessageBubble({
     });
   };
   const openMoreMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setMenuPosition({
-      x: rect.right - 224,
-      y: rect.bottom + 4,
-    });
+    setMenuPosition(menuPositionFromTrigger(event.currentTarget));
   };
   const menuItems: FloatingMenuItem[] = [
     {

@@ -6,7 +6,7 @@ import { Clock, Pin } from "lucide-react";
 import type { ChatMessageDto, MainChatStateResponse, ThreadDto } from "@muse/shared";
 import { LocaleProvider } from "../../src/lib/i18n";
 import { FloatingMenu } from "../../src/components/ui/floating-menu";
-import { Tooltip } from "../../src/components/ui/tooltip";
+import { Tooltip, TooltipProvider } from "../../src/components/ui/tooltip";
 import { Switch } from "../../src/components/ui/switch";
 import { EmojiPicker } from "../../src/components/ui/emoji-picker";
 import { ModalDialog } from "../../src/components/ui/modal-dialog";
@@ -193,9 +193,11 @@ describe("Ticket 04 Radix interaction primitives in a real browser", () => {
 
   it("associates a focus-visible Tooltip with its trigger", async () => {
     render(
-      <Tooltip content="动态" side="right" testId="tooltip">
-        <button type="button">Feed</button>
-      </Tooltip>,
+      <TooltipProvider>
+        <Tooltip content="动态" side="right" testId="tooltip">
+          <button type="button">Feed</button>
+        </Tooltip>
+      </TooltipProvider>,
     );
     const trigger = screen.getByRole("button", { name: "Feed" });
     trigger.focus();

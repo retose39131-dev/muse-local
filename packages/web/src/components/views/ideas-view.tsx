@@ -38,7 +38,6 @@ export function IdeasView({
     item: IdeaDto;
     position: { x: number; y: number };
   } | null>(null);
-  const [dockDraft, setDockDraft] = useState("");
 
   const groups = useMemo(() => {
     const order: string[] = [];
@@ -62,7 +61,6 @@ export function IdeasView({
   };
 
   const openDiscuss = (idea: IdeaDto) => {
-    setDockDraft("");
     void discussion.open({
       key: idea.id,
       title: idea.title,
@@ -81,14 +79,11 @@ export function IdeasView({
         loading={discussion.loading}
         sending={discussion.sending}
         error={discussion.error}
-        draft={dockDraft}
-        onDraftChange={setDockDraft}
-        onSubmit={() => {
-          const text = dockDraft.trim();
-          if (!text) return;
-          setDockDraft("");
-          void discussion.send(text);
-        }}
+        quoteDismissed={discussion.quoteDismissed}
+        onDismissQuote={discussion.dismissQuote}
+        draft={discussion.draft}
+        onDraftChange={discussion.setDraft}
+        onSubmit={discussion.submitDraft}
         inputId="ideas-dock-composer"
         formTestId="ideas-dock-composer-form"
         messageTestId="ideas-dock-message"
