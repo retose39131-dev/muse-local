@@ -660,8 +660,17 @@ async function main() {
         dockMetrics.contentLeft > beforeRect.left + 50 &&
         dockMetrics.paneRight <= dockMetrics.contentLeft + 1;
       await page.locator('[data-testid="dock-ignore-quote"]').click();
-      await page.waitForSelector('[data-testid="chat-dock-pane"]', { state: "detached", timeout: 5000 });
-      await page.waitForTimeout(80);
+      await page.waitForSelector('[data-testid="dock-reply-context"]', { state: "detached", timeout: 5000 });
+      const paneStayedOpenAfterIgnore = await page.evaluate(() => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        return Boolean(pane && pane.getAttribute("data-open") === "true" && Math.round(pane.getBoundingClientRect().width) === 378);
+      });
+      await page.locator('[data-testid="dock-close"]').click();
+      await page.waitForFunction(() => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        return !pane || pane.getAttribute("data-open") === "false" || Math.round(pane.getBoundingClientRect().width) === 0;
+      }, null, { timeout: 5000 });
+      await page.waitForTimeout(260);
       const restoredRect = await page.evaluate((contentTestId) => {
         const el = document.querySelector(`[data-testid="${contentTestId}"]`);
         if (!el) return null;
@@ -681,10 +690,11 @@ async function main() {
             dockMetrics.replyText.includes("正在回复 Muse") &&
             dockMetrics.quoteMatches &&
             dockMetrics.ignoreVisible &&
+            paneStayedOpenAfterIgnore &&
             shifted &&
             restored,
         ),
-        JSON.stringify({ beforeRect, dockMetrics, restoredRect, shifted, restored }),
+        JSON.stringify({ beforeRect, dockMetrics, paneStayedOpenAfterIgnore, restoredRect, shifted, restored }),
       );
     }
 
