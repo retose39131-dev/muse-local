@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-subtract-before-you-add/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -20,3 +20,6 @@
 
 - `@vitest/browser-playwright` 真实浏览器测试（弹窗 Escape/焦点陷阱、菜单选择、Switch 键盘切换、主聊天与 Shell 核心交互）。
 - `pnpm run check:guardrails`（shadcn 规则、隔离规则与前端 Ratchet 行数上限）。
+
+## Resolution
+- [2026-12-26T20:28:12.512Z] Integrated at 886a5dd via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
