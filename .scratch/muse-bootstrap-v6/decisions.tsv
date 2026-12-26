@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-26T21:53:26Z	v6-plan	Created muse-bootstrap-v6 spec, 6 vertical-slice tickets, and generalized cross-feature loop runner	Encoded v5 cross-model audit findings and next architecture wave per .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, and .agents/skills/principle-build-the-lever/SKILL.md	.scratch/muse-bootstrap-v6/spec.md, scripts/loop/bootstrap-loop.sh	ready

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
+const STRICT_RATCHET = process.argv.includes("--strict-ratchet");
 
 const violations = [];
 const notices = [];
@@ -82,9 +83,12 @@ for (const [fileRel, rule] of Object.entries(ratchetConfig.limits ?? {})) {
       `[ratchet] ${fileRel} has ${lines} lines (limit ${rule.maxLines}, target ${rule.targetLines}, ticket #${rule.ownerTicket}). Extract deep modules instead of growing god files.`,
     );
   } else if (lines < rule.maxLines) {
-    violations.push(
-      `[ratchet] ${fileRel} dropped to ${lines} lines below its ceiling ${rule.maxLines}. Tighten maxLines to ${lines} in scripts/loop/ratchet-limits.json so the smaller baseline cannot grow back.`,
-    );
+    const message = `[ratchet] ${fileRel} dropped to ${lines} lines below its ceiling ${rule.maxLines}. Tighten maxLines to ${lines} in scripts/loop/ratchet-limits.json so the smaller baseline cannot grow back.`;
+    if (STRICT_RATCHET) {
+      violations.push(message);
+    } else {
+      notices.push(message);
+    }
   }
 }
 

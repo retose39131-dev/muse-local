@@ -18,16 +18,16 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 ## Loop State Machine (Per Frontier Ticket)
 
 1. **Frontier Selection**: Scan `.scratch/<feature>/issues/*.md`, pick the lowest-numbered unresolved ticket whose `Blocked by` edges are all `resolved`.
-2. **Isolated Worktree**: Create/reset an isolated git worktree (`../muse-bootstrap-wt-<feature>/tNN`) on branch `v5/tNN` (`principle-separate-before-serializing-shared-state`).
-3. **Implementer Run**: Dispatch fresh `pi --model opencode-go/deepseek-v4.1-flash --thinking max --no-session --approve -p ...` with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
+2. **Isolated Worktree**: Create/reset an isolated git worktree (`../muse-bootstrap-wt-<feature>/tNN`) on branch `loop/<feature>/tNN` (`principle-separate-before-serializing-shared-state`).
+3. **Implementer Run**: Dispatch fresh `pi --model opencode-go/deepseek-v4.1-flash --thinking max --no-mcp --session-dir ... --approve -p ...` with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
 4. **Brake 1 (Deterministic Gates)**: Independently execute `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature <feature> --base <base>`. Never trust worker self-reports (`principle-prove-it-works`). Browser tests are on by default.
 5. **Brake 2 (Cold Dual-Axis Code Review)**: Dispatch a separate cold-start `pi` following `.agents/skills/code-review/SKILL.md` (`## Standards` + `## Spec`). Fail triggers fresh rework (capped at `--max-retries 3`, else escalate to `ready-for-human`).
-6. **Serial Integration & Audit Trail**: Single writer merges into integration branch, marks ticket `resolved`, appends a skill-cited row to `.scratch/<feature>/decisions.tsv` via `scripts/loop/log-decision.sh`, and cleans up the worktree.
-7. **Brake 3 & Retro Bootstrap**: Run local `pnpm test:browser` + `pnpm run verify:muse` (now drives Sandbox A11y snapshot, Sentinel Chinese audit, and 378px docked discussion pane), then run the Retro ticket to tighten `scripts/loop/ratchet-limits.json` and update `.agents/skills/verify-muse/` so the next wave starts strictly stronger.
+6. **Serial Integration & Audit Trail**: Single writer merges into integration branch, marks ticket `resolved` (checking off verified criteria), updates `spec.md` to `resolved` when the full graph finishes, appends a chronologically ordered skill-cited row to `.scratch/<feature>/decisions.tsv` via `scripts/loop/log-decision.sh`, and cleans up the worktree.
+7. **Brake 3 & Retro Bootstrap**: Run local `pnpm test:browser` + `pnpm run verify:muse`, then run the Retro ticket with `node scripts/loop/check-guardrails.mjs --strict-ratchet` to lock exact `scripts/loop/ratchet-limits.json` baselines and update `.agents/skills/verify-muse/` so the next wave starts strictly stronger.
 
 ## Hard Guards (do not bypass)
 
-- `pnpm run check:guardrails`: required docs; exact file-line Ratchet ceilings (growing past **or** shrinking below a ceiling fails until `ratchet-limits.json` is tightened); exact `rawHexAllowlist` caps; shadcn `components.json`; no manual z-index on Radix overlays; every dispatched `CustomEvent` has a live listener; global Escape handlers honor `event.defaultPrevented`; no `api.*`/fetch/WebSocket in shared UI; Brake 1 keeps `pnpm test:browser` on by default.
+- `pnpm run check:guardrails`: required docs; file-line Ratchet ceilings (growing past a ceiling fails; `--strict-ratchet` also fails on un-tightened shrinkage for Retro lock-in); exact `rawHexAllowlist` caps; shadcn `components.json`; no manual z-index on Radix overlays; every dispatched `CustomEvent` has a live listener; global Escape handlers honor `event.defaultPrevented`; no `api.*`/fetch/WebSocket in shared UI; Brake 1 keeps `pnpm test:browser` on by default.
 - `pnpm run check:traceability`: spec/ticket `**Skills:**` paths, `decisions.tsv` Skill references, and non-merge commit `Skills:` trailers must resolve; decision evidence must resolve commit SHAs, repo paths, cache artifact patterns, or existing absolute artifact paths.
 - Retro lesson placement: mechanical lessons become a rule in `scripts/loop/check-guardrails.mjs` or `scripts/loop/verify-traceability.mjs`; only judgement calls stay in written standards/comments.
 
@@ -35,12 +35,12 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 
 ```bash
 # Dry-run frontier inspection
-bash scripts/loop/bootstrap-loop.sh --feature muse-bootstrap-v5 --dry-run
+bash scripts/loop/bootstrap-loop.sh --feature muse-bootstrap-v6 --dry-run
 
 # Run next N frontier tickets with deepseek-v4.1-flash max
 bash scripts/loop/bootstrap-loop.sh \
-  --feature muse-bootstrap-v5 \
+  --feature muse-bootstrap-v6 \
   --model opencode-go/deepseek-v4.1-flash \
   --thinking max \
-  --max-tickets 1
+  --max-tickets 2
 ```

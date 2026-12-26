@@ -18,7 +18,7 @@ export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.pi/agent/bin:
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-FEATURE="muse-bootstrap-v5"
+FEATURE="muse-bootstrap-v6"
 MODEL="opencode-go/deepseek-v4.1-flash"
 THINKING="max"
 MAX_TICKETS=0
@@ -123,6 +123,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 const [file, status, note] = process.argv.slice(2);
 let text = readFileSync(file, "utf8");
 text = text.replace(/^\*\*Status:\*\*\s*\S+/m, `**Status:** ${status}`);
+if (status === "resolved") {
+  text = text.replace(/^- \[ \] /gm, "- [x] ");
+}
 if (note) {
   const stamp = new Date().toISOString();
   if (!text.includes("## Resolution")) {
@@ -131,6 +134,53 @@ if (note) {
   text = `${text.trimEnd()}\n- [${stamp}] ${note}\n`;
 }
 writeFileSync(file, text, "utf8");
+NODE
+}
+
+sync_spec_status_if_complete() {
+  node - "$ISSUES_DIR" "${REPO_ROOT}/${SPEC_REL}" <<'NODE'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const [issuesDir, specPath] = process.argv.slice(2);
+if (!existsSync(issuesDir) || !existsSync(specPath)) process.exit(0);
+const files = readdirSync(issuesDir).filter((f) => f.endsWith(".md"));
+if (files.length === 0) process.exit(0);
+const allResolved = files.every((file) => {
+  const text = readFileSync(path.join(issuesDir, file), "utf8");
+  return /^\*\*Status:\*\*\s*resolved\s*$/m.test(text);
+});
+if (!allResolved) process.exit(0);
+const specText = readFileSync(specPath, "utf8");
+const nextSpec = specText.replace(/^\*\*Status:\*\*\s*\S+/m, "**Status:** resolved");
+if (nextSpec !== specText) {
+  writeFileSync(specPath, nextSpec, "utf8");
+}
+NODE
+}
+
+sort_decisions_chronologically() {
+  local decisions_file="$1"
+  node - "$decisions_file" <<'NODE'
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const [file] = process.argv.slice(2);
+if (!existsSync(file)) process.exit(0);
+const lines = readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l.length > 0);
+if (lines.length <= 2) process.exit(0);
+const [header, ...rows] = lines;
+const seen = new Set();
+const uniqueRows = [];
+for (const row of rows) {
+  if (seen.has(row)) continue;
+  seen.add(row);
+  uniqueRows.push(row);
+}
+uniqueRows.sort((a, b) => {
+  const tsA = a.split("\t")[0] ?? "";
+  const tsB = b.split("\t")[0] ?? "";
+  return tsA.localeCompare(tsB);
+});
+writeFileSync(file, `${[header, ...uniqueRows].join("\n")}\n`, "utf8");
 NODE
 }
 
@@ -178,7 +228,9 @@ run_brake2_review() {
   local ticket_rel="$3"
   local review_log="$4"
   local gate_log="$5"
-  local prompt_file="${LOG_ROOT}/prompts/review-${RANDOM}.md"
+  local ticket_num="$6"
+  local attempt_num="$7"
+  local prompt_file="${LOG_ROOT}/prompts/t${ticket_num}-review-${attempt_num}.md"
 
   cat > "$prompt_file" <<EOF
 Read ${wt_dir}/.agents/skills/poteto-mode/worker.md before anything else.
@@ -243,6 +295,7 @@ Implement ticket \`${ticket_rel}\` in worktree \`${wt_dir}\` (base commit \`${ba
   - \`pnpm typecheck\`
   - \`pnpm build\`
   - \`pnpm test\`
+  - \`pnpm test:browser\`
   - \`pnpm run check:guardrails\`
   - \`pnpm run check:traceability -- --feature ${FEATURE} --base ${base_sha}\`
 - Commit all changes cleanly on the current worktree branch with a conventional commit title and a \`Skills:\` trailer listing the exact \`.agents/skills/...\` files used, e.g.:
@@ -296,7 +349,7 @@ while true; do
   echo "    Skills: ${PICKED_SKILLS}"
 
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] Would create worktree ${WT_ROOT}/t${PICKED_NUM} on branch v5/t${PICKED_NUM} and invoke pi (${MODEL}, ${THINKING})."
+    echo "[dry-run] Would create worktree ${WT_ROOT}/t${PICKED_NUM} on branch loop/${FEATURE}/t${PICKED_NUM} and invoke pi (${MODEL}, ${THINKING})."
     break
   fi
 
@@ -306,7 +359,7 @@ while true; do
   fi
 
   BASE_SHA="$(git rev-parse HEAD)"
-  BRANCH_NAME="v5/t${PICKED_NUM}"
+  BRANCH_NAME="loop/${FEATURE}/t${PICKED_NUM}"
   WT_DIR="${WT_ROOT}/t${PICKED_NUM}"
 
   # Idempotent worktree preparation (separate-before-serializing-shared-state).
@@ -365,7 +418,7 @@ while true; do
     fi
 
     echo "[t${PICKED_NUM}] Brake 1 PASSED. Running Brake 2 cold dual-axis Code Review..."
-    if ! run_brake2_review "$WT_DIR" "$BASE_SHA" "$PICKED_REL" "$REVIEW_LOG" "$GATE_LOG"; then
+    if ! run_brake2_review "$WT_DIR" "$BASE_SHA" "$PICKED_REL" "$REVIEW_LOG" "$GATE_LOG" "$PICKED_NUM" "$ATTEMPT"; then
       echo "[t${PICKED_NUM}] Brake 2 Code Review FAILED on attempt ${ATTEMPT}. See ${REVIEW_LOG}"
       log_decision "t${PICKED_NUM}-brake2" \
         "Cold two-axis Code Review requested rework on attempt ${ATTEMPT}" \
@@ -405,7 +458,7 @@ Skills: .agents/skills/software-factory/SKILL.md, .agents/skills/show-me-your-wo
   DECISIONS_REL=".scratch/${FEATURE}/decisions.tsv"
   PENDING_DECISIONS_ROWS="$(git diff -- "$DECISIONS_REL" | grep -E '^\+[0-9]{4}-' | sed 's/^+//' || true)"
   git checkout -- "$PICKED_ABS" "$DECISIONS_REL" >/dev/null 2>&1 || true
-  git merge --no-ff "$BRANCH_NAME" -m "merge(v5): integrate ticket ${PICKED_NUM} (${PICKED_TITLE})
+  git merge --no-ff "$BRANCH_NAME" -m "merge(${FEATURE}): integrate ticket ${PICKED_NUM} (${PICKED_TITLE})
 
 Skills: ${PICKED_SKILLS}, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md"
 
@@ -415,13 +468,15 @@ Skills: ${PICKED_SKILLS}, .agents/skills/implement-spec/SKILL.md, .agents/skills
 
   MERGED_SHA="$(git rev-parse --short HEAD)"
   update_ticket_status "$PICKED_ABS" "resolved" "Integrated at ${MERGED_SHA} via ${MODEL} (${THINKING}); Brake 1 gates & Brake 2 dual-axis review passed."
+  sync_spec_status_if_complete
   log_decision "t${PICKED_NUM}-integrated" \
     "Integrated ticket #${PICKED_NUM} (${PICKED_TITLE}) on ${INTEGRATION_BRANCH}" \
     "Passed TDD gates and cold dual-axis review per .agents/skills/implement-spec/SKILL.md and .agents/skills/code-review/SKILL.md" \
     "commit ${MERGED_SHA}, ${PICKED_REL}" \
     "resolved"
+  sort_decisions_chronologically "${REPO_ROOT}/${DECISIONS_REL}"
 
-  git add "$PICKED_ABS" "${REPO_ROOT}/.scratch/${FEATURE}/decisions.tsv"
+  git add "$PICKED_ABS" "${REPO_ROOT}/${DECISIONS_REL}" "${REPO_ROOT}/${SPEC_REL}"
   git commit -m "docs(loop): mark ticket ${PICKED_NUM} resolved and log audit trail
 
 Skills: .agents/skills/show-me-your-work/SKILL.md, .agents/skills/implement-spec/SKILL.md"
