@@ -31,4 +31,5 @@ export * from "./skeleton";
 export * from "./spinner";
 export * from "./switch";
 export * from "./textarea";
+export * from "./toast";
 export * from "./tooltip";

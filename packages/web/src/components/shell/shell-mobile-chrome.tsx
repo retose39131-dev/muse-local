@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   AlignJustify,
   CheckSquare,
@@ -11,12 +12,14 @@ import {
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { cn } from "../../lib/utils";
+import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
 
 export interface ShellMobileHeaderProps {
   isMobile: boolean;
   menuOpen: boolean;
   onOpenSidebar: () => void;
   onToggleMenu: () => void;
+  onCloseMenu: () => void;
   onOpenShortcuts: () => void;
   onOpenSettings: () => void;
 }
@@ -26,10 +29,26 @@ export function ShellMobileHeader({
   menuOpen,
   onOpenSidebar,
   onToggleMenu,
+  onCloseMenu,
   onOpenShortcuts,
   onOpenSettings,
 }: ShellMobileHeaderProps) {
   const { t } = useI18n();
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isMobile || !menuOpen) {
+      setMenuPosition(null);
+      return;
+    }
+    const trigger = moreButtonRef.current;
+    setMenuPosition(trigger ? menuPositionFromTrigger(trigger) : null);
+  }, [isMobile, menuOpen]);
+
   if (!isMobile) return null;
   return (
     <>
@@ -52,6 +71,7 @@ export function ShellMobileHeader({
         </button>
         <button
           type="button"
+          ref={moreButtonRef}
           data-testid="mobile-more-button"
           aria-label={t("Menu")}
           onClick={onToggleMenu}
@@ -61,31 +81,29 @@ export function ShellMobileHeader({
         </button>
       </div>
 
-      {menuOpen ? (
-        <div
-          data-testid="mobile-menu-popover"
-          data-print-hidden
-          className="fixed right-4 top-14 z-50 w-[224px] overflow-hidden rounded-2xl border border-fill-divider bg-fill-primary p-1.5 shadow-[0_18px_50px_-20px_rgba(17,24,39,0.35)]"
-        >
-          <button
-            type="button"
-            onClick={onOpenShortcuts}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-text-primary hover:bg-fill-secondary"
-          >
-            <Keyboard className="size-4" />
-            {t("Keyboard shortcuts")}
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-settings-button"
-            onClick={onOpenSettings}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] text-text-primary hover:bg-fill-secondary"
-          >
-            <Settings className="size-4" />
-            {t("Settings")}
-          </button>
-        </div>
-      ) : null}
+      <FloatingMenu
+        position={menuOpen && isMobile ? menuPosition : null}
+        onClose={onCloseMenu}
+        testId="mobile-menu-popover"
+        items={[
+          {
+            id: "shortcuts",
+            label: t("Keyboard shortcuts"),
+            icon: Keyboard,
+            testId: "mobile-shortcuts-button",
+          },
+          {
+            id: "settings",
+            label: t("Settings"),
+            icon: Settings,
+            testId: "mobile-settings-button",
+          },
+        ]}
+        onSelect={(id) => {
+          if (id === "shortcuts") onOpenShortcuts();
+          else if (id === "settings") onOpenSettings();
+        }}
+      />
     </>
   );
 }

@@ -10,7 +10,7 @@ import { IconButton } from "../src/components/ui/icon-button";
 import { Kbd } from "../src/components/ui/kbd";
 import { Progress } from "../src/components/ui/progress";
 import { RadioCardGroup } from "../src/components/ui/radio-card-group";
-import { Tooltip } from "../src/components/ui/tooltip";
+import { Tooltip, TooltipProvider } from "../src/components/ui/tooltip";
 import { ChatBubble } from "../src/components/common/chat-bubble";
 import { ChatComposer } from "../src/components/common/chat-composer";
 import { IdentityGradientCard } from "../src/components/common/identity-gradient-card";
@@ -61,9 +61,11 @@ describe("upgraded Muse UI primitives", () => {
 
   it("exposes Tooltip content with role=tooltip on focus", async () => {
     render(
-      <Tooltip content="动态" side="right" testId="tooltip">
-        <button type="button">Feed</button>
-      </Tooltip>,
+      <TooltipProvider>
+        <Tooltip content="动态" side="right" testId="tooltip">
+          <button type="button">Feed</button>
+        </Tooltip>
+      </TooltipProvider>,
     );
     fireEvent.focus(screen.getByRole("button", { name: "Feed" }));
     expect((await screen.findByRole("tooltip")).textContent).toBe("动态");

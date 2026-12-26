@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -51,6 +51,16 @@ export function StatusDrawer({
     0,
     tabs?.findIndex((tab) => tab.id === activeTab) ?? 0,
   );
+  const requestedTabRef = useRef<number | null>(null);
+  useEffect(() => {
+    requestedTabRef.current = null;
+  }, [activeTab]);
+  const handleTabChange = (rawValue: string) => {
+    const next = Number(rawValue);
+    if (next === activeTab || requestedTabRef.current === next) return;
+    requestedTabRef.current = next;
+    onTabChange?.(next);
+  };
   return (
     <aside
       data-testid={testId}
@@ -96,12 +106,21 @@ export function StatusDrawer({
         {tabs && tabs.length > 0 ? (
           <TabsPrimitive.Root
             value={String(activeTab)}
-            onValueChange={(value) => onTabChange?.(Number(value))}
-            className="shrink-0 px-4"
+            onValueChange={handleTabChange}
+            className="flex min-h-0 flex-1 flex-col"
           >
             <TabsPrimitive.List
               aria-label={ariaLabel}
-              className="relative flex h-9 items-center rounded-full bg-fill-secondary p-1"
+              onClick={(event) => {
+                const target =
+                  event.target instanceof Element
+                    ? event.target.closest<HTMLElement>("[data-tab-id]")
+                    : null;
+                if (target?.dataset.tabId !== undefined) {
+                  handleTabChange(target.dataset.tabId);
+                }
+              }}
+              className="relative mx-4 flex h-9 shrink-0 items-center rounded-full bg-fill-secondary p-1"
             >
               {tabCount > 0 ? (
                 <span
@@ -123,9 +142,7 @@ export function StatusDrawer({
                     value={String(tab.id)}
                     aria-label={tab.label}
                     data-testid={tab.testId}
-                    onClick={() => {
-                      if (!active) onTabChange?.(tab.id);
-                    }}
+                    data-tab-id={tab.id}
                     className={cn(
                       "relative z-10 inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
                       active
@@ -144,12 +161,21 @@ export function StatusDrawer({
                 );
               })}
             </TabsPrimitive.List>
+            {tabs.map((tab) => (
+              <TabsPrimitive.Content
+                key={tab.id}
+                value={String(tab.id)}
+                className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4 outline-none"
+              >
+                {children}
+              </TabsPrimitive.Content>
+            ))}
           </TabsPrimitive.Root>
-        ) : null}
-
-        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
-          {children}
-        </div>
+        ) : (
+          <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+            {children}
+          </div>
+        )}
       </div>
     </aside>
   );

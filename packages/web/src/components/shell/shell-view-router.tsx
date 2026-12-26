@@ -92,7 +92,7 @@ export function ShellViewRouter({
   }
 
   if (activeView === "feed") {
-    return <FeedView onSendPrompt={(prompt) => onSendPrompt(prompt)} />;
+    return <FeedView />;
   }
 
   if (activeView === "ideas") {

@@ -546,10 +546,8 @@ export function ArtifactPreviewModal({
       title={`${artifact.title} ${t("preview")}`}
       onClose={onClose}
       testId="artifact-preview-modal"
-      overlayClassName={cn(
-        "bg-fill-inverted backdrop-blur-sm",
-        fullscreen ? "p-1 sm:p-2" : "p-4 sm:p-4",
-      )}
+      overlayClassName="bg-fill-inverted backdrop-blur-sm"
+      className={fullscreen ? "p-1 sm:p-2" : "p-4 sm:p-4"}
       panelClassName={cn(
         "flex flex-col overflow-hidden rounded-3xl border border-fill-divider shadow-2xl",
         fullscreen

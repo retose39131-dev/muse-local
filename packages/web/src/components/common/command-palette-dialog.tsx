@@ -75,7 +75,7 @@ export function CommandPaletteDialog({
       size="md"
       onClose={onClose}
       testId="command-palette"
-      overlayClassName="items-start px-4 pt-4 sm:pt-[178px]"
+      className="items-start px-4 pt-4 sm:pt-[178px]"
       panelClassName="max-w-[512px] overflow-hidden p-0"
     >
       <div className="flex h-16 items-center gap-1 px-4 pt-4">

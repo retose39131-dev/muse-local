@@ -873,6 +873,7 @@ export const zhExtra: Record<string, string> = {
   "Download as PDF": "下载为 PDF",
   "Print": "打印",
   "Source code": "源代码",
+  "Quoted context": "引用上下文",
   "Replying to {title}": "正在回复 {title}",
   "Replying to Muse": "正在回复 Muse",
   "Ignore quote": "忽略引用",

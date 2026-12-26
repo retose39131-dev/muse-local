@@ -145,7 +145,7 @@ export function TaskDetailModal({
       size="xl"
       onClose={onClose}
       testId="task-detail-modal"
-      overlayClassName="p-3 backdrop-blur-[3px] sm:p-6"
+      overlayClassName="backdrop-blur-[3px]"
       panelClassName="muse-squircle flex h-[min(646px,calc(100dvh-24px))] w-full max-w-[960px] flex-col overflow-hidden rounded-[32px] border border-fill-divider shadow-[0_32px_90px_-30px_rgba(17,24,39,0.35)]"
     >
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-fill-divider px-5 py-4 sm:px-7">

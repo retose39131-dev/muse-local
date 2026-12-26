@@ -40,9 +40,7 @@ function urlHost(raw: string): string {
   }
 }
 
-export function FeedView(_props: {
-  onSendPrompt?: (prompt: string) => void;
-}) {
+export function FeedView() {
   const { t } = useI18n();
   const {
     promptDraft,
@@ -63,13 +61,16 @@ export function FeedView(_props: {
     discuss,
     openDiscuss,
     closeDiscuss,
-    sendDiscuss,
+    discussQuoteDismissed,
+    dismissDiscussQuote,
+    discussDraft,
+    setDiscussDraft,
+    submitDiscussDraft,
   } = useFeed();
   const [menu, setMenu] = useState<{
     post: FeedPostDto;
     position: { x: number; y: number };
   } | null>(null);
-  const [dockDraft, setDockDraft] = useState("");
 
   const renderPostMeta = (post: FeedPostDto) => (
     <>
@@ -108,14 +109,11 @@ export function FeedView(_props: {
         loading={discuss?.loading ?? false}
         sending={discuss?.sending ?? false}
         error={discuss?.error ?? null}
-        draft={dockDraft}
-        onDraftChange={setDockDraft}
-        onSubmit={() => {
-          const text = dockDraft.trim();
-          if (!text) return;
-          setDockDraft("");
-          void sendDiscuss(text);
-        }}
+        quoteDismissed={discussQuoteDismissed}
+        onDismissQuote={dismissDiscussQuote}
+        draft={discussDraft}
+        onDraftChange={setDiscussDraft}
+        onSubmit={submitDiscussDraft}
         inputId="feed-dock-composer"
         formTestId="feed-dock-composer-form"
         messageTestId="feed-dock-message"
@@ -181,7 +179,6 @@ export function FeedView(_props: {
                 moreLabel={t("More options")}
                 onLike={() => void toggleLike(post)}
                 onDiscuss={() => {
-                  setDockDraft("");
                   void openDiscuss(post);
                 }}
                 onMore={(event) => {

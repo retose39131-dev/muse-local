@@ -17,7 +17,7 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/chat/activity-summarizer.ts": {
-      "maxLines": 495,
+      "maxLines": 494,
       "targetLines": 450,
       "ownerTicket": "02"
     },
@@ -47,7 +47,7 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/shell.tsx": {
-      "maxLines": 582,
+      "maxLines": 581,
       "targetLines": 650,
       "ownerTicket": "04"
     },

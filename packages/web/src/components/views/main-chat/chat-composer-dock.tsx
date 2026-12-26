@@ -5,6 +5,7 @@ import { formatBytes } from "../../../lib/format";
 import { useI18n } from "../../../lib/i18n";
 import { cn } from "../../../lib/utils";
 import { AlertBanner } from "../../ui/alert-banner";
+import { Spinner } from "../../ui/spinner";
 import { ChatComposer, type SlashMenuBinding } from "../../common/chat-composer";
 import {
   SlashCommandMenu,
@@ -203,7 +204,7 @@ export function ChatComposerDock({
                     data-testid="attachment-uploading"
                     className="inline-flex items-center gap-1.5 text-caption-1 text-text-tertiary"
                   >
-                    <span className="size-3 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+                    <Spinner className="size-3" />
                     {t("Uploading…")}
                   </span>
                 ) : null}

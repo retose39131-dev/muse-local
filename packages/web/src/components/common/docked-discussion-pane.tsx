@@ -14,6 +14,8 @@ export interface DockedDiscussionPaneProps {
   loading: boolean;
   sending: boolean;
   error: string | null;
+  quoteDismissed?: boolean;
+  onDismissQuote?: () => void;
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: () => void;
@@ -36,6 +38,8 @@ export function DockedDiscussionPane({
   loading,
   sending,
   error,
+  quoteDismissed = false,
+  onDismissQuote,
   draft,
   onDraftChange,
   onSubmit,
@@ -46,18 +50,19 @@ export function DockedDiscussionPane({
   testId,
 }: DockedDiscussionPaneProps) {
   const { t } = useI18n();
-  const replyContext = targetTitle
-    ? {
-        eyebrow: t("Replying to Muse"),
-        title: targetTitle,
-        snippet: (targetSummary ?? "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 160),
-        ignoreLabel: t("Ignore quote"),
-        onIgnore: onClose,
-      }
-    : null;
+  const replyContext =
+    targetTitle && !quoteDismissed
+      ? {
+          eyebrow: t("Replying to Muse"),
+          title: targetTitle,
+          snippet: (targetSummary ?? "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 160),
+          ignoreLabel: t("Ignore quote"),
+          onIgnore: () => onDismissQuote?.(),
+        }
+      : null;
 
   return (
     <ChatDockPane

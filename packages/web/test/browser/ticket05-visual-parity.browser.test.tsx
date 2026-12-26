@@ -458,6 +458,14 @@ describe("Ticket 05 docked discussion pane across Feed, Ideas and Goals", () => 
       within(feedPane).getByTestId("dock-quote-snippet").textContent,
     ).toContain("本地优先");
     await user.click(within(feedPane).getByTestId("dock-ignore-quote"));
+    await waitFor(() =>
+      expect(within(feedPane).queryByTestId("dock-reply-context")).toBeNull(),
+    );
+    expect(screen.getByTestId("chat-dock-pane")).toBe(feedPane);
+    await waitFor(() =>
+      expect(Math.round(feedPane.getBoundingClientRect().width)).toBe(378),
+    );
+    await user.click(within(feedPane).getByTestId("dock-close"));
     await waitFor(() => expect(screen.queryByTestId("chat-dock-pane")).toBeNull());
     const feedRestored = feedContent.getBoundingClientRect();
     expect(Math.abs(feedRestored.left - feedBefore.left)).toBeLessThanOrEqual(1);
@@ -488,6 +496,11 @@ describe("Ticket 05 docked discussion pane across Feed, Ideas and Goals", () => 
       ideasBefore.left + 100,
     );
     await user.click(within(ideasPane).getByTestId("dock-ignore-quote"));
+    await waitFor(() =>
+      expect(within(ideasPane).queryByTestId("dock-reply-context")).toBeNull(),
+    );
+    expect(screen.getByTestId("chat-dock-pane")).toBe(ideasPane);
+    await user.click(within(ideasPane).getByTestId("dock-close"));
     await waitFor(() => expect(screen.queryByTestId("chat-dock-pane")).toBeNull());
     expect(
       Math.abs(ideasContent.getBoundingClientRect().left - ideasBefore.left),
@@ -515,6 +528,11 @@ describe("Ticket 05 docked discussion pane across Feed, Ideas and Goals", () => 
       goalsBefore.left + 100,
     );
     await user.click(within(goalsPane).getByTestId("dock-ignore-quote"));
+    await waitFor(() =>
+      expect(within(goalsPane).queryByTestId("dock-reply-context")).toBeNull(),
+    );
+    expect(screen.getByTestId("chat-dock-pane")).toBe(goalsPane);
+    await user.click(within(goalsPane).getByTestId("dock-close"));
     await waitFor(() => expect(screen.queryByTestId("chat-dock-pane")).toBeNull());
     expect(
       Math.abs(goalsContent.getBoundingClientRect().left - goalsBefore.left),

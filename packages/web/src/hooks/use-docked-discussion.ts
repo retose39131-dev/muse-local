@@ -26,15 +26,34 @@ export interface DockedDiscussionController {
   loading: boolean;
   sending: boolean;
   error: string | null;
+  quoteDismissed: boolean;
+  draft: string;
   open: (target: DockedDiscussionTarget) => Promise<void>;
   close: () => void;
+  dismissQuote: () => void;
+  setDraft: (value: string) => void;
   send: (content: string) => Promise<void>;
+  submitDraft: () => Promise<void>;
+}
+
+function formatQuoteContext(
+  target: DockedDiscussionTarget,
+  text: string,
+): string {
+  const title = target.title.trim();
+  const summary = (target.summary ?? "").replace(/\s+/g, " ").trim();
+  const lines = [`[${tr("Quoted context")}]`];
+  if (title) lines.push(`${tr("Title")}: ${title}`);
+  if (summary) lines.push(`${tr("Summary")}: ${summary}`);
+  if (lines.length === 1) return text;
+  return `${lines.join("\n")}\n\n${text}`;
 }
 
 /**
  * Shared docked-discussion controller used by Feed, Ideas and Goals.
- * Owns the side Thread lifecycle, message loading/streaming and error state;
- * views only render the returned state through pure presentation components.
+ * Owns the side Thread lifecycle, quote state, draft/composer submission,
+ * message loading/streaming and error state; views only render the returned
+ * state through pure presentation components.
  */
 export function useDockedDiscussion(
   options: UseDockedDiscussionOptions = {},
@@ -49,8 +68,13 @@ export function useDockedDiscussion(
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quoteDismissed, setQuoteDismissed] = useState(false);
+  const [draft, setDraft] = useState("");
 
   const threadIdRef = useRef<string | null>(null);
+  const targetRef = useRef<DockedDiscussionTarget | null>(null);
+  const quoteDismissedRef = useRef(false);
+  const quoteContextPendingRef = useRef(false);
   const requestRef = useRef(0);
   const threadsByKeyRef = useRef(new Map<string, string>());
 
@@ -58,6 +82,7 @@ export function useDockedDiscussion(
     return () => {
       requestRef.current += 1;
       threadIdRef.current = null;
+      targetRef.current = null;
     };
   }, []);
 
@@ -68,6 +93,11 @@ export function useDockedDiscussion(
       threadsByKeyRef.current.get(next.key) ||
       null;
     threadIdRef.current = existingThreadId;
+    targetRef.current = next;
+    quoteDismissedRef.current = false;
+    quoteContextPendingRef.current = false;
+    setQuoteDismissed(false);
+    setDraft("");
     setTarget(next);
     setThreadId(existingThreadId);
     setMessages([]);
@@ -97,12 +127,13 @@ export function useDockedDiscussion(
       if (requestRef.current !== token) return;
       resolvedThreadId = created.thread.id;
       threadIdRef.current = resolvedThreadId;
+      quoteContextPendingRef.current = true;
       threadsByKeyRef.current.set(next.key, resolvedThreadId);
       setThreadId(resolvedThreadId);
+      const linkedTarget = { ...next, threadId: resolvedThreadId };
+      targetRef.current = linkedTarget;
       setTarget((current) =>
-        current && current.key === next.key
-          ? { ...current, threadId: resolvedThreadId }
-          : current,
+        current && current.key === next.key ? linkedTarget : current,
       );
       await onThreadLinkedRef.current?.(next, resolvedThreadId);
       if (requestRef.current !== token) return;
@@ -117,12 +148,22 @@ export function useDockedDiscussion(
   const close = useCallback(() => {
     requestRef.current += 1;
     threadIdRef.current = null;
+    targetRef.current = null;
+    quoteDismissedRef.current = false;
+    quoteContextPendingRef.current = false;
     setTarget(null);
     setThreadId(null);
     setMessages([]);
     setLoading(false);
     setSending(false);
     setError(null);
+    setQuoteDismissed(false);
+    setDraft("");
+  }, []);
+
+  const dismissQuote = useCallback(() => {
+    quoteDismissedRef.current = true;
+    setQuoteDismissed(true);
   }, []);
 
   const send = useCallback(async (content: string) => {
@@ -133,11 +174,21 @@ export function useDockedDiscussion(
       setError(tr("Discussion is not ready yet"));
       return;
     }
+    const currentTarget = targetRef.current;
+    const shouldAttachQuote =
+      quoteContextPendingRef.current &&
+      !quoteDismissedRef.current &&
+      currentTarget !== null;
+    const outgoing =
+      shouldAttachQuote && currentTarget
+        ? formatQuoteContext(currentTarget, text)
+        : text;
     setSending(true);
     setError(null);
     try {
-      const sent = await api.sendThreadMessage(currentThreadId, text);
+      const sent = await api.sendThreadMessage(currentThreadId, outgoing);
       if (threadIdRef.current !== currentThreadId) return;
+      quoteContextPendingRef.current = false;
       setMessages((current) =>
         current.some((message) => message.id === sent.message.id)
           ? current
@@ -153,6 +204,13 @@ export function useDockedDiscussion(
       }
     }
   }, []);
+
+  const submitDraft = useCallback(async () => {
+    const text = draft.trim();
+    if (!text) return;
+    setDraft("");
+    await send(text);
+  }, [draft, send]);
 
   useRealtimeEvents(
     [
@@ -196,8 +254,13 @@ export function useDockedDiscussion(
     loading,
     sending,
     error,
+    quoteDismissed,
+    draft,
     open,
     close,
+    dismissQuote,
+    setDraft,
     send,
+    submitDraft,
   };
 }

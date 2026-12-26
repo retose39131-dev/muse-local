@@ -15,6 +15,8 @@ const sizeClasses: Record<ModalSize, string> = {
 export interface ModalDialogProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
   /** Accessible dialog title. Rendered as a visually hidden heading. */
   title: string;
+  /** Accessible description; defaults to an sr-only fallback derived from title. */
+  description?: ReactNode;
   size?: ModalSize;
   onClose?: () => void;
   panelClassName?: string;
@@ -31,6 +33,7 @@ export interface ModalDialogProps extends Omit<HTMLAttributes<HTMLDivElement>, "
  */
 export function ModalDialog({
   title,
+  description,
   size = "md",
   onClose,
   panelClassName,
@@ -66,14 +69,22 @@ export function ModalDialog({
       }}
     >
       <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          data-print-hidden
+          data-slot="dialog-overlay"
+          data-testid={testId ? `${testId}-overlay` : "modal-dialog-overlay"}
+          className={cn(
+            "muse-backdrop-in fixed inset-0 bg-fill-dialog-overlay",
+            overlayClassName,
+          )}
+        />
         <DialogPrimitive.Content
           aria-modal="true"
           data-testid={testId}
           data-print-hidden
           style={style}
           className={cn(
-            "muse-backdrop-in fixed inset-0 flex items-center justify-center bg-fill-dialog-overlay p-3 outline-none sm:p-6",
-            overlayClassName,
+            "muse-backdrop-in fixed inset-0 flex items-center justify-center p-3 outline-none sm:p-6",
             className,
           )}
           onEscapeKeyDown={(event) => {
@@ -109,6 +120,13 @@ export function ModalDialog({
             <DialogPrimitive.Title asChild>
               <h2 className="sr-only">{title}</h2>
             </DialogPrimitive.Title>
+            <DialogPrimitive.Description
+              className={cn(
+                description ? "text-body-muse text-text-secondary" : "sr-only",
+              )}
+            >
+              {description ?? title}
+            </DialogPrimitive.Description>
             {children}
           </section>
         </DialogPrimitive.Content>

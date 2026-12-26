@@ -46,9 +46,14 @@ export function useFeed() {
     loading: discussLoading,
     sending: discussSending,
     error: discussError,
+    quoteDismissed: discussQuoteDismissed,
+    draft: discussDraft,
+    setDraft: setDiscussDraft,
     open: openDiscussion,
     close: closeDiscussion,
+    dismissQuote: dismissDiscussQuote,
     send: sendDiscussion,
+    submitDraft: submitDiscussDraft,
   } = useDockedDiscussion({
     onThreadLinked: async (target, threadId) => {
       const updated = await api.updateFeedPost(target.key, { threadId });
@@ -255,5 +260,10 @@ export function useFeed() {
     openDiscuss,
     closeDiscuss,
     sendDiscuss: sendDiscussion,
+    discussQuoteDismissed,
+    dismissDiscussQuote,
+    discussDraft,
+    setDiscussDraft,
+    submitDiscussDraft,
   };
 }

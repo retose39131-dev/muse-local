@@ -4,6 +4,7 @@ import { useI18n } from "../../../lib/i18n";
 import { formatDateSeparator } from "../../../lib/time";
 import type { BubbleGroupPosition } from "../../common/chat-bubble";
 import { DateSeparator } from "../../common/date-separator";
+import { Spinner } from "../../ui/spinner";
 import { ChatMessageBubble } from "./chat-message-bubble";
 
 export interface ChatMessageListProps {
@@ -54,8 +55,12 @@ export function ChatMessageList({
       {messages.map((message, index) => {
         const prev = messages[index - 1];
         const next = messages[index + 1];
-        const samePrev = prev?.role === message.role;
-        const sameNext = next?.role === message.role;
+        const dayKey = (value: string) => new Date(value).toDateString();
+        const currentDay = dayKey(message.createdAt);
+        const samePrevDay = prev ? dayKey(prev.createdAt) === currentDay : false;
+        const sameNextDay = next ? dayKey(next.createdAt) === currentDay : false;
+        const samePrev = samePrevDay && prev?.role === message.role;
+        const sameNext = sameNextDay && next?.role === message.role;
         const groupPosition: BubbleGroupPosition =
           samePrev && sameNext
             ? "middle"
@@ -64,11 +69,7 @@ export function ChatMessageList({
               : sameNext
                 ? "first"
                 : "single";
-        const currentDay = new Date(message.createdAt).toDateString();
-        const previousDay = prev
-          ? new Date(prev.createdAt).toDateString()
-          : null;
-        const showDate = index === 0 || currentDay !== previousDay;
+        const showDate = index === 0 || !samePrevDay;
         return (
           <Fragment key={message.id}>
             {showDate ? (
@@ -104,7 +105,7 @@ export function ChatMessageList({
       (lastMessage?.role !== "assistant" ||
         lastMessage.status !== "streaming") ? (
         <div className="flex items-center gap-2 text-xs text-text-tertiary">
-          <span className="size-3.5 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+          <Spinner className="size-3.5" />
           {t("Muse is thinking…")}
         </div>
       ) : null}

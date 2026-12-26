@@ -159,8 +159,7 @@ export class ActivitySummarizer {
     if (isConciseActivityTitle(stored)) return stored;
     const triggerContent = this.triggerContentForRow(row);
     if (triggerContent) return deriveRunTitle(triggerContent);
-    if (stored) return normalizeActivityTitleText(stored);
-    return "New activity";
+    return normalizeActivityTitleText(stored);
   }
 
   activitySummaryForRun(row: RunRow, title: string): string | null {

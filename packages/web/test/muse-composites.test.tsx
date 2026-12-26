@@ -15,6 +15,7 @@ import { ScheduledTasksDialog } from "../src/components/common/scheduled-tasks-d
 import { SettingRow, SettingsGroup } from "../src/components/common/setting-row";
 import { SettingsNav } from "../src/components/common/settings-nav";
 import { StatusDrawer } from "../src/components/common/status-drawer";
+import { TooltipProvider } from "../src/components/ui/tooltip";
 import { WorkspaceHeader } from "../src/components/common/workspace-header";
 
 describe("new Muse composite components", () => {
@@ -87,21 +88,23 @@ describe("new Muse composite components", () => {
     const onMenuSelect = vi.fn();
     const onMenuOpenChange = vi.fn();
     render(
-      <AppRail
-        ariaLabel="Workspace"
-        profileName="Phoenix"
-        avatarSlot={<span>avatar</span>}
-        items={[
-          { id: "main", label: "Chat", icon: Inbox, testId: "rail-chat", onClick },
-        ]}
-        menuOpen={false}
-        onMenuOpenChange={onMenuOpenChange}
-        menuItems={[
-          { id: "shortcuts", label: "Shortcuts", icon: Pin, testId: "rail-menu-shortcuts" },
-        ]}
-        onMenuSelect={onMenuSelect}
-        onPreferencesClick={() => undefined}
-      />,
+      <TooltipProvider>
+        <AppRail
+          ariaLabel="Workspace"
+          profileName="Phoenix"
+          avatarSlot={<span>avatar</span>}
+          items={[
+            { id: "main", label: "Chat", icon: Inbox, testId: "rail-chat", onClick },
+          ]}
+          menuOpen={false}
+          onMenuOpenChange={onMenuOpenChange}
+          menuItems={[
+            { id: "shortcuts", label: "Shortcuts", icon: Pin, testId: "rail-menu-shortcuts" },
+          ]}
+          onMenuSelect={onMenuSelect}
+          onPreferencesClick={() => undefined}
+        />
+      </TooltipProvider>,
     );
     fireEvent.click(screen.getByTestId("rail-chat"));
     expect(onClick).toHaveBeenCalledTimes(1);

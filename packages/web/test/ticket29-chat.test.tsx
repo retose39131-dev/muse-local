@@ -10,6 +10,7 @@ import { MessageActions } from "../src/components/common/message-actions";
 import { QuickOptionList } from "../src/components/common/quick-option-list";
 import { ChatListItem } from "../src/components/common/chat-list-item";
 import { AppRail } from "../src/components/common/app-rail";
+import { TooltipProvider } from "../src/components/ui/tooltip";
 import { EmojiPicker } from "../src/components/ui/emoji-picker";
 import { ConfirmDialog } from "../src/components/ui/confirm-dialog";
 import { Sidebar } from "../src/components/sidebar";
@@ -309,25 +310,27 @@ describe("Ticket 29 message hover actions and quick options", () => {
 
   it("shows a blue rail badge when the AppRail item has unread", () => {
     render(
-      <AppRail
-        ariaLabel="工作区"
-        profileName="Phoenix"
-        avatarSlot={<span>avatar</span>}
-        items={[
-          {
-            id: "main",
-            label: "主聊天",
-            icon: () => <span />,
-            testId: "rail-chat",
-            badge: true,
-            onClick: () => undefined,
-          },
-        ]}
-        menuOpen={false}
-        onMenuOpenChange={() => undefined}
-        menuItems={[]}
-        onMenuSelect={() => undefined}
-      />,
+      <TooltipProvider>
+        <AppRail
+          ariaLabel="工作区"
+          profileName="Phoenix"
+          avatarSlot={<span>avatar</span>}
+          items={[
+            {
+              id: "main",
+              label: "主聊天",
+              icon: () => <span />,
+              testId: "rail-chat",
+              badge: true,
+              onClick: () => undefined,
+            },
+          ]}
+          menuOpen={false}
+          onMenuOpenChange={() => undefined}
+          menuItems={[]}
+          onMenuSelect={() => undefined}
+        />
+      </TooltipProvider>,
     );
     expect(screen.getByTestId("rail-chat-badge")).toBeTruthy();
   });

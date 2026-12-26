@@ -19,15 +19,13 @@ import { AssistantDrawer } from "./assistant-drawer";
 import { CommandPalette } from "./command-palette";
 import { FloatingAssistantAvatar } from "./common/floating-assistant-avatar";
 import { ShellDiagnosticsModal } from "./shell/shell-diagnostics-modal";
-import {
-  ShellMobileBottomNav,
-  ShellMobileHeader,
-} from "./shell/shell-mobile-chrome";
+import { ShellMobileBottomNav, ShellMobileHeader } from "./shell/shell-mobile-chrome";
 import { ShellRail } from "./shell/shell-rail";
 import { ShellViewRouter } from "./shell/shell-view-router";
 import { ShortcutsModal } from "./shortcuts-modal";
 import { SettingsModal } from "./settings/settings-modal";
 import { Sidebar } from "./sidebar";
+import { TooltipProvider } from "./ui/tooltip";
 
 interface ShellProps {
   session: SessionResponse;
@@ -321,10 +319,11 @@ export function Shell({ session, onSignOut }: ShellProps) {
   };
 
   return (
-    <div
-      data-print-surface
-      className="relative isolate flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary"
-    >
+    <TooltipProvider>
+      <div
+        data-print-surface
+        className="relative isolate flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary"
+      >
       <span data-testid="view-title" className="sr-only">
         {headingTitle}
       </span>
@@ -411,6 +410,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           menuOpen={menuOpen}
           onOpenSidebar={() => setMobileSidebarOpen(true)}
           onToggleMenu={() => setMenuOpen((value) => !value)}
+          onCloseMenu={() => setMenuOpen(false)}
           onOpenShortcuts={() => {
             setMenuOpen(false);
             setShortcutsOpen(true);
@@ -561,9 +561,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
         }}
       />
 
-      {shortcutsOpen ? (
-        <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
-      ) : null}
+      {shortcutsOpen ? <ShortcutsModal onClose={() => setShortcutsOpen(false)} /> : null}
 
       <ShellDiagnosticsModal
         open={diagnosticsOpen}
@@ -576,6 +574,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
       <span data-testid="session-owner" className="sr-only">
         Owner #{session.owner.id}
       </span>
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
