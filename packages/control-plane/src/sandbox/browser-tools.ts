@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  browserRefSchema,
+  normalizeBrowserRef,
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
   SANDBOX_MAX_BROWSER_SELECTOR_LENGTH,
   SANDBOX_MAX_BROWSER_TIMEOUT_MS,
@@ -17,6 +19,7 @@ import { SandboxRpcError, type SandboxClientLike } from "./client.js";
 export const BROWSER_TOOL_NAMES = {
   navigate: "browser_navigate",
   read: "browser_read",
+  snapshot: "browser_snapshot",
   click: "browser_click",
   fill: "browser_fill",
   scroll: "browser_scroll",
@@ -60,27 +63,43 @@ const navigateArgsSchema = z.object({
 
 const readArgsSchema = z.object({});
 
-const clickArgsSchema = z.object({
-  selector: z
-    .string()
-    .trim()
-    .min(1, "selector is required")
-    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH, "selector is too long"),
-  timeoutMs: timeoutSchema,
-});
+const snapshotArgsSchema = z.object({});
 
-const fillArgsSchema = z.object({
-  selector: z
-    .string()
-    .trim()
-    .min(1, "selector is required")
-    .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH, "selector is too long"),
-  value: z
-    .string()
-    .max(SANDBOX_MAX_BROWSER_VALUE_LENGTH, "value is too long"),
-  submit: z.boolean().optional(),
-  timeoutMs: timeoutSchema,
-});
+const clickArgsSchema = z
+  .object({
+    selector: z
+      .string()
+      .trim()
+      .min(1, "selector is required")
+      .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH, "selector is too long")
+      .optional(),
+    ref: browserRefSchema.optional(),
+    timeoutMs: timeoutSchema,
+  })
+  .refine((value) => Boolean(value.selector || value.ref), {
+    message: "selector or ref is required",
+    path: ["selector"],
+  });
+
+const fillArgsSchema = z
+  .object({
+    selector: z
+      .string()
+      .trim()
+      .min(1, "selector is required")
+      .max(SANDBOX_MAX_BROWSER_SELECTOR_LENGTH, "selector is too long")
+      .optional(),
+    ref: browserRefSchema.optional(),
+    value: z
+      .string()
+      .max(SANDBOX_MAX_BROWSER_VALUE_LENGTH, "value is too long"),
+    submit: z.boolean().optional(),
+    timeoutMs: timeoutSchema,
+  })
+  .refine((value) => Boolean(value.selector || value.ref), {
+    message: "selector or ref is required",
+    path: ["selector"],
+  });
 
 const scrollArgsSchema = z.object({
   deltaX: z.number().finite().min(-50_000).max(50_000).optional(),
@@ -185,35 +204,52 @@ export const BROWSER_TOOL_DEFINITIONS: LlmToolDefinition[] = [
     },
   },
   {
+    name: BROWSER_TOOL_NAMES.snapshot,
+    description:
+      "Capture a structured Accessibility Tree snapshot of this Run's Sandbox Chromium tab. Returns snapshot text with stable [ref=eN] handles plus an elements array; prefer browser_snapshot with browser_click/browser_fill refs over CSS selectors. Password and sensitive input values are always [redacted].",
+    parameters: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
     name: BROWSER_TOOL_NAMES.click,
     description:
-      "Click an element in this Run's Sandbox Chromium tab by CSS selector and return the updated page snapshot.",
+      "Click an element in this Run's Sandbox Chromium tab by stable ref from browser_snapshot (preferred) or a CSS selector, then return the updated page snapshot.",
     parameters: {
       type: "object",
       properties: {
+        ref: {
+          type: "string",
+          description: "Stable element handle from browser_snapshot such as e12",
+        },
         selector: {
           type: "string",
-          description: "CSS selector for the element to click",
+          description: "Legacy CSS selector fallback for the element to click",
         },
         timeoutMs: {
           type: "number",
           description: "Optional click timeout in milliseconds",
         },
       },
-      required: ["selector"],
       additionalProperties: false,
     },
   },
   {
     name: BROWSER_TOOL_NAMES.fill,
     description:
-      "Fill a form field or input in this Run's Sandbox Chromium tab, optionally submitting it with Enter.",
+      "Fill a form field or input in this Run's Sandbox Chromium tab by stable ref from browser_snapshot (preferred) or a CSS selector, optionally submitting it with Enter.",
     parameters: {
       type: "object",
       properties: {
+        ref: {
+          type: "string",
+          description: "Stable element handle from browser_snapshot such as e12",
+        },
         selector: {
           type: "string",
-          description: "CSS selector for the input to fill",
+          description: "Legacy CSS selector fallback for the input to fill",
         },
         value: { type: "string", description: "Text value to enter" },
         submit: {
@@ -225,7 +261,7 @@ export const BROWSER_TOOL_DEFINITIONS: LlmToolDefinition[] = [
           description: "Optional timeout in milliseconds",
         },
       },
-      required: ["selector", "value"],
+      required: ["value"],
       additionalProperties: false,
     },
   },
@@ -356,7 +392,29 @@ function describeError(error: unknown): string {
   return String(error);
 }
 
+function flattenAccessibilityElements(
+  nodes: NonNullable<SandboxBrowserSnapshotResult["accessibility"]>["nodes"],
+): Array<Record<string, unknown>> {
+  const elements: Array<Record<string, unknown>> = [];
+  for (const node of nodes) {
+    if (node.ref) {
+      elements.push({
+        ref: node.ref,
+        role: node.role,
+        name: node.name,
+        ...(node.value !== null ? { value: node.value } : {}),
+        ...(Object.keys(node.states).length > 0 ? { states: node.states } : {}),
+      });
+    }
+    if (node.children.length > 0) {
+      elements.push(...flattenAccessibilityElements(node.children));
+    }
+  }
+  return elements;
+}
+
 function formatSnapshot(result: SandboxBrowserSnapshotResult): string {
+  const accessibility = result.accessibility;
   return JSON.stringify(
     {
       runId: result.runId,
@@ -364,6 +422,12 @@ function formatSnapshot(result: SandboxBrowserSnapshotResult): string {
       title: result.title,
       status: result.status,
       text: result.text,
+      ...(accessibility
+        ? {
+            snapshot: accessibility.text,
+            elements: flattenAccessibilityElements(accessibility.nodes),
+          }
+        : {}),
     },
     null,
     2,
@@ -383,6 +447,7 @@ function browserAction(
     params,
     access:
       toolName === BROWSER_TOOL_NAMES.read ||
+      toolName === BROWSER_TOOL_NAMES.snapshot ||
       toolName === BROWSER_TOOL_NAMES.screenshot ||
       toolName === BROWSER_TOOL_NAMES.listCredentials
         ? "read"
@@ -482,6 +547,27 @@ export function createBrowserAgentTools(
             sandbox.browserRead!(context.runId, { signal: context.signal }),
           );
         }
+        case BROWSER_TOOL_NAMES.snapshot: {
+          snapshotArgsSchema.parse(params);
+          const snapshotOperation =
+            typeof sandbox.browserSnapshot === "function"
+              ? () =>
+                  sandbox.browserSnapshot!(context.runId, {
+                    signal: context.signal,
+                  })
+              : typeof sandbox.browserRead === "function"
+                ? () =>
+                    sandbox.browserRead!(context.runId, {
+                      signal: context.signal,
+                    })
+                : null;
+          if (!snapshotOperation) {
+            throw new ToolExecutionError(
+              "BROWSER_UNAVAILABLE: Sandbox does not expose browser control",
+            );
+          }
+          return runSnapshot(snapshotOperation);
+        }
         case BROWSER_TOOL_NAMES.click: {
           const parsed = clickArgsSchema.parse(params);
           if (typeof sandbox.browserClick !== "function") {
@@ -490,10 +576,21 @@ export function createBrowserAgentTools(
             );
           }
           return runSnapshot(() =>
-            sandbox.browserClick!(context.runId, parsed.selector, {
-              timeoutMs: parsed.timeoutMs,
-              signal: context.signal,
-            }),
+            sandbox.browserClick!(
+              context.runId,
+              {
+                ...(parsed.selector !== undefined
+                  ? { selector: parsed.selector }
+                  : {}),
+                ...(parsed.ref !== undefined
+                  ? { ref: normalizeBrowserRef(parsed.ref) }
+                  : {}),
+              },
+              {
+                timeoutMs: parsed.timeoutMs,
+                signal: context.signal,
+              },
+            ),
           );
         }
         case BROWSER_TOOL_NAMES.fill: {
@@ -507,7 +604,12 @@ export function createBrowserAgentTools(
             sandbox.browserFill!(
               context.runId,
               {
-                selector: parsed.selector,
+                ...(parsed.selector !== undefined
+                  ? { selector: parsed.selector }
+                  : {}),
+                ...(parsed.ref !== undefined
+                  ? { ref: normalizeBrowserRef(parsed.ref) }
+                  : {}),
                 value: parsed.value,
                 submit: parsed.submit,
                 timeoutMs: parsed.timeoutMs,
@@ -734,6 +836,11 @@ export function createBrowserAgentTools(
       BROWSER_TOOL_NAMES.read,
       descriptionFor(BROWSER_TOOL_NAMES.read),
       readArgsSchema,
+    ),
+    wrap(
+      BROWSER_TOOL_NAMES.snapshot,
+      descriptionFor(BROWSER_TOOL_NAMES.snapshot),
+      snapshotArgsSchema,
     ),
     wrap(
       BROWSER_TOOL_NAMES.click,

@@ -22,6 +22,7 @@ export interface BrowserTaskState {
 const BROWSER_STEP_LABELS: Record<string, string> = {
   browser_navigate: "打开网页",
   browser_read: "读取页面",
+  browser_snapshot: "读取页面快照",
   browser_click: "点击页面元素",
   browser_fill: "填写页面内容",
   browser_screenshot: "截取页面截图",

@@ -44,7 +44,6 @@ import {
   type ThreadKind,
   type ThreadUpdateRequest,
 } from "@muse/shared";
-
 import { SPAWN_SUBAGENT_TOOL_NAME } from "../agent/control-tools.js";
 import { AgentToolRegistry } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
@@ -325,6 +324,7 @@ export class ChatOrchestrator {
       clock: options.clock,
       tools: this.tools,
       realtime: options.realtime,
+      taint: this.sentinel.taint,
       getRunRow: (runId) => this.getRunRow(runId),
       serializeMessage: (row) => this.serializeMessage(row),
       executeSubagent: (input) => this.subagents.execute(input),

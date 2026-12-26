@@ -23,6 +23,7 @@ import {
 import { PolicyService } from "./policy-service.js";
 import { SecuritySettingsService } from "./security-settings-service.js";
 import { StandInTokenService } from "./standin-service.js";
+import { RunTaintService, type RunTaintSource } from "./taint.js";
 
 
 function taskActionMatches(
@@ -69,6 +70,7 @@ export class SentinelService {
   readonly passthrough: PassthroughService;
   readonly standInTokens: StandInTokenService;
   readonly securitySettings: SecuritySettingsService;
+  readonly taint: RunTaintService;
 
   constructor(db: MuseDatabase, options: SentinelServiceOptions = {}) {
     this.db = db;
@@ -81,6 +83,15 @@ export class SentinelService {
     this.passthrough = new PassthroughService(db, { clock });
     this.standInTokens = new StandInTokenService(db, { clock });
     this.securitySettings = new SecuritySettingsService({ db, clock });
+    this.taint = new RunTaintService({ clock });
+  }
+
+  markRunTainted(runId: string, source: RunTaintSource): boolean {
+    return this.taint.mark(runId, source);
+  }
+
+  isRunTainted(runId: string): boolean {
+    return this.taint.isTainted(runId);
   }
 
   get dbHandle(): MuseDatabase {
@@ -96,6 +107,9 @@ export class SentinelService {
     options: { runId?: string | null } = {},
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
+    const runTainted = Boolean(
+      options.runId && this.taint.isTainted(options.runId),
+    );
     const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect
         ? { connectorDefaultEffect: this.connectorDefaultEffect }
@@ -103,6 +117,7 @@ export class SentinelService {
       connectorPreset: presets.connectorDefault,
       networkPreset: presets.networkDefault,
       browserPermission: (key) => this.securitySettings.browserPermissionFor(key),
+      runTainted,
     });
     if (decision.effect === "deny") return decision;
     if (options.runId && this.hasTaskGrant(options.runId, action)) {
@@ -183,7 +198,7 @@ export class SentinelService {
     action: SentinelAction,
     context: EvaluateAndAuditContext,
   ): { decision: PolicyDecision; audit: AuditLogEntryDto } {
-    const decision = this.evaluate(action);
+    const decision = this.evaluate(action, { runId: context.runId });
     const audit = this.audit.append(action, decision, context);
     return { decision, audit };
   }

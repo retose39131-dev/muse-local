@@ -220,10 +220,16 @@ export function createSandboxRuntime(
         case "browser.read":
           result = await browser.read(parsed.data.runId);
           break;
+        case "browser.snapshot":
+          result = await browser.snapshot(parsed.data.runId);
+          break;
         case "browser.click":
           result = await browser.click({
             runId: parsed.data.runId,
-            selector: parsed.data.selector,
+            ...(parsed.data.selector !== undefined
+              ? { selector: parsed.data.selector }
+              : {}),
+            ...(parsed.data.ref !== undefined ? { ref: parsed.data.ref } : {}),
             ...(parsed.data.timeoutMs !== undefined
               ? { timeoutMs: parsed.data.timeoutMs }
               : {}),
@@ -232,7 +238,10 @@ export function createSandboxRuntime(
         case "browser.fill":
           result = await browser.fill({
             runId: parsed.data.runId,
-            selector: parsed.data.selector,
+            ...(parsed.data.selector !== undefined
+              ? { selector: parsed.data.selector }
+              : {}),
+            ...(parsed.data.ref !== undefined ? { ref: parsed.data.ref } : {}),
             value: parsed.data.value,
             ...(parsed.data.submit !== undefined
               ? { submit: parsed.data.submit }

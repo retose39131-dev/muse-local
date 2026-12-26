@@ -48,6 +48,12 @@ const BROWSER_PERMISSION_PARAM_KEYS: Record<string, string> = {
   credentials: "credentials",
 };
 
+const EMAIL_REDACTION_PARAM_KEYS: Record<string, string> = {
+  one_time_code: "one_time_code",
+  reset_link: "reset_link",
+  magic_link: "magic_link",
+};
+
 function localizeParam(key: string, value: string, t: TranslateReasonFn): string {
   switch (key) {
     case "effect":
@@ -60,6 +66,12 @@ function localizeParam(key: string, value: string, t: TranslateReasonFn): string
       return t(CATEGORY_PARAM_KEYS[value] ?? value);
     case "permission":
       return t(BROWSER_PERMISSION_PARAM_KEYS[value] ?? value);
+    case "categories":
+      return value
+        .split(",")
+        .filter(Boolean)
+        .map((part) => t(EMAIL_REDACTION_PARAM_KEYS[part] ?? part))
+        .join("、");
     default:
       return value;
   }

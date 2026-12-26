@@ -7,6 +7,7 @@ import {
   type Page,
 } from "playwright-core";
 import {
+  normalizeBrowserRef as normalizeSharedBrowserRef,
   SANDBOX_DEFAULT_BROWSER_IDLE_TIMEOUT_MS,
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
   type SandboxBrowserClearCookiesResult,
@@ -20,6 +21,10 @@ import {
   type SandboxBrowserTakeoverReleaseResult,
   type SandboxBrowserThumbnailResult,
 } from "@muse/shared";
+import {
+  captureAccessibilitySnapshot,
+  maskSensitiveValues,
+} from "./a11y.js";
 
 export class SandboxBrowserError extends Error {
   readonly code: string;
@@ -148,6 +153,18 @@ export function defaultBrowserOptions(
 function clampTimeout(requested: number | undefined, fallback: number): number {
   const value = requested ?? fallback;
   return Math.min(60_000, Math.max(1_000, Math.floor(value)));
+}
+
+export function normalizeBrowserRef(raw: string): string {
+  try {
+    return normalizeSharedBrowserRef(raw);
+  } catch {
+    throw new SandboxBrowserError(
+      "BROWSER_REF_INVALID",
+      `Invalid browser element ref: ${raw}`,
+      400,
+    );
+  }
 }
 
 function sanitizeScreenshotPath(input: string | undefined, runId: string): string {
@@ -386,7 +403,7 @@ export class SandboxBrowser {
     return page;
   }
 
-  private async snapshot(
+  private async captureSnapshot(
     runId: string,
     page: Page,
     status: number | null = null,
@@ -397,14 +414,17 @@ export class SandboxBrowser {
     } catch {
       title = "";
     }
+    const maxChars = this.options.maxTextChars ?? 20_000;
+    const { snapshot: accessibility, sensitiveValues } =
+      await captureAccessibilitySnapshot(page, { maxChars });
     let text = "";
     try {
       text = (await page.locator("body").innerText({ timeout: 2_000 })).trim();
     } catch {
       text = "";
     }
+    text = maskSensitiveValues(text, sensitiveValues);
     this.lastTitles.set(runId, title);
-    const maxChars = this.options.maxTextChars ?? 20_000;
     if (text.length > maxChars) {
       text = `${text.slice(0, maxChars)}\n…[page text truncated]`;
     }
@@ -414,7 +434,37 @@ export class SandboxBrowser {
       title,
       text,
       status,
+      accessibility,
     };
+  }
+
+  private resolveTarget(
+    page: Page,
+    input: { selector?: string; ref?: string },
+  ) {
+    if (typeof input.ref === "string" && input.ref.trim().length > 0) {
+      return page.locator(`aria-ref=${normalizeBrowserRef(input.ref)}`);
+    }
+    if (typeof input.selector === "string" && input.selector.trim().length > 0) {
+      return page.locator(input.selector).first();
+    }
+    throw new SandboxBrowserError(
+      "INVALID_TARGET",
+      "Either selector or ref is required",
+      400,
+    );
+  }
+
+  async snapshot(
+    input: string | { runId: string },
+  ): Promise<SandboxBrowserSnapshotResult> {
+    const runId = typeof input === "string" ? input : input.runId;
+    this.assertAgentAccess();
+    return this.runActivity(async () => {
+      this.assertAgentAccess();
+      const page = await this.ensurePage(runId);
+      return this.captureSnapshot(runId, page);
+    });
   }
 
   async navigate(input: {
@@ -431,22 +481,18 @@ export class SandboxBrowser {
         waitUntil: input.waitUntil ?? "domcontentloaded",
         timeout: this.timeoutMs(input.timeoutMs),
       });
-      return this.snapshot(input.runId, page, response?.status() ?? null);
+      return this.captureSnapshot(input.runId, page, response?.status() ?? null);
     });
   }
 
   async read(runId: string): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(runId);
-      return this.snapshot(runId, page);
-    });
+    return this.snapshot(runId);
   }
 
   async click(input: {
     runId: string;
-    selector: string;
+    selector?: string;
+    ref?: string;
     timeoutMs?: number;
   }): Promise<SandboxBrowserSnapshotResult> {
     this.assertAgentAccess();
@@ -454,19 +500,21 @@ export class SandboxBrowser {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
-      await page.click(input.selector, { timeout });
+      const target = this.resolveTarget(page, input);
+      await target.click({ timeout });
       await page
         .waitForLoadState("domcontentloaded", {
           timeout: Math.min(timeout, 5_000),
         })
         .catch(() => undefined);
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
   async fill(input: {
     runId: string;
-    selector: string;
+    selector?: string;
+    ref?: string;
     value: string;
     submit?: boolean;
     timeoutMs?: number;
@@ -476,16 +524,17 @@ export class SandboxBrowser {
       this.assertAgentAccess();
       const page = await this.ensurePage(input.runId);
       const timeout = this.timeoutMs(input.timeoutMs);
-      await page.fill(input.selector, input.value, { timeout });
+      const target = this.resolveTarget(page, input);
+      await target.fill(input.value, { timeout });
       if (input.submit) {
-        await page.press(input.selector, "Enter", { timeout });
+        await target.press("Enter", { timeout });
         await page
           .waitForLoadState("domcontentloaded", {
             timeout: Math.min(timeout, 5_000),
           })
           .catch(() => undefined);
       }
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
@@ -513,7 +562,7 @@ export class SandboxBrowser {
       await mkdir(path.dirname(absolute), { recursive: true });
       await page.screenshot({ path: absolute, fullPage: false });
       const info = await stat(absolute);
-      const snapshot = await this.snapshot(input.runId, page);
+      const snapshot = await this.captureSnapshot(input.runId, page);
       return {
         path: relative,
         mimeType: "image/png",
@@ -542,7 +591,7 @@ export class SandboxBrowser {
         await page.mouse.move(400, 400);
         await page.mouse.wheel(input.deltaX ?? 0, input.deltaY ?? 600);
       }
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
@@ -558,7 +607,7 @@ export class SandboxBrowser {
         waitUntil: "domcontentloaded",
         timeout: this.timeoutMs(input.timeoutMs),
       });
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
@@ -585,7 +634,7 @@ export class SandboxBrowser {
           action: input.action,
           activeRunId: target,
           tabs: this.buildState().tabs,
-          snapshot: await this.snapshot(target, page),
+          snapshot: await this.captureSnapshot(target, page),
         };
       }
       if (input.action === "close") {
@@ -605,14 +654,14 @@ export class SandboxBrowser {
           tabs: this.buildState().tabs,
           snapshot:
             active && this.lastActiveRunId
-              ? await this.snapshot(this.lastActiveRunId, active)
+              ? await this.captureSnapshot(this.lastActiveRunId, active)
               : null,
         };
       }
       const page = this.pages.get(input.runId);
       const snapshot =
         page && !page.isClosed()
-          ? await this.snapshot(input.runId, page)
+          ? await this.captureSnapshot(input.runId, page)
           : null;
       return {
         action: "list",
@@ -639,7 +688,7 @@ export class SandboxBrowser {
       } else if (input.ms && input.ms > 0) {
         await page.waitForTimeout(Math.min(input.ms, timeout));
       }
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
@@ -670,7 +719,7 @@ export class SandboxBrowser {
           timeout: Math.min(timeout, 5_000),
         })
         .catch(() => undefined);
-      return this.snapshot(input.runId, page);
+      return this.captureSnapshot(input.runId, page);
     });
   }
 
@@ -807,7 +856,7 @@ export class SandboxBrowser {
       }
       const page = this.activePage();
       const runId = this.lastActiveRunId ?? "takeover";
-      const snapshot = page ? await this.snapshot(runId, page) : null;
+      const snapshot = page ? await this.captureSnapshot(runId, page) : null;
       this.takeoverLocked = false;
       return {
         locked: false,

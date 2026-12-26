@@ -23,7 +23,13 @@ export function toolStatusPhrase(toolName: string): string {
   }
   if (name === "browser_navigate") return "正在打开网页…";
   if (name === "browser_screenshot") return "正在截取页面…";
-  if (name === "browser_read" || name === "browser_tabs") return "正在读取页面…";
+  if (
+    name === "browser_read" ||
+    name === "browser_snapshot" ||
+    name === "browser_tabs"
+  ) {
+    return "正在读取页面…";
+  }
   if (name.startsWith("browser_")) return "正在操作浏览器…";
   if (name.startsWith("gmail_")) return "正在处理邮件…";
   if (name.startsWith("calendar_")) return "正在安排日程…";

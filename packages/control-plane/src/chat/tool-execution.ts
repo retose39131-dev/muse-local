@@ -4,6 +4,10 @@ import { ToolExecutionError, type AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import { messages, threads } from "../db/schema.js";
 import type { RealtimeHub } from "../realtime/hub.js";
+import {
+  classifyTaintSource,
+  type RunTaintService,
+} from "../sentinel/taint.js";
 import { serializePresentedOptions } from "./presentation.js";
 import {
   clampStoredOutput,
@@ -28,6 +32,7 @@ export interface ToolExecutionServiceOptions {
   clock: () => Date;
   tools: AgentToolRegistry;
   realtime: RealtimeHub;
+  taint?: RunTaintService;
   getRunRow: (runId: string) => RunRow | undefined;
   serializeMessage: (row: MessageRow) => ChatMessageDto;
   executeSubagent: (input: {
@@ -50,6 +55,7 @@ export class ToolExecutionService {
   private readonly clock: () => Date;
   private readonly tools: AgentToolRegistry;
   private readonly realtime: RealtimeHub;
+  private readonly taint?: RunTaintService;
   private readonly getRunRow: (runId: string) => RunRow | undefined;
   private readonly serializeMessage: (row: MessageRow) => ChatMessageDto;
   private readonly executeSubagentCallback: ToolExecutionServiceOptions["executeSubagent"];
@@ -62,6 +68,7 @@ export class ToolExecutionService {
     this.clock = options.clock;
     this.tools = options.tools;
     this.realtime = options.realtime;
+    this.taint = options.taint;
     this.getRunRow = options.getRunRow;
     this.serializeMessage = options.serializeMessage;
     this.executeSubagentCallback = options.executeSubagent;
@@ -251,6 +258,14 @@ export class ToolExecutionService {
                 }),
             }),
       });
+      if (this.taint) {
+        try {
+          const source = classifyTaintSource(tool.buildAction(input.params));
+          if (source) this.taint.mark(input.runId, source);
+        } catch {
+          // Taint classification must never break a completed tool result.
+        }
+      }
       return {
         ok: true,
         output: serializeToolResult(result),

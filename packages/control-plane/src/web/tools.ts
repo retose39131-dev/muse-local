@@ -272,7 +272,9 @@ export function createWebAgentTools(options: {
               },
               access: "read",
             };
-            const decision = options.sentinel.evaluate(redirectAction);
+            const decision = options.sentinel.evaluate(redirectAction, {
+              runId: context.runId,
+            });
             options.sentinel.audit.append(redirectAction, decision, {
               threadId: context.threadId,
               runId: context.runId,
