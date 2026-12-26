@@ -1,0 +1,65 @@
+{
+  "$schema_note": "File-line Ratchet limits (software-factory/EXAMPLE-TASKS.md + codebase-design). maxLines must never increase; tighten after each refactoring ticket.",
+  "skills": [
+    ".agents/skills/software-factory/EXAMPLE-TASKS.md",
+    ".agents/skills/codebase-design/SKILL.md",
+    ".agents/skills/principle-encode-lessons-in-structure/SKILL.md"
+  ],
+  "limits": {
+    "packages/control-plane/src/chat/orchestrator.ts": {
+      "maxLines": 5556,
+      "targetLines": 3500,
+      "ownerTicket": "02"
+    },
+    "packages/control-plane/src/app.ts": {
+      "maxLines": 3361,
+      "targetLines": 800,
+      "ownerTicket": "02"
+    },
+    "packages/web/src/components/views/main-chat-view.tsx": {
+      "maxLines": 1417,
+      "targetLines": 650,
+      "ownerTicket": "04"
+    },
+    "packages/web/src/components/shell.tsx": {
+      "maxLines": 1120,
+      "targetLines": 650,
+      "ownerTicket": "04"
+    },
+    "packages/web/src/lib/api.ts": {
+      "maxLines": 1108,
+      "targetLines": 700,
+      "ownerTicket": "04"
+    },
+    "packages/web/src/components/ui/markdown-content.tsx": {
+      "maxLines": 1007,
+      "targetLines": 650,
+      "ownerTicket": "05"
+    },
+    "packages/web/src/components/views/settings-view.tsx": {
+      "maxLines": 886,
+      "targetLines": 550,
+      "ownerTicket": "04"
+    },
+    "packages/web/src/components/approval-card.tsx": {
+      "maxLines": 857,
+      "targetLines": 550,
+      "ownerTicket": "05"
+    },
+    "packages/web/src/components/assistant-drawer.tsx": {
+      "maxLines": 838,
+      "targetLines": 550,
+      "ownerTicket": "05"
+    },
+    "packages/web/src/components/task-detail-modal.tsx": {
+      "maxLines": 789,
+      "targetLines": 550,
+      "ownerTicket": "05"
+    }
+  },
+  "rawHexAllowlist": {
+    "packages/web/src/styles.css": 999,
+    "packages/web/src/lib/theme.ts": 999,
+    "packages/web/src/components/common/quick-option-list.tsx": 1
+  }
+}

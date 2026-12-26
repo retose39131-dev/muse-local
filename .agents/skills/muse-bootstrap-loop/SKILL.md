@@ -1,0 +1,40 @@
+---
+name: muse-bootstrap-loop
+description: Self-bootstrapping autonomous development loop for Muse Local combining Matt Pocock skills, Poteto mode playbooks, shadcn rules, and remote pi (deepseek-v4.1-flash, max) scheduling via Rex.
+---
+
+# Muse Bootstrap Loop
+
+Drives **Muse Local** continuously toward real Meta Muse parity across **Architecture**, **Functionality**, and **UI**, while keeping every artifact, decision, and commit traceable back to repository skills.
+
+## Core Lineage (Skill Traceability)
+
+- **Workflow & Autonomy**: `.agents/skills/figure-it-out/SKILL.md`, `.agents/skills/software-factory/SKILL.md`, `.agents/skills/implement-spec/SKILL.md`, `.agents/skills/poteto-mode/playbooks/autonomous-run.md`
+- **Specs & Vertical Slices**: `.agents/skills/to-spec/SKILL.md`, `.agents/skills/to-tickets/SKILL.md`, `.agents/skills/domain-modeling/SKILL.md`
+- **Architecture & Deep Modules**: `.agents/skills/improve-codebase-architecture/SKILL.md`, `.agents/skills/codebase-design/SKILL.md`, `.agents/skills/principle-redesign-from-first-principles/SKILL.md`, `.agents/skills/principle-minimize-reader-load/SKILL.md`
+- **Implementation Discipline**: `.agents/skills/poteto-tdd/SKILL.md`, `.agents/skills/shadcn/SKILL.md`, `.agents/skills/poteto-mode/worker.md`
+- **Three Brakes & Self-Bootstrap**: `.agents/skills/code-review/SKILL.md`, `.agents/skills/verify-muse/SKILL.md`, `.agents/skills/show-me-your-work/SKILL.md`, `.agents/skills/retro/SKILL.md`, `.agents/skills/principle-encode-lessons-in-structure/SKILL.md`
+
+## Loop State Machine (Per Frontier Ticket)
+
+1. **Frontier Selection**: Scan `.scratch/<feature>/issues/*.md`, pick the lowest-numbered unresolved ticket whose `Blocked by` edges are all `resolved`.
+2. **Isolated Worktree**: Create/reset an isolated git worktree (`../muse-bootstrap-wt-<feature>/tNN`) on branch `v5/tNN` (`principle-separate-before-serializing-shared-state`).
+3. **Implementer Run**: Dispatch fresh `pi --model opencode-go/deepseek-v4.1-flash --thinking max --no-session --approve -p ...` with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
+4. **Brake 1 (Deterministic Gates)**: Independently execute `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm run check:guardrails && pnpm run check:traceability`. Never trust worker self-reports (`principle-prove-it-works`).
+5. **Brake 2 (Cold Dual-Axis Code Review)**: Dispatch a separate cold-start `pi` following `.agents/skills/code-review/SKILL.md` (`## Standards` + `## Spec`). Fail triggers fresh rework (capped at `--max-retries 3`, else escalate to `ready-for-human`).
+6. **Serial Integration & Audit Trail**: Single writer merges into integration branch, marks ticket `resolved`, appends a skill-cited row to `.scratch/<feature>/decisions.tsv` via `scripts/loop/log-decision.sh`, and cleans up the worktree.
+7. **Brake 3 & Retro Bootstrap**: Run local `pnpm test:browser` + `pnpm run verify:muse`, then run Ticket #06 Retro to tighten `scripts/loop/ratchet-limits.json` and update `verify-muse` so the next wave starts strictly stronger.
+
+## Running on Remote Host via Rex
+
+```bash
+# Dry-run frontier inspection
+bash scripts/loop/bootstrap-loop.sh --feature muse-bootstrap-v5 --dry-run
+
+# Run next N frontier tickets with deepseek-v4.1-flash max
+bash scripts/loop/bootstrap-loop.sh \
+  --feature muse-bootstrap-v5 \
+  --model opencode-go/deepseek-v4.1-flash \
+  --thinking max \
+  --max-tickets 1
+```

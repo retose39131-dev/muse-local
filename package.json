@@ -13,7 +13,10 @@
     "test:browser": "pnpm --filter @muse/web run test:browser",
     "dev": "pnpm --parallel --filter @muse/control-plane --filter @muse/web run dev",
     "db:generate": "pnpm --filter @muse/control-plane run db:generate",
-    "test:e2e": "pnpm build && tsx scripts/e2e/web-smoke.ts"
+    "test:e2e": "pnpm build && tsx scripts/e2e/web-smoke.ts",
+    "check:guardrails": "node scripts/loop/check-guardrails.mjs",
+    "check:traceability": "node scripts/loop/verify-traceability.mjs",
+    "verify:muse": "node scripts/verify-muse.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",
