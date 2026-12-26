@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { MessageCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Checkbox } from "../ui/checkbox";
 
@@ -13,6 +14,8 @@ export interface GoalTrackingRowProps {
   toggleLabel: string;
   busy?: boolean;
   actions?: ReactNode;
+  onDiscuss?: () => void;
+  discussLabel?: string;
   onToggle: () => void;
   onOpen?: () => void;
 }
@@ -28,6 +31,8 @@ export function GoalTrackingRow({
   toggleLabel,
   busy = false,
   actions,
+  onDiscuss,
+  discussLabel = "Discuss",
   onToggle,
   onOpen,
 }: GoalTrackingRowProps) {
@@ -71,6 +76,17 @@ export function GoalTrackingRow({
           </span>
         ) : null}
       </button>
+      {onDiscuss ? (
+        <button
+          type="button"
+          data-testid="goal-discuss"
+          onClick={onDiscuss}
+          className="mt-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-footnote-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
+        >
+          <MessageCircle className="size-4" strokeWidth={1.7} aria-hidden />
+          {discussLabel}
+        </button>
+      ) : null}
       {actions ? (
         <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity duration-150 group-hover:opacity-100">
           {actions}

@@ -62,7 +62,10 @@ export function QuickOptionList({
               ) : null}
             </span>
             {selected ? (
-              <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-text-primary text-fill-primary">
+              <span
+                data-testid="quick-option-check"
+                className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-text-primary text-fill-primary"
+              >
                 <Check className="size-3" aria-hidden strokeWidth={2.6} />
               </span>
             ) : null}

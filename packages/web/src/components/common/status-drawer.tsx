@@ -46,6 +46,11 @@ export function StatusDrawer({
   overlay = false,
   children,
 }: StatusDrawerProps) {
+  const tabCount = tabs?.length ?? 0;
+  const activeIndex = Math.max(
+    0,
+    tabs?.findIndex((tab) => tab.id === activeTab) ?? 0,
+  );
   return (
     <aside
       data-testid={testId}
@@ -96,8 +101,19 @@ export function StatusDrawer({
           >
             <TabsPrimitive.List
               aria-label={ariaLabel}
-              className="flex h-9 items-center rounded-full bg-fill-secondary p-1"
+              className="relative flex h-9 items-center rounded-full bg-fill-secondary p-1"
             >
+              {tabCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  data-testid="status-drawer-tab-indicator"
+                  className="pointer-events-none absolute left-1 top-1 h-7 rounded-16 bg-fill-primary shadow-elevation-1 transition-transform duration-200 ease-out"
+                  style={{
+                    width: `calc((100% - 8px) / ${tabCount})`,
+                    transform: `translateX(${activeIndex * 100}%)`,
+                  }}
+                />
+              ) : null}
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const active = tab.id === activeTab;
@@ -111,9 +127,9 @@ export function StatusDrawer({
                       if (!active) onTabChange?.(tab.id);
                     }}
                     className={cn(
-                      "relative inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
+                      "relative z-10 inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
                       active
-                        ? "bg-fill-primary text-text-primary shadow-elevation-1"
+                        ? "text-text-primary"
                         : "text-text-secondary hover:text-text-primary",
                     )}
                   >

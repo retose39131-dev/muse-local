@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ChatMessageDto,
   FeedPostDto,
@@ -7,6 +7,7 @@ import type {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { tr } from "../lib/i18n";
+import { useDockedDiscussion } from "./use-docked-discussion";
 import { useRealtimeEvents } from "./use-realtime-events";
 
 const DEFAULT_PROMPT_KEY =
@@ -37,8 +38,30 @@ export function useFeed() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [why, setWhy] = useState<FeedWhyState | null>(null);
-  const [discuss, setDiscuss] = useState<FeedDiscussState | null>(null);
-  const discussThreadRef = useRef<string | null>(null);
+  const [discussPost, setDiscussPost] = useState<FeedPostDto | null>(null);
+  const {
+    target: discussTarget,
+    threadId: discussThreadId,
+    messages: discussMessages,
+    loading: discussLoading,
+    sending: discussSending,
+    error: discussError,
+    open: openDiscussion,
+    close: closeDiscussion,
+    send: sendDiscussion,
+  } = useDockedDiscussion({
+    onThreadLinked: async (target, threadId) => {
+      const updated = await api.updateFeedPost(target.key, { threadId });
+      setPosts((current) =>
+        current.map((item) =>
+          item.id === updated.post.id ? updated.post : item,
+        ),
+      );
+      setDiscussPost((current) =>
+        current && current.id === updated.post.id ? updated.post : current,
+      );
+    },
+  });
 
   const loadPosts = useCallback(async () => {
     try {
@@ -70,70 +93,21 @@ export function useFeed() {
     void load();
   }, [load]);
 
-  const reloadDiscussThread = useCallback(async (threadId: string) => {
-    try {
-      const state = await api.threadState(threadId);
-      if (discussThreadRef.current !== threadId) return;
-      setDiscuss((current) =>
-        current
-          ? { ...current, messages: state.messages, loading: false, error: null }
-          : current,
-      );
-    } catch (caught) {
-      if (discussThreadRef.current !== threadId) return;
-      setDiscuss((current) =>
-        current ? { ...current, loading: false, error: errorMessage(caught) } : current,
-      );
-    }
-  }, []);
-
   useRealtimeEvents(
-    [
-      "feed.created",
-      "feed.updated",
-      "feed.deleted",
-      "thread.message.created",
-      "thread.message.delta",
-      "thread.message.updated",
-    ],
+    ["feed.created", "feed.updated", "feed.deleted"],
     (event) => {
-      if (event.type.startsWith("feed.")) {
-        if (
-          event.type === "feed.deleted" &&
-          discuss &&
-          event.postId === discuss.post.id
-        ) {
-          discussThreadRef.current = null;
-          setDiscuss(null);
+      if (event.type === "feed.deleted") {
+        const deletedPostId =
+          typeof event.postId === "string" ? event.postId : null;
+        if (deletedPostId && discussPost?.id === deletedPostId) {
+          setDiscussPost(null);
+          closeDiscussion();
         }
-        if (event.type === "feed.deleted" && why?.post.id === event.postId) {
+        if (deletedPostId && why?.post.id === deletedPostId) {
           setWhy(null);
         }
-        void loadPosts();
-        return;
       }
-      const threadId =
-        typeof event.threadId === "string" ? event.threadId : null;
-      if (!threadId || discussThreadRef.current !== threadId) return;
-      if (event.type === "thread.message.delta") {
-        const messageId = typeof event.messageId === "number" ? event.messageId : null;
-        const delta = typeof event.delta === "string" ? event.delta : "";
-        if (messageId === null || !delta) return;
-        setDiscuss((current) =>
-          current
-            ? {
-                ...current,
-                messages: current.messages.map((message) =>
-                  message.id === messageId
-                    ? { ...message, content: message.content + delta }
-                    : message,
-                ),
-              }
-            : current,
-        );
-        return;
-      }
-      void reloadDiscussThread(threadId);
+      void loadPosts();
     },
   );
 
@@ -164,26 +138,32 @@ export function useFeed() {
       setPosts((current) =>
         current.map((item) => (item.id === post.id ? result.post : item)),
       );
+      setDiscussPost((current) =>
+        current && current.id === post.id ? result.post : current,
+      );
       setError(null);
     } catch (caught) {
       setError(errorMessage(caught));
     }
   }, []);
 
-  const deletePost = useCallback(async (post: FeedPostDto) => {
-    try {
-      await api.deleteFeedPost(post.id);
-      setPosts((current) => current.filter((item) => item.id !== post.id));
-      if (discussThreadRef.current !== null && discuss?.post.id === post.id) {
-        discussThreadRef.current = null;
-        setDiscuss(null);
+  const deletePost = useCallback(
+    async (post: FeedPostDto) => {
+      try {
+        await api.deleteFeedPost(post.id);
+        setPosts((current) => current.filter((item) => item.id !== post.id));
+        if (discussPost?.id === post.id) {
+          setDiscussPost(null);
+          closeDiscussion();
+        }
+        setWhy((current) => (current?.post.id === post.id ? null : current));
+        setError(null);
+      } catch (caught) {
+        setError(errorMessage(caught));
       }
-      setWhy((current) => (current?.post.id === post.id ? null : current));
-      setError(null);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }, [discuss]);
+    },
+    [closeDiscussion, discussPost?.id],
+  );
 
   const openWhy = useCallback(async (post: FeedPostDto) => {
     setWhy({ post, provenance: null, loading: true, error: null });
@@ -215,105 +195,43 @@ export function useFeed() {
 
   const closeWhy = useCallback(() => setWhy(null), []);
 
-  const openDiscuss = useCallback(async (post: FeedPostDto) => {
-    discussThreadRef.current = post.threadId;
-    setDiscuss({
-      post,
-      threadId: post.threadId,
-      messages: [],
-      loading: true,
-      sending: false,
-      error: null,
-    });
-    try {
-      let threadId = post.threadId;
-      let messages: ChatMessageDto[] = [];
-      if (threadId) {
-        try {
-          const state = await api.threadState(threadId);
-          messages = state.messages;
-        } catch {
-          threadId = null;
-          messages = [];
-        }
-      }
-      if (!threadId) {
-        const title = tr("Discuss: {title}", { title: post.title }).slice(0, 120);
-        const created = await api.createThread(title);
-        threadId = created.thread.id;
-        const updated = await api.updateFeedPost(post.id, { threadId });
-        setPosts((current) =>
-          current.map((item) =>
-            item.id === updated.post.id ? updated.post : item,
-          ),
-        );
-      }
-      discussThreadRef.current = threadId;
-      setDiscuss((current) =>
-        current && current.post.id === post.id
-          ? {
-              ...current,
-              post: current.post.threadId === threadId
-                ? current.post
-                : { ...current.post, threadId },
-              threadId,
-              messages,
-              loading: false,
-              error: null,
-            }
-          : current,
-      );
-    } catch (caught) {
-      setDiscuss((current) =>
-        current && current.post.id === post.id
-          ? { ...current, loading: false, error: errorMessage(caught) }
-          : current,
-      );
-    }
-  }, []);
+  const openDiscuss = useCallback(
+    async (post: FeedPostDto) => {
+      setDiscussPost(post);
+      await openDiscussion({
+        key: post.id,
+        title: post.title,
+        summary: post.summary ?? post.content ?? "",
+        threadId: post.threadId,
+      });
+    },
+    [openDiscussion],
+  );
 
   const closeDiscuss = useCallback(() => {
-    discussThreadRef.current = null;
-    setDiscuss(null);
-  }, []);
+    setDiscussPost(null);
+    closeDiscussion();
+  }, [closeDiscussion]);
 
-  const sendDiscuss = useCallback(async (content: string) => {
-    const text = content.trim();
-    if (!text) return;
-    const currentThread = discussThreadRef.current;
-    setDiscuss((current) =>
-      current ? { ...current, sending: true, error: null } : current,
-    );
-    if (!currentThread) {
-      setDiscuss((current) =>
-        current ? { ...current, sending: false, error: tr("Discussion is not ready yet") } : current,
-      );
-      return;
-    }
-    try {
-      const sent = await api.sendThreadMessage(currentThread, text);
-      setDiscuss((current) =>
-        current
-          ? {
-              ...current,
-              sending: false,
-              messages: current.messages.some(
-                (message) => message.id === sent.message.id,
-              )
-                ? current.messages
-                : [...current.messages, sent.message],
-              error: null,
-            }
-          : current,
-      );
-    } catch (caught) {
-      setDiscuss((current) =>
-        current
-          ? { ...current, sending: false, error: errorMessage(caught) }
-          : current,
-      );
-    }
-  }, []);
+  const discuss = useMemo<FeedDiscussState | null>(() => {
+    if (!discussTarget || !discussPost) return null;
+    return {
+      post: discussPost,
+      threadId: discussThreadId,
+      messages: discussMessages,
+      loading: discussLoading,
+      sending: discussSending,
+      error: discussError,
+    };
+  }, [
+    discussTarget,
+    discussPost,
+    discussThreadId,
+    discussMessages,
+    discussLoading,
+    discussSending,
+    discussError,
+  ]);
 
   return {
     prompt,
@@ -336,6 +254,6 @@ export function useFeed() {
     discuss,
     openDiscuss,
     closeDiscuss,
-    sendDiscuss,
+    sendDiscuss: sendDiscussion,
   };
 }

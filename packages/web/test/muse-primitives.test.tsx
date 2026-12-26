@@ -161,7 +161,7 @@ describe("Muse composite components", () => {
     const bubble = screen.getByText("不用了");
     expect(bubble.className).toContain("bg-chat-user-bubble");
     expect(bubble.className).toContain("text-chat-user-text");
-    expect(bubble.className).toContain("rounded-[22px]");
+    expect(bubble.className).toContain("muse-chat-bubble");
   });
 
   it("renders quick options dashed when unselected and solid with check when selected", () => {
