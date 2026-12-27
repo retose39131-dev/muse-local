@@ -1,6 +1,6 @@
 # Ticket #05: Fail-Closed Proxy Default & Real Control-Plane SentinelProxy + Gmail Full-Body Live Verification
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/writing-for-agents/SKILL.md
 
@@ -34,9 +34,12 @@ The v7 independent Spec audit highlighted two high-value fidelity & hardening up
 
 ## Acceptance Criteria
 
-- [ ] `resolveProxyRunId()` fails closed (`null`) by default when no valid per-Run proxy token and no `resolveActiveRunId` are supplied; `x-muse-run-id` is never trusted by default, verified by unit tests and guardrails.
-- [ ] `scripts/verify-muse.mjs` no longer creates a standalone second `SentinelProxy`; `feature.per_run_proxy_taint_isolation` executes real concurrent `sandbox_run_command` egress for tainted Run A and clean Run B through the **running Control Plane's own `SentinelProxy`**, verifying per-Run audit attribution, approval blocking/resumption, header stripping, and zero token leaks.
-- [ ] `feature.drawer_email_detail_view` verifies full sanitized body rendering (`email-detail-body`), redaction notice (`email-detail-redacted-notice`), Back, Discuss, and Draft Reply end-to-end with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `pnpm build && pnpm run verify:muse` passes all **25/25** live checks with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `.agents/skills/verify-muse/` docs stay accurate and pass `[docs-current-state]`.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `resolveProxyRunId()` fails closed (`null`) by default when no valid per-Run proxy token and no `resolveActiveRunId` are supplied; `x-muse-run-id` is never trusted by default, verified by unit tests and guardrails.
+- [x] `scripts/verify-muse.mjs` no longer creates a standalone second `SentinelProxy`; `feature.per_run_proxy_taint_isolation` executes real concurrent `sandbox_run_command` egress for tainted Run A and clean Run B through the **running Control Plane's own `SentinelProxy`**, verifying per-Run audit attribution, approval blocking/resumption, header stripping, and zero token leaks.
+- [x] `feature.drawer_email_detail_view` verifies full sanitized body rendering (`email-detail-body`), redaction notice (`email-detail-redacted-notice`), Back, Discuss, and Draft Reply end-to-end with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `pnpm build && pnpm run verify:muse` passes all **25/25** live checks with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `.agents/skills/verify-muse/` docs stay accurate and pass `[docs-current-state]`.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T11:09:58.515Z] Integrated at 5cffe3c via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
