@@ -229,6 +229,14 @@ if (existsSync(decisionsPath)) {
   }
 }
 
+// 2b. Validate optional retro report skill traceability.
+const retroPath = path.join(featureDir, "retro.md");
+if (existsSync(retroPath)) {
+  const retroText = readFileSync(retroPath, "utf8");
+  const retroSkillRefs = retroText.match(SKILL_PATH_RE) ?? [];
+  validateSkillPaths(retroSkillRefs, `.scratch/${args.feature}/retro.md`);
+}
+
 // 3. Validate non-merge commits since base ref carry valid Skills: trailer.
 function resolveBaseRef(explicitBase) {
   if (explicitBase) return explicitBase;
