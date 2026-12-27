@@ -122,7 +122,7 @@
       "ownerTicket": "08"
     },
     "packages/sandbox/src/workspace.ts": {
-      "maxLines": 1106,
+      "maxLines": 491,
       "targetLines": 550,
       "ownerTicket": "08"
     },
@@ -137,17 +137,17 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sandbox/client.ts": {
-      "maxLines": 929,
+      "maxLines": 346,
       "targetLines": 460,
       "ownerTicket": "08"
     },
     "packages/sandbox/src/browser.ts": {
-      "maxLines": 894,
+      "maxLines": 450,
       "targetLines": 450,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sentinel/policy.ts": {
-      "maxLines": 891,
+      "maxLines": 265,
       "targetLines": 450,
       "ownerTicket": "08"
     },
