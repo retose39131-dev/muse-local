@@ -11,7 +11,7 @@ import { ContextCompactor } from "../src/chat/context-compactor.js";
 import { ActivitySummarizer } from "../src/chat/activity-summarizer.js";
 import {
   SubagentExecutor,
-  type SubagentExecutorHost,
+  type SubagentRunRuntime,
 } from "../src/chat/subagent-executor.js";
 import { toMessageDto } from "../src/chat/run-model.js";
 import { RunStepLedger } from "../src/chat/run-step-ledger.js";
@@ -164,82 +164,47 @@ function insertRun(
     .run();
 }
 
-function createTestSubagentHost(
-  fixture: Fixture,
-  overrides: Partial<SubagentExecutorHost> = {},
-): {
-  host: SubagentExecutorHost;
+function createTestSubagentCollaborators(fixture: Fixture): {
+  runSteps: RunStepLedger;
+  takeover: { waitForRunResume: () => Promise<void> };
+  runtime: SubagentRunRuntime;
   phrases: string[];
   runUpdates: string[];
-  toolCallBatches: Array<Parameters<SubagentExecutorHost["handleToolCalls"]>[0]>;
+  toolCallBatches: Array<Parameters<SubagentRunRuntime["handleToolCalls"]>[0]>;
 } {
-  let stepIndex = 0;
   const phrases: string[] = [];
   const runUpdates: string[] = [];
   const toolCallBatches: Array<
-    Parameters<SubagentExecutorHost["handleToolCalls"]>[0]
+    Parameters<SubagentRunRuntime["handleToolCalls"]>[0]
   > = [];
-  const host: SubagentExecutorHost = {
-    isClosed: () => false,
+  const runStepsLedger = new RunStepLedger({
+    db: fixture.handle.db,
+    realtime: fixture.realtime,
     getRunRow: (runId) =>
       fixture.handle.db.select().from(runs).where(eq(runs.id, runId)).get(),
-    waitForRunResume: async () => undefined,
+  });
+  const runtime: SubagentRunRuntime = {
+    isClosed: () => false,
     updateRunStatusPhrase: (_runId, phrase) => {
       phrases.push(phrase);
     },
     emitRunUpdated: (runId) => {
       runUpdates.push(runId);
     },
-    peekNextStepIndex: () => stepIndex,
-    insertRunStep: (input) => {
-      const row = fixture.handle.db
-        .insert(runSteps)
-        .values({
-          runId: input.runId,
-          stepIndex: stepIndex++,
-          kind: input.kind,
-          status: input.status,
-          provider: input.provider,
-          model: input.model,
-          toolName: input.toolName ?? null,
-          inputTokens: input.inputTokens ?? null,
-          outputTokens: input.outputTokens ?? null,
-          detail: input.detail,
-          output: input.output ?? null,
-          error: input.error ?? null,
-          subagentIndex: input.subagentIndex ?? null,
-          subagentLabel: input.subagentLabel ?? null,
-          iconKind: input.iconKind ?? "model",
-          startedAt: input.startedAt,
-          completedAt: input.completedAt ?? null,
-        })
-        .returning()
-        .get();
-      return row;
-    },
-    updateRunStep: (stepId, patch) => {
-      fixture.handle.db
-        .update(runSteps)
-        .set(patch)
-        .where(eq(runSteps.id, stepId))
-        .run();
-      return (
-        fixture.handle.db
-          .select()
-          .from(runSteps)
-          .where(eq(runSteps.id, stepId))
-          .get() ?? null
-      );
-    },
-    emitRunStep: () => undefined,
     markRunBudgetExceeded: () => undefined,
     handleToolCalls: async (input) => {
       toolCallBatches.push(input);
       return { nextStepIndex: input.nextStepIndex + 1 };
     },
-    ...overrides,
   };
-  return { host, phrases, runUpdates, toolCallBatches };
+  return {
+    runSteps: runStepsLedger,
+    takeover: { waitForRunResume: async () => undefined },
+    runtime,
+    phrases,
+    runUpdates,
+    toolCallBatches,
+  };
 }
 
 async function collectStream(
@@ -652,7 +617,7 @@ describe("Ticket 02 deep modules", () => {
         usage: { inputTokens: 20, outputTokens: 7 },
       }),
     );
-    const testHost = createTestSubagentHost(fixture);
+    const testHost = createTestSubagentCollaborators(fixture);
     const executor = new SubagentExecutor({
       db: fixture.handle.db,
       clock: fixture.clock,
@@ -661,7 +626,9 @@ describe("Ticket 02 deep modules", () => {
       usage: fixture.usage,
       tools: fixture.tools,
       realtime: fixture.realtime,
-      host: testHost.host,
+      runSteps: testHost.runSteps,
+      takeover: testHost.takeover,
+      runtime: testHost.runtime,
     });
 
     const result = await executor.execute({
@@ -742,7 +709,7 @@ describe("Ticket 02 deep modules", () => {
 
   it("SubagentExecutor runs concurrent spawn groups with bounded parallelism and monotonic step order", async () => {
     insertRun(fixture, { id: "run-batch", status: "running" });
-    const testHost = createTestSubagentHost(fixture);
+    const testHost = createTestSubagentCollaborators(fixture);
     const executor = new SubagentExecutor({
       db: fixture.handle.db,
       clock: fixture.clock,
@@ -751,7 +718,9 @@ describe("Ticket 02 deep modules", () => {
       usage: fixture.usage,
       tools: fixture.tools,
       realtime: fixture.realtime,
-      host: testHost.host,
+      runSteps: testHost.runSteps,
+      takeover: testHost.takeover,
+      runtime: testHost.runtime,
     });
     const gates = Array.from({ length: 4 }, () => deferred());
     const started: string[] = [];

@@ -4,10 +4,6 @@ import type {
   SubagentDto,
   SubagentStatus,
 } from "@muse/shared";
-import {
-  PRESENT_OPTIONS_TOOL_NAME,
-  SPAWN_SUBAGENT_TOOL_NAME,
-} from "../agent/control-tools.js";
 import { AgentToolRegistry, ToolExecutionError } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import { runSubagents, runs } from "../db/schema.js";
@@ -22,6 +18,7 @@ import type {
   BudgetExceededKind,
   UsageService,
 } from "../usage/service.js";
+import { streamModelTurn } from "./model-stream.js";
 import {
   deriveModelStatusPhrase,
   deriveSubagentStatusPhrase,
@@ -30,15 +27,14 @@ import {
 import {
   buildModelStepDetail,
   createAbortError,
-  nextWithAbort,
-  normalizeArguments,
   toSubagentDto,
-  type InsertRunStepInput,
   type RunRow,
-  type RunStepRow,
   type SubagentRow,
-  type UpdateRunStepPatch,
 } from "./run-model.js";
+import type { RunStepLedger } from "./run-step-ledger.js";
+import { runConcurrentSubagentBatch } from "./subagent-batch.js";
+import { subagentAllowedToolNames } from "./subagent-policy.js";
+import type { TakeoverController } from "./takeover-controller.js";
 
 export interface SubagentRuntime {
   index: number;
@@ -57,16 +53,10 @@ export interface SubagentExecutionResult {
   outputTokens: number;
 }
 
-export interface SubagentExecutorHost {
+export interface SubagentRunRuntime {
   isClosed(): boolean;
-  getRunRow(runId: string): RunRow | undefined;
-  waitForRunResume(runId: string, signal: AbortSignal): Promise<void>;
   updateRunStatusPhrase(runId: string, phrase: string): void;
   emitRunUpdated(runId: string): void;
-  peekNextStepIndex(runId: string): number;
-  insertRunStep(input: InsertRunStepInput): RunStepRow;
-  updateRunStep(stepId: number, patch: UpdateRunStepPatch): RunStepRow | null;
-  emitRunStep(step: RunStepRow): void;
   markRunBudgetExceeded(
     runId: string,
     message: string,
@@ -90,7 +80,9 @@ export interface SubagentExecutorOptions {
   usage: UsageService;
   tools: AgentToolRegistry;
   realtime: RealtimeHub;
-  host: SubagentExecutorHost;
+  runSteps: RunStepLedger;
+  takeover: Pick<TakeoverController, "waitForRunResume">;
+  runtime: SubagentRunRuntime;
 }
 
 export class SubagentExecutor {
@@ -101,7 +93,9 @@ export class SubagentExecutor {
   private readonly usage: UsageService;
   private readonly tools: AgentToolRegistry;
   private readonly realtime: RealtimeHub;
-  private readonly host: SubagentExecutorHost;
+  private readonly runSteps: RunStepLedger;
+  private readonly takeover: Pick<TakeoverController, "waitForRunResume">;
+  private readonly runtime: SubagentRunRuntime;
 
   constructor(options: SubagentExecutorOptions) {
     this.db = options.db;
@@ -111,11 +105,17 @@ export class SubagentExecutor {
     this.usage = options.usage;
     this.tools = options.tools;
     this.realtime = options.realtime;
-    this.host = options.host;
+    this.runSteps = options.runSteps;
+    this.takeover = options.takeover;
+    this.runtime = options.runtime;
   }
 
   private nowMs(): number {
     return this.clock().getTime();
+  }
+
+  private getRunRow(runId: string): RunRow | undefined {
+    return this.db.select().from(runs).where(eq(runs.id, runId)).get();
   }
 
   toDto(row: SubagentRow): SubagentDto {
@@ -123,7 +123,7 @@ export class SubagentExecutor {
   }
 
   private emitSubagent(runId: string, row: SubagentRow): void {
-    const run = this.host.getRunRow(runId);
+    const run = this.getRunRow(runId);
     if (!run) return;
     this.realtime.broadcast({
       type: "run.subagent",
@@ -165,7 +165,7 @@ export class SubagentExecutor {
         .get();
       if (fresh) this.emitSubagent(runId, fresh);
     }
-    this.host.updateRunStatusPhrase(runId, trimmed);
+    this.runtime.updateRunStatusPhrase(runId, trimmed);
   }
 
   private nextSubagentIndex(runId: string): number {
@@ -179,72 +179,6 @@ export class SubagentExecutor {
     return Number(row?.max ?? 0) + 1;
   }
 
-  private subagentAllowedToolNames(): Set<string> {
-    const allowed = new Set<string>();
-    const allowedPrefixes = [
-      "sandbox_",
-      "browser_",
-      "gmail_",
-      "calendar_",
-      "mcp_",
-      "mcporter_",
-    ];
-    const readOnlyOrFocused = new Set<string>([
-      "web_search",
-      "web_fetch",
-      "list_artifacts",
-      "read_artifact",
-      "delete_artifact",
-      "publish_artifact",
-      "create_space",
-      "create_document",
-      "memory_search",
-      "list_system_files",
-      "read_system_file",
-      "list_threads",
-      "list_goals",
-      "list_feed_posts",
-      "list_ideas",
-    ]);
-    const denied = new Set<string>([
-      SPAWN_SUBAGENT_TOOL_NAME,
-      PRESENT_OPTIONS_TOOL_NAME,
-    ]);
-    for (const tool of this.tools.list()) {
-      if (denied.has(tool.name)) continue;
-      if (allowedPrefixes.some((prefix) => tool.name.startsWith(prefix))) {
-        allowed.add(tool.name);
-        continue;
-      }
-      if (readOnlyOrFocused.has(tool.name)) {
-        allowed.add(tool.name);
-        continue;
-      }
-      // Focused custom execution tools are scoped by their Sentinel action
-      // target/access so top-level control-plane mutations stay out.
-      try {
-        const action = tool.buildAction({});
-        if (action.kind === "tool") {
-          if (
-            action.target === "sandbox" ||
-            action.target === "browser" ||
-            action.target === "artifact" ||
-            action.target === "gmail" ||
-            action.target === "calendar"
-          ) {
-            allowed.add(tool.name);
-          }
-        } else if (action.kind === "http" && action.access === "read") {
-          allowed.add(tool.name);
-        }
-      } catch {
-        // Tools that need structured params to describe their action stay
-        // unavailable unless explicitly allow-listed above.
-      }
-    }
-    return allowed;
-  }
-
   async runConcurrentToolBatch(input: {
     runId: string;
     threadId: string;
@@ -252,56 +186,17 @@ export class SubagentExecutor {
     controller: AbortController;
     handleSingle: (call: LlmToolCall) => Promise<void>;
   }): Promise<{ nextStepIndex: number }> {
-    const calls = input.toolCalls;
-    const runOne = async (call: LlmToolCall): Promise<void> => {
-      try {
-        await input.handleSingle(call);
-      } catch {
-        // Each tool call records its own failure step and result message.
-      }
-    };
-    const runIsRunning = (): boolean => {
-      const row = this.host.getRunRow(input.runId);
-      return Boolean(row && row.status === "running");
-    };
-    let index = 0;
-    while (index < calls.length) {
-      if (this.host.isClosed() || input.controller.signal.aborted) break;
-      const call = calls[index]!;
-      if (call.name !== SPAWN_SUBAGENT_TOOL_NAME) {
-        await runOne(call);
-        index += 1;
-        if (!runIsRunning()) break;
-        continue;
-      }
-      const group: LlmToolCall[] = [];
-      while (
-        index < calls.length &&
-        calls[index]!.name === SPAWN_SUBAGENT_TOOL_NAME
-      ) {
-        group.push(calls[index]!);
-        index += 1;
-      }
-      if (group.length === 1) {
-        await runOne(group[0]!);
-        if (!runIsRunning()) break;
-        continue;
-      }
-      const queue = [...group];
-      let cursor = 0;
-      const concurrency = Math.min(3, queue.length);
-      const workers = Array.from({ length: concurrency }, async () => {
-        while (true) {
-          if (this.host.isClosed() || input.controller.signal.aborted) return;
-          const next = cursor++;
-          if (next >= queue.length) return;
-          await runOne(queue[next]!);
-        }
-      });
-      await Promise.allSettled(workers);
-      if (!runIsRunning()) break;
-    }
-    return { nextStepIndex: this.host.peekNextStepIndex(input.runId) };
+    await runConcurrentSubagentBatch({
+      toolCalls: input.toolCalls,
+      controller: input.controller,
+      handleSingle: input.handleSingle,
+      isClosed: () => this.runtime.isClosed(),
+      isRunRunning: () => {
+        const row = this.getRunRow(input.runId);
+        return Boolean(row && row.status === "running");
+      },
+    });
+    return { nextStepIndex: this.runSteps.peekNextStepIndex(input.runId) };
   }
 
   async execute(input: {
@@ -311,7 +206,7 @@ export class SubagentExecutor {
     task: string;
     label?: string;
   }): Promise<SubagentExecutionResult> {
-    const run = this.host.getRunRow(input.runId);
+    const run = this.getRunRow(input.runId);
     const routineId = run?.routineId ?? null;
     const index = this.nextSubagentIndex(input.runId);
     const number = String(index).padStart(2, "0");
@@ -336,9 +231,9 @@ export class SubagentExecutor {
       .returning()
       .get();
     this.emitSubagent(input.runId, subagentRow);
-    this.host.updateRunStatusPhrase(input.runId, startPhrase);
+    this.runtime.updateRunStatusPhrase(input.runId, startPhrase);
 
-    const allowedTools = this.subagentAllowedToolNames();
+    const allowedTools = subagentAllowedToolNames(this.tools);
     const descriptorList = this.tools
       .descriptors()
       .filter((descriptor) => allowedTools.has(descriptor.name));
@@ -357,7 +252,7 @@ export class SubagentExecutor {
       allowedTools,
     };
 
-    let nextStepIndex = this.host.peekNextStepIndex(input.runId);
+    let nextStepIndex = this.runSteps.peekNextStepIndex(input.runId);
     let status: SubagentStatus = "running";
     let summary: string | null = null;
     let errorMessage: string | null = null;
@@ -366,7 +261,7 @@ export class SubagentExecutor {
     let totalOutputTokens = 0;
 
     while (true) {
-      if (this.host.isClosed()) {
+      if (this.runtime.isClosed()) {
         status = "cancelled";
         errorMessage = "Control Plane is shutting down";
         break;
@@ -376,7 +271,7 @@ export class SubagentExecutor {
         errorMessage = "Sub-agent aborted";
         break;
       }
-      let currentRun = this.host.getRunRow(input.runId);
+      let currentRun = this.getRunRow(input.runId);
       if (!currentRun) {
         status = "cancelled";
         errorMessage = "Run was not found";
@@ -384,13 +279,16 @@ export class SubagentExecutor {
       }
       if (currentRun.status === "waiting_takeover") {
         try {
-          await this.host.waitForRunResume(input.runId, input.controller.signal);
+          await this.takeover.waitForRunResume(
+            input.runId,
+            input.controller.signal,
+          );
         } catch {
           status = "cancelled";
           errorMessage = "Sub-agent aborted";
           break;
         }
-        currentRun = this.host.getRunRow(input.runId);
+        currentRun = this.getRunRow(input.runId);
       }
       if (!currentRun || currentRun.status !== "running") {
         status = currentRun?.status === "failed" ? "failed" : "cancelled";
@@ -401,7 +299,7 @@ export class SubagentExecutor {
       const budget = this.usage.evaluateRunBudget(input.runId, this.clock());
       if (budget.exceeded) {
         const message = budget.message ?? "Run budget limit reached";
-        this.host.markRunBudgetExceeded(input.runId, message, budget.kind);
+        this.runtime.markRunBudgetExceeded(input.runId, message, budget.kind);
         status = "failed";
         summary = message;
         errorMessage = message;
@@ -421,10 +319,10 @@ export class SubagentExecutor {
 
       nextStepIndex = Math.max(
         nextStepIndex,
-        this.host.peekNextStepIndex(input.runId),
+        this.runSteps.peekNextStepIndex(input.runId),
       );
       const stepStartedAt = this.nowMs();
-      const stepRow = this.host.insertRunStep({
+      const stepRow = this.runSteps.insert({
         runId: input.runId,
         kind: "model",
         status: "running",
@@ -435,7 +333,7 @@ export class SubagentExecutor {
         subagentLabel: label,
         startedAt: stepStartedAt,
       });
-      this.host.emitRunStep(stepRow);
+      this.runSteps.emit(stepRow);
       this.setStatusPhrase(
         input.runId,
         index,
@@ -449,8 +347,9 @@ export class SubagentExecutor {
       const toolCalls: LlmToolCall[] = [];
       let stepFailedMessage: string | null = null;
       try {
-        const iterator = this.gateway
-          .stream({
+        const turn = await streamModelTurn({
+          gateway: this.gateway,
+          request: {
             role: route.role,
             provider: route.provider,
             model: route.model,
@@ -461,68 +360,21 @@ export class SubagentExecutor {
             messages: [...localMessages],
             tools: descriptorList,
             signal: input.controller.signal,
-          })
-          [Symbol.asyncIterator]();
-        let streamFinished = false;
-        try {
-          while (true) {
-            const result = await nextWithAbort(
-              iterator,
-              input.controller.signal,
-            );
-            if (result.done) {
-              streamFinished = true;
-              break;
-            }
-            const event = result.value;
-            if (input.controller.signal.aborted) {
-              throw createAbortError();
-            }
-            if (event.type === "reasoning-delta") {
-              reasoning += event.text;
-            } else if (event.type === "text-delta") {
-              content += event.text;
-            } else if (event.type === "tool-call") {
-              if ("toolCall" in event) {
-                toolCalls.push({
-                  id: event.toolCall.id,
-                  name: event.toolCall.name,
-                  arguments: normalizeArguments(event.toolCall.arguments),
-                });
-              } else {
-                toolCalls.push({
-                  id: event.toolCallId,
-                  name: event.toolName,
-                  arguments: normalizeArguments(event.input),
-                });
-              }
-            } else if (event.type === "done") {
-              stepInputTokens = event.usage.inputTokens;
-              stepOutputTokens = event.usage.outputTokens;
-            }
-          }
-        } finally {
-          if (!streamFinished) {
-            try {
-              const closing = iterator.return?.();
-              if (closing && typeof closing.catch === "function") {
-                void closing.catch(() => undefined);
-              }
-            } catch {
-              // Ignore iterator cleanup failures after an abort.
-            }
-          }
-        }
-        if (input.controller.signal.aborted) {
-          throw createAbortError();
-        }
+          },
+          signal: input.controller.signal,
+        });
+        content = turn.content;
+        reasoning = turn.reasoning;
+        toolCalls.push(...turn.toolCalls);
+        stepInputTokens = turn.inputTokens;
+        stepOutputTokens = turn.outputTokens;
       } catch (error) {
-        if (this.host.isClosed()) {
+        if (this.runtime.isClosed()) {
           status = "cancelled";
           errorMessage = "Control Plane is shutting down";
           break;
         }
-        const freshRun = this.host.getRunRow(input.runId);
+        const freshRun = this.getRunRow(input.runId);
         const abortLike =
           input.controller.signal.aborted ||
           (error instanceof Error && error.name === "AbortError");
@@ -533,23 +385,23 @@ export class SubagentExecutor {
         ) {
           const stoppedStatus: RunStepStatus =
             freshRun?.status === "paused" ? "paused" : "cancelled";
-          const stopped = this.host.updateRunStep(stepRow.id, {
+          const stopped = this.runSteps.update(stepRow.id, {
             status: stoppedStatus,
             completedAt: this.nowMs(),
           });
-          if (stopped) this.host.emitRunStep(stopped);
+          if (stopped) this.runSteps.emit(stopped);
           status = "cancelled";
           errorMessage = "Sub-agent aborted";
           break;
         }
         stepFailedMessage =
           error instanceof Error ? error.message : String(error);
-        const failed = this.host.updateRunStep(stepRow.id, {
+        const failed = this.runSteps.update(stepRow.id, {
           status: "failed",
           error: stepFailedMessage,
           completedAt: this.nowMs(),
         });
-        if (failed) this.host.emitRunStep(failed);
+        if (failed) this.runSteps.emit(failed);
         status = "failed";
         errorMessage = stepFailedMessage;
         summary = stepFailedMessage;
@@ -557,7 +409,7 @@ export class SubagentExecutor {
       }
 
       const completedAt = this.nowMs();
-      const freshRun = this.host.getRunRow(input.runId);
+      const freshRun = this.getRunRow(input.runId);
       const cumulativeInput = (freshRun?.inputTokens ?? 0) + stepInputTokens;
       const cumulativeOutput = (freshRun?.outputTokens ?? 0) + stepOutputTokens;
       this.usage.record({
@@ -571,14 +423,14 @@ export class SubagentExecutor {
         outputTokens: stepOutputTokens,
         createdAt: completedAt,
       });
-      const completedStep = this.host.updateRunStep(stepRow.id, {
+      const completedStep = this.runSteps.update(stepRow.id, {
         status: "completed",
         detail: buildModelStepDetail(reasoning, content, toolCalls),
         inputTokens: stepInputTokens,
         outputTokens: stepOutputTokens,
         completedAt,
       });
-      if (completedStep) this.host.emitRunStep(completedStep);
+      if (completedStep) this.runSteps.emit(completedStep);
       if (freshRun) {
         this.db
           .update(runs)
@@ -606,7 +458,7 @@ export class SubagentExecutor {
           .where(eq(runSubagents.id, subagentRow.id))
           .get() ?? subagentRow;
       this.emitSubagent(input.runId, subagentRow);
-      this.host.emitRunUpdated(input.runId);
+      this.runtime.emitRunUpdated(input.runId);
 
       const assistantTurn: LlmConversationMessage = {
         role: "assistant",
@@ -616,7 +468,7 @@ export class SubagentExecutor {
       localMessages.push(assistantTurn);
 
       if (toolCalls.length > 0) {
-        const outcome = await this.host.handleToolCalls({
+        const outcome = await this.runtime.handleToolCalls({
           runId: input.runId,
           threadId: input.threadId,
           toolCalls,
@@ -626,7 +478,7 @@ export class SubagentExecutor {
         });
         nextStepIndex = Math.max(
           outcome.nextStepIndex,
-          this.host.peekNextStepIndex(input.runId),
+          this.runSteps.peekNextStepIndex(input.runId),
         );
         continue;
       }
