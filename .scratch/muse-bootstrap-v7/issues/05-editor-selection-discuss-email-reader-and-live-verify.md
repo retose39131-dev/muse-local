@@ -1,6 +1,6 @@
 # Ticket #05: Real-Muse Collaborative Workflows (Editor Selection Discuss, Inline Email Reader) & 25-Check Live Verification
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/writing-for-agents/SKILL.md
 
@@ -39,10 +39,13 @@ To close two high-value product experience gaps against real Meta Muse and eleva
 
 ## Acceptance Criteria
 
-- [ ] `EditorToolbar` provides blockquote, inline code, code block, and horizontal rule formatting actions, `DocumentEditor` supports `⌘S`/`Ctrl+S` save and text-selection `document-selection-discuss`, and `markdown-editor.ts` round-trips all formats losslessly.
-- [ ] Selecting text in `DocumentEditor` and clicking `document-selection-discuss` opens the 378px docked discussion pane with the selected quote and passes it as context when sending a message.
-- [ ] `EmailInboxPanel` renders an inline email detail view (`email-inbox-detail`) with Back, Discuss (`email-detail-discuss`), and Draft Reply (`email-detail-draft-reply`) while remaining 100% pure presentational (`check:guardrails` UI isolation green).
-- [ ] New unit & browser tests cover lossless editor block formatting (`packages/web/test/markdown-lossless.test.ts`), selection-to-discuss + email detail reader (`packages/web/test/ticket05-v7-collaboration.browser.test.tsx`).
-- [ ] `pnpm build && pnpm run verify:muse` passes all **25/25** live checks with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `.agents/skills/verify-muse/` docs stay accurate and pass `[docs-current-state]`.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `EditorToolbar` provides blockquote, inline code, code block, and horizontal rule formatting actions, `DocumentEditor` supports `⌘S`/`Ctrl+S` save and text-selection `document-selection-discuss`, and `markdown-editor.ts` round-trips all formats losslessly.
+- [x] Selecting text in `DocumentEditor` and clicking `document-selection-discuss` opens the 378px docked discussion pane with the selected quote and passes it as context when sending a message.
+- [x] `EmailInboxPanel` renders an inline email detail view (`email-inbox-detail`) with Back, Discuss (`email-detail-discuss`), and Draft Reply (`email-detail-draft-reply`) while remaining 100% pure presentational (`check:guardrails` UI isolation green).
+- [x] New unit & browser tests cover lossless editor block formatting (`packages/web/test/markdown-lossless.test.ts`), selection-to-discuss + email detail reader (`packages/web/test/ticket05-v7-collaboration.browser.test.tsx`).
+- [x] `pnpm build && pnpm run verify:muse` passes all **25/25** live checks with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `.agents/skills/verify-muse/` docs stay accurate and pass `[docs-current-state]`.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T07:39:09.838Z] Integrated at d46c92b via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
