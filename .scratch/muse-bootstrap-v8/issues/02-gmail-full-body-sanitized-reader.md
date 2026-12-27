@@ -1,6 +1,6 @@
 # Ticket #02: Gmail Full-Body Sanitized Reader (Control Plane + Right Drawer)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/domain-modeling/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -36,9 +36,12 @@ In v7, Ticket #05 upgraded the Right Drawer Email tab (`EmailInboxPanel` + `Draw
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/connectors/gmail/messages/:messageId` returns full sanitized message details (`body`, `to`, `cc`, `redacted`, `redactionNotice`) via `sentinel/email-filter.ts`, and `GET /api/connectors/gmail/inbox` also sanitizes OTP/reset links in subjects/snippets.
-- [ ] Clicking an email in the Right Drawer loads and displays the full sanitized body (`data-testid="email-detail-body"`), displays a Sentinel redaction notice (`data-testid="email-detail-redacted-notice"`) when secrets were redacted, caches the fetched detail, and falls back gracefully to `snippet` on fetch error.
-- [ ] Clicking `email-detail-discuss` or `email-detail-draft-reply` uses the full sanitized body when loaded.
-- [ ] `EmailInboxPanel` remains 100% pure presentational (`check:guardrails` `[isolation]` green) and uses shared `<Spinner />` / `<AlertBanner />` / `<Button />` primitives.
-- [ ] New TDD tests verify: (a) `packages/control-plane/test/ticket02-v8-gmail-detail.test.ts` testing full body retrieval, OTP/reset-link redaction on both inbox list and detail endpoints, and disconnected/error handling; (b) `packages/web/test/ticket02-v8-email-reader.browser.test.tsx` verifying detail loading, caching, redaction notice banner, error fallback, and discuss/draft prompt generation in real Playwright Chromium.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `GET /api/connectors/gmail/messages/:messageId` returns full sanitized message details (`body`, `to`, `cc`, `redacted`, `redactionNotice`) via `sentinel/email-filter.ts`, and `GET /api/connectors/gmail/inbox` also sanitizes OTP/reset links in subjects/snippets.
+- [x] Clicking an email in the Right Drawer loads and displays the full sanitized body (`data-testid="email-detail-body"`), displays a Sentinel redaction notice (`data-testid="email-detail-redacted-notice"`) when secrets were redacted, caches the fetched detail, and falls back gracefully to `snippet` on fetch error.
+- [x] Clicking `email-detail-discuss` or `email-detail-draft-reply` uses the full sanitized body when loaded.
+- [x] `EmailInboxPanel` remains 100% pure presentational (`check:guardrails` `[isolation]` green) and uses shared `<Spinner />` / `<AlertBanner />` / `<Button />` primitives.
+- [x] New TDD tests verify: (a) `packages/control-plane/test/ticket02-v8-gmail-detail.test.ts` testing full body retrieval, OTP/reset-link redaction on both inbox list and detail endpoints, and disconnected/error handling; (b) `packages/web/test/ticket02-v8-email-reader.browser.test.tsx` verifying detail loading, caching, redaction notice banner, error fallback, and discuss/draft prompt generation in real Playwright Chromium.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T09:08:27.728Z] Integrated at d736ddf via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
