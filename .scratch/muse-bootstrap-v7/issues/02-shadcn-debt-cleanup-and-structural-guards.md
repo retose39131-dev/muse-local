@@ -1,6 +1,6 @@
 # Ticket #02: Global shadcn/ui Debt Closure & Structural Guards
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,8 +34,11 @@ The v6 cross-model dual-axis review and codebase scan identified remaining legac
 
 ## Acceptance Criteria
 
-- [ ] Zero occurrences of `animate-spin` exist under `packages/web/src/components/` outside `packages/web/src/components/ui/spinner.tsx`.
-- [ ] Zero occurrences of `bg-black/` or `bg-white/` exist under `packages/web/src/components/`; mobile scrims in `shell.tsx` and `sidebar.tsx` use semantic CSS tokens.
-- [ ] `settings-view.tsx`, `builtin-provider-keys-panel.tsx`, `custom-providers-panel.tsx`, `model-routes-panel.tsx`, `model-settings-appearance-panel.tsx`, `approval-edit-panel.tsx`, `drawer-sentinel-tab.tsx`, `document-editor.tsx`, and `task-detail-timeline.tsx` use shared `components/ui/` primitives with all existing `data-testid` contracts and pure UI/business isolation intact.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[shadcn-spinner]` and `[shadcn-backdrop]` and passes cleanly alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
-- [ ] Browser tests (`packages/web/test/ticket02-v7-shadcn-primitives.browser.test.tsx`) verify rendered `<Spinner />` loading states, semantic scrims, appearance/language toggles (`aria-pressed`), approval email/calendar `<Input>` editors, and drawer Sentinel actions in real Playwright Chromium.
+- [x] Zero occurrences of `animate-spin` exist under `packages/web/src/components/` outside `packages/web/src/components/ui/spinner.tsx`.
+- [x] Zero occurrences of `bg-black/` or `bg-white/` exist under `packages/web/src/components/`; mobile scrims in `shell.tsx` and `sidebar.tsx` use semantic CSS tokens.
+- [x] `settings-view.tsx`, `builtin-provider-keys-panel.tsx`, `custom-providers-panel.tsx`, `model-routes-panel.tsx`, `model-settings-appearance-panel.tsx`, `approval-edit-panel.tsx`, `drawer-sentinel-tab.tsx`, `document-editor.tsx`, and `task-detail-timeline.tsx` use shared `components/ui/` primitives with all existing `data-testid` contracts and pure UI/business isolation intact.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[shadcn-spinner]` and `[shadcn-backdrop]` and passes cleanly alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
+- [x] Browser tests (`packages/web/test/ticket02-v7-shadcn-primitives.browser.test.tsx`) verify rendered `<Spinner />` loading states, semantic scrims, appearance/language toggles (`aria-pressed`), approval email/calendar `<Input>` editors, and drawer Sentinel actions in real Playwright Chromium.
+
+## Resolution
+- [2026-12-27T05:33:14.181Z] Integrated at bb94357 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
