@@ -745,6 +745,19 @@ describe("Simplified Chinese i18n coverage", () => {
     ).toEqual([]);
   });
 
+  it("keeps DocumentEditor translation keys canonical English", () => {
+    const source = fs.readFileSync(
+      path.join(SRC_ROOT, "components/common/document-editor.tsx"),
+      "utf8",
+    );
+    const cjkKeys = [
+      ...source.matchAll(
+        /\bt\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g,
+      ),
+    ].map((match) => match[1]);
+    expect(cjkKeys).toEqual([]);
+  });
+
   it("never stores empty Chinese translation values", () => {
     const empty = Object.entries(zhTranslations)
       .filter(([, value]) => value.trim().length === 0)
