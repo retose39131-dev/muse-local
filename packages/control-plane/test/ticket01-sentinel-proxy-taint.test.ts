@@ -777,4 +777,70 @@ describe("Ticket 01 Sentinel proxy runId propagation and tainted egress", () => 
 
     gate.resolve();
   }, 30_000);
+
+  it("supports edit_approve on a run-bound SentinelProxy approval without throwing TOOL_UNAVAILABLE", async () => {
+    const target = await startHttpTarget();
+    targets.push(target);
+    const gateway = new ScriptedLlmGateway();
+    harness = await createHarness(temp, {
+      gateway,
+      configureModel: true,
+    });
+    const gate = deferred<void>();
+    gateway.enqueue(
+      streamText(["Checking external endpoint…"], {
+        waitBeforeFinish: gate.promise,
+      }),
+    );
+    const messageResponse = await fetch(
+      `${harness.server.url}/api/threads/main/messages`,
+      {
+        method: "POST",
+        headers: { cookie: harness.cookie, "content-type": "application/json" },
+        body: JSON.stringify({ content: "Hold run open for proxy edit_approve" }),
+      },
+    );
+    expect(messageResponse.status).toBe(201);
+    const sent = await readJson<SendMessageResponse>(messageResponse);
+    await waitUntil(async () => {
+      const response = await fetch(
+        `${harness.server.url}/api/runs/${sent.run.id}`,
+        { headers: { cookie: harness!.cookie } },
+      );
+      const run = await readJson<{ status: string }>(response);
+      return run.status === "running" ? true : null;
+    }, 5_000);
+    harness.cp.sentinel.markRunTainted(sent.run.id, "private_memory");
+
+    const proxyPromise = sendHttpViaProxy({
+      proxyPort: harness.proxyPort,
+      url: `http://127.0.0.1:${target.port}/original-path`,
+      browser: true,
+    });
+    const approval = await waitUntil(async () => {
+      const pending = await listApprovals(harness!);
+      return pending.approvals.find(
+        (item) =>
+          item.runId === sent.run.id &&
+          item.actionKind === "http" &&
+          item.path === "/original-path",
+      );
+    });
+    const decided = await decideApproval(harness, approval.id, {
+      action: "edit_approve",
+      scope: "once",
+      params: {
+        url: `http://127.0.0.1:${target.port}/edited-path`,
+        method: "GET",
+      },
+    });
+    expect(decided.approval.status).toBe("edited");
+
+    const proxied = await proxyPromise;
+    expect(proxied.status).toBe(200);
+    expect(target.requests).toHaveLength(1);
+    expect(target.requests[0]?.url).toBe("/edited-path");
+
+    gate.resolve();
+  }, 30_000);
 });

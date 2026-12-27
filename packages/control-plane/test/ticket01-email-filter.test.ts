@@ -40,6 +40,21 @@ describe("Ticket 01 email sensitive content filtering", () => {
     expect(result.text).toContain("EUR 2500");
   });
 
+  it("does not mask ISO dates or full-width/Chinese currency amounts while redacting adjacent 4-digit year-like codes", () => {
+    const safe = sanitizeEmailText(
+      "Your verification code is 482910 on 2026-04-15 for ￥2500 (3000元).",
+    );
+    expect(safe.redactions?.otpCodes).toBe(1);
+    expect(safe.text).toContain("2026-04-15");
+    expect(safe.text).toContain("￥2500");
+    expect(safe.text).toContain("3000元");
+
+    const adjacent = sanitizeEmailText("Your verification code is: 2026");
+    expect(adjacent.redactions?.otpCodes).toBe(1);
+    expect(adjacent.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+    expect(adjacent.text).not.toContain("2026");
+  });
+
   it("aggregates notices across multiple messages with different redaction categories", () => {
     const otp = sanitizeEmailText(
       "Your verification code is 482910",

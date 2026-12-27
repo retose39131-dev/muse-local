@@ -92,7 +92,12 @@ function renderBlock(
       );
     case "table":
       return (
-        <MarkdownTable block={block} blockKey={key} trailing={trailing} />
+        <MarkdownTable
+          key={key}
+          block={block}
+          blockKey={key}
+          trailing={trailing}
+        />
       );
     case "list": {
       const ListTag = block.ordered ? "ol" : "ul";

@@ -144,8 +144,8 @@ export function AttachmentGallery({
           onClose={() => setLightbox(null)}
           testId="attachment-lightbox"
           size="xl"
-          overlayClassName="bg-black/70 backdrop-blur-sm"
-      className="p-4"
+          overlayClassName="bg-fill-dialog-overlay backdrop-blur-sm"
+          className="p-4"
           panelClassName="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden rounded-3xl border border-fill-divider bg-bg-primary"
         >
           <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-4 py-3">

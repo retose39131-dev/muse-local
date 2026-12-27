@@ -19,6 +19,7 @@ import {
   memories,
   messages,
   routines,
+  runTaints,
   systemFiles,
   threads,
 } from "../db/schema.js";
@@ -270,6 +271,7 @@ export class DataControlsService {
       tx.delete(memories).run();
       tx.delete(systemFiles).run();
       tx.delete(artifacts).run();
+      tx.delete(runTaints).run();
       tx.delete(threads).run();
     });
 

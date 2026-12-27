@@ -75,4 +75,12 @@ describe("lossless Markdown roundtrip", () => {
     expect(html).not.toContain("<a ");
     expect(html).toContain("click");
   });
+
+  it("converts pasted non-enumerated container elements like section and details without infinite recursion", () => {
+    const markdown = htmlToMarkdown(
+      "<section><details><summary>概要</summary><p>段落内容</p></details></section>",
+    );
+    expect(markdown).toContain("概要");
+    expect(markdown).toContain("段落内容");
+  });
 });

@@ -5,8 +5,17 @@ import { Shell } from "./components/shell";
 import { BrandMark } from "./components/brand-mark";
 import { Button } from "./components/ui/button";
 import { Spinner } from "./components/ui/spinner";
+import { TooltipProvider } from "./components/ui/tooltip";
 
 export function App() {
+  return (
+    <TooltipProvider>
+      <AppContent />
+    </TooltipProvider>
+  );
+}
+
+function AppContent() {
   const { t } = useI18n();
   const auth = useAuthSession();
 

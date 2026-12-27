@@ -32,7 +32,7 @@ export interface DockedDiscussionController {
   close: () => void;
   dismissQuote: () => void;
   setDraft: (value: string) => void;
-  send: (content: string) => Promise<void>;
+  send: (content: string) => Promise<boolean>;
   submitDraft: () => Promise<void>;
 }
 
@@ -110,6 +110,7 @@ export function useDockedDiscussion(
       try {
         const state = await api.threadState(resolvedThreadId);
         if (requestRef.current !== token) return;
+        quoteContextPendingRef.current = state.messages.length === 0;
         setMessages(state.messages);
         setLoading(false);
         return;
@@ -166,13 +167,13 @@ export function useDockedDiscussion(
     setQuoteDismissed(true);
   }, []);
 
-  const send = useCallback(async (content: string) => {
+  const send = useCallback(async (content: string): Promise<boolean> => {
     const text = content.trim();
-    if (!text) return;
+    if (!text) return false;
     const currentThreadId = threadIdRef.current;
     if (!currentThreadId) {
       setError(tr("Discussion is not ready yet"));
-      return;
+      return false;
     }
     const currentTarget = targetRef.current;
     const shouldAttachQuote =
@@ -187,17 +188,19 @@ export function useDockedDiscussion(
     setError(null);
     try {
       const sent = await api.sendThreadMessage(currentThreadId, outgoing);
-      if (threadIdRef.current !== currentThreadId) return;
+      if (threadIdRef.current !== currentThreadId) return false;
       quoteContextPendingRef.current = false;
       setMessages((current) =>
         current.some((message) => message.id === sent.message.id)
           ? current
           : [...current, sent.message],
       );
+      return true;
     } catch (caught) {
       if (threadIdRef.current === currentThreadId) {
         setError(errorMessage(caught));
       }
+      return false;
     } finally {
       if (threadIdRef.current === currentThreadId) {
         setSending(false);
@@ -208,8 +211,8 @@ export function useDockedDiscussion(
   const submitDraft = useCallback(async () => {
     const text = draft.trim();
     if (!text) return;
-    setDraft("");
-    await send(text);
+    const ok = await send(text);
+    if (ok) setDraft("");
   }, [draft, send]);
 
   useRealtimeEvents(

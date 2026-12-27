@@ -188,6 +188,7 @@ export function useSystemFiles(): SystemFilesController {
 
   const setDraft = useCallback((content: string) => {
     setDraftState(content);
+    setError(null);
   }, []);
 
   const isEditing = Boolean(
@@ -209,20 +210,23 @@ export function useSystemFiles(): SystemFilesController {
       return false;
     }
     if (saving) return false;
+    const targetPath = documentState.path;
+    const contentToSave = draft;
     setSaving(true);
     setError(null);
     try {
-      const saved = await api.saveSystemFileContent(
-        documentState.path,
-        draft,
-      );
-      if (!mountedRef.current) return false;
+      const saved = await api.saveSystemFileContent(targetPath, contentToSave);
+      if (!mountedRef.current || documentRef.current?.path !== targetPath) {
+        return false;
+      }
       setDocumentState(saved);
-      setSavedContent(draft);
+      setSavedContent(contentToSave);
       setSaving(false);
       return true;
     } catch (caught) {
-      if (!mountedRef.current) return false;
+      if (!mountedRef.current || documentRef.current?.path !== targetPath) {
+        return false;
+      }
       setError(errorMessage(caught));
       setSaving(false);
       return false;
@@ -343,12 +347,12 @@ export function useSystemFiles(): SystemFilesController {
   });
 
   useEffect(() => {
-    if (!dirty || saving) return;
+    if (!dirty || saving || error) return;
     const timer = window.setTimeout(() => {
       void save();
     }, 1_500);
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, save]);
+  }, [dirty, saving, error, save]);
 
   useEffect(() => {
     if (!isEditing) return;

@@ -1324,12 +1324,13 @@ async function main() {
     });
     const taintedApprovalCard = page
       .locator(
-        `[data-testid="approval-card"][data-approval-id="${
+        `[data-testid="sentinel-pending-approvals"] [data-testid="approval-card"][data-approval-id="${
           taintApproval?.id ?? ""
         }"]`,
       )
       .first();
     await taintedApprovalCard.waitFor({ timeout: 8_000 });
+    await taintedApprovalCard.scrollIntoViewIfNeeded();
     const taintedApprovalCardText = (
       (await taintedApprovalCard.textContent()) ?? ""
     )
@@ -1342,21 +1343,24 @@ async function main() {
     await page.screenshot({
       path: path.join(screenshotsDir, "14-tainted-egress-approval.png"),
     });
-    const denyDecision = await page.evaluate(async (approvalId) => {
-      const res = await fetch(
-        `/api/approvals/${encodeURIComponent(approvalId)}/decision`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            action: "deny",
-            feedback: "验证拒绝 tainted egress 出站请求",
-          }),
-        },
-      );
-      const body = await res.json().catch(() => null);
-      return { status: res.status, approval: body?.approval ?? null };
-    }, taintApproval?.id ?? "");
+    await taintedApprovalCard
+      .locator('[data-testid="approval-deny-toggle"]')
+      .click();
+    await taintedApprovalCard
+      .locator('[data-testid="approval-deny-feedback"]')
+      .fill("验证拒绝 tainted egress 出站请求");
+    const [denyResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().includes(`/api/approvals/${encodeURIComponent(taintApproval?.id ?? "")}/decision`) &&
+          response.request().method() === "POST",
+        { timeout: 10_000 },
+      ),
+      taintedApprovalCard
+        .locator('[data-testid="approval-deny-submit"]')
+        .click(),
+    ]);
+    const denyDecision = { status: denyResponse.status() };
     const taintedFinishedRun = await waitForRunByMarker(
       "VERIFY_TAINTED_EGRESS",
       ["completed"],

@@ -30,12 +30,16 @@ import type {
 import { createAbortError } from "./run-model.js";
 import type { RunRow, RunTerminalStatus } from "./run-model.js";
 
+function isProxyApprovalRecord(approval: ApprovalDto): boolean {
+  return (
+    approval.toolName === SENTINEL_PROXY_TOOL_NAME &&
+    approval.actionKind === "http"
+  );
+}
+
 function approvalToAction(approval: ApprovalDto): SentinelAction {
   const params = approval.editedParams ?? approval.params;
-  if (
-    approval.runId === null &&
-    approval.toolName === SENTINEL_PROXY_TOOL_NAME
-  ) {
+  if (isProxyApprovalRecord(approval)) {
     try {
       return buildProxyActionFromParams(params);
     } catch {
@@ -227,9 +231,7 @@ export class ApprovalCoordinator {
       return updated;
     }
 
-    const isProxyApproval =
-      existing.runId === null &&
-      existing.toolName === SENTINEL_PROXY_TOOL_NAME;
+    const isProxyApproval = isProxyApprovalRecord(existing);
     const tool = isProxyApproval
       ? undefined
       : this.tools.get(existing.toolName);

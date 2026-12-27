@@ -12,7 +12,7 @@ export function MarkdownTable({
   trailing?: ReactNode;
 }) {
   return (
-<Fragment key={blockKey}>
+<Fragment>
           <div
             data-testid="markdown-table-scroll"
             className="muse-scrollbar max-w-full overflow-x-auto rounded-12 border border-fill-divider"

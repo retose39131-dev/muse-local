@@ -373,7 +373,9 @@ async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
         if (element.checked) node.checked = true;
         if (element.required) node.required = true;
         if (element.selected) node.selected = true;
-        if (element.multiple) node.pressed = true;
+        if (element.getAttribute?.("aria-pressed") === "true") {
+          node.pressed = true;
+        }
         node.children = children;
         return node;
       };

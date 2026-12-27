@@ -384,7 +384,11 @@ function blockMarkdown(node: Node): string {
       .join("")
       .trim();
   }
-  return blockMarkdown(element);
+  const nestedBlocks = [...element.children]
+    .map((child) => blockMarkdown(child))
+    .filter((value) => value.length > 0);
+  if (nestedBlocks.length > 0) return nestedBlocks.join("\n\n");
+  return inlineMarkdown(element).trim();
 }
 
 export function htmlToMarkdown(html: string): string {

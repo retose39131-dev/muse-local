@@ -104,23 +104,39 @@ function replaceSensitiveUrls(input: string): {
   return { text, counts };
 }
 
+const CURRENCY_CODE_SOURCE = "USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD";
+const LEADING_CURRENCY_CODE_RE = new RegExp(
+  `^(?:${CURRENCY_CODE_SOURCE})[-\\s]?\\d`,
+  "i",
+);
+const BEFORE_CURRENCY_CODE_RE = new RegExp(
+  `\\b(?:${CURRENCY_CODE_SOURCE})\\s*$`,
+  "i",
+);
+const AFTER_CURRENCY_CODE_RE = new RegExp(
+  `^\\s*(?:(?:${CURRENCY_CODE_SOURCE})\\b|元)`,
+  "i",
+);
+const ISO_DATE_RE =
+  /^(?:19|20)\d{2}[- ](?:0[1-9]|1[0-2])[- ](?:0[1-9]|[12]\d|3[01])$/;
+
 function looksLikeMonetaryAmount(
   input: string,
   start: number,
   end: number,
 ): boolean {
   const matched = input.slice(start, end);
-  if (/^(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)[-\s]?\d/i.test(matched)) {
+  if (LEADING_CURRENCY_CODE_RE.test(matched)) {
     return true;
   }
   const before = input.slice(Math.max(0, start - 4), start);
-  if (/[$€£¥₩₹]\s*$/.test(before)) return true;
+  if (/[$€£¥￥₩₹]\s*$/.test(before)) return true;
   const beforeLong = input.slice(Math.max(0, start - 10), start);
-  if (/\b(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)\s*$/i.test(beforeLong)) {
+  if (BEFORE_CURRENCY_CODE_RE.test(beforeLong)) {
     return true;
   }
   const after = input.slice(end, end + 8);
-  return /^\s*(?:USD|CNY|RMB|EUR|GBP|JPY|AUD|CAD|HKD)\b/i.test(after);
+  return AFTER_CURRENCY_CODE_RE.test(after);
 }
 
 const OTP_CONTEXT_PATTERN =
@@ -153,10 +169,11 @@ function replaceOtpCodes(input: string): {
     if (!/\d/.test(token)) continue;
     const start = tokenMatch.index;
     const end = start + token.length;
+    if (ISO_DATE_RE.test(token)) continue;
     if (/^(?:19|20)\d{2}$/.test(token) && token.length === 4) {
       // Avoid masking plain years unless they sit right inside a code phrase.
       const nearContext = contexts.some(
-        (ctx) => start >= ctx.start - 8 && end <= ctx.end + 8,
+        (ctx) => start >= ctx.start - 12 && end <= ctx.end + 16,
       );
       if (!nearContext) continue;
     }
