@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Indirect Prompt Injection Guard, Untrusted Output Boundary & Taint Escalation
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -41,9 +41,12 @@ Real Muse defends against indirect prompt injection carried inside untrusted ext
 
 ## Acceptance Criteria
 
-- [ ] `detectPromptInjection()` detects English & Chinese instruction overrides, system prompt hijacks, sensitive-data exfiltration imperatives, and spoofed control tags while NOT false-positiving on benign descriptive articles.
-- [ ] `ToolExecutionService` scans untrusted external tool outputs (`browser_read`, `browser_snapshot`, `web_fetch`, `web_search`, Gmail reads, `mcp_*`), fences detected payloads with `wrapUntrustedToolOutput`, writes a `source: "security"` Sentinel audit entry with `reasonCode: "prompt_injection_detected"`, and marks the Run tainted (`prompt_injection_detected`).
-- [ ] Once a Run is tainted by `prompt_injection_detected`, subsequent external `browser_navigate` and `SentinelProxy` HTTP egress are downgraded from `allow` to `ask` (`tainted_egress_requires_approval`), even if the Run never read `SOUL.md` or Memory.
-- [ ] `SENTINEL_REASON_TEMPLATES.prompt_injection_detected` stays locale-neutral English and renders in Simplified Chinese in the Web Sentinel audit log.
-- [ ] `packages/control-plane/test/ticket01-v9-prompt-injection.test.ts` covers detector accuracy, false-positive resistance, untrusted-vs-trusted tool scoping, Run taint escalation, security audit recording, and Chinese reason formatting.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[sentinel-prompt-injection]` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass with zero ratchet violations.
+- [x] `detectPromptInjection()` detects English & Chinese instruction overrides, system prompt hijacks, sensitive-data exfiltration imperatives, and spoofed control tags while NOT false-positiving on benign descriptive articles.
+- [x] `ToolExecutionService` scans untrusted external tool outputs (`browser_read`, `browser_snapshot`, `web_fetch`, `web_search`, Gmail reads, `mcp_*`), fences detected payloads with `wrapUntrustedToolOutput`, writes a `source: "security"` Sentinel audit entry with `reasonCode: "prompt_injection_detected"`, and marks the Run tainted (`prompt_injection_detected`).
+- [x] Once a Run is tainted by `prompt_injection_detected`, subsequent external `browser_navigate` and `SentinelProxy` HTTP egress are downgraded from `allow` to `ask` (`tainted_egress_requires_approval`), even if the Run never read `SOUL.md` or Memory.
+- [x] `SENTINEL_REASON_TEMPLATES.prompt_injection_detected` stays locale-neutral English and renders in Simplified Chinese in the Web Sentinel audit log.
+- [x] `packages/control-plane/test/ticket01-v9-prompt-injection.test.ts` covers detector accuracy, false-positive resistance, untrusted-vs-trusted tool scoping, Run taint escalation, security audit recording, and Chinese reason formatting.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[sentinel-prompt-injection]` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass with zero ratchet violations.
+
+## Resolution
+- [2026-12-27T12:24:31.854Z] Integrated at d262441 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
