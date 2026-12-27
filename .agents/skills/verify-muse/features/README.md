@@ -18,6 +18,6 @@ Maintained user-facing verification map for **Muse Local**. Read this index befo
 
 ## Features
 
-- [Main Chat & Right Status Drawer](./main-chat-and-drawer.md) covers Owner setup, Main Chat geometry, 360px Right Status Drawer flex reflow, identity cards, and ⌘K Chinese localization.
-- [Security & Sentinel](./security-and-sentinel.md) covers Sentinel Chinese audit reasons, OTP filtering, Tainted Egress, and live Sandbox A11y Tree snapshots with sensitive-input masking.
-- [Visual Parity Audit](./visual-parity-audit.md) covers side-by-side verification against `.scratch/muse-live-audit/MUSE_LIVE_AUDIT_SPEC.md`, including the 378px docked discussion pane across Feed / Ideas / Goals.
+- [Main Chat & Right Status Drawer](./main-chat-and-drawer.md) covers Owner setup, Main Chat geometry, 360px Right Status Drawer flex reflow, identity cards, Radix drawer tab accessibility (`feature.drawer_tabs_a11y`), and ⌘K Chinese localization.
+- [Security & Sentinel](./security-and-sentinel.md) covers Sentinel Chinese audit reasons, OTP filtering, Control Plane tool-layer A11y snapshots (`feature.control_plane_sandbox_a11y`), Tainted Egress approvals (`feature.tainted_egress_approval`), and strict zero-console-error gating.
+- [Visual Parity Audit](./visual-parity-audit.md) covers side-by-side verification against `.scratch/muse-live-audit/MUSE_LIVE_AUDIT_SPEC.md`, including the 378px docked discussion pane across Feed / Ideas / Goals, `feature.docked_discussion_ignore_quote`, and the fullscreen DocumentEditor side chat (`feature.document_editor_fullscreen`).

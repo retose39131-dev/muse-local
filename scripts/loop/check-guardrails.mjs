@@ -391,6 +391,27 @@ if (!existsSync(modalDialogPath)) {
   }
 }
 
+// 4d. Live verification harness must keep the strict zero console-error gate
+// (Ticket 05 / principle-encode-lessons-in-structure).
+const verifyMusePath = path.join(REPO_ROOT, "scripts/verify-muse.mjs");
+if (!existsSync(verifyMusePath)) {
+  violations.push("[verify-console] Missing scripts/verify-muse.mjs.");
+} else {
+  const verifyMuse = readFileSync(verifyMusePath, "utf8");
+  const strictConsoleGate =
+    /record\(\s*["']runtime\.no_page_errors["']\s*,\s*pageErrors\.length === 0 && consoleErrors\.length === 0\s*,/m;
+  if (!strictConsoleGate.test(verifyMuse)) {
+    violations.push(
+      "[verify-console] scripts/verify-muse.mjs must assert runtime.no_page_errors with `pageErrors.length === 0 && consoleErrors.length === 0`; never weaken the console error gate.",
+    );
+  }
+  if (!verifyMuse.includes("msg.type() === \"error\"")) {
+    violations.push(
+      "[verify-console] scripts/verify-muse.mjs must collect browser console errors via page.on(\"console\") before asserting zero consoleErrors.",
+    );
+  }
+}
+
 if (notices.length > 0) {
   console.log("Guardrail notices:");
   for (const note of notices) console.log(`  - ${note}`);
