@@ -52,34 +52,34 @@
       "ownerTicket": "04"
     },
     "packages/web/src/lib/api.ts": {
-      "maxLines": 1108,
-      "targetLines": 700,
+      "maxLines": 22,
+      "targetLines": 22,
       "ownerTicket": "04"
     },
     "packages/web/src/components/ui/markdown-content.tsx": {
-      "maxLines": 1007,
-      "targetLines": 650,
-      "ownerTicket": "05"
+      "maxLines": 36,
+      "targetLines": 36,
+      "ownerTicket": "04"
     },
     "packages/web/src/components/views/settings-view.tsx": {
-      "maxLines": 886,
-      "targetLines": 550,
+      "maxLines": 205,
+      "targetLines": 205,
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {
-      "maxLines": 857,
-      "targetLines": 550,
-      "ownerTicket": "05"
+      "maxLines": 380,
+      "targetLines": 380,
+      "ownerTicket": "04"
     },
     "packages/web/src/components/assistant-drawer.tsx": {
-      "maxLines": 837,
-      "targetLines": 550,
-      "ownerTicket": "05"
+      "maxLines": 272,
+      "targetLines": 272,
+      "ownerTicket": "04"
     },
     "packages/web/src/components/task-detail-modal.tsx": {
-      "maxLines": 789,
-      "targetLines": 550,
-      "ownerTicket": "05"
+      "maxLines": 164,
+      "targetLines": 164,
+      "ownerTicket": "04"
     }
   },
   "rawHexAllowlist": {
