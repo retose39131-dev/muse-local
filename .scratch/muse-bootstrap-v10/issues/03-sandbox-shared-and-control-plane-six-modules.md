@@ -1,6 +1,6 @@
 # Ticket #03: Sandbox, Shared & Control Plane 6-Module Deep Decomposition (v10 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -45,8 +45,11 @@ Decompose all 6 targets with zero breaking export removals:
 
 ## Acceptance Criteria
 
-- [ ] `sandbox/src/a11y.ts` <= 380, `shared/src/sandbox.ts` <= 260, `auth/service.ts` <= 320, `mcp/http-transport.ts` <= 260, `connectors/tools.ts` <= 240, `sandbox/tools.ts` <= 260.
-- [ ] Zero breaking changes to any exported symbol across `@muse/shared`, `@muse/sandbox`, or `@muse/control-plane`.
-- [ ] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 6 files.
-- [ ] New behavior unit tests cover the extracted Sandbox and Control Plane deep modules.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `sandbox/src/a11y.ts` <= 380, `shared/src/sandbox.ts` <= 260, `auth/service.ts` <= 320, `mcp/http-transport.ts` <= 260, `connectors/tools.ts` <= 240, `sandbox/tools.ts` <= 260.
+- [x] Zero breaking changes to any exported symbol across `@muse/shared`, `@muse/sandbox`, or `@muse/control-plane`.
+- [x] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 6 files.
+- [x] New behavior unit tests cover the extracted Sandbox and Control Plane deep modules.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T16:58:30.107Z] Integrated at 4e1cfe7 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
