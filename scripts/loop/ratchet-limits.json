@@ -157,12 +157,12 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/connectors/service.ts": {
-      "maxLines": 798,
+      "maxLines": 324,
       "targetLines": 520,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/llm/settings.ts": {
-      "maxLines": 730,
+      "maxLines": 288,
       "targetLines": 480,
       "ownerTicket": "09"
     },
@@ -177,7 +177,7 @@
       "ownerTicket": "09"
     },
     "packages/control-plane/src/sentinel/approval-service.ts": {
-      "maxLines": 639,
+      "maxLines": 339,
       "targetLines": 430,
       "ownerTicket": "09"
     },
@@ -187,12 +187,12 @@
       "ownerTicket": "09"
     },
     "packages/control-plane/src/chat/thread-store.ts": {
-      "maxLines": 623,
+      "maxLines": 359,
       "targetLines": 420,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/connectors/google-api.ts": {
-      "maxLines": 621,
+      "maxLines": 176,
       "targetLines": 420,
       "ownerTicket": "09"
     }
