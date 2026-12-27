@@ -11,6 +11,7 @@ import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 
 const EVENT_LABELS: Array<{
   key: keyof NotificationSettingsResponse["settings"]["events"];
@@ -167,7 +168,7 @@ export function NotificationSettingsPanel() {
               className="h-8 rounded-lg"
             >
               {busy === "push" ? (
-                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <Spinner size="sm" />
               ) : (
                 <Bell className="size-3.5" />
               )}
@@ -183,7 +184,7 @@ export function NotificationSettingsPanel() {
               className="h-8 rounded-lg"
             >
               {busy === "test-push" ? (
-                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <Spinner size="sm" />
               ) : (
                 <Send className="size-3.5" />
               )}
@@ -369,7 +370,7 @@ export function NotificationSettingsPanel() {
               className="ml-auto h-8 rounded-lg"
             >
               {busy === "create-webhook" ? (
-                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <Spinner size="sm" />
               ) : (
                 <Webhook className="size-3.5" />
               )}
@@ -418,7 +419,7 @@ export function NotificationSettingsPanel() {
                       className="h-7 rounded-lg px-2"
                     >
                       {busy === `test-${webhook.id}` ? (
-                        <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        <Spinner size="xs" />
                       ) : (
                         <Send className="size-3" />
                       )}

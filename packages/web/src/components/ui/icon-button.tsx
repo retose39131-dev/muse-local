@@ -1,4 +1,8 @@
-import type { ComponentType, ButtonHTMLAttributes } from "react";
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type ComponentType,
+} from "react";
 import { cn } from "../../lib/utils";
 
 export type IconButtonSize = 24 | 28 | 32 | 36;
@@ -36,31 +40,38 @@ const variantClasses: Record<IconButtonVariant, string> = {
     "bg-fill-blur-thick text-text-primary shadow-elevation-1 backdrop-blur-[36px] hover:bg-fill-primary",
 };
 
-export function IconButton({
-  icon: Icon,
-  label,
-  size = 32,
-  variant = "plain",
-  testId,
-  className,
-  type = "button",
-  ...props
-}: IconButtonProps) {
-  return (
-    <button
-      type={type}
-      data-testid={testId}
-      aria-label={label}
-      title={props.title ?? label}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full outline-none transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40",
-        sizeClasses[size],
-        variantClasses[variant],
-        className,
-      )}
-      {...props}
-    >
-      <Icon className={iconSizeClasses[size]} aria-hidden />
-    </button>
-  );
-}
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  function IconButton(
+    {
+      icon: Icon,
+      label,
+      size = 32,
+      variant = "plain",
+      testId,
+      className,
+      type = "button",
+      ...props
+    },
+    ref,
+  ) {
+    return (
+      <button
+        ref={ref}
+        type={type}
+        data-testid={testId}
+        aria-label={label}
+        title={props.title ?? label}
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center rounded-full outline-none transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40",
+          sizeClasses[size],
+          variantClasses[variant],
+          className,
+        )}
+        {...props}
+      >
+        <Icon className={iconSizeClasses[size]} aria-hidden />
+      </button>
+    );
+  },
+);
+IconButton.displayName = "IconButton";

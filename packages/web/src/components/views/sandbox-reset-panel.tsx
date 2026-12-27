@@ -3,6 +3,7 @@ import { useSandboxReset } from "../../hooks/use-sandbox-reset";
 import { AlertBanner } from "../ui/alert-banner";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 
 export function SandboxResetPanel() {
   const { t } = useI18n();
@@ -57,7 +58,7 @@ export function SandboxResetPanel() {
             className="h-9 rounded-xl px-3.5"
           >
             {busy ? (
-              <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              <Spinner size="sm" />
             ) : (
               <RotateCcw className="size-3.5" />
             )}

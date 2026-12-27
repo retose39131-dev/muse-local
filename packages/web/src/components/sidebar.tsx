@@ -528,7 +528,7 @@ export function Sidebar({
           type="button"
           aria-label={t("Close navigation")}
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/15 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-bg-scrim backdrop-blur-[1px] md:hidden"
         />
       )}
     </>

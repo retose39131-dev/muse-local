@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 
 const PROTOCOL_LABELS: Record<CustomProviderProtocol, string> = {
@@ -112,13 +113,15 @@ export function CustomProvidersPanel({
                 {t(editingProviderId ? "Edit custom provider" : "Add custom provider")}
               </h3>
               {editingProviderId ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={resetCustomForm}
-                  className="ml-auto text-[11.5px] text-text-secondary hover:text-text-primary"
+                  className="ml-auto h-7 px-2 text-[11.5px] text-text-secondary hover:text-text-primary"
                 >
                   {t("Cancel")}
-                </button>
+                </Button>
               ) : null}
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -133,11 +136,9 @@ export function CustomProvidersPanel({
                   className="h-9 rounded-xl"
                 />
               </FormField>
-              <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-text-secondary">
-                  {t("Protocol")}
-                </span>
+              <FormField label={t("Protocol")} htmlFor="custom-provider-protocol">
                 <Select
+                  id="custom-provider-protocol"
                   data-testid="custom-provider-protocol"
                   value={customProtocol}
                   disabled={customBusy !== null}
@@ -152,12 +153,10 @@ export function CustomProvidersPanel({
                     </option>
                   ))}
                 </Select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-text-secondary">
-                  {t("Base URL")}
-                </span>
+              </FormField>
+              <FormField label={t("Base URL")} htmlFor="custom-provider-base-url">
                 <Input
+                  id="custom-provider-base-url"
                   data-testid="custom-provider-base-url"
                   value={customBaseUrl}
                   disabled={customBusy !== null}
@@ -165,12 +164,10 @@ export function CustomProvidersPanel({
                   placeholder="https://api.example.com/v1"
                   className="h-9 rounded-xl font-mono text-[12.5px]"
                 />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11.5px] font-medium text-text-secondary">
-                  {t("API key")}
-                </span>
+              </FormField>
+              <FormField label={t("API key")} htmlFor="custom-provider-api-key">
                 <Input
+                  id="custom-provider-api-key"
                   data-testid="custom-provider-api-key"
                   type="password"
                   autoComplete="off"
@@ -180,12 +177,14 @@ export function CustomProvidersPanel({
                   placeholder={editingProviderId ? t("Leave blank to keep the stored key") : "sk-…"}
                   className="h-9 rounded-xl font-mono text-[12.5px]"
                 />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="mb-1 block text-[11.5px] font-medium text-text-secondary">
-                  {t("Extra headers (Name: Value per line or JSON, encrypted in Vault)")}
-                </span>
+              </FormField>
+              <FormField
+                label={t("Extra headers (Name: Value per line or JSON, encrypted in Vault)")}
+                htmlFor="custom-provider-headers"
+                className="sm:col-span-2"
+              >
                 <Textarea
+                  id="custom-provider-headers"
                   data-testid="custom-provider-headers"
                   rows={2}
                   value={customHeaders}
@@ -194,7 +193,7 @@ export function CustomProvidersPanel({
                   placeholder="X-Custom-Header: value"
                   className="w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-4 focus:ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
                 />
-              </label>
+              </FormField>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
@@ -205,7 +204,7 @@ export function CustomProvidersPanel({
                 className="h-9 rounded-xl px-3.5"
               >
                 {customBusy === "save" ? (
-                  <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <Spinner size="sm" />
                 ) : (
                   <Plus className="size-3.5" />
                 )}
@@ -291,7 +290,7 @@ export function CustomProvidersPanel({
                           className="h-8 rounded-lg border-fill-divider bg-fill-primary px-2.5 text-[11px]"
                         >
                           {customBusy === `test:${provider.id}` ? (
-                            <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            <Spinner size="xs" />
                           ) : (
                             <CheckCircle2 className="size-3.5" />
                           )}
@@ -307,7 +306,7 @@ export function CustomProvidersPanel({
                           className="h-8 rounded-lg border-fill-divider bg-fill-primary px-2.5 text-[11px]"
                         >
                           {customBusy === `fetch:${provider.id}` ? (
-                            <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                            <Spinner size="xs" />
                           ) : (
                             <Route className="size-3.5" />
                           )}
@@ -384,23 +383,26 @@ export function CustomProvidersPanel({
                           </span>
                         ) : (
                           provider.models.map((model) => (
-                            <span
+                            <Badge
                               key={model}
                               data-testid="custom-provider-model"
-                              className="inline-flex items-center gap-1 rounded-full border border-fill-divider bg-fill-primary px-2.5 py-1 font-mono text-[11px] text-text-primary"
+                              tone="outline"
+                              className="gap-1 px-2.5 py-1 font-mono text-[11px] text-text-primary"
                             >
                               {model}
-                              <button
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 data-testid="custom-provider-model-remove"
                                 aria-label={`${t("Remove")} ${model}`}
                                 disabled={customBusy !== null}
                                 onClick={() => void handleRemoveModel(provider, model)}
-                                className="text-text-tertiary hover:text-text-destructive"
+                                className="size-4 p-0 text-text-tertiary hover:bg-transparent hover:text-text-destructive"
                               >
                                 ×
-                              </button>
-                            </span>
+                              </Button>
+                            </Badge>
                           ))
                         )}
                       </div>

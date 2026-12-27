@@ -9,6 +9,7 @@ import { NotificationSettingsPanel } from "./notification-settings-panel";
 import { PasskeySettingsPanel } from "./passkey-settings-panel";
 import { SandboxResetPanel } from "./sandbox-reset-panel";
 import { Badge } from "../ui/badge";
+import { Spinner } from "../ui/spinner";
 import { BuiltinProviderKeysPanel } from "../settings/builtin-provider-keys-panel";
 import { CustomProvidersPanel } from "../settings/custom-providers-panel";
 import { ModelRoutesPanel } from "../settings/model-routes-panel";
@@ -71,7 +72,7 @@ export function SettingsView({
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-text-secondary sm:px-8">
-        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+        <Spinner />
         {t("Loading model settings…")}
       </div>
     );
@@ -80,12 +81,9 @@ export function SettingsView({
   if (!settings || !routeDrafts) {
     return (
       <div className="mx-auto w-full max-w-3xl px-5 py-16 sm:px-8">
-        <div
-          role="alert"
-          className="rounded-2xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-4 py-3 text-sm text-text-destructive"
-        >
+        <AlertBanner tone="error">
           {notice?.text ?? t("Unable to load model settings.")}
-        </div>
+        </AlertBanner>
       </div>
     );
   }
@@ -124,9 +122,9 @@ export function SettingsView({
                   total: settings.providers.length,
                 })}
               </Badge>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-fill-divider bg-fill-secondary px-2.5 py-1 text-[11px] font-medium text-text-secondary">
+              <Badge tone="neutral" size="md">
                 {t("Vault encrypted · never inside Sandbox")}
-              </span>
+              </Badge>
             </div>
           </>
         ) : null}

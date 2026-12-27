@@ -62,8 +62,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/settings-view.tsx": {
-      "maxLines": 205,
-      "targetLines": 205,
+      "maxLines": 203,
+      "targetLines": 203,
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {

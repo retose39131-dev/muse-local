@@ -13,6 +13,7 @@ import { useContextMenu } from "../hooks/use-context-menu";
 import { Button } from "./ui/button";
 import { FloatingMenu } from "./ui/floating-menu";
 import { ModalDialog } from "./ui/modal-dialog";
+import { Spinner } from "./ui/spinner";
 
 export const ARTIFACT_KIND_LABELS: Record<ArtifactKind, string> = {
   markdown: "Markdown",
@@ -467,7 +468,7 @@ function PreviewBody({
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-10 text-sm text-text-tertiary">
-        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-accent" />
+        <Spinner />
         {t("Loading preview…")}
       </div>
     );

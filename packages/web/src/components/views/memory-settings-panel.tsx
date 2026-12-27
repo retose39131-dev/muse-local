@@ -3,6 +3,7 @@ import { Brain, RefreshCw, Save } from "lucide-react";
 import { useMemorySettings } from "../../hooks/use-memory-settings";
 import { AlertBanner } from "../ui/alert-banner";
 import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -95,7 +96,7 @@ export function MemorySettingsPanel() {
               className="ml-auto h-8 rounded-lg"
             >
               {busy === "toggle" ? (
-                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <Spinner size="sm" />
               ) : (
                 <RefreshCw className="size-3.5" />
               )}
@@ -163,7 +164,7 @@ export function MemorySettingsPanel() {
               className="ml-auto h-8 rounded-lg"
             >
               {busy === "embedding" ? (
-                <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <Spinner size="sm" />
               ) : (
                 <Save className="size-3.5" />
               )}

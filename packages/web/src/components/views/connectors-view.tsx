@@ -7,6 +7,7 @@ import { EmptyState } from "../ui/empty-state";
 import { Input } from "../ui/input";
 import { SegmentedControl } from "../ui/segmented-control";
 import { Select } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 import {
   Calendar,
   Check,
@@ -201,7 +202,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-subheadline text-text-secondary sm:px-8">
-        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+        <Spinner />
         {t("Loading connectors…")}
       </div>
     );
@@ -692,7 +693,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                   disabled={busy !== null}
                 >
                   {busy === "credentials" ? (
-                    <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    <Spinner size="sm" />
                   ) : (
                     <ShieldCheck data-icon="inline-start" />
                   )}

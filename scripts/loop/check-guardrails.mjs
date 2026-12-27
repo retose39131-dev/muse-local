@@ -327,6 +327,32 @@ for (const file of webFiles) {
   }
 }
 
+// 4a-bis. Shared shadcn/ui primitives replace hand-rolled spinners and raw backdrops
+// (Ticket 02 / principle-encode-lessons-in-structure).
+const componentDir = path.join(REPO_ROOT, "packages/web/src/components");
+const componentFiles = walkFiles(componentDir, (p) => /\.(ts|tsx)$/.test(p));
+const spinnerPrimitiveRel = "packages/web/src/components/ui/spinner.tsx";
+for (const file of componentFiles) {
+  const fileRel = rel(file);
+  const content = readFileSync(file, "utf8");
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+    if (fileRel !== spinnerPrimitiveRel && /\banimate-spin\b/.test(line)) {
+      violations.push(
+        `[shadcn-spinner] ${fileRel}:${i + 1} uses animate-spin directly; render <Spinner /> from packages/web/src/components/ui/spinner.tsx instead.`,
+      );
+    }
+    const backdrop = line.match(/\bbg-(?:black|white)\//);
+    if (backdrop) {
+      violations.push(
+        `[shadcn-backdrop] ${fileRel}:${i + 1} uses raw backdrop utility ${backdrop[0]}; use semantic tokens such as bg-bg-scrim from styles.css.`,
+      );
+    }
+  }
+}
+
 // 4b. Radix Tabs must render matching TabsPrimitive.Content and never duplicate
 // Trigger callbacks (Ticket 02 / shadcn composition rules).
 for (const file of webFiles) {
