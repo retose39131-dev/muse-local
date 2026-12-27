@@ -97,14 +97,24 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 840,
-      "targetLines": 450,
+      "maxLines": 162,
+      "targetLines": 162,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
-      "maxLines": 805,
-      "targetLines": 450,
+      "maxLines": 134,
+      "targetLines": 134,
       "ownerTicket": "07"
+    },
+    "packages/web/src/components/views/connectors-view.tsx": {
+      "maxLines": 179,
+      "targetLines": 179,
+      "ownerTicket": "04"
+    },
+    "packages/web/src/components/views/sentinel-view.tsx": {
+      "maxLines": 187,
+      "targetLines": 187,
+      "ownerTicket": "04"
     }
   },
   "rawHexAllowlist": {
