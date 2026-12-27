@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 27 Checks (Prompt Injection Taint Guard & Calendar Agenda)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ v9 adds two major user- and security-facing capabilities — Indirect Prompt Inj
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **27/27** checks with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `report.json` records `evidence.promptInjectionGuard` and `evidence.drawerCalendarAgenda` plus screenshots `23-prompt-injection-audit.png` and `24-drawer-calendar-agenda.png`.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[verify-prompt-injection]` and `[verify-calendar-agenda]`.
-- [ ] `.agents/skills/verify-muse/` docs accurately reflect the 27-check live suite and pass `[docs-current-state]`.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **27/27** checks with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `report.json` records `evidence.promptInjectionGuard` and `evidence.drawerCalendarAgenda` plus screenshots `23-prompt-injection-audit.png` and `24-drawer-calendar-agenda.png`.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[verify-prompt-injection]` and `[verify-calendar-agenda]`.
+- [x] `.agents/skills/verify-muse/` docs accurately reflect the 27-check live suite and pass `[docs-current-state]`.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T14:45:51.785Z] Integrated at 0316cd6 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
