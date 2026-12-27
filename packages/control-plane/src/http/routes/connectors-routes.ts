@@ -9,11 +9,13 @@ import {
   type ConnectorPermissionsResponse,
   type ConnectorResponse,
   type GmailInboxResponse,
+  type GmailMessageDetailResponse,
   type McpServerListResponse,
   type McpServerResponse,
   type McpServerTestResponse,
   type McpToolPolicyResponse,
 } from "@muse/shared";
+import { GoogleApiError } from "../../connectors/google-api.js";
 import {
   ConnectorError,
   type GoogleWorkspaceConnectorService,
@@ -30,6 +32,12 @@ import {
 export interface ConnectorRouteDeps {
   connectors: GoogleWorkspaceConnectorService;
   mcp: McpConnectorService;
+}
+
+const GMAIL_MESSAGE_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+
+function isValidGmailMessageId(value: string): boolean {
+  return GMAIL_MESSAGE_ID_PATTERN.test(value);
 }
 
 export function registerConnectorRoutes(
@@ -104,6 +112,79 @@ export function registerConnectorRoutes(
         502,
         "GMAIL_INBOX_FAILED",
         error instanceof Error ? error.message : "Unable to load Gmail inbox",
+      );
+    }
+  });
+
+  app.get("/api/connectors/gmail/messages/:messageId", async (c) => {
+    const messageId = c.req.param("messageId");
+    if (!isValidGmailMessageId(messageId)) {
+      return apiError(
+        c,
+        400,
+        "GMAIL_MESSAGE_ID_INVALID",
+        "Gmail message ID is invalid",
+      );
+    }
+    const status = connectors.getStatus(googleCallbackUri(c));
+    if (status.needsReauth) {
+      return apiError(
+        c,
+        409,
+        "GOOGLE_REAUTH_REQUIRED",
+        status.lastError ??
+          "Google Workspace authorization expired. Reconnect it from the Connectors page.",
+      );
+    }
+    if (!status.connected) {
+      return apiError(
+        c,
+        404,
+        "GOOGLE_NOT_CONNECTED",
+        "Google Workspace is not connected. Connect it from the Connectors page.",
+      );
+    }
+    try {
+      const message = await connectors.getGmailMessage(messageId);
+      const body: GmailMessageDetailResponse = {
+        message: {
+          id: message.id,
+          threadId: message.threadId,
+          sender: message.from ?? "",
+          to: message.to,
+          cc: message.cc,
+          subject: message.subject ?? "",
+          snippet: message.snippet ?? "",
+          body: message.body,
+          date: message.date,
+          redacted: Boolean(message.redactions && message.redactions.total > 0),
+          redactionNotice: message.redactions?.notice ?? null,
+        },
+      };
+      return c.json(body, 200);
+    } catch (error) {
+      if (error instanceof ConnectorError) {
+        if (error.code === "GOOGLE_REAUTH_REQUIRED") {
+          return apiError(c, 409, error.code, error.message);
+        }
+        if (error.code === "GOOGLE_NOT_CONNECTED") {
+          return apiError(c, 404, error.code, error.message);
+        }
+        return apiError(c, 502, error.code, error.message);
+      }
+      if (error instanceof GoogleApiError && error.status === 404) {
+        return apiError(
+          c,
+          404,
+          "GMAIL_MESSAGE_NOT_FOUND",
+          "Gmail message was not found",
+        );
+      }
+      return apiError(
+        c,
+        502,
+        "GMAIL_MESSAGE_FAILED",
+        error instanceof Error ? error.message : "Unable to load Gmail message",
       );
     }
   });

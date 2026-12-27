@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { EmailInboxController } from "../../hooks/use-email-inbox";
 import { useI18n } from "../../lib/i18n";
 import { EmailInboxPanel } from "../common/email-inbox-panel";
@@ -14,6 +15,8 @@ export function DrawerEmailTab({
   onSendPrompt,
 }: DrawerEmailTabProps) {
   const { t } = useI18n();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   return (
     <div data-testid="assistant-email-panel" className="flex flex-col gap-3">
       <EmailInboxPanel
@@ -23,6 +26,20 @@ export function DrawerEmailTab({
         refreshing={emailInbox.refreshing}
         connected={emailInbox.connected}
         items={emailInbox.messages}
+        selectedId={selectedId}
+        detailLoading={
+          selectedId !== null && emailInbox.loadingDetailId === selectedId
+        }
+        detailError={emailInbox.detailError}
+        detailLoadingLabel={t("Loading email body…")}
+        detailErrorLabel={t(
+          "Unable to load full email. Showing the preview instead.",
+        )}
+        redactedNoticeFallbackLabel={t(
+          "Sentinel redacted sensitive content from this email.",
+        )}
+        recipientsLabel={t("Recipients")}
+        ccLabel={t("Cc")}
         error={emailInbox.error}
         emptyTitle={
           emailInbox.error
@@ -42,6 +59,11 @@ export function DrawerEmailTab({
         onRefresh={() => void emailInbox.refresh()}
         onConnect={() => onOpenSettings?.("connectors")}
         onOpenSettings={() => onOpenSettings?.("connectors")}
+        onSelectItem={(item) => {
+          setSelectedId(item.id);
+          void emailInbox.loadMessageDetail(item.id);
+        }}
+        onBack={() => setSelectedId(null)}
         onDiscuss={(item) => {
           onSendPrompt?.(
             t(

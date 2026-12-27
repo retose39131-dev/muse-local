@@ -112,3 +112,21 @@ export interface GmailInboxResponse {
   accountEmail: string | null;
   messages: GmailInboxMessageDto[];
 }
+
+export interface GmailMessageDetailDto {
+  id: string;
+  threadId: string | null;
+  sender: string;
+  to: string | null;
+  cc: string | null;
+  subject: string;
+  snippet: string;
+  body: string;
+  date: string | null;
+  redacted: boolean;
+  redactionNotice: string | null;
+}
+
+export interface GmailMessageDetailResponse {
+  message: GmailMessageDetailDto;
+}

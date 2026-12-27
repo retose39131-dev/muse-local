@@ -5,4 +5,8 @@ export interface EmailInboxItem {
   preview: string;
   body?: string;
   time: string;
+  to?: string;
+  cc?: string;
+  redacted?: boolean;
+  redactionNotice?: string | null;
 }

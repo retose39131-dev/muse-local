@@ -416,6 +416,9 @@ describe("Ticket 05 v7 DocumentEditor selection discuss and drawer email reader"
       error: null,
       messages: [EMAIL_ITEM],
       refresh: vi.fn(async () => undefined),
+      loadMessageDetail: vi.fn(async () => undefined),
+      loadingDetailId: null,
+      detailError: null,
     };
     render(
       <LocaleProvider>

@@ -1078,6 +1078,11 @@ export const zhExtra: Record<string, string> = {
   "Back to inbox": "返回收件箱",
   "Discuss with Muse": "与 Muse 讨论",
   "Draft reply": "起草回复",
+  "Loading email body…": "正在加载邮件正文…",
+  "Unable to load full email. Showing the preview instead.": "无法加载完整邮件，已显示邮件摘要。",
+  "Sentinel redacted sensitive content from this email.": "哨兵已脱敏此邮件中的敏感内容。",
+  "Recipients": "收件人",
+  "Cc": "抄送",
   "Help me draft a reply to this email: {subject} (from {sender})\n\n{preview}": "帮我起草这封邮件的回复：{subject}（来自 {sender}）\n\n{preview}",
 
   // Ticket 28: document editor, identity and email inbox
