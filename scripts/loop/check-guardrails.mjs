@@ -1075,6 +1075,36 @@ for (const root of skillDocRoots) {
   }
 }
 
+// 4g. Every guard identifier emitted by a violation stays documented in the
+// loop skill's Hard Guards section so an operator seeing `[guard-id]` can find
+// the rule and its remedy (principle-encode-lessons-in-structure).
+const guardrailSource = readFileSync(fileURLToPath(import.meta.url), "utf8");
+const emittedGuardTags = [
+  ...new Set(
+    [
+      ...guardrailSource.matchAll(
+        /violations\.push\(\s*(?:`|"|')\s*\[([a-z][a-z0-9-]+)\]/g,
+      ),
+    ].map((match) => match[1]),
+  ),
+].sort();
+const loopSkillPath = path.join(
+  REPO_ROOT,
+  ".agents/skills/muse-bootstrap-loop/SKILL.md",
+);
+if (!existsSync(loopSkillPath)) {
+  violations.push("[docs] Missing .agents/skills/muse-bootstrap-loop/SKILL.md.");
+} else {
+  const loopSkillSource = readFileSync(loopSkillPath, "utf8");
+  for (const tag of emittedGuardTags) {
+    if (!loopSkillSource.includes(`[${tag}]`)) {
+      violations.push(
+        `[guard-doc-sync] .agents/skills/muse-bootstrap-loop/SKILL.md must document guard [${tag}] emitted by scripts/loop/check-guardrails.mjs so its rule stays discoverable.`,
+      );
+    }
+  }
+}
+
 if (notices.length > 0) {
   console.log("Guardrail notices:");
   for (const note of notices) console.log(`  - ${note}`);
