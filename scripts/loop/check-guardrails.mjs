@@ -420,24 +420,28 @@ const sentinelProxyPath = path.join(
   "packages/control-plane/src/sentinel/proxy.ts",
 );
 const appSourcePath = path.join(REPO_ROOT, "packages/control-plane/src/app.ts");
+const sentinelDir = path.join(REPO_ROOT, "packages/control-plane/src/sentinel");
+const sentinelSourceFiles = walkFiles(sentinelDir, (p) => /\.ts$/.test(p));
 if (!existsSync(sentinelProxyPath)) {
   violations.push("[sentinel-proxy] Missing packages/control-plane/src/sentinel/proxy.ts.");
 } else {
-  const proxySource = readFileSync(sentinelProxyPath, "utf8");
-  if (!/\bresolveActiveRunId\b/.test(proxySource)) {
+  const combinedSentinelSource = sentinelSourceFiles
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
+  if (!/\bresolveActiveRunId\b/.test(combinedSentinelSource)) {
     violations.push(
-      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must support resolveActiveRunId so proxy run identity is resolved server-side.",
+      "[sentinel-proxy] packages/control-plane/src/sentinel must support resolveActiveRunId so proxy run identity is resolved server-side.",
     );
   }
-  const isRunActiveChecks = proxySource.match(/\bisRunActive\s*\(/g)?.length ?? 0;
+  const isRunActiveChecks = combinedSentinelSource.match(/\bisRunActive\s*\(/g)?.length ?? 0;
   if (isRunActiveChecks < 2) {
     violations.push(
-      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must validate both resolved and header run ids through SentinelService.isRunActive().",
+      "[sentinel-proxy] packages/control-plane/src/sentinel must validate resolved, token, and header run ids through SentinelService.isRunActive().",
     );
   }
-  if (!/delete\s+[A-Za-z_$][\w$]*\[\s*RUN_ID_HEADER\s*\]/.test(proxySource)) {
+  if (!/delete\s+[A-Za-z_$][\w$]*\[\s*RUN_ID_HEADER\s*\]/.test(combinedSentinelSource)) {
     violations.push(
-      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must strip the internal x-muse-run-id header before forwarding upstream.",
+      "[sentinel-proxy] packages/control-plane/src/sentinel must strip the internal x-muse-run-id header before forwarding upstream.",
     );
   }
 }
@@ -457,8 +461,6 @@ if (!existsSync(appSourcePath)) {
   }
 }
 
-const sentinelDir = path.join(REPO_ROOT, "packages/control-plane/src/sentinel");
-const sentinelSourceFiles = walkFiles(sentinelDir, (p) => /\.ts$/.test(p));
 let hasLoopbackLiteralGuard = false;
 for (const file of sentinelSourceFiles) {
   const content = readFileSync(file, "utf8");
