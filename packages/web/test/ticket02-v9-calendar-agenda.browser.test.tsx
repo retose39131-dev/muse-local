@@ -81,7 +81,7 @@ const REDACTED_EVENT: CalendarAgendaEventDto = {
   status: "confirmed",
   attendees: ["alice@example.com", "bob@example.com"],
   redacted: true,
-  redactionNotice: "安全过滤：已脱敏邮件中的敏感内容（一次性验证码）。",
+  redactionNotice: "安全过滤：已脱敏日历日程中的敏感内容（一次性验证码、密码重置链接）。",
 };
 
 const CLEAN_EVENT: CalendarAgendaEventDto = {
@@ -90,7 +90,7 @@ const CLEAN_EVENT: CalendarAgendaEventDto = {
   description: "每周同步进度",
   location: "线上会议",
   start: "2026-12-29",
-  end: "2026-12-29",
+  end: "2026-12-30",
   htmlLink: null,
   status: "tentative",
   attendees: [],
@@ -178,11 +178,15 @@ describe("Ticket 02 v9 Drawer Calendar agenda switcher", () => {
     expect(items[0]!.textContent).toContain("会议室 A");
     expect(items[0]!.textContent).toContain("2");
     expect(items[1]!.textContent).toContain("团队同步");
+    expect(items[1]!.textContent).toContain("全天");
+    expect(items[1]!.textContent).not.toContain("30");
     expect(items[1]!.textContent).toContain("线上会议");
 
     fireEvent.click(items[0]!);
     const detail = await screen.findByTestId("calendar-agenda-detail");
     expect(detail.textContent).toContain("季度计划评审");
+    expect(detail.textContent).toContain("已确认");
+    expect(detail.textContent).not.toContain("confirmed");
     expect(detail.textContent).toContain("会议室 A");
     expect(detail.textContent).toContain("alice@example.com");
     expect(detail.textContent).toContain("bob@example.com");
@@ -191,7 +195,7 @@ describe("Ticket 02 v9 Drawer Calendar agenda switcher", () => {
     );
     expect(
       screen.getByTestId("calendar-detail-redacted-notice").textContent,
-    ).toContain("安全过滤：已脱敏邮件中的敏感内容");
+    ).toContain("安全过滤：已脱敏日历日程中的敏感内容");
 
     fireEvent.click(screen.getByTestId("calendar-detail-back"));
     await waitFor(() =>

@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   Pause,
   Pencil,
   Play,
@@ -10,6 +9,7 @@ import {
 import type { McpServerDto } from "@muse/shared";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { AlertBanner } from "../ui/alert-banner";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -139,7 +139,7 @@ export function McpServerCard({
             onClick={() => onEdit(server)}
             className="h-8 rounded-lg"
           >
-            <Pencil className="size-3.5" />
+            <Pencil data-icon="inline-start" />
             {t("Edit")}
           </Button>
           <Button
@@ -151,7 +151,7 @@ export function McpServerCard({
             onClick={() => void onTest(server)}
             className="h-8 rounded-lg"
           >
-            <RefreshCw className="size-3.5" />
+            <RefreshCw data-icon="inline-start" />
             {t("Test")}
           </Button>
           <Button
@@ -175,9 +175,9 @@ export function McpServerCard({
             className="h-8 rounded-lg"
           >
             {server.enabled ? (
-              <Pause className="size-3.5" />
+              <Pause data-icon="inline-start" />
             ) : (
-              <Play className="size-3.5" />
+              <Play data-icon="inline-start" />
             )}
             {t(server.enabled ? "Disable" : "Enable")}
           </Button>
@@ -190,21 +190,16 @@ export function McpServerCard({
             onClick={() => void onDelete(server)}
             className="h-8 rounded-lg text-text-destructive"
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 data-icon="inline-start" />
             {t("Remove")}
           </Button>
         </div>
       </div>
 
       {server.lastError ? (
-        <p
-          role="alert"
-          data-testid="mcp-server-error"
-          className="mt-3 flex items-start gap-2 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3 py-2 text-[11.5px] text-text-destructive"
-        >
-          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+        <AlertBanner tone="error" testId="mcp-server-error" className="mt-3">
           {translateError(server.lastError)}
-        </p>
+        </AlertBanner>
       ) : null}
 
       <McpToolPolicyMatrix

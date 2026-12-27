@@ -5,6 +5,7 @@ import { mcpEffectLabel } from "../../hooks/use-mcp-connectors";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge, type BadgeTone } from "../ui/badge";
+import { EmptyState } from "../ui/empty-state";
 import { FormField } from "../ui/form-field";
 import { Select } from "../ui/select";
 
@@ -156,11 +157,12 @@ export function McpToolPolicyMatrix({
         </button>
       </h4>
       {server.tools.length === 0 ? (
-        <p className="mt-2 rounded-xl border border-dashed border-fill-divider px-3 py-3 text-[11.5px] text-text-tertiary">
-          {t(
+        <EmptyState
+          className="mt-2 py-4"
+          description={t(
             "No tools discovered. Test the connection or refresh after enabling this server.",
           )}
-        </p>
+        />
       ) : expanded ? (
         <div id={matrixId} className="mt-2">
           <div className="flex flex-col gap-2">
@@ -232,7 +234,7 @@ export function McpToolPolicyMatrix({
                           event.target.value as "allow" | "ask" | "deny",
                         )
                       }
-                      className="flex h-8 w-28 rounded-lg border border-fill-divider bg-fill-primary px-2 text-[12px] text-text-primary outline-none focus:border-accent"
+                      className="h-8 w-28"
                     >
                       <option value="allow">{t("Allow")}</option>
                       <option value="ask">{t("Ask")}</option>

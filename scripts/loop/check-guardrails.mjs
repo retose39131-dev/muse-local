@@ -775,6 +775,18 @@ if (!existsSync(calendarAgendaRoutesPath)) {
     );
   }
 }
+const calendarServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/connectors/service.ts",
+);
+if (
+  !existsSync(calendarServicePath) ||
+  !readFileSync(calendarServicePath, "utf8").includes("sanitizeCalendarEvent(")
+) {
+  violations.push(
+    "[calendar-agenda] connectors/service.ts listCalendarEvents() must invoke sanitizeCalendarEvent() so both HTTP routes and Agent tools redact calendar secrets.",
+  );
+}
 const calendarFilterPath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/sentinel/email-filter.ts",
@@ -894,13 +906,28 @@ if (!existsSync(promptInjectionToolExecutionPath)) {
     promptInjectionToolExecutionPath,
     "utf8",
   );
-  for (const call of ["detectPromptInjection(", "wrapUntrustedToolOutput("]) {
+  for (const call of [
+    "isUntrustedOutputTool(",
+    "detectPromptInjection(",
+    "wrapUntrustedToolOutput(",
+    "prompt_injection_detected",
+    "this.audit.append(",
+  ]) {
     if (!toolExecutionSource.includes(call)) {
       violations.push(
-        `[sentinel-prompt-injection] packages/control-plane/src/chat/tool-execution.ts must invoke ${call}).`,
+        `[sentinel-prompt-injection] packages/control-plane/src/chat/tool-execution.ts must wire ${call} for untrusted tool scanning, taint escalation, and security audit logging.`,
       );
     }
   }
+}
+const orchestratorSourceForPi = readFileSync(
+  path.join(REPO_ROOT, "packages/control-plane/src/chat/orchestrator.ts"),
+  "utf8",
+);
+if (!/\baudit\s*:\s*this\.sentinel\.audit\b/.test(orchestratorSourceForPi)) {
+  violations.push(
+    "[sentinel-prompt-injection] packages/control-plane/src/chat/orchestrator.ts must wire audit: this.sentinel.audit into ToolExecutionService.",
+  );
 }
 
 // 4e. Sentinel failure-closed boundaries stay explicit in source:
@@ -1083,7 +1110,7 @@ const emittedGuardTags = [
   ...new Set(
     [
       ...guardrailSource.matchAll(
-        /violations\.push\(\s*(?:`|"|')\s*\[([a-z][a-z0-9-]+)\]/g,
+        /(?:violations\.push\(\s*|message\s*=\s*)(?:`|"|')\s*\[([a-z][a-z0-9-]+)\]/g,
       ),
     ].map((match) => match[1]),
   ),
@@ -1096,10 +1123,13 @@ if (!existsSync(loopSkillPath)) {
   violations.push("[docs] Missing .agents/skills/muse-bootstrap-loop/SKILL.md.");
 } else {
   const loopSkillSource = readFileSync(loopSkillPath, "utf8");
+  const hardGuardsStart = loopSkillSource.indexOf("## Hard Guards");
+  const hardGuardsSection =
+    hardGuardsStart === -1 ? loopSkillSource : loopSkillSource.slice(hardGuardsStart);
   for (const tag of emittedGuardTags) {
-    if (!loopSkillSource.includes(`[${tag}]`)) {
+    if (!hardGuardsSection.includes(`[${tag}]`)) {
       violations.push(
-        `[guard-doc-sync] .agents/skills/muse-bootstrap-loop/SKILL.md must document guard [${tag}] emitted by scripts/loop/check-guardrails.mjs so its rule stays discoverable.`,
+        `[guard-doc-sync] .agents/skills/muse-bootstrap-loop/SKILL.md must document guard [${tag}] in ## Hard Guards so its rule stays discoverable.`,
       );
     }
   }

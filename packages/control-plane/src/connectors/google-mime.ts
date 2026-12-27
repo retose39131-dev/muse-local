@@ -36,6 +36,7 @@ export interface CalendarEventSummary {
   start: unknown;
   end: unknown;
   attendees: unknown;
+  redactions?: EmailRedactionSummary;
 }
 
 function sanitizeHeaderValue(value: string): string {

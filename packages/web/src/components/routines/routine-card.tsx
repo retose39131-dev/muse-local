@@ -9,6 +9,7 @@ import {
 import { translateError, useI18n } from "../../lib/i18n";
 import { describeRoutineCadence, formatScheduleTime } from "../../lib/schedule";
 import { cn } from "../../lib/utils";
+import { AlertBanner } from "../ui/alert-banner";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
 import { RoutineHistoryPanel } from "./routine-history-panel";
@@ -163,7 +164,7 @@ export function RoutineCard({
                 onClick={() => void onRunNow(routine)}
                 disabled={routineBusy}
               >
-                <Play className="size-3.5" />
+                <Play data-icon="inline-start" />
                 {t("Run now")}
               </Button>
               {!completed ? (
@@ -176,9 +177,9 @@ export function RoutineCard({
                   disabled={routineBusy}
                 >
                   {routine.enabled ? (
-                    <Pause className="size-3.5" />
+                    <Pause data-icon="inline-start" />
                   ) : (
-                    <Play className="size-3.5" />
+                    <Play data-icon="inline-start" />
                   )}
                   {t(routine.enabled ? "Pause" : "Enable")}
                 </Button>
@@ -186,22 +187,26 @@ export function RoutineCard({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 data-testid="routine-edit"
+                aria-label={t("Edit")}
+                title={t("Edit")}
                 onClick={() => onEdit(routine)}
                 disabled={routineBusy}
               >
-                <Pencil className="size-3.5" />
+                <Pencil />
               </Button>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 data-testid="routine-delete"
+                aria-label={t("Delete")}
+                title={t("Delete")}
                 onClick={() => void onDelete(routine)}
                 disabled={routineBusy}
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 />
               </Button>
             </div>
           </div>
@@ -262,12 +267,9 @@ export function RoutineCard({
             ownerTimezone={ownerTimezone}
           />
           {routine.lastError ? (
-            <p
-              data-testid="routine-last-error"
-              className="mt-2 rounded-lg border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-2.5 py-2 text-[11.5px] text-text-destructive"
-            >
+            <AlertBanner tone="error" testId="routine-last-error" className="mt-2">
               {translateError(routine.lastError)}
-            </p>
+            </AlertBanner>
           ) : null}
         </>
       )}

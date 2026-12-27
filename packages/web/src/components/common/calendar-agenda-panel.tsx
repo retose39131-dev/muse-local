@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CalendarAgendaEventDto } from "@muse/shared";
 import { ArrowLeft, CalendarDays, ClipboardList, MessageSquare, RefreshCw } from "lucide-react";
 import { formatCalendarTimeRange } from "../../lib/calendar-agenda";
+import type { Locale } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -15,6 +16,8 @@ export interface CalendarAgendaPanelProps {
   connected?: boolean;
   events?: CalendarAgendaEventDto[];
   selectedId?: string | null;
+  locale?: Locale;
+  timeZone?: string;
   error?: string | null;
   loadingLabel?: string;
   refreshLabel?: string;
@@ -32,6 +35,7 @@ export interface CalendarAgendaPanelProps {
   descriptionLabel?: string;
   redactedNoticeFallbackLabel?: string;
   formatAttendeeCount?: (count: number) => string;
+  formatStatus?: (status: string) => string;
   onRefresh?: () => void;
   onConnect?: () => void;
   onSelectEvent?: (event: CalendarAgendaEventDto) => void;
@@ -47,6 +51,8 @@ export function CalendarAgendaPanel({
   connected = true,
   events = [],
   selectedId,
+  locale,
+  timeZone,
   error,
   loadingLabel = "Loading calendar…",
   refreshLabel = "Refresh agenda",
@@ -64,6 +70,7 @@ export function CalendarAgendaPanel({
   descriptionLabel = "Description",
   redactedNoticeFallbackLabel = "Sentinel redacted sensitive content from this event.",
   formatAttendeeCount = (count) => `${count} attendees`,
+  formatStatus,
   onRefresh,
   onConnect,
   onSelectEvent,
@@ -79,6 +86,13 @@ export function CalendarAgendaPanel({
   const selectedEvent = connected
     ? events.find((event) => event.id === activeSelectedId) ?? null
     : null;
+
+  useEffect(() => {
+    if (selectionControlled || internalSelectedId === null) return;
+    if (!connected || !events.some((event) => event.id === internalSelectedId)) {
+      setInternalSelectedId(null);
+    }
+  }, [connected, events, internalSelectedId, selectionControlled]);
 
   const handleSelectEvent = (event: CalendarAgendaEventDto) => {
     if (!selectionControlled) setInternalSelectedId(event.id);
@@ -172,7 +186,9 @@ export function CalendarAgendaPanel({
               </h4>
               {selectedEvent.status ? (
                 <Badge tone="outline" size="sm">
-                  {selectedEvent.status}
+                  {formatStatus
+                    ? formatStatus(selectedEvent.status)
+                    : selectedEvent.status}
                 </Badge>
               ) : null}
             </div>
@@ -183,6 +199,8 @@ export function CalendarAgendaPanel({
               {formatCalendarTimeRange(
                 selectedEvent.start,
                 selectedEvent.end,
+                locale,
+                timeZone,
               )}
             </p>
             {selectedEvent.location ? (
@@ -210,8 +228,8 @@ export function CalendarAgendaPanel({
                 data-testid="calendar-detail-attendees"
                 className="flex flex-wrap gap-1"
               >
-                {selectedEvent.attendees.map((attendee) => (
-                  <li key={attendee}>
+                {selectedEvent.attendees.map((attendee, index) => (
+                  <li key={`${attendee}-${index}`}>
                     <Badge tone="neutral" size="sm">
                       {attendee}
                     </Badge>
@@ -269,8 +287,8 @@ export function CalendarAgendaPanel({
         />
       ) : (
         <ul className="mt-3 flex flex-col gap-0.5">
-          {events.map((event) => (
-            <li key={event.id}>
+          {events.map((event, index) => (
+            <li key={`${event.id || "event"}-${index}`}>
               <button
                 type="button"
                 data-testid="calendar-agenda-item"
@@ -292,7 +310,12 @@ export function CalendarAgendaPanel({
                   ) : null}
                 </span>
                 <span className="truncate text-caption-1 text-text-secondary">
-                  {formatCalendarTimeRange(event.start, event.end)}
+                  {formatCalendarTimeRange(
+                    event.start,
+                    event.end,
+                    locale,
+                    timeZone,
+                  )}
                 </span>
                 {event.location ? (
                   <span className="truncate text-caption-1 text-text-secondary">

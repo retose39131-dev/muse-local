@@ -26,31 +26,25 @@ export function useCalendarAgenda({
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const loadedRef = useRef(false);
-  const accountEmailRef = useRef<string | null>(null);
+  const requestTokenRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const token = ++requestTokenRef.current;
     const silent = loadedRef.current;
     setError(null);
     if (silent) setRefreshing(true);
     else setLoading(true);
     try {
       const result = await api.calendarEvents();
-      if (!mountedRef.current) return;
-      const accountChanged =
-        accountEmailRef.current !== null &&
-        accountEmailRef.current !== result.accountEmail;
-      if (!result.connected || accountChanged) {
-        setEvents([]);
-      }
-      accountEmailRef.current = result.accountEmail;
+      if (!mountedRef.current || requestTokenRef.current !== token) return;
       setConnected(result.connected);
       setAccountEmail(result.accountEmail);
-      setEvents(result.events);
+      setEvents(result.connected ? result.events : []);
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestTokenRef.current !== token) return;
       setError(errorMessage(caught));
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && requestTokenRef.current === token) {
         loadedRef.current = true;
         setLoading(false);
         setRefreshing(false);
@@ -62,6 +56,7 @@ export function useCalendarAgenda({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      requestTokenRef.current += 1;
     };
   }, []);
 

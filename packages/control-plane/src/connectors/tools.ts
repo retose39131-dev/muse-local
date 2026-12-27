@@ -464,33 +464,32 @@ export function createGoogleConnectorTools(
         return calendarAction("list_events", "read", params);
       },
       async execute(params, context) {
-        return executeConnector(() =>
+        const events = await executeConnector(() =>
           connectors.listCalendarEvents(
             {
-              ...(typeof params.timeMin === "string"
-                ? { timeMin: params.timeMin }
-                : {}),
-              ...(typeof params.timeMax === "string"
-                ? { timeMax: params.timeMax }
-                : {}),
-              ...(typeof params.query === "string"
-                ? { query: params.query }
-                : {}),
+              ...(typeof params.timeMin === "string" ? { timeMin: params.timeMin } : {}),
+              ...(typeof params.timeMax === "string" ? { timeMax: params.timeMax } : {}),
+              ...(typeof params.query === "string" ? { query: params.query } : {}),
               maxResults: Number(params.maxResults ?? 20),
             },
             contextSignal(context),
           ),
         );
+        auditEmailRedactions({
+          sentinel: options.sentinel,
+          action: calendarAction("list_events", "read", params),
+          toolName: GOOGLE_CONNECTOR_TOOL_NAMES.calendarListEvents,
+          context,
+          redactions: aggregateEmailRedactions(events.map((item) => item.redactions)),
+        });
+        return events;
       },
     },
     {
       name: GOOGLE_CONNECTOR_TOOL_NAMES.calendarGetFreeBusy,
-      description:
-        "Query busy time ranges on the Owner's Google Calendar between two ISO timestamps.",
+      description: "Query busy time ranges on the Owner's Google Calendar between two ISO timestamps.",
       paramsSchema: freeBusySchema,
-      buildAction(params) {
-        return calendarAction("get_freebusy", "read", params);
-      },
+      buildAction: (params) => calendarAction("get_freebusy", "read", params),
       async execute(params, context) {
         return executeConnector(() =>
           connectors.getCalendarFreeBusy(
@@ -506,52 +505,34 @@ export function createGoogleConnectorTools(
     },
     {
       name: GOOGLE_CONNECTOR_TOOL_NAMES.calendarCreateEvent,
-      description:
-        "Create a Google Calendar event. Requires Sentinel approval by default.",
+      description: "Create a Google Calendar event. Requires Sentinel approval by default.",
       paramsSchema: createEventSchema,
-      buildAction(params) {
-        return calendarAction("create_event", "write", params);
-      },
+      buildAction: (params) => calendarAction("create_event", "write", params),
       async execute(params, context) {
         const body = calendarEventBody(params, "create");
-        return executeConnector(() =>
-          connectors.createCalendarEvent(body, contextSignal(context)),
-        );
+        return executeConnector(() => connectors.createCalendarEvent(body, contextSignal(context)));
       },
     },
     {
       name: GOOGLE_CONNECTOR_TOOL_NAMES.calendarUpdateEvent,
-      description:
-        "Update an existing Google Calendar event's title, time, description, location or attendees. Requires Sentinel approval by default.",
+      description: "Update an existing Google Calendar event's title, time, description, location or attendees. Requires Sentinel approval by default.",
       paramsSchema: updateEventSchema,
-      buildAction(params) {
-        return calendarAction("update_event", "write", params);
-      },
+      buildAction: (params) => calendarAction("update_event", "write", params),
       async execute(params, context) {
         const body = calendarEventBody(params, "update");
         return executeConnector(() =>
-          connectors.updateCalendarEvent(
-            String(params.eventId),
-            body,
-            contextSignal(context),
-          ),
+          connectors.updateCalendarEvent(String(params.eventId), body, contextSignal(context)),
         );
       },
     },
     {
       name: GOOGLE_CONNECTOR_TOOL_NAMES.calendarDeleteEvent,
-      description:
-        "Cancel or delete a Google Calendar event. Requires Sentinel approval by default.",
+      description: "Cancel or delete a Google Calendar event. Requires Sentinel approval by default.",
       paramsSchema: deleteEventSchema,
-      buildAction(params) {
-        return calendarAction("delete_event", "write", params);
-      },
+      buildAction: (params) => calendarAction("delete_event", "write", params),
       async execute(params, context) {
         return executeConnector(() =>
-          connectors.deleteCalendarEvent(
-            String(params.eventId),
-            contextSignal(context),
-          ),
+          connectors.deleteCalendarEvent(String(params.eventId), contextSignal(context)),
         );
       },
     },

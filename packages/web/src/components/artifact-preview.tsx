@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Download, Maximize2, Minimize2, Music2, X } from "lucide-react";
+import { Download, Maximize2, Minimize2, Music2, X } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { useArtifactPreview } from "../hooks/use-artifact-preview";
 import { isHtmlArtifact } from "../lib/artifacts";
@@ -9,6 +9,7 @@ import { artifactContentUrl } from "../lib/urls";
 import { cn } from "../lib/utils";
 import { CsvPreview } from "./artifact/csv-preview";
 import { ARTIFACT_KIND_LABELS, ArtifactCard } from "./artifact/artifact-card";
+import { AlertBanner } from "./ui/alert-banner";
 import { Button } from "./ui/button";
 import { MarkdownContent } from "./ui/markdown-content";
 import { ModalDialog } from "./ui/modal-dialog";
@@ -86,15 +87,7 @@ function PreviewBody({
     );
   }
   if (error) {
-    return (
-      <p
-        role="alert"
-        className="flex items-start gap-2 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3 py-2.5 text-xs text-text-destructive"
-      >
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-        {error}
-      </p>
-    );
+    return <AlertBanner tone="error">{error}</AlertBanner>;
   }
   if (isHtmlArtifact(artifact)) {
     return (
@@ -182,38 +175,44 @@ export function ArtifactPreviewModal({
           </span>
         </span>
         {isHtml ? (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             data-testid="artifact-preview-fullscreen"
             aria-pressed={fullscreen}
             aria-label={fullscreenLabel}
             title={fullscreenLabel}
             onClick={() => setFullscreen((value) => !value)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fill-divider px-2.5 text-xs font-medium text-text-secondary transition hover:bg-fill-secondary"
+            className="shrink-0"
           >
-            {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            {fullscreen ? (
+              <Minimize2 data-icon="inline-start" />
+            ) : (
+              <Maximize2 data-icon="inline-start" />
+            )}
             {fullscreenLabel}
-          </button>
+          </Button>
         ) : null}
-        <a
-          data-testid="artifact-preview-download"
-          href={artifactContentUrl(artifact.id, true)}
-          download={artifact.fileName}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fill-divider px-2.5 text-xs font-medium text-text-secondary transition hover:bg-fill-secondary"
-        >
-          <Download className="size-3.5" />
-          {t("Download")}
-        </a>
+        <Button variant="outline" size="sm" asChild className="shrink-0">
+          <a
+            data-testid="artifact-preview-download"
+            href={artifactContentUrl(artifact.id, true)}
+            download={artifact.fileName}
+          >
+            <Download data-icon="inline-start" />
+            {t("Download")}
+          </a>
+        </Button>
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           data-testid="artifact-preview-close"
           aria-label={t("Close Artifact preview")}
           onClick={onClose}
-          className="size-8"
         >
-          <X className="size-4" />
+          <X />
         </Button>
       </header>
       <div

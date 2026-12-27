@@ -3353,7 +3353,7 @@ async function main() {
             attendees: ["alice@example.com", "bob@example.com"],
             redacted: true,
             redactionNotice:
-              "安全过滤：已脱敏邮件中的敏感内容（一次性验证码）。",
+              "安全过滤：已脱敏日历日程中的敏感内容（一次性验证码、密码重置链接）。",
           },
           {
             id: "evt-calendar-clean",
@@ -3361,7 +3361,7 @@ async function main() {
             description: "每周同步进度",
             location: "线上会议",
             start: "2026-12-29",
-            end: "2026-12-29",
+            end: "2026-12-30",
             htmlLink: null,
             status: "tentative",
             attendees: [],
@@ -3568,8 +3568,12 @@ async function main() {
             calendarList.texts[0]?.includes("会议室 A") &&
             calendarList.texts[0]?.includes("2 位参会人") &&
             calendarList.texts[1]?.includes("团队同步") &&
+            calendarList.texts[1]?.includes("全天") &&
+            !calendarList.texts[1]?.includes("30") &&
             calendarList.texts[1]?.includes("线上会议") &&
             calendarDetail.summary === "季度计划评审" &&
+            calendarDetail.text.includes("已确认") &&
+            !calendarDetail.text.includes("confirmed") &&
             calendarDetail.location.includes("会议室 A") &&
             calendarDetail.description.includes("议程：Q1 里程碑复盘") &&
             calendarDetail.description.includes("登录验证码：[已脱敏验证码]") &&
@@ -3577,7 +3581,7 @@ async function main() {
               "重置链接：[已脱敏密码重置链接]",
             ) &&
             calendarDetail.redactedNotice.includes(
-              "安全过滤：已脱敏邮件中的敏感内容",
+              "安全过滤：已脱敏日历日程中的敏感内容",
             ) &&
             calendarDetail.attendees.includes("alice@example.com") &&
             calendarDetail.attendees.includes("bob@example.com") &&

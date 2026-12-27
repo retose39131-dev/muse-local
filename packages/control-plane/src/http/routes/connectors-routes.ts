@@ -209,7 +209,9 @@ export function registerConnectorRoutes(
         connected: true,
         accountEmail: status.accountEmail,
         events: events.map((event) => {
-          const sanitized = sanitizeCalendarEvent(event);
+          const sanitized = event.redactions
+            ? { value: event, redactions: event.redactions }
+            : sanitizeCalendarEvent(event);
           const redactions = sanitized.redactions;
           return {
             id: event.id ?? "",

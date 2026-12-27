@@ -3,6 +3,7 @@ import { useMcpConnectors } from "../../hooks/use-mcp-connectors";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { McpServerCard } from "./mcp-server-card";
 import { McpServerForm } from "./mcp-server-form";
 
@@ -86,7 +87,7 @@ export function McpConnectorPanelView({
           className="ml-auto h-9 rounded-xl"
           onClick={() => void load()}
         >
-          <RefreshCw className="size-3.5" />
+          <RefreshCw data-icon="inline-start" />
           {t("Refresh")}
         </Button>
       </div>
@@ -127,11 +128,7 @@ export function McpConnectorPanelView({
         {loading ? (
           <p className="text-xs text-text-tertiary">{t("Loading MCP servers…")}</p>
         ) : servers.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
-            {t(
-              "No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.",
-            )}
-          </div>
+          <EmptyState description={t("No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.")} />
         ) : (
           servers.map((server) => (
             <McpServerCard

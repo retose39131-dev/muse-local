@@ -205,7 +205,7 @@ export class TakeoverController {
     if (!sync) return { consumed: false, nextStepIndex };
     this.pendingTakeoverSync.delete(runId);
     const now = this.nowMs();
-    this.insertToolResultMessage({
+    const messageRow = this.insertToolResultMessage({
       threadId,
       runId,
       toolCallId: `takeover-sync-${randomUUID()}`,
@@ -221,7 +221,7 @@ export class TakeoverController {
       model: null,
       toolName: "browser_takeover_sync",
       detail: `browser_takeover_sync ${sync.summary}`,
-      output: clampStoredOutput(sync.content),
+      output: clampStoredOutput(messageRow.content),
       startedAt: now,
       completedAt: now,
     });

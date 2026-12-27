@@ -128,15 +128,15 @@ export function ArtifactCard({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               data-testid={`${testId}-delete`}
               aria-label={`${t("Delete")} ${artifact.title}`}
               title={t("Delete Artifact")}
               disabled={deleting}
               onClick={onDelete}
-              className="size-8 text-text-secondary hover:text-text-destructive"
+              className="text-text-secondary hover:text-text-destructive"
             >
-              <Trash2 className="size-3.5" />
+              <Trash2 />
             </Button>
           ) : null}
         </div>
@@ -145,10 +145,10 @@ export function ArtifactCard({
         position={menu.menu?.position ?? null}
         onClose={menu.close}
         items={[
-          { id: "preview", label: t("预览"), icon: Eye, testId: "artifact-menu-preview" },
+          { id: "preview", label: t("Preview"), icon: Eye, testId: "artifact-menu-preview" },
           {
             id: "download",
-            label: t("下载"),
+            label: t("Download"),
             icon: Download,
             testId: "artifact-menu-download",
           },
@@ -156,7 +156,7 @@ export function ArtifactCard({
             ? [
                 {
                   id: "delete",
-                  label: t("删除"),
+                  label: t("Delete"),
                   icon: Trash2,
                   danger: true,
                   testId: "artifact-menu-delete",

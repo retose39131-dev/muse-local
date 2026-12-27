@@ -24,6 +24,7 @@ const DISCONNECTED_CALENDAR_AGENDA: CalendarAgendaController = {
 export interface DrawerEmailTabProps {
   emailInbox: EmailInboxController;
   calendarAgenda?: CalendarAgendaController;
+  ownerTimezone?: string;
   onOpenSettings?: (tab?: "connectors") => void;
   onSendPrompt?: (prompt: string) => void;
 }
@@ -31,10 +32,11 @@ export interface DrawerEmailTabProps {
 export function DrawerEmailTab({
   emailInbox,
   calendarAgenda = DISCONNECTED_CALENDAR_AGENDA,
+  ownerTimezone,
   onOpenSettings,
   onSendPrompt,
 }: DrawerEmailTabProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [view, setView] = useState<DrawerToolsView>("email");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -58,7 +60,7 @@ export function DrawerEmailTab({
     mode: "discuss" | "prepare",
   ) => {
     const timeRange =
-      formatCalendarTimeRange(event.start, event.end) ||
+      formatCalendarTimeRange(event.start, event.end, locale, ownerTimezone) ||
       t("Time not specified");
     const vars = {
       summary: event.summary || t("Untitled event"),
@@ -176,6 +178,8 @@ export function DrawerEmailTab({
           refreshing={calendarAgenda.refreshing}
           connected={calendarAgenda.connected}
           events={calendarAgenda.events}
+          locale={locale}
+          timeZone={ownerTimezone}
           error={calendarAgenda.error}
           loadingLabel={t("Loading calendar…")}
           refreshLabel={t("Refresh agenda")}
@@ -205,6 +209,18 @@ export function DrawerEmailTab({
           formatAttendeeCount={(count) =>
             t("{count} attendees", { count })
           }
+          formatStatus={(status) => {
+            switch (status.toLowerCase()) {
+              case "confirmed":
+                return t("confirmed");
+              case "tentative":
+                return t("tentative");
+              case "cancelled":
+                return t("cancelled");
+              default:
+                return status;
+            }
+          }}
           onRefresh={() => {
             void calendarAgenda.refresh();
           }}

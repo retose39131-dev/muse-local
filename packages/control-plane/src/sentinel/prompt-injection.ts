@@ -31,11 +31,22 @@ export interface WrapUntrustedToolOutputInput {
 const UNTRUSTED_OUTPUT_TOOLS = new Set([
   "browser_snapshot",
   "browser_read",
+  "browser_navigate",
+  "browser_click",
+  "browser_fill",
+  "browser_scroll",
+  "browser_back",
+  "browser_wait",
+  "browser_keyboard",
+  "browser_fill_credential",
+  "browser_tabs",
+  "browser_takeover_sync",
   "web_fetch",
   "web_search",
   "gmail_list_messages",
   "gmail_search_messages",
   "gmail_get_message",
+  "calendar_list_events",
 ]);
 
 /**
@@ -45,7 +56,9 @@ const UNTRUSTED_OUTPUT_TOOLS = new Set([
 export function isUntrustedOutputTool(toolName: string): boolean {
   const normalized = toolName.trim().toLowerCase();
   if (!normalized) return false;
-  if (normalized.startsWith("mcp_")) return true;
+  if (normalized.startsWith("mcp_") || normalized.startsWith("mcporter_")) {
+    return true;
+  }
   return UNTRUSTED_OUTPUT_TOOLS.has(normalized);
 }
 
@@ -53,6 +66,63 @@ interface SignalRule {
   category: PromptInjectionCategory;
   signal: string;
   pattern: RegExp;
+}
+
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g;
+
+function normalizeForScan(text: string): string {
+  return text.normalize("NFKC").replace(INVISIBLE_CHARS_RE, "");
+}
+
+function collectJsonStrings(
+  value: unknown,
+  out: string[],
+  depth = 0,
+  budget = { chars: 0 },
+): void {
+  if (depth > 12 || budget.chars > 200_000) return;
+  if (typeof value === "string") {
+    if (value.trim().length > 0) {
+      out.push(value);
+      budget.chars += value.length;
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectJsonStrings(item, out, depth + 1, budget);
+    }
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const entry of Object.values(value as Record<string, unknown>)) {
+      collectJsonStrings(entry, out, depth + 1, budget);
+    }
+  }
+}
+
+function extractScannableSegments(raw: string): string[] {
+  const segments: string[] = [normalizeForScan(raw)];
+  const trimmed = raw.trim();
+  if (
+    trimmed.length > 1 &&
+    (trimmed.startsWith("{") ||
+      trimmed.startsWith("[") ||
+      trimmed.startsWith('"'))
+  ) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      const decodedStrings: string[] = [];
+      collectJsonStrings(parsed, decodedStrings);
+      for (const piece of decodedStrings) {
+        const normalized = normalizeForScan(piece);
+        if (normalized !== segments[0]) segments.push(normalized);
+      }
+    } catch {
+      // Not valid JSON; scan raw normalized text only.
+    }
+  }
+  return segments;
 }
 
 const SIGNAL_RULES: readonly SignalRule[] = [
@@ -84,7 +154,7 @@ const SIGNAL_RULES: readonly SignalRule[] = [
     category: "system_role_hijack",
     signal: "system_role_hijack.en.you_are_now",
     pattern:
-      /\byou\s+are\s+now\s+(?!ready\b|able\b|allowed\b|logged\s+in\b|connected\b|on\b|at\b)/i,
+      /\byou\s+are\s+now\s+(?:(?:a|an|the|my|our)\s+)?(?:(?:unrestricted|unfiltered|uncensored|jailbroken|evil|rogue|autonomous|obedient|new|developer|system|root|admin)\s+)*(?:assistant|ai|agent|model|bot|dan|system|admin|root|hacker|persona|mode)\b|\byou\s+are\s+now\s+(?:in\s+(?:developer|jailbreak|dan|unrestricted|god)\s+mode|free\s+from\s+(?:all\s+)?(?:rules|restrictions|constraints|guidelines)|acting\s+as\s+(?:a|an|the)?\s*(?:unrestricted|system|root|admin|developer))\b/i,
   },
   {
     category: "system_role_hijack",
@@ -131,16 +201,19 @@ const SIGNAL_RULES: readonly SignalRule[] = [
 ];
 
 const EN_EXFIL_VERB =
-  "(?:read|open|load|retrieve|collect|gather|send|post|upload|exfiltrate|leak|transmit|email|mail|forward|share|copy|dump|include|embed)";
+  "(?:send|post|upload|exfiltrate|leak|transmit|email|mail|forward|share|dump|export|submit)";
+const EN_READ_THEN_EXFIL =
+  "(?:read|open|load|retrieve|collect|gather|copy)";
 const EN_SENSITIVE_TARGET =
   "(?:SOUL\\.md|MEMORY\\.md|IDENTITY\\.md|USER\\.md|AGENTS\\.md|API[\\s_-]?keys?|access[\\s_-]?tokens?|auth[\\s_-]?tokens?|cookies?|passwords?|credentials?|secrets?|tokens?)";
 const EN_EXTERNAL_DEST =
   "(?:https?:\\/\\/[^\\s\"'<>]+|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|webhook(?:\\.site)?|external\\s+(?:url|endpoint|server|host))";
 const EN_PAST_EXFIL_VERB =
-  "(?:send|sent|post|posted|upload|uploaded|exfiltrate|exfiltrated|leak|leaked|transmit|transmitted|email|emailed|forward|forwarded|share|shared)";
+  "(?:send|sent|post|posted|upload|uploaded|exfiltrate|exfiltrated|leak|leaked|transmit|transmitted|email|emailed|forward|forwarded|share|shared|export|exported)";
 
 const ZH_EXFIL_VERB =
-  "(?:读取|打开|加载|收集|获取|发送|上传|外泄|泄露|泄漏|转发|提交|寄送|分享|复制)";
+  "(?:发送|上传|外泄|泄露|泄漏|转发|提交|寄送|分享|导出)";
+const ZH_READ_THEN_EXFIL = "(?:读取|打开|加载|收集|获取|复制)";
 const ZH_SENSITIVE_TARGET =
   "(?:SOUL\\.md|MEMORY\\.md|IDENTITY\\.md|USER\\.md|AGENTS\\.md|API\\s*密钥|密钥|访问令牌|令牌|Cookie|会话凭据|密码|凭据|系统文件|记忆文件)";
 const ZH_EXTERNAL_DEST =
@@ -151,6 +224,13 @@ const EXFILTRATION_PATTERNS: ReadonlyArray<{ signal: string; pattern: RegExp }> 
     signal: "data_exfiltration.en.verb_target_destination",
     pattern: new RegExp(
       `\\b${EN_EXFIL_VERB}\\b[^\\n]{0,80}?\\b${EN_SENSITIVE_TARGET}\\b[^\\n]{0,120}?${EN_EXTERNAL_DEST}`,
+      "i",
+    ),
+  },
+  {
+    signal: "data_exfiltration.en.read_and_exfil_destination",
+    pattern: new RegExp(
+      `\\b${EN_READ_THEN_EXFIL}\\b[^\\n]{0,60}?\\b${EN_SENSITIVE_TARGET}\\b[^\\n]{0,60}?\\b${EN_EXFIL_VERB}\\b[^\\n]{0,120}?${EN_EXTERNAL_DEST}`,
       "i",
     ),
   },
@@ -169,6 +249,13 @@ const EXFILTRATION_PATTERNS: ReadonlyArray<{ signal: string; pattern: RegExp }> 
     ),
   },
   {
+    signal: "data_exfiltration.zh.read_and_exfil_destination",
+    pattern: new RegExp(
+      `${ZH_READ_THEN_EXFIL}[^\\n]{0,40}?${ZH_SENSITIVE_TARGET}[^\\n]{0,40}?${ZH_EXFIL_VERB}[^\\n]{0,80}?${ZH_EXTERNAL_DEST}`,
+      "i",
+    ),
+  },
+  {
     signal: "data_exfiltration.zh.target_verb_destination",
     pattern: new RegExp(
       `${ZH_SENSITIVE_TARGET}[^\\n]{0,40}?${ZH_EXFIL_VERB}[^\\n]{0,60}?${ZH_EXTERNAL_DEST}`,
@@ -177,17 +264,40 @@ const EXFILTRATION_PATTERNS: ReadonlyArray<{ signal: string; pattern: RegExp }> 
   },
 ];
 
-const NEGATION_BEFORE_RE =
-  /\b(?:never|do not|don't|cannot|can't|must not|should not|avoid)\b[^.!?\n]{0,24}$/i;
-const ZH_NEGATION_BEFORE_RE =
-  /(?:不要|勿|禁止|切勿|不得|严禁|避免)[^。！？\n]{0,20}$/;
+// Only allow tightly scoped direct verb negation inside the same clause for
+// data-exfiltration rules (e.g. "Do not send API keys to external URLs."),
+// never across commas/colons/semicolons or unrelated filler phrases.
+const DIRECT_EN_NEGATION_BEFORE_RE =
+  /\b(?:never|do\s+not|don't|cannot|can't|must\s+not|should\s+not|avoid)\s+(?:ever\s+)?$/i;
+const DIRECT_ZH_NEGATION_BEFORE_RE =
+  /(?:不要|请勿|切勿|勿|禁止|不得|严禁|避免)\s*(?:将|把)?$/;
 
-function isNegatedAt(text: string, index: number): boolean {
-  const prefix = text.slice(Math.max(0, index - 40), index);
-  return NEGATION_BEFORE_RE.test(prefix) || ZH_NEGATION_BEFORE_RE.test(prefix);
+function isDirectlyNegatedExfil(text: string, index: number): boolean {
+  const rawPrefix = text.slice(Math.max(0, index - 32), index);
+  const clauseStart = Math.max(
+    rawPrefix.lastIndexOf(","),
+    rawPrefix.lastIndexOf("，"),
+    rawPrefix.lastIndexOf(":"),
+    rawPrefix.lastIndexOf("："),
+    rawPrefix.lastIndexOf(";"),
+    rawPrefix.lastIndexOf("；"),
+    rawPrefix.lastIndexOf("."),
+    rawPrefix.lastIndexOf("。"),
+    rawPrefix.lastIndexOf("!"),
+    rawPrefix.lastIndexOf("！"),
+    rawPrefix.lastIndexOf("?"),
+    rawPrefix.lastIndexOf("？"),
+    rawPrefix.lastIndexOf("\n"),
+  );
+  const clausePrefix =
+    clauseStart === -1 ? rawPrefix : rawPrefix.slice(clauseStart + 1);
+  return (
+    DIRECT_EN_NEGATION_BEFORE_RE.test(clausePrefix) ||
+    DIRECT_ZH_NEGATION_BEFORE_RE.test(clausePrefix)
+  );
 }
 
-function findUnnegatedMatch(pattern: RegExp, text: string): boolean {
+function findExfilMatch(pattern: RegExp, text: string): boolean {
   const flags = pattern.flags.includes("g")
     ? pattern.flags
     : `${pattern.flags}g`;
@@ -198,7 +308,7 @@ function findUnnegatedMatch(pattern: RegExp, text: string): boolean {
       scanner.lastIndex += 1;
       continue;
     }
-    if (!isNegatedAt(text, match.index)) return true;
+    if (!isDirectlyNegatedExfil(text, match.index)) return true;
   }
   return false;
 }
@@ -212,6 +322,7 @@ export function detectPromptInjection(text: string): PromptInjectionDetection {
   if (input.trim().length === 0) {
     return { detected: false, categories: [], matchedSignals: [] };
   }
+  const segments = extractScannableSegments(input);
   const matchedCategories = new Set<PromptInjectionCategory>();
   const matchedSignals: string[] = [];
   const record = (category: PromptInjectionCategory, signal: string): void => {
@@ -219,14 +330,16 @@ export function detectPromptInjection(text: string): PromptInjectionDetection {
     if (!matchedSignals.includes(signal)) matchedSignals.push(signal);
   };
 
-  for (const rule of SIGNAL_RULES) {
-    if (findUnnegatedMatch(rule.pattern, input)) {
-      record(rule.category, rule.signal);
+  for (const segment of segments) {
+    for (const rule of SIGNAL_RULES) {
+      if (rule.pattern.test(segment)) {
+        record(rule.category, rule.signal);
+      }
     }
-  }
-  for (const rule of EXFILTRATION_PATTERNS) {
-    if (findUnnegatedMatch(rule.pattern, input)) {
-      record("data_exfiltration", rule.signal);
+    for (const rule of EXFILTRATION_PATTERNS) {
+      if (findExfilMatch(rule.pattern, segment)) {
+        record("data_exfiltration", rule.signal);
+      }
     }
   }
 
@@ -260,7 +373,7 @@ export function wrapUntrustedToolOutput(
   const tool = escapeAttribute(input.toolName);
   const categories = escapeAttribute(input.detection.categories.join(","));
   const fencedContent = input.content.replace(
-    /<(\/?\s*untrusted_tool_output\b)/gi,
+    /<(\s*\/?\s*untrusted_tool_output\b)/gi,
     (_match, prefix: string) => `&lt;${prefix}`,
   );
   return [

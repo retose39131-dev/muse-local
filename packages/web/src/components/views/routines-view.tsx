@@ -141,7 +141,7 @@ export function RoutinesView() {
             onClick={() => void handleRefresh()}
             disabled={busy === "refresh"}
           >
-            {busy === "refresh" ? <Spinner /> : <RefreshCw className="size-4" />}
+            {busy === "refresh" ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}
             {t("Refresh")}
           </Button>
         </div>

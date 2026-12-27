@@ -156,6 +156,34 @@ export class ToolExecutionService {
     }
   }
 
+  private guardUntrustedContent(
+    input: {
+      runId: string;
+      threadId: string;
+      toolCallId: string;
+      toolName: string;
+      params: Record<string, unknown>;
+    },
+    content: string,
+  ): { content: string; detection: PromptInjectionDetection | null } {
+    if (!isUntrustedOutputTool(input.toolName)) {
+      return { content, detection: null };
+    }
+    const detection = detectPromptInjection(content);
+    if (!detection.detected) {
+      return { content, detection: null };
+    }
+    this.recordPromptInjection(input, detection);
+    return {
+      content: wrapUntrustedToolOutput({
+        toolName: input.toolName,
+        content,
+        detection,
+      }),
+      detection,
+    };
+  }
+
   insertToolResultMessage(input: {
     threadId: string;
     runId: string;
@@ -163,13 +191,26 @@ export class ToolExecutionService {
     toolName: string;
     content: string;
     now: number;
+    skipInjectionScan?: boolean;
   }): MessageRow {
+    const guardedContent = input.skipInjectionScan
+      ? input.content
+      : this.guardUntrustedContent(
+          {
+            runId: input.runId,
+            threadId: input.threadId,
+            toolCallId: input.toolCallId,
+            toolName: input.toolName,
+            params: {},
+          },
+          input.content,
+        ).content;
     const row = this.db
       .insert(messages)
       .values({
         threadId: input.threadId,
         role: "tool",
-        content: input.content,
+        content: guardedContent,
         status: "complete",
         runId: input.runId,
         toolCallId: input.toolCallId,
@@ -213,6 +254,7 @@ export class ToolExecutionService {
       toolName: input.toolName,
       content: input.content,
       now: input.now,
+      skipInjectionScan: true,
     });
   }
 
@@ -344,18 +386,7 @@ export class ToolExecutionService {
         }
       }
       const serialized = serializeToolResult(result);
-      let output = serialized;
-      if (isUntrustedOutputTool(input.toolName)) {
-        const detection = detectPromptInjection(serialized);
-        if (detection.detected) {
-          output = wrapUntrustedToolOutput({
-            toolName: input.toolName,
-            content: serialized,
-            detection,
-          });
-          this.recordPromptInjection(input, detection);
-        }
-      }
+      const { content: output } = this.guardUntrustedContent(input, serialized);
       return {
         ok: true,
         output,
@@ -365,7 +396,7 @@ export class ToolExecutionService {
       if (input.controller.signal.aborted) {
         return { ok: false, error: "Tool execution aborted", output: "" };
       }
-      const output =
+      const rawOutput =
         error instanceof ToolExecutionError
           ? error.output
           : error &&
@@ -374,10 +405,33 @@ export class ToolExecutionService {
               typeof (error as { output?: unknown }).output === "string"
             ? (error as { output: string }).output
             : "";
+      const rawError = error instanceof Error ? error.message : String(error);
+      if (isUntrustedOutputTool(input.toolName)) {
+        const combined = rawOutput ? `${rawError}\n${rawOutput}` : rawError;
+        const detection = detectPromptInjection(combined);
+        if (detection.detected) {
+          this.recordPromptInjection(input, detection);
+          return {
+            ok: false,
+            error: wrapUntrustedToolOutput({
+              toolName: input.toolName,
+              content: rawError,
+              detection,
+            }),
+            output: rawOutput
+              ? wrapUntrustedToolOutput({
+                  toolName: input.toolName,
+                  content: rawOutput,
+                  detection,
+                })
+              : "",
+          };
+        }
+      }
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
-        output,
+        error: rawError,
+        output: rawOutput,
       };
     }
   }

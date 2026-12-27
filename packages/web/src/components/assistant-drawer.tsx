@@ -226,7 +226,7 @@ export function AssistantDrawer({
 
         {tab === 3 ? (
           <DrawerEmailTab
-            emailInbox={emailInbox} calendarAgenda={calendarAgenda}
+            emailInbox={emailInbox} calendarAgenda={calendarAgenda} ownerTimezone={ownerTimezone}
             onOpenSettings={onOpenSettings}
             onSendPrompt={onSendPrompt}
           />

@@ -85,7 +85,7 @@ export function McpServerForm({
             onChange={(event) =>
               onTransportChange(event.target.value as McpTransportKind)
             }
-            className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+            className="h-9 w-full"
           >
             <option value="http">{t("Remote HTTP (Streamable HTTP)")}</option>
             <option value="sse">{t("Remote HTTP/SSE (legacy SSE)")}</option>
@@ -117,7 +117,7 @@ export function McpServerForm({
                 onChange={(event) => onArgsTextChange(event.target.value)}
                 rows={2}
                 placeholder="/path/to/mcp-server.mjs"
-                className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+                className="muse-scrollbar w-full font-mono text-[12px]"
               />
             </FormField>
             <FormField
@@ -133,7 +133,7 @@ export function McpServerForm({
                 onChange={(event) => onEnvTextChange(event.target.value)}
                 rows={2}
                 placeholder="MCP_API_TOKEN=secret-value"
-                className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+                className="muse-scrollbar w-full font-mono text-[12px]"
               />
             </FormField>
           </>
@@ -162,7 +162,7 @@ export function McpServerForm({
                 onChange={(event) => onHeadersTextChange(event.target.value)}
                 rows={2}
                 placeholder="Authorization: Bearer secret-token"
-                className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+                className="muse-scrollbar w-full font-mono text-[12px]"
               />
             </FormField>
           </>

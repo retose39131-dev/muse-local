@@ -82,6 +82,7 @@ export class GoogleOAuthSession {
   private readonly api: GoogleOAuthApi;
   private readonly endpoints: GoogleWorkspaceEndpoints;
   private readonly onNeedsReauth?: (message: string) => void;
+  private refreshInFlight: Promise<string> | null = null;
 
   constructor(options: GoogleOAuthSessionOptions) {
     this.db = options.db;
@@ -337,6 +338,7 @@ export class GoogleOAuthSession {
   }
 
   async disconnect(signal?: AbortSignal): Promise<void> {
+    this.refreshInFlight = null;
     const token =
       this.vault.getSecret(VAULT_SCOPE, SECRET_REFRESH_TOKEN) ??
       this.vault.getSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN);
@@ -433,6 +435,10 @@ export class GoogleOAuthSession {
       return existingAccess;
     }
 
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
+    }
+
     const credentials = this.getCredentials();
     if (!credentials) {
       const message =
@@ -448,53 +454,63 @@ export class GoogleOAuthSession {
       throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
     }
 
-    let token;
+    const runRefresh = (async () => {
+      let token;
+      try {
+        token = await this.api.refreshAccessToken(
+          {
+            clientId: credentials.clientId,
+            clientSecret: credentials.clientSecret,
+            refreshToken,
+          },
+          signal,
+        );
+      } catch (error) {
+        const message = `Google token refresh failed: ${errorMessage(error)}`;
+        this.markNeedsReauth(message);
+        throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
+      }
+      if (!token.access_token) {
+        const message = "Google token refresh did not return an access token";
+        this.markNeedsReauth(message);
+        throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
+      }
+      const refreshedAt = this.nowMs();
+      const expiresInSeconds =
+        typeof token.expires_in === "number" &&
+        Number.isFinite(token.expires_in) &&
+        token.expires_in > 0
+          ? token.expires_in
+          : 3_600;
+      this.vault.putSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN, token.access_token);
+      if (token.refresh_token?.trim()) {
+        this.vault.putSecret(
+          VAULT_SCOPE,
+          SECRET_REFRESH_TOKEN,
+          token.refresh_token,
+        );
+      }
+      this.db
+        .update(connectorConnections)
+        .set({
+          status: "connected",
+          accessTokenExpiresAt: refreshedAt + expiresInSeconds * 1_000,
+          lastRefreshAt: refreshedAt,
+          lastError: null,
+          updatedAt: refreshedAt,
+        })
+        .where(eq(connectorConnections.provider, PROVIDER))
+        .run();
+      return token.access_token;
+    })();
+    this.refreshInFlight = runRefresh;
     try {
-      token = await this.api.refreshAccessToken(
-        {
-          clientId: credentials.clientId,
-          clientSecret: credentials.clientSecret,
-          refreshToken,
-        },
-        signal,
-      );
-    } catch (error) {
-      const message = `Google token refresh failed: ${errorMessage(error)}`;
-      this.markNeedsReauth(message);
-      throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
+      return await runRefresh;
+    } finally {
+      if (this.refreshInFlight === runRefresh) {
+        this.refreshInFlight = null;
+      }
     }
-    if (!token.access_token) {
-      const message = "Google token refresh did not return an access token";
-      this.markNeedsReauth(message);
-      throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
-    }
-    const refreshedAt = this.nowMs();
-    const expiresInSeconds =
-      typeof token.expires_in === "number" &&
-      Number.isFinite(token.expires_in) &&
-      token.expires_in > 0
-        ? token.expires_in
-        : 3_600;
-    this.vault.putSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN, token.access_token);
-    if (token.refresh_token?.trim()) {
-      this.vault.putSecret(
-        VAULT_SCOPE,
-        SECRET_REFRESH_TOKEN,
-        token.refresh_token,
-      );
-    }
-    this.db
-      .update(connectorConnections)
-      .set({
-        status: "connected",
-        accessTokenExpiresAt: refreshedAt + expiresInSeconds * 1_000,
-        lastRefreshAt: refreshedAt,
-        lastError: null,
-        updatedAt: refreshedAt,
-      })
-      .where(eq(connectorConnections.provider, PROVIDER))
-      .run();
-    return token.access_token;
   }
 
   async withAccessToken<T>(

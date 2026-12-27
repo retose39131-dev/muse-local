@@ -1521,5 +1521,10 @@ export const zhExtra: Record<string, string> = {
   "Help me prepare a meeting agenda for this calendar event: {summary}\nWhen: {timeRange}\nLocation: {location}\nAttendees: {attendees}\n\n{description}": "帮我为这个日历日程准备会议议程：{summary}\n时间：{timeRange}\n地点：{location}\n参会人：{attendees}\n\n{description}",
   "Run history": "运行历史",
   "No runs recorded yet.": "暂无运行记录。",
+  "confirmed": "已确认",
+  "tentative": "待定",
+  "cancelled": "已取消",
+  "All day": "全天",
+  "Preview": "预览",
 
 };

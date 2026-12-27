@@ -170,7 +170,7 @@ function RoutineDraftFields({
           data-testid={threadIdName}
           value={threadId}
           onChange={(event) => onThreadIdChange(event.target.value)}
-          className="h-9 rounded-lg border border-fill-divider bg-fill-primary px-2.5 text-[13px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+          className="h-9 w-full"
         >
           {threadOptions.length === 0 ? (
             <option value="main">{t("Main Chat")}</option>
@@ -190,7 +190,7 @@ function RoutineDraftFields({
           aria-label={t("Timezone")}
           value={timezone}
           onChange={(event) => onTimezoneChange(event.target.value)}
-          className="h-9 rounded-lg border border-fill-divider bg-fill-primary px-2.5 text-[13px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+          className="h-9 w-full"
         >
           <option value="">
             {t("Owner timezone ({timezone})", { timezone: ownerTimezone })}
@@ -231,7 +231,7 @@ function RoutineDraftFields({
                   "Summarize important email and today's calendar, then post the brief here.",
                 )
           }
-          className="w-full resize-y rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 text-[13.5px] leading-6 text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+          className="w-full resize-y"
         />
       </FormField>
     </FieldGroup>
@@ -268,7 +268,7 @@ export function RoutineFormCard({
             data-testid="routine-submit"
             disabled={busy === "create"}
           >
-            <Plus className="size-4" />
+            <Plus data-icon="inline-start" />
             {t(
               busy === "create"
                 ? "Scheduling…"
@@ -303,7 +303,7 @@ export function RoutineEditForm({
           onClick={onCancel}
           disabled={busy}
         >
-          <X className="size-4" />
+          <X data-icon="inline-start" />
           {t("Cancel")}
         </Button>
         <Button
@@ -313,7 +313,7 @@ export function RoutineEditForm({
           onClick={onSave}
           disabled={busy}
         >
-          <Check className="size-4" />
+          <Check data-icon="inline-start" />
           {t("Save")}
         </Button>
       </div>

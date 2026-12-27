@@ -10,6 +10,7 @@ import {
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import {
+  sanitizeCalendarEvent,
   sanitizeGmailDetail,
   sanitizeGmailSummary,
 } from "../sentinel/email-filter.js";
@@ -42,8 +43,10 @@ export interface GoogleWorkspaceConnectorServiceOptions {
   onNeedsReauth?: (message: string) => void;
 }
 
-function isoOrNull(value: number | null): string | null {
-  return value !== null ? new Date(value).toISOString() : null;
+function extractLabelIds(payload: Record<string, unknown>): string[] {
+  return Array.isArray(payload.labelIds)
+    ? payload.labelIds.filter((item): item is string => typeof item === "string")
+    : [];
 }
 
 function parseScopes(raw: string | null): string[] {
@@ -115,9 +118,9 @@ export class GoogleWorkspaceConnectorService {
       redirectUri: row?.redirectUri ?? defaultRedirectUri,
       accountEmail: row?.accountEmail ?? null,
       scopes: parseScopes(row?.scopes ?? null),
-      connectedAt: isoOrNull(row?.connectedAt ?? null),
-      accessTokenExpiresAt: isoOrNull(row?.accessTokenExpiresAt ?? null),
-      lastRefreshAt: isoOrNull(row?.lastRefreshAt ?? null),
+      connectedAt: row?.connectedAt !== null && row?.connectedAt !== undefined ? new Date(row.connectedAt).toISOString() : null,
+      accessTokenExpiresAt: row?.accessTokenExpiresAt !== null && row?.accessTokenExpiresAt !== undefined ? new Date(row.accessTokenExpiresAt).toISOString() : null,
+      lastRefreshAt: row?.lastRefreshAt !== null && row?.lastRefreshAt !== undefined ? new Date(row.lastRefreshAt).toISOString() : null,
       lastError: row?.lastError ?? null,
     };
   }
@@ -198,11 +201,7 @@ export class GoogleWorkspaceConnectorService {
     return {
       archived: true,
       messageId,
-      labelIds: Array.isArray(payload.labelIds)
-        ? payload.labelIds.filter(
-            (item): item is string => typeof item === "string",
-          )
-        : [],
+      labelIds: extractLabelIds(payload),
     };
   }
 
@@ -228,11 +227,7 @@ export class GoogleWorkspaceConnectorService {
     return {
       messageId,
       starred,
-      labelIds: Array.isArray(payload.labelIds)
-        ? payload.labelIds.filter(
-            (item): item is string => typeof item === "string",
-          )
-        : [],
+      labelIds: extractLabelIds(payload),
     };
   }
 
@@ -247,7 +242,7 @@ export class GoogleWorkspaceConnectorService {
     return { deleted: true, messageId };
   }
 
-  listCalendarEvents(
+  async listCalendarEvents(
     input: {
       timeMin?: string;
       timeMax?: string;
@@ -256,10 +251,11 @@ export class GoogleWorkspaceConnectorService {
     },
     signal?: AbortSignal,
   ): Promise<CalendarEventSummary[]> {
-    return this.oauth.withAccessToken(
+    const events = await this.oauth.withAccessToken(
       (token) => this.api.calendarListEvents(token, input, signal),
       signal,
     );
+    return events.map((event) => sanitizeCalendarEvent(event).value);
   }
 
   getCalendarFreeBusy(

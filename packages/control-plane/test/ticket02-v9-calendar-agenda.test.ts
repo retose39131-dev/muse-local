@@ -295,7 +295,16 @@ describe("Ticket 02 v9 Google Calendar agenda API", () => {
       attendees: ["alice@example.com", "bob@example.com"],
       redacted: true,
     });
-    expect(redacted!.redactionNotice).toContain("已脱敏");
+    expect(redacted!.redactionNotice).toContain("已脱敏日历日程中的敏感内容");
+    expect(redacted!.redactionNotice).not.toContain("邮件");
+    const serviceEvents = await harness.cp.connectors.listCalendarEvents({
+      timeMin: "2026-09-01T10:00:00.000Z",
+      timeMax: "2026-09-08T10:00:00.000Z",
+      maxResults: 20,
+    });
+    const serviceRedacted = serviceEvents.find((item) => item.id === "evt-otp");
+    expect(serviceRedacted?.redactions?.notice).toContain("日历日程");
+    expect(JSON.stringify(serviceRedacted)).not.toContain("482913");
     expect(JSON.stringify(redacted)).not.toContain("482913");
     expect(JSON.stringify(redacted)).not.toContain("731904");
     expect(JSON.stringify(redacted)).not.toContain("reset-secret-123");
