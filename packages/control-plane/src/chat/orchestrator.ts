@@ -272,7 +272,7 @@ export class ChatOrchestrator {
       clock: options.clock,
       tools: this.tools,
       realtime: options.realtime,
-      taint: this.sentinel.taint,
+      taint: this.sentinel.taint, resolveProxyAuth: (runId) => this.sentinel.issueRunProxyToken(runId),
       getRunRow: (runId) => this.getRunRow(runId),
       serializeMessage: (row) => this.threadStore.serializeMessage(row),
       executeSubagent: (input) => this.subagents.execute(input),

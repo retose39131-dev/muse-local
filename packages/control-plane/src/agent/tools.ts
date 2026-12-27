@@ -1,4 +1,4 @@
-import type { PresentedOptionDto } from "@muse/shared";
+import type { PresentedOptionDto, SandboxProxyAuth } from "@muse/shared";
 import type { SentinelAction } from "../sentinel/policy.js";
 import { z } from "zod";
 import type { LlmToolDescriptor } from "../llm/gateway.js";
@@ -8,6 +8,8 @@ export interface AgentToolContext {
   threadId: string;
   toolCallId: string;
   signal: AbortSignal;
+  /** Per-Run Sentinel proxy credentials forwarded to Sandbox shell egress. */
+  proxyAuth?: SandboxProxyAuth;
   /** Available to the main agent only; sub-agents cannot nest further. */
   runSubagent?: (input: {
     task: string;

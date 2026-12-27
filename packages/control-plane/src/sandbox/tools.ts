@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   SANDBOX_MAX_COMMAND_LENGTH,
   SANDBOX_MAX_PATH_LENGTH,
+  type SandboxProxyAuth,
   type SandboxShellExecResult,
 } from "@muse/shared";
 import type { LlmToolDefinition } from "../llm/gateway.js";
@@ -258,8 +259,9 @@ export class SandboxToolRunner {
   async execute(
     toolName: string,
     rawInput: unknown,
-    signal?: AbortSignal,
+    options: { signal?: AbortSignal; proxyAuth?: SandboxProxyAuth } = {},
   ): Promise<SandboxToolExecution> {
+    const { signal, proxyAuth } = options;
     try {
       switch (toolName) {
         case SANDBOX_TOOL_NAMES.listDir: {
@@ -407,6 +409,7 @@ export class SandboxToolRunner {
             ...(parsed.data.timeoutMs !== undefined
               ? { timeoutMs: parsed.data.timeoutMs }
               : {}),
+            ...(proxyAuth ? { proxyAuth } : {}),
             signal,
           });
           const output = clampText(formatShellResult(result));
@@ -483,7 +486,10 @@ export function createSandboxAgentTools(
       return createSandboxAction(name, params);
     },
     async execute(params, context) {
-      const execution = await runner.execute(name, params, context.signal);
+      const execution = await runner.execute(name, params, {
+        signal: context.signal,
+        ...(context.proxyAuth ? { proxyAuth: context.proxyAuth } : {}),
+      });
       if (!execution.ok) {
         throw new ToolExecutionError(
           execution.error ?? `Sandbox tool ${name} failed`,

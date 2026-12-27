@@ -23,6 +23,10 @@ import {
 } from "./policy.js";
 import { PolicyService } from "./policy-service.js";
 import { SecuritySettingsService } from "./security-settings-service.js";
+import {
+  SentinelRunProxyAuth,
+  type ProxyAuthCredentials,
+} from "./proxy-run-auth.js";
 import { StandInTokenService } from "./standin-service.js";
 import { RunTaintService, type RunTaintSource } from "./taint.js";
 
@@ -72,6 +76,7 @@ export class SentinelService {
   readonly standInTokens: StandInTokenService;
   readonly securitySettings: SecuritySettingsService;
   readonly taint: RunTaintService;
+  readonly runProxyAuth: SentinelRunProxyAuth;
 
   constructor(db: MuseDatabase, options: SentinelServiceOptions = {}) {
     this.db = db;
@@ -85,6 +90,7 @@ export class SentinelService {
     this.standInTokens = new StandInTokenService(db, { clock });
     this.securitySettings = new SecuritySettingsService({ db, clock });
     this.taint = new RunTaintService({ clock, db });
+    this.runProxyAuth = new SentinelRunProxyAuth();
   }
 
   markRunTainted(runId: string, source: RunTaintSource): boolean {
@@ -93,6 +99,14 @@ export class SentinelService {
 
   isRunTainted(runId: string): boolean {
     return this.taint.isTainted(runId);
+  }
+
+  issueRunProxyToken(runId: string): ProxyAuthCredentials {
+    return this.runProxyAuth.issue(runId);
+  }
+
+  revokeRunProxyToken(runId: string): boolean {
+    return this.runProxyAuth.revoke(runId);
   }
 
   get dbHandle(): MuseDatabase {

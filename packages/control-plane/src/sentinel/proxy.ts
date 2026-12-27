@@ -20,6 +20,10 @@ import {
   proxyApprovalParamsSchema,
   type ProxyApprovalParams,
 } from "./proxy-params.js";
+import {
+  PROXY_AUTHORIZATION_HEADER,
+  resolveProxyRunId,
+} from "./proxy-run-auth.js";
 import type { SentinelService } from "./service.js";
 import {
   STANDIN_TOKEN_PATTERN,
@@ -33,6 +37,7 @@ const RUN_ID_HEADER = "x-muse-run-id";
 function stripControlHeaders(headers: HeaderMap): HeaderMap {
   const next = { ...headers };
   delete next[RUN_ID_HEADER];
+  delete next[PROXY_AUTHORIZATION_HEADER];
   return next;
 }
 
@@ -469,7 +474,7 @@ export class SentinelProxy {
     this.interceptedServer = http.createServer((req, res) => {
       const meta = (
         req.socket as unknown as {
-          __museTlsMeta?: { host: string; port: number };
+          __museTlsMeta?: { host: string; port: number; runId?: string | null };
         }
       ).__museTlsMeta;
       if (!meta) {
@@ -577,23 +582,15 @@ export class SentinelProxy {
     headers: HeaderMap;
     host: string;
     method: string;
+    preferredRunId?: string | null;
   }): string | null {
-    if (this.resolveActiveRunId) {
-      try {
-        const resolved = this.resolveActiveRunId({
-          headers: { ...input.headers },
-          host: input.host,
-          method: input.method,
-        })?.trim();
-        if (!resolved) return null;
-        return this.sentinel.isRunActive(resolved) ? resolved : null;
-      } catch {
-        return null;
-      }
-    }
-    const headerValue = extractHeaderValue(input.headers, RUN_ID_HEADER)?.trim();
-    if (!headerValue) return null;
-    return this.sentinel.isRunActive(headerValue) ? headerValue : null;
+    return resolveProxyRunId(input, {
+      auth: this.sentinel.runProxyAuth,
+      isRunActive: (runId) => this.sentinel.isRunActive(runId),
+      ...(this.resolveActiveRunId
+        ? { resolveActiveRunId: this.resolveActiveRunId }
+        : {}),
+    });
   }
 
   private evaluateForRun(
@@ -1118,7 +1115,7 @@ export class SentinelProxy {
   private async handleInterceptedHttpsRequest(
     req: IncomingMessage,
     res: ServerResponse,
-    meta: { host: string; port: number },
+    meta: { host: string; port: number; runId?: string | null },
   ): Promise<void> {
     const headers = toHeaderMapIncoming(req.headers);
     const hostHeader = headers.host;
@@ -1156,6 +1153,7 @@ export class SentinelProxy {
       url: targetUrl,
       connectHost: meta.host,
       connectPort: meta.port,
+      connectRunId: meta.runId ?? null,
     });
   }
 
@@ -1167,6 +1165,7 @@ export class SentinelProxy {
       url: URL;
       connectHost: string | null;
       connectPort: number | null;
+      connectRunId?: string | null;
     },
   ): Promise<void> {
     let body: Buffer;
@@ -1197,6 +1196,7 @@ export class SentinelProxy {
       headers: rawHeaders,
       host: targetHost,
       method,
+      preferredRunId: context.connectRunId ?? null,
     });
     const headers = stripControlHeaders(rawHeaders);
     const approvalParams = this.buildApprovalParams({
@@ -1448,9 +1448,9 @@ export class SentinelProxy {
       });
       (
         tlsSocket as unknown as {
-          __museTlsMeta?: { host: string; port: number };
+          __museTlsMeta?: { host: string; port: number; runId?: string | null };
         }
-      ).__museTlsMeta = { host, port };
+      ).__museTlsMeta = { host, port, runId };
       tlsSocket.on("error", () => {
         if (!clientSocket.destroyed) clientSocket.destroy();
       });

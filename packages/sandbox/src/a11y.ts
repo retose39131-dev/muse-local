@@ -10,7 +10,43 @@ import {
 const REDACTED_VALUE = "[redacted]";
 
 const SENSITIVE_FIELD_SELECTOR =
-  'input[type="password"], input[autocomplete*="password"], input[autocomplete="one-time-code"], [data-muse-sensitive]';
+  'input[type="password"], input[autocomplete*="password"], input[autocomplete="one-time-code"], [type="password"], [autocomplete*="password"], [autocomplete="one-time-code"], [data-muse-sensitive], [data-sensitive]';
+
+interface EvalElement {
+  tagName?: string;
+  id?: string;
+  type?: string;
+  value?: unknown;
+  textContent?: string | null;
+  labels?: ArrayLike<{ textContent?: string | null }>;
+  shadowRoot?: EvalRoot | null;
+  children?: ArrayLike<unknown>;
+  parentElement?: EvalElement | null;
+  previousElementSibling?: EvalElement | null;
+  nextElementSibling?: EvalElement | null;
+  getAttribute?: (name: string) => string | null;
+  hasAttribute?: (name: string) => boolean;
+  getRootNode?: () => unknown;
+  querySelectorAll?: (selector: string) => ArrayLike<unknown>;
+  querySelector?: (selector: string) => unknown;
+  matches?: (selector: string) => boolean;
+  getElementById?: (id: string) => unknown;
+  disabled?: boolean;
+  checked?: boolean;
+  required?: boolean;
+  selected?: boolean;
+  multiple?: boolean;
+  href?: string | null;
+}
+
+interface EvalRoot {
+  querySelectorAll?: (selector: string) => ArrayLike<unknown>;
+  getElementById?: (id: string) => unknown;
+  querySelector?: (selector: string) => unknown;
+  children?: ArrayLike<unknown>;
+  body?: unknown;
+  documentElement?: unknown;
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -20,6 +56,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function normalizeIdentifier(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 function maskValues(text: string, sensitiveValues: ReadonlySet<string>): string {
@@ -61,39 +101,266 @@ async function collectSensitivePageInfo(page: Page): Promise<SensitivePageInfo> 
     result = await page.evaluate((selector) => {
       const doc = (
         globalThis as unknown as {
-          document?: {
-            querySelectorAll: (selector: string) => ArrayLike<unknown>;
+          document?: EvalRoot & {
+            body?: unknown;
+            documentElement?: unknown;
           };
         }
       ).document;
       if (!doc) return [];
-      const nodes = Array.from(doc.querySelectorAll(selector));
-      return nodes.map((node) => {
-        const element = node as {
-          id?: string;
-          value?: unknown;
-          textContent?: string | null;
-          labels?: ArrayLike<{ textContent?: string | null }>;
-          getAttribute?: (name: string) => string | null;
-        };
-        const found: string[] = [];
-        const add = (raw: string | null | undefined) => {
-          const trimmed = raw?.trim();
-          if (trimmed) found.push(trimmed);
-        };
-        add(element.getAttribute?.("aria-label"));
-        add(element.getAttribute?.("placeholder"));
-        add(element.getAttribute?.("name"));
-        add(element.id);
-        const labels = element.labels;
-        if (labels) {
-          for (const label of Array.from(labels)) add(label.textContent);
+      const MAX_SHADOW_DEPTH = 32;
+      const SENSITIVE_SEMANTICS =
+        /(?:password|passcode|passphrase|one[\s-]?time|otp|secret|token|verification\s*code|auth\s*code|\bpin\b|密码|验证码|一次性|令牌|密钥)/i;
+      const FIELD_ROLES = new Set([
+        "textbox",
+        "searchbox",
+        "combobox",
+        "spinbutton",
+      ]);
+      const tagOf = (element: EvalElement): string =>
+        (element.tagName ?? "").toLowerCase();
+      const attrOf = (element: EvalElement, name: string): string | null =>
+        element.getAttribute?.(name) ?? null;
+      const addIdentifier = (
+        list: string[],
+        raw: string | null | undefined,
+      ): void => {
+        const value = raw?.trim();
+        if (value) list.push(value);
+      };
+      const records: Array<{ element: EvalElement; root: EvalRoot }> = [];
+      const rootByElement = new Map<EvalElement, EvalRoot>();
+      const hostByRoot = new Map<EvalRoot, EvalElement>();
+      const idsByRoot = new Map<EvalRoot, Map<string, EvalElement>>();
+      const labelsByRoot = new Map<EvalRoot, Map<string, string[]>>();
+      const visitedRoots = new Set<EvalRoot>();
+
+      const walkRoot = (
+        root: EvalRoot,
+        depth: number,
+        host: EvalElement | null,
+      ): void => {
+        if (!root || visitedRoots.has(root) || depth > MAX_SHADOW_DEPTH) return;
+        visitedRoots.add(root);
+        if (host) hostByRoot.set(root, host);
+        const idMap = new Map<string, EvalElement>();
+        const labelMap = new Map<string, string[]>();
+        idsByRoot.set(root, idMap);
+        labelsByRoot.set(root, labelMap);
+        let nodes: EvalElement[] = [];
+        try {
+          nodes = Array.from(
+            root.querySelectorAll?.("*") ?? [],
+          ) as EvalElement[];
+        } catch {
+          nodes = [];
         }
-        const rawValue = typeof element.value === "string" ? element.value : "";
-        const value =
-          rawValue.length > 0 ? rawValue : (element.textContent?.trim() ?? "");
-        return { identifiers: found, value };
+        for (const element of nodes) {
+          if (!element || typeof element !== "object") continue;
+          records.push({ element, root });
+          rootByElement.set(element, root);
+          const id = element.id ?? attrOf(element, "id");
+          if (id && !idMap.has(id)) idMap.set(id, element);
+          if (tagOf(element) === "label") {
+            const forId = attrOf(element, "for");
+            const labelText = element.textContent?.trim() ?? "";
+            if (forId && labelText) {
+              const list = labelMap.get(forId) ?? [];
+              list.push(labelText);
+              labelMap.set(forId, list);
+            }
+          }
+          const shadow = element.shadowRoot;
+          if (shadow && typeof shadow.querySelectorAll === "function") {
+            walkRoot(shadow, depth + 1, element);
+          }
+        }
+      };
+      walkRoot(doc, 0, null);
+
+      const resolveReference = (
+        root: EvalRoot,
+        id: string,
+      ): EvalElement | null => {
+        const mapped = idsByRoot.get(root)?.get(id);
+        if (mapped) return mapped;
+        if (typeof root.getElementById === "function") {
+          const found = root.getElementById(id);
+          if (found && typeof found === "object") return found as EvalElement;
+        }
+        if (typeof root.querySelector === "function") {
+          const escaped = id.replace(/["\\]/g, "\\$&");
+          try {
+            const found = root.querySelector(`[id="${escaped}"]`);
+            if (found && typeof found === "object") return found as EvalElement;
+          } catch {
+            // Ignore malformed selector escapes.
+          }
+        }
+        return null;
+      };
+
+      const collectIdentifiers = (
+        element: EvalElement,
+        root: EvalRoot,
+      ): string[] => {
+        const found: string[] = [];
+        addIdentifier(found, attrOf(element, "aria-label"));
+        addIdentifier(found, attrOf(element, "placeholder"));
+        addIdentifier(found, attrOf(element, "name"));
+        addIdentifier(found, element.id);
+        addIdentifier(found, attrOf(element, "id"));
+        addIdentifier(found, attrOf(element, "title"));
+        const labelledBy = attrOf(element, "aria-labelledby");
+        if (labelledBy) {
+          for (const refId of labelledBy.split(/\s+/)) {
+            if (!refId) continue;
+            const referenced = resolveReference(root, refId);
+            if (!referenced) continue;
+            addIdentifier(found, referenced.textContent);
+            addIdentifier(found, attrOf(referenced, "aria-label"));
+            addIdentifier(found, referenced.id ?? attrOf(referenced, "id"));
+          }
+        }
+        if (element.labels) {
+          for (const label of Array.from(element.labels)) {
+            addIdentifier(found, label.textContent);
+          }
+        }
+        const elementId = element.id ?? attrOf(element, "id");
+        if (elementId) {
+          const forLabels = labelsByRoot.get(root)?.get(elementId);
+          if (forLabels) {
+            for (const text of forLabels) addIdentifier(found, text);
+          }
+        }
+        const parent = element.parentElement;
+        if (parent) {
+          if (tagOf(parent) === "label") {
+            addIdentifier(found, parent.textContent);
+          }
+          addIdentifier(found, attrOf(parent, "aria-label"));
+        }
+        const previous = element.previousElementSibling;
+        if (previous) {
+          const text = previous.textContent?.trim() ?? "";
+          if (tagOf(previous) === "label") {
+            const prevFor = attrOf(previous, "for");
+            const ownId = element.id ?? attrOf(element, "id");
+            if (!prevFor || !ownId || prevFor === ownId) {
+              addIdentifier(found, text);
+            }
+          } else if (text && text.length <= 120) {
+            addIdentifier(found, text);
+          }
+        }
+        return found;
+      };
+
+      const isExplicitSensitive = (element: EvalElement): boolean => {
+        try {
+          if (element.matches?.(selector)) return true;
+        } catch {
+          // Fall through to attribute checks.
+        }
+        const type = (
+          attrOf(element, "type") ??
+          element.type ??
+          ""
+        ).toLowerCase();
+        if (type === "password") return true;
+        const autocomplete = (
+          attrOf(element, "autocomplete") ?? ""
+        ).toLowerCase();
+        if (
+          autocomplete.includes("password") ||
+          autocomplete === "one-time-code"
+        ) {
+          return true;
+        }
+        if (element.hasAttribute?.("data-muse-sensitive")) return true;
+        if (element.hasAttribute?.("data-sensitive")) return true;
+        return false;
+      };
+
+      const isFieldLike = (element: EvalElement): boolean => {
+        const tag = tagOf(element);
+        if (tag === "input" || tag === "textarea" || tag === "select") {
+          return true;
+        }
+        const role = (attrOf(element, "role") ?? "").toLowerCase();
+        if (FIELD_ROLES.has(role)) return true;
+        if (tag === "button" || tag === "a") return false;
+        if (attrOf(element, "contenteditable") !== null) return true;
+        if (tag.includes("-")) {
+          if (
+            element.shadowRoot ||
+            attrOf(element, "autocomplete") !== null ||
+            attrOf(element, "type") !== null ||
+            attrOf(element, "name") !== null ||
+            attrOf(element, "placeholder") !== null ||
+            attrOf(element, "aria-labelledby") !== null ||
+            typeof element.value === "string"
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const prepared = records.map(({ element, root }) => {
+        const explicit = isExplicitSensitive(element);
+        const fieldLike = isFieldLike(element);
+        const identifiers =
+          fieldLike || explicit ? collectIdentifiers(element, root) : [];
+        const sensitive =
+          explicit ||
+          (fieldLike &&
+            identifiers.some((identifier) =>
+              SENSITIVE_SEMANTICS.test(identifier),
+            ));
+        return { element, root, fieldLike, identifiers, sensitive };
       });
+      const sensitiveElements = new Set<EvalElement>();
+      for (const item of prepared) {
+        if (item.sensitive) sensitiveElements.add(item.element);
+      }
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const item of prepared) {
+          if (sensitiveElements.has(item.element)) continue;
+          let root = item.root;
+          let depth = 0;
+          while (depth < MAX_SHADOW_DEPTH) {
+            const host = hostByRoot.get(root);
+            if (!host) break;
+            if (sensitiveElements.has(host)) {
+              sensitiveElements.add(item.element);
+              changed = true;
+              break;
+            }
+            const hostRoot = rootByElement.get(host);
+            if (!hostRoot || hostRoot === root) break;
+            root = hostRoot;
+            depth += 1;
+          }
+        }
+      }
+      const output: Array<{ identifiers: string[]; value: string }> = [];
+      for (const item of prepared) {
+        if (!sensitiveElements.has(item.element)) continue;
+        const rawValue =
+          typeof item.element.value === "string"
+            ? item.element.value
+            : (attrOf(item.element, "value") ?? "");
+        const value =
+          rawValue.length > 0
+            ? rawValue
+            : (item.element.textContent?.trim() ?? "");
+        output.push({ identifiers: item.identifiers, value });
+      }
+      return output;
     }, SENSITIVE_FIELD_SELECTOR);
   } catch {
     return { values, identifiers };
@@ -107,7 +374,7 @@ async function collectSensitivePageInfo(page: Page): Promise<SensitivePageInfo> 
     const found = record.identifiers;
     if (!Array.isArray(found)) continue;
     for (const raw of found) {
-      const identifier = asString(raw)?.trim().toLowerCase();
+      const identifier = normalizeIdentifier(asString(raw) ?? "");
       if (identifier) identifiers.add(identifier);
     }
   }
@@ -280,7 +547,7 @@ async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
     const result = await page.evaluate(() => {
       const doc = (
         globalThis as unknown as {
-          document?: {
+          document?: EvalRoot & {
             body?: unknown;
             documentElement?: unknown;
           };
@@ -288,23 +555,47 @@ async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
       ).document;
       const root = doc?.body ?? doc?.documentElement;
       if (!doc || !root) return [];
-      const elementOf = (node: unknown) =>
-        node as {
-          tagName?: string;
-          type?: string;
-          href?: string | null;
-          value?: unknown;
-          textContent?: string | null;
-          children?: ArrayLike<unknown>;
-          getAttribute?: (name: string) => string | null;
-          labels?: ArrayLike<{ textContent?: string | null }>;
-          disabled?: boolean;
-          checked?: boolean;
-          required?: boolean;
-          selected?: boolean;
-          multiple?: boolean;
-        };
-      const roleFor = (element: ReturnType<typeof elementOf>): string | null => {
+      const elementOf = (node: unknown) => node as EvalElement;
+      const resolveLabelledByText = (element: EvalElement): string => {
+        const raw = element.getAttribute?.("aria-labelledby");
+        if (!raw) return "";
+        let scope: EvalRoot | null = null;
+        try {
+          const candidate = element.getRootNode?.();
+          if (candidate && typeof candidate === "object") {
+            scope = candidate as EvalRoot;
+          }
+        } catch {
+          scope = null;
+        }
+        if (!scope) scope = doc;
+        const texts: string[] = [];
+        for (const id of raw.split(/\s+/)) {
+          if (!id) continue;
+          let node: EvalElement | null = null;
+          if (typeof scope.getElementById === "function") {
+            const found = scope.getElementById(id);
+            if (found && typeof found === "object") {
+              node = found as EvalElement;
+            }
+          }
+          if (!node && typeof scope.querySelector === "function") {
+            const escaped = id.replace(/["\\]/g, "\\$&");
+            try {
+              const found = scope.querySelector(`[id="${escaped}"]`);
+              if (found && typeof found === "object") {
+                node = found as EvalElement;
+              }
+            } catch {
+              // Ignore malformed selector escapes.
+            }
+          }
+          const text = node?.textContent?.trim();
+          if (text) texts.push(text);
+        }
+        return texts.join(" ");
+      };
+      const roleFor = (element: EvalElement): string | null => {
         const tag = element.tagName?.toLowerCase() ?? "";
         if (tag === "button") return "button";
         if (/^h[1-6]$/.test(tag)) return "heading";
@@ -327,28 +618,46 @@ async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
       };
       const walk = (
         rawNode: unknown,
+        depth = 0,
       ): Record<string, unknown> | null => {
+        if (depth > 64) return null;
         const element = elementOf(rawNode);
         const tag = element.tagName?.toLowerCase() ?? "";
         if (["script", "style", "noscript", "head"].includes(tag)) return null;
         const children: Record<string, unknown>[] = [];
-        const rawChildren = element.children;
-        if (rawChildren) {
-          for (const child of Array.from(rawChildren)) {
-            const normalized = walk(child);
+        const appendChildren = (list: ArrayLike<unknown> | undefined) => {
+          if (!list) return;
+          for (const child of Array.from(list)) {
+            const normalized = walk(child, depth + 1);
             if (normalized) children.push(normalized);
           }
+        };
+        if (element.shadowRoot) {
+          if (element.shadowRoot.children) {
+            appendChildren(element.shadowRoot.children);
+          } else if (
+            typeof element.shadowRoot.querySelectorAll === "function"
+          ) {
+            appendChildren(element.shadowRoot.querySelectorAll("*"));
+          }
         }
+        appendChildren(element.children);
         const role = roleFor(element);
         const label = element.labels
           ? Array.from(element.labels)
               .map((item) => item.textContent?.trim() ?? "")
               .find(Boolean)
           : null;
+        const labelledBy = resolveLabelledByText(element);
+        const placeholder =
+          element.getAttribute?.("placeholder")?.trim() || null;
         const name =
           element.getAttribute?.("aria-label")?.trim() ||
+          labelledBy ||
           label ||
-          (role && ["button", "link", "heading", "checkbox", "radio"].includes(role)
+          placeholder ||
+          (role &&
+          ["button", "link", "heading", "checkbox", "radio"].includes(role)
             ? element.textContent?.trim()
             : null) ||
           null;
@@ -365,7 +674,9 @@ async function captureDomA11yNodes(page: Page): Promise<unknown[]> {
           return { role: "text", text };
         }
         const rawValue =
-          typeof element.value === "string" ? element.value : null;
+          typeof element.value === "string"
+            ? element.value
+            : (element.getAttribute?.("value") ?? null);
         const node: Record<string, unknown> = { role };
         if (name) node.name = name;
         if (rawValue !== null && rawValue.length > 0) node.text = rawValue;
@@ -429,7 +740,7 @@ function nodeIsSensitive(
     rawName &&
     role &&
     SENSITIVE_FORM_ROLES.has(role) &&
-    info.identifiers.has(rawName.trim().toLowerCase())
+    info.identifiers.has(normalizeIdentifier(rawName))
   ) {
     return true;
   }

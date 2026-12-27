@@ -35,6 +35,41 @@ async function startA11ySite(): Promise<TargetSite> {
       res.end(html);
       return;
     }
+    if (url === "/shadow-login") {
+      const html = `<!doctype html><html><head><title>Shadow Login</title></head><body>
+        <h1>Shadow Login</h1>
+        <muse-login></muse-login>
+        <script>
+          class NestedSecret extends HTMLElement {
+            connectedCallback() {
+              if (this.shadowRoot) return;
+              const root = this.attachShadow({ mode: "open" });
+              root.innerHTML = '<label id="secret-label">Recovery secret</label><input id="nested-secret-input" aria-labelledby="secret-label" value="nested-secret-456" />';
+            }
+          }
+          class MuseOtp extends HTMLElement {
+            connectedCallback() {
+              if (this.shadowRoot) return;
+              const root = this.attachShadow({ mode: "open" });
+              root.innerHTML = '<input id="inner-otp" value="135790" />';
+            }
+          }
+          class MuseLogin extends HTMLElement {
+            connectedCallback() {
+              if (this.shadowRoot) return;
+              const root = this.attachShadow({ mode: "open" });
+              root.innerHTML = '<label id="pw-label">Password</label><input id="shadow-pw" type="password" aria-labelledby="pw-label" value="shadow-secret-123" /><label id="otp-label">One-time code</label><input id="shadow-otp" autocomplete="one-time-code" aria-labelledby="otp-label" value="246810" /><label id="token-label">API token</label><input id="shadow-token" aria-labelledby="token-label" value="token-abc-999" /><nested-secret></nested-secret><muse-otp aria-labelledby="otp-label"></muse-otp>';
+            }
+          }
+          customElements.define("nested-secret", NestedSecret);
+          customElements.define("muse-otp", MuseOtp);
+          customElements.define("muse-login", MuseLogin);
+        </script>
+      </body></html>`;
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
     if (url === "/complex") {
       const controls: string[] = [];
       for (let i = 0; i < 25; i += 1) {
@@ -365,4 +400,125 @@ describe("Sandbox Browser Accessibility Tree snapshot and ref interaction", () =
       await browser.close();
     }
   }, 30_000);
+
+  it("redacts sensitive fields inside open Shadow DOM roots and aria-labelledby labels in accessibility snapshots and text", async () => {
+    const browser = runtime!.browser;
+    const result = await browser.navigate({
+      runId: "run-shadow",
+      url: `${site.url}/shadow-login`,
+    });
+    expect(result.title).toBe("Shadow Login");
+    const snap = await browser.snapshot("run-shadow");
+    const nodes = flattenNodes(snap.accessibility?.nodes);
+    expect(
+      nodes.find((node) => node.role === "textbox" && node.name === "Password")
+        ?.value,
+    ).toBe("[redacted]");
+    expect(
+      nodes.find(
+        (node) => node.role === "textbox" && node.name === "One-time code",
+      )?.value,
+    ).toBe("[redacted]");
+    expect(
+      nodes.find((node) => node.role === "textbox" && node.name === "API token")
+        ?.value,
+    ).toBe("[redacted]");
+    expect(
+      nodes.find(
+        (node) => node.role === "textbox" && node.name === "Recovery secret",
+      )?.value,
+    ).toBe("[redacted]");
+    expect(
+      nodes.filter(
+        (node) => node.role === "textbox" && node.value === "[redacted]",
+      ).length,
+    ).toBeGreaterThanOrEqual(4);
+    const secrets = [
+      "shadow-secret-123",
+      "246810",
+      "token-abc-999",
+      "nested-secret-456",
+      "135790",
+    ];
+    for (const secret of secrets) {
+      expect(JSON.stringify(result)).not.toContain(secret);
+      expect(JSON.stringify(snap)).not.toContain(secret);
+      expect(snap.text ?? "").not.toContain(secret);
+    }
+  }, 30_000);
+
+  it("keeps Shadow DOM controls visible and redacted in public ariaSnapshot and DOM fallback modes", async () => {
+    const executablePath = await findChromiumExecutable(
+      process.env.MUSE_CHROMIUM_BIN?.trim() || undefined,
+    );
+    const browser = await chromium.launch({
+      executablePath,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${site.url}/shadow-login`);
+      const secrets = [
+        "shadow-secret-123",
+        "246810",
+        "token-abc-999",
+        "nested-secret-456",
+        "135790",
+      ];
+
+      const publicOnly = {
+        evaluate: page.evaluate.bind(page),
+        locator: page.locator.bind(page),
+      } as unknown as Page;
+      const publicSnapshot = await captureAccessibilitySnapshot(publicOnly);
+      const publicNodes = flattenNodes(
+        publicSnapshot.snapshot.nodes as unknown as Array<
+          Record<string, unknown>
+        >,
+      );
+      expect(
+        publicNodes.find(
+          (node) => node.role === "textbox" && node.name === "Password",
+        )?.value,
+      ).toBe("[redacted]");
+      for (const secret of secrets) {
+        expect(JSON.stringify(publicSnapshot)).not.toContain(secret);
+      }
+
+      const domOnly = {
+        evaluate: page.evaluate.bind(page),
+        locator: () => ({
+          ariaSnapshot: async () => {
+            throw new Error("ariaSnapshot is unavailable");
+          },
+        }),
+      } as unknown as Page;
+      const domSnapshot = await captureAccessibilitySnapshot(domOnly);
+      const domNodes = flattenNodes(
+        domSnapshot.snapshot.nodes as unknown as Array<Record<string, unknown>>,
+      );
+      expect(
+        domNodes.find(
+          (node) => node.role === "textbox" && node.name === "Password",
+        )?.value,
+      ).toBe("[redacted]");
+      expect(
+        domNodes.find(
+          (node) => node.role === "textbox" && node.name === "API token",
+        )?.value,
+      ).toBe("[redacted]");
+      expect(
+        domNodes.find(
+          (node) => node.role === "textbox" && node.name === "Recovery secret",
+        )?.value,
+      ).toBe("[redacted]");
+      for (const secret of secrets) {
+        expect(JSON.stringify(domSnapshot)).not.toContain(secret);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 30_000);
+
 });

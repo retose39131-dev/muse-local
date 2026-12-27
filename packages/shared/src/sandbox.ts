@@ -105,6 +105,18 @@ export const sandboxFsListRequestSchema = z.object({
   path: pathSchema.default("."),
 });
 
+export const sandboxProxyAuthSchema = z.object({
+  username: z.string().trim().min(1, "Proxy username is required").max(64),
+  password: z.string().min(1, "Proxy password is required").max(256),
+});
+
+export type SandboxProxyAuth = z.infer<typeof sandboxProxyAuthSchema>;
+
+export interface SandboxShellOptions {
+  timeoutMs?: number;
+  proxyAuth?: SandboxProxyAuth;
+}
+
 export const sandboxShellExecRequestSchema = z.object({
   method: z.literal("shell.exec"),
   command: z
@@ -118,6 +130,7 @@ export const sandboxShellExecRequestSchema = z.object({
     .positive()
     .max(300_000)
     .optional(),
+  proxyAuth: sandboxProxyAuthSchema.optional(),
 });
 
 const browserRunIdSchema = z

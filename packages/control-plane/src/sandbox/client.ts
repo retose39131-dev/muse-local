@@ -24,6 +24,7 @@ import {
   type SandboxReadFileResult,
   type SandboxRpcRequest,
   type SandboxShellExecResult,
+  type SandboxShellOptions as SharedSandboxShellOptions,
   type SandboxWorkspaceResetResult,
   type SandboxWriteFileResult,
 } from "@muse/shared";
@@ -52,9 +53,8 @@ export interface SandboxWriteOptions extends SandboxOperationOptions {
   encoding?: "utf8" | "base64";
 }
 
-export interface SandboxShellOptions extends SandboxOperationOptions {
-  timeoutMs?: number;
-}
+export interface SandboxShellOptions
+  extends SandboxOperationOptions, SharedSandboxShellOptions {}
 
 export interface SandboxResetClientOptions extends SandboxOperationOptions {
   clearBrowserProfile?: boolean;
@@ -583,6 +583,7 @@ export class SandboxClient implements SandboxClientLike {
         ...(options.timeoutMs !== undefined
           ? { timeoutMs: options.timeoutMs }
           : {}),
+        ...(options.proxyAuth ? { proxyAuth: options.proxyAuth } : {}),
       },
       {
         signal: options.signal,
