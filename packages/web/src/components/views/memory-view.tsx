@@ -19,6 +19,7 @@ import { useMemory } from "../../hooks/use-memory";
 import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 
 const CATEGORY_STYLES: Record<MemoryCategory, string> = {
@@ -311,16 +312,21 @@ export function MemoryView() {
                 </option>
               ))}
             </Select>
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-text-secondary">
-              <input
-                type="checkbox"
-                data-testid="memory-create-pinned"
+            <div className="inline-flex items-center gap-1.5">
+              <Checkbox
+                id="memory-create-pinned"
+                testId="memory-create-pinned"
                 checked={createPinned}
-                onChange={(event) => setCreatePinned(event.target.checked)}
-                className="size-3.5 accent-accent"
+                onCheckedChange={setCreatePinned}
+                ariaLabel={t("Pin to core profile")}
               />
-              {t("Pin to core profile")}
-            </label>
+              <label
+                htmlFor="memory-create-pinned"
+                className="text-[12px] text-text-secondary"
+              >
+                {t("Pin to core profile")}
+              </label>
+            </div>
             <Button
               type="submit"
               size="sm"
@@ -385,16 +391,21 @@ export function MemoryView() {
                             </option>
                           ))}
                         </Select>
-                        <label className="inline-flex items-center gap-1.5 text-[11.5px] text-text-secondary">
-                          <input
-                            type="checkbox"
-                            data-testid="memory-edit-pinned"
+                        <div className="inline-flex items-center gap-1.5">
+                          <Checkbox
+                            id="memory-edit-pinned"
+                            testId="memory-edit-pinned"
                             checked={editPinned}
-                            onChange={(event) => setEditPinned(event.target.checked)}
-                            className="size-3.5 accent-accent"
+                            onCheckedChange={setEditPinned}
+                            ariaLabel={t("Pinned")}
                           />
-                          {t("Pinned")}
-                        </label>
+                          <label
+                            htmlFor="memory-edit-pinned"
+                            className="text-[11.5px] text-text-secondary"
+                          >
+                            {t("Pinned")}
+                          </label>
+                        </div>
                         <div className="ml-auto flex items-center gap-1.5">
                           <Button
                             type="button"

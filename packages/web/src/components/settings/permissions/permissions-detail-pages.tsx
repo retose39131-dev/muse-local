@@ -452,7 +452,7 @@ function DirectNetworkDetail({
                     disabled={data.busy}
                     onClick={() => callbacks.onDeleteDomain(domain.id)}
                   >
-                    <Trash2 data-icon="inline-start" />
+                    <Trash2 />
                   </Button>
                 </div>
               ))}

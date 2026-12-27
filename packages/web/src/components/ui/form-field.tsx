@@ -16,12 +16,23 @@ export function SectionLabel({
   );
 }
 
+export interface FieldGroupProps extends HTMLAttributes<HTMLDivElement> {
+  columns?: 1 | 2;
+}
+
 export function FieldGroup({
   className,
+  columns = 1,
   ...props
-}: HTMLAttributes<HTMLDivElement>) {
+}: FieldGroupProps) {
   return (
-    <div className={cn("flex flex-col gap-4", className)} {...props} />
+    <div
+      className={cn(
+        columns === 2 ? "grid gap-3 sm:grid-cols-2" : "flex flex-col gap-4",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

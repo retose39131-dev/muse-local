@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export interface CheckboxProps {
+  id?: string;
   checked: boolean;
   onCheckedChange?: (checked: boolean) => void;
   ariaLabel?: string;
@@ -12,6 +13,7 @@ export interface CheckboxProps {
 }
 
 export function Checkbox({
+  id,
   checked,
   onCheckedChange,
   ariaLabel,
@@ -22,6 +24,7 @@ export function Checkbox({
 }: CheckboxProps) {
   return (
     <button
+      id={id}
       type="button"
       role="checkbox"
       aria-checked={checked}

@@ -10,6 +10,7 @@ import { HeartbeatSettingsCard } from "../settings/heartbeat-settings-card";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 
@@ -246,16 +247,16 @@ export function NotificationSettingsPanel() {
           </div>
           <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {EVENT_LABELS.map((event) => (
-              <label
+              <div
                 key={event.key}
                 className="flex cursor-pointer items-start gap-2 rounded-xl border border-fill-divider bg-fill-primary px-2.5 py-2 text-[11.5px]"
               >
-                <input
-                  type="checkbox"
-                  data-testid={`notification-event-${event.key}`}
+                <Checkbox
+                  id={`notification-event-${event.key}`}
+                  testId={`notification-event-${event.key}`}
                   checked={currentSettings.events[event.key]}
                   disabled={busy !== null}
-                  onChange={() =>
+                  onCheckedChange={() =>
                     void updateSettings(
                       { events: { [event.key]: !currentSettings.events[event.key] } },
                       t(
@@ -266,15 +267,19 @@ export function NotificationSettingsPanel() {
                       ),
                     )
                   }
+                  ariaLabel={t(event.label)}
                   className="mt-0.5"
                 />
-                <span>
+                <label
+                  htmlFor={`notification-event-${event.key}`}
+                  className="min-w-0 flex-1"
+                >
                   <span className="block font-medium text-text-secondary">{t(event.label)}</span>
                   <span className="block text-[10.5px] leading-4 text-text-tertiary">
                     {t(event.description)}
                   </span>
-                </span>
-              </label>
+                </label>
+              </div>
             ))}
           </div>
         </div>

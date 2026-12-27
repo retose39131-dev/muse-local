@@ -1,4 +1,5 @@
 import type { PolicyDto, PolicyEffect } from "@muse/shared";
+import type { BadgeTone } from "../ui/badge";
 
 export interface SentinelAuditFilters {
   decision: string;
@@ -8,14 +9,14 @@ export interface SentinelAuditFilters {
   to: string;
 }
 
-export function effectBadge(effect: PolicyEffect): string {
+export function effectBadgeTone(effect: PolicyEffect): BadgeTone {
   switch (effect) {
     case "allow":
-      return "border-transparent bg-status-success-tint text-text-success";
+      return "success";
     case "deny":
-      return "border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive";
+      return "danger";
     case "ask":
-      return "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning";
+      return "warning";
   }
 }
 

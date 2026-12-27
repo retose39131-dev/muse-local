@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlToMarkdown, markdownToHtml } from "../src/lib/markdown-editor";
+import { escapeHtml, htmlToMarkdown, markdownToHtml } from "../src/lib/markdown-editor";
 
 const COMPLEX_MARKDOWN = [
   "# 年度计划",
@@ -34,6 +34,12 @@ const COMPLEX_MARKDOWN = [
 ].join("\n");
 
 describe("lossless Markdown roundtrip", () => {
+  it("exposes shared HTML escaping for editor inline HTML commands", () => {
+    expect(escapeHtml('<code class="x">a & b</code>')).toBe(
+      "&lt;code class=&quot;x&quot;&gt;a &amp; b&lt;/code&gt;",
+    );
+  });
+
   it("renders fenced code blocks with language, blockquotes, links and tables into HTML", () => {
     const html = markdownToHtml(COMPLEX_MARKDOWN);
     expect(html).toContain('<pre><code class="language-ts" data-language="ts">const answer = 42;\n\nconsole.log(answer);</code></pre>');

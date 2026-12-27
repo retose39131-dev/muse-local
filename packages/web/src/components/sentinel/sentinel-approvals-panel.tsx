@@ -2,6 +2,7 @@ import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { ApprovalCard } from "../approval-card";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
+import { EmptyState } from "../ui/empty-state";
 
 export function SentinelApprovalsPanel({
   pendingApprovals,
@@ -61,9 +62,11 @@ export function SentinelApprovalsPanel({
           {t("Approval history")}
         </h2>
         {approvalHistory.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
-            {t("No approval history yet")}
-          </p>
+          <EmptyState
+            testId="sentinel-approval-history-empty"
+            description={t("No approval history yet")}
+            className="mt-3 rounded-2xl border border-dashed border-fill-divider py-5"
+          />
         ) : (
           <div className="mt-3 flex flex-col gap-1 rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur">
             {approvalHistory.map((approval) => (

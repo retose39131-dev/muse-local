@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full whitespace-nowrap font-medium",
+  "inline-flex items-center gap-1 rounded-full whitespace-nowrap font-medium [&_svg]:size-3 [&_svg]:shrink-0",
   {
     variants: {
       tone: {
@@ -32,6 +32,8 @@ const badgeVariants = cva(
     },
   },
 );
+
+export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>;
 
 export interface BadgeProps
   extends HTMLAttributes<HTMLSpanElement>,

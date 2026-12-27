@@ -7,6 +7,7 @@ import type {
 import { ShieldCheck } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { SectionCard } from "../ui/card";
+import { FieldGroup, FormField } from "../ui/form-field";
 import { Select } from "../ui/select";
 
 const SERVICE_LABELS: Record<
@@ -57,7 +58,7 @@ export function GooglePermissionsCard({
       )}
       icon={<ShieldCheck className="size-[18px]" />}
     >
-      <div className="grid gap-3 px-2.5 pb-2.5">
+      <FieldGroup className="gap-3 px-2.5 pb-2.5">
         {(Object.keys(SERVICE_LABELS) as ConnectorServiceId[]).map((service) => (
           <div key={service} className="rounded-12 bg-fill-primary p-4">
             <div>
@@ -68,12 +69,13 @@ export function GooglePermissionsCard({
                 {t(SERVICE_LABELS[service].description)}
               </p>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <FieldGroup columns={2} className="mt-3">
               {(["read", "write"] as ConnectorAccess[]).map((access) => (
-                <label key={access} className="block">
-                  <span className="block text-caption-2 font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                    {service} {t(access)}
-                  </span>
+                <FormField
+                  key={access}
+                  label={`${service} ${t(access)}`}
+                  htmlFor={`connector-permission-${service}-${access}`}
+                >
                   <Select
                     id={`connector-permission-${service}-${access}`}
                     data-testid={`connector-permission-${service}-${access}`}
@@ -86,7 +88,7 @@ export function GooglePermissionsCard({
                         event.target.value as PolicyEffect,
                       )
                     }
-                    className="mt-1 w-full"
+                    className="w-full"
                   >
                     {EFFECT_OPTIONS.map((effect) => (
                       <option key={effect} value={effect}>
@@ -94,12 +96,12 @@ export function GooglePermissionsCard({
                       </option>
                     ))}
                   </Select>
-                </label>
+                </FormField>
               ))}
-            </div>
+            </FieldGroup>
           </div>
         ))}
-      </div>
+      </FieldGroup>
     </SectionCard>
   );
 }

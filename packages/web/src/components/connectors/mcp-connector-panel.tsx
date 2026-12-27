@@ -19,6 +19,7 @@ import { mcpEffectLabel, useMcpConnectors } from "../../hooks/use-mcp-connectors
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 
 function statusBadge(status: McpServerDto["status"]): string {
@@ -224,11 +225,13 @@ function McpToolPolicyMatrix({
                       {t("Agent tool")}: {tool.agentToolName}
                     </p>
                   </div>
-                  <label className="block shrink-0">
-                    <span className="mb-1 block text-[10.5px] font-medium text-text-secondary">
-                      {t("Policy")}
-                    </span>
+                  <FormField
+                    label={t("Policy")}
+                    htmlFor={`mcp-tool-policy-${tool.id}`}
+                    className="shrink-0"
+                  >
                     <Select
+                      id={`mcp-tool-policy-${tool.id}`}
                       data-testid="mcp-tool-policy"
                       aria-label={`${t("Policy")} · ${tool.name}`}
                       value={tool.effect}
@@ -246,7 +249,7 @@ function McpToolPolicyMatrix({
                       <option value="ask">{t("Ask")}</option>
                       <option value="deny">{t("Deny")}</option>
                     </Select>
-                  </label>
+                  </FormField>
                 </div>
                 <details className="mt-2">
                   <summary className="cursor-pointer text-[10.5px] font-medium text-text-secondary">
@@ -370,12 +373,10 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
             {t(editingId ? "Edit MCP server" : "Add MCP server")}
           </h3>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-              {t("Name")}
-            </span>
+        <FieldGroup columns={2} className="mt-3">
+          <FormField label={t("Name")} htmlFor="mcp-name-input">
             <Input
+              id="mcp-name-input"
               data-testid="mcp-name-input"
               aria-label={t("MCP server name")}
               value={name}
@@ -383,12 +384,10 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
               placeholder={t("Local Notes MCP")}
               className="h-9 rounded-xl"
             />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-              {t("Transport")}
-            </span>
+          </FormField>
+          <FormField label={t("Transport")} htmlFor="mcp-transport-select">
             <Select
+              id="mcp-transport-select"
               data-testid="mcp-transport-select"
               aria-label={t("MCP transport")}
               value={transport}
@@ -399,14 +398,12 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
               <option value="sse">{t("Remote HTTP/SSE (legacy SSE)")}</option>
               <option value="stdio">{t("Local stdio (Control Plane managed)")}</option>
             </Select>
-          </label>
+          </FormField>
           {transport === "stdio" ? (
             <>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-                  {t("Command")}
-                </span>
+              <FormField label={t("Command")} htmlFor="mcp-command-input">
                 <Input
+                  id="mcp-command-input"
                   data-testid="mcp-command-input"
                   aria-label={t("MCP stdio command")}
                   value={command}
@@ -414,12 +411,13 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
                   placeholder="node"
                   className="h-9 rounded-xl font-mono text-[12.5px]"
                 />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-                  {t("Arguments (one per line or JSON array)")}
-                </span>
+              </FormField>
+              <FormField
+                label={t("Arguments (one per line or JSON array)")}
+                htmlFor="mcp-args-input"
+              >
                 <Textarea
+                  id="mcp-args-input"
                   data-testid="mcp-args-input"
                   aria-label={t("MCP stdio arguments")}
                   value={argsText}
@@ -428,12 +426,14 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
                   placeholder="/path/to/mcp-server.mjs"
                   className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-                  {t("Environment secrets (KEY=VALUE per line, encrypted in Vault)")}
-                </span>
+              </FormField>
+              <FormField
+                label={t("Environment secrets (KEY=VALUE per line, encrypted in Vault)")}
+                htmlFor="mcp-env-input"
+                className="sm:col-span-2"
+              >
                 <Textarea
+                  id="mcp-env-input"
                   data-testid="mcp-env-input"
                   aria-label={t("MCP stdio environment")}
                   value={envText}
@@ -442,15 +442,13 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
                   placeholder="MCP_API_TOKEN=secret-value"
                   className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
-              </label>
+              </FormField>
             </>
           ) : (
             <>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-                  {t("Endpoint URL")}
-                </span>
+              <FormField label={t("Endpoint URL")} htmlFor="mcp-url-input">
                 <Input
+                  id="mcp-url-input"
                   data-testid="mcp-url-input"
                   aria-label={t("MCP server URL")}
                   value={url}
@@ -458,12 +456,13 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
                   placeholder="https://mcp.example.com/mcp"
                   className="h-9 rounded-xl font-mono text-[12.5px]"
                 />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-text-secondary">
-                  {t("Auth headers (Name: Value per line, encrypted in Vault)")}
-                </span>
+              </FormField>
+              <FormField
+                label={t("Auth headers (Name: Value per line, encrypted in Vault)")}
+                htmlFor="mcp-headers-input"
+              >
                 <Textarea
+                  id="mcp-headers-input"
                   data-testid="mcp-headers-input"
                   aria-label={t("MCP auth headers")}
                   value={headersText}
@@ -472,10 +471,10 @@ export function McpConnectorPanelView({ controller }: { controller: McpConnector
                   placeholder="Authorization: Bearer secret-token"
                   className="muse-scrollbar w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
-              </label>
+              </FormField>
             </>
           )}
-        </div>
+        </FieldGroup>
         <div className="mt-3 flex items-center justify-end gap-2">
           {editingId ? (
             <Button

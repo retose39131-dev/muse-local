@@ -8,7 +8,7 @@ import {
   Save,
   X,
 } from "lucide-react";
-import { htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
+import { escapeHtml, htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
@@ -22,13 +22,6 @@ interface SelectionQuote {
   text: string;
   top: number;
   left: number;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 }
 
 function EditableSurface({
@@ -457,7 +450,7 @@ export function DocumentEditor({
       <div
         data-testid="document-column"
         data-print-column
-        className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-8 px-6 pb-24 pt-10 sm:grid sm:grid-cols-1"
+        className="mx-auto flex w-full max-w-[768px] flex-1 flex-col gap-8 px-6 pb-24 pt-10"
       >
         {description ? (
           <aside

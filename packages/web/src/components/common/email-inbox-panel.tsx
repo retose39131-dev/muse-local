@@ -33,7 +33,6 @@ export interface EmailInboxPanelProps {
   refreshLabel?: string;
   onRefresh?: () => void;
   onConnect?: () => void;
-  onSelect?: (item: EmailInboxItem) => void;
   onDiscuss?: (item: EmailInboxItem) => void;
   onDraftReply?: (item: EmailInboxItem) => void;
   onOpenSettings?: () => void;
@@ -56,7 +55,6 @@ export function EmailInboxPanel({
   refreshLabel,
   onRefresh,
   onConnect,
-  onSelect,
   onDiscuss,
   onDraftReply,
   onOpenSettings,
@@ -209,10 +207,7 @@ export function EmailInboxPanel({
               <button
                 type="button"
                 data-testid="email-inbox-item"
-                onClick={() => {
-                  setSelectedId(item.id);
-                  onSelect?.(item);
-                }}
+                onClick={() => setSelectedId(item.id)}
                 className="flex w-full flex-col gap-0.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
               >
                 <span className="flex items-center gap-2 text-footnote-medium text-text-primary">

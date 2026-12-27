@@ -355,6 +355,23 @@ for (const file of componentFiles) {
   }
 }
 
+// 4a-ter. Shared Checkbox primitive replaces raw type="checkbox" inputs outside ui/.
+const uiComponentsPrefix = "packages/web/src/components/ui/";
+for (const file of componentFiles) {
+  const fileRel = rel(file);
+  if (fileRel.startsWith(uiComponentsPrefix)) continue;
+  const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+    if (/\btype\s*=\s*(?:\{\s*)?["']checkbox["']/.test(line)) {
+      violations.push(
+        `[shadcn-checkbox] ${fileRel}:${i + 1} renders a raw type="checkbox" input; use <Checkbox /> from packages/web/src/components/ui/checkbox.tsx instead.`,
+      );
+    }
+  }
+}
+
 // 4b. Radix Tabs must render matching TabsPrimitive.Content and never duplicate
 // Trigger callbacks (Ticket 02 / shadcn composition rules).
 for (const file of webFiles) {
@@ -429,6 +446,23 @@ const permissionsPanelPath = path.join(
   REPO_ROOT,
   "packages/web/src/components/settings/permissions-settings-panel.tsx",
 );
+const permissionsPolicyEditorPagePath = path.join(
+  permissionsUiDir,
+  "permissions-policy-editor-page.tsx",
+);
+if (!existsSync(permissionsPolicyEditorPagePath)) {
+  violations.push(
+    "[shadcn-dialog] Missing packages/web/src/components/settings/permissions/permissions-policy-editor-page.tsx (inline PermissionsPolicyEditorPage).",
+  );
+} else if (
+  !/export\s+function\s+PermissionsPolicyEditorPage\b/.test(
+    readFileSync(permissionsPolicyEditorPagePath, "utf8"),
+  )
+) {
+  violations.push(
+    "[shadcn-dialog] permissions-policy-editor-page.tsx must export PermissionsPolicyEditorPage.",
+  );
+}
 const permissionsUiFiles = [
   ...walkFiles(permissionsUiDir, (p) => /\.tsx$/.test(p)),
   ...(existsSync(permissionsPanelPath) ? [permissionsPanelPath] : []),
