@@ -1,6 +1,6 @@
 # Ticket #04: Control Plane Business Engines Deep-Module Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md
 
@@ -43,8 +43,11 @@ After Tickets #03 and #04, every 800+ line v8 target in `ratchet-limits.json` wi
 
 ## Acceptance Criteria
 
-- [ ] `connectors/mcp/service.ts` <= 520 lines; `memory/service.ts` <= 480 lines; `routines/service.ts` <= 480 lines; `usage/service.ts` <= 420 lines.
-- [ ] All public service classes, method signatures, and type exports remain 100% backwards-compatible.
-- [ ] `scripts/loop/ratchet-limits.json` is tightened for all 4 decomposed files.
-- [ ] New focused behavior tests (`packages/control-plane/test/ticket04-v8-business-engines.test.ts`) directly verify: (a) `memory-embedding` cosine/hybrid scoring & `memory-distiller` candidate parsing & `memory-markdown` round-trip, (b) `routine-schedule` timezone/Cron/`runAt` computation & validation, (c) `usage-window` UTC boundaries/micros arithmetic & `usage-budget` limit/override evaluation, and (d) `mcp-store` secret sanitization & DTO mapping.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `connectors/mcp/service.ts` <= 520 lines; `memory/service.ts` <= 480 lines; `routines/service.ts` <= 480 lines; `usage/service.ts` <= 420 lines.
+- [x] All public service classes, method signatures, and type exports remain 100% backwards-compatible.
+- [x] `scripts/loop/ratchet-limits.json` is tightened for all 4 decomposed files.
+- [x] New focused behavior tests (`packages/control-plane/test/ticket04-v8-business-engines.test.ts`) directly verify: (a) `memory-embedding` cosine/hybrid scoring & `memory-distiller` candidate parsing & `memory-markdown` round-trip, (b) `routine-schedule` timezone/Cron/`runAt` computation & validation, (c) `usage-window` UTC boundaries/micros arithmetic & `usage-budget` limit/override evaluation, and (d) `mcp-store` secret sanitization & DTO mapping.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T10:39:33.869Z] Integrated at 57518a0 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
