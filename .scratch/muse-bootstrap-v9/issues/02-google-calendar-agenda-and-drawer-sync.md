@@ -1,6 +1,6 @@
 # Ticket #02: Google Calendar Agenda API & Right Drawer Email/Calendar Collaboration Switcher
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,9 +39,12 @@
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/connectors/calendar/events` returns `{ connected: false, events: [] }` when disconnected/needsReauth, validates `days`/`limit`, returns upcoming events when connected, and redacts OTP/reset-link secrets in event descriptions with `redacted` + `redactionNotice`.
-- [ ] `useCalendarAgenda` owns all data fetching and refresh state; `CalendarAgendaPanel` is a pure presentational `shadcn/ui` component with zero `api.*`/`fetch` calls.
-- [ ] `DrawerEmailTab` defaults to the Inbox view (zero regression to existing Gmail tests) and switches cleanly via `<SegmentedControl>` to the Calendar Agenda view, supporting list -> detail -> Back -> Discuss / Prepare agenda prompts.
-- [ ] `assistant-drawer.tsx` remains `<= 272` lines and all existing ratchets hold.
-- [ ] New Control Plane unit tests (`packages/control-plane/test/ticket02-v9-calendar-agenda.test.ts`) and Playwright browser tests (`packages/web/test/ticket02-v9-calendar-agenda.browser.test.tsx`) verify the API, redaction, disconnected state, detail view, and Discuss/Prepare actions.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `GET /api/connectors/calendar/events` returns `{ connected: false, events: [] }` when disconnected/needsReauth, validates `days`/`limit`, returns upcoming events when connected, and redacts OTP/reset-link secrets in event descriptions with `redacted` + `redactionNotice`.
+- [x] `useCalendarAgenda` owns all data fetching and refresh state; `CalendarAgendaPanel` is a pure presentational `shadcn/ui` component with zero `api.*`/`fetch` calls.
+- [x] `DrawerEmailTab` defaults to the Inbox view (zero regression to existing Gmail tests) and switches cleanly via `<SegmentedControl>` to the Calendar Agenda view, supporting list -> detail -> Back -> Discuss / Prepare agenda prompts.
+- [x] `assistant-drawer.tsx` remains `<= 272` lines and all existing ratchets hold.
+- [x] New Control Plane unit tests (`packages/control-plane/test/ticket02-v9-calendar-agenda.test.ts`) and Playwright browser tests (`packages/web/test/ticket02-v9-calendar-agenda.browser.test.tsx`) verify the API, redaction, disconnected state, detail view, and Discuss/Prepare actions.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T12:59:52.649Z] Integrated at bcc4bc1 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
