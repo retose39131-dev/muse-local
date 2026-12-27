@@ -1,6 +1,6 @@
 # Ticket #04: Web Permissions, Thread Chat & Management Views Deep-Module Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md
 
@@ -34,10 +34,13 @@ After v6 decomposed the first 6 large frontend files, the next four largest Web 
 
 ## Acceptance Criteria
 
-- [ ] `packages/web/src/components/settings/permissions-settings-panel.tsx` is `<= 380` lines.
-- [ ] `packages/web/src/hooks/use-thread-chat.ts` is `<= 400` lines with pure `packages/web/src/lib/thread-chat-reducer.ts` and `packages/web/src/hooks/use-thread-realtime.ts` cleanly extracted.
-- [ ] `packages/web/src/components/views/connectors-view.tsx` is `<= 420` lines and `packages/web/src/components/views/sentinel-view.tsx` is `<= 420` lines.
-- [ ] All extracted presentational components are pure (props + callbacks only, zero `api.*`/`fetch`/`WebSocket`) and preserve all existing `data-testid` contracts used by tests and `scripts/verify-muse.mjs`.
-- [ ] `scripts/loop/ratchet-limits.json` is updated with tightened ceilings for all 4 files.
-- [ ] New TDD tests verify: (a) `packages/web/test/ticket04-v7-thread-chat-reducer.test.ts` covering monotonic run status reconciliation, out-of-order step merges, approval upserts, and message sorting, and (b) `packages/web/test/ticket04-v7-views-modular.browser.test.tsx` verifying permissions overview/detail/policy editor, connectors directory filtering, and sentinel pending approvals/audit rendering in real Playwright Chromium.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `packages/web/src/components/settings/permissions-settings-panel.tsx` is `<= 380` lines.
+- [x] `packages/web/src/hooks/use-thread-chat.ts` is `<= 400` lines with pure `packages/web/src/lib/thread-chat-reducer.ts` and `packages/web/src/hooks/use-thread-realtime.ts` cleanly extracted.
+- [x] `packages/web/src/components/views/connectors-view.tsx` is `<= 420` lines and `packages/web/src/components/views/sentinel-view.tsx` is `<= 420` lines.
+- [x] All extracted presentational components are pure (props + callbacks only, zero `api.*`/`fetch`/`WebSocket`) and preserve all existing `data-testid` contracts used by tests and `scripts/verify-muse.mjs`.
+- [x] `scripts/loop/ratchet-limits.json` is updated with tightened ceilings for all 4 files.
+- [x] New TDD tests verify: (a) `packages/web/test/ticket04-v7-thread-chat-reducer.test.ts` covering monotonic run status reconciliation, out-of-order step merges, approval upserts, and message sorting, and (b) `packages/web/test/ticket04-v7-views-modular.browser.test.tsx` verifying permissions overview/detail/policy editor, connectors directory filtering, and sentinel pending approvals/audit rendering in real Playwright Chromium.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T06:53:17.487Z] Integrated at 1e7ab51 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
