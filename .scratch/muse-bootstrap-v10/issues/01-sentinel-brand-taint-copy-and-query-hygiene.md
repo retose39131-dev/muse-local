@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Brand Consistency, Injection-Specific Egress Reason & Query Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -37,8 +37,11 @@ The v9 independent cross-model dual-axis review surfaced three concrete Sentinel
 
 ## Acceptance Criteria
 
-- [ ] Zero `"Phoenix 想要"` strings remain in `packages/control-plane/src/` or `packages/web/src/`, enforced by `[brand-consistency]` in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Injection-only tainted Runs emit `prompt_injection_egress_requires_approval` (English template in `@muse/shared`, Chinese rendering in Web); private-data tainted Runs continue to emit `tainted_egress_requires_approval`.
-- [ ] `ApprovalService.list()` resolves revoked policy flags with a single batched `inArray` query (no per-row policy lookup); `ThreadStore.markThreadRead()` invokes `threadDto` once.
-- [ ] `packages/control-plane/test/ticket01-v10-sentinel-hygiene.test.ts` verifies all behaviors; `scripts/verify-muse.mjs` stays aligned with the accurate injection-only egress reason text.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass without growing any ratcheted file.
+- [x] Zero `"Phoenix 想要"` strings remain in `packages/control-plane/src/` or `packages/web/src/`, enforced by `[brand-consistency]` in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Injection-only tainted Runs emit `prompt_injection_egress_requires_approval` (English template in `@muse/shared`, Chinese rendering in Web); private-data tainted Runs continue to emit `tainted_egress_requires_approval`.
+- [x] `ApprovalService.list()` resolves revoked policy flags with a single batched `inArray` query (no per-row policy lookup); `ThreadStore.markThreadRead()` invokes `threadDto` once.
+- [x] `packages/control-plane/test/ticket01-v10-sentinel-hygiene.test.ts` verifies all behaviors; `scripts/verify-muse.mjs` stays aligned with the accurate injection-only egress reason text.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass without growing any ratcheted file.
+
+## Resolution
+- [2026-12-27T15:56:07.304Z] Integrated at 6da7fe7 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
