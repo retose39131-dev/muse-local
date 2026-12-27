@@ -1,6 +1,6 @@
 # Ticket #03: Sandbox & Sentinel Low-Level Engines Deep-Module Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md
 
@@ -41,8 +41,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `packages/sandbox/src/workspace.ts` <= 500 lines; `packages/sandbox/src/browser.ts` <= 450 lines; `packages/control-plane/src/sandbox/client.ts` <= 420 lines; `packages/control-plane/src/sentinel/policy.ts` <= 450 lines.
-- [ ] All public exports (including `findChromiumExecutable`, `SandboxWorkspace`, `SandboxClient`, `SandboxClientLike`, `evaluatePolicy`, `classifyActionRisk`, `isLoopbackIpv4Literal`) stay 100% compatible.
-- [ ] `[sentinel-loopback]`, `[sentinel-proxy]`, and `[sentinel-per-run-proxy]` guardrails remain green and `scripts/loop/ratchet-limits.json` is tightened for all 4 files.
-- [ ] New focused behavior tests verify extracted deep modules directly: `packages/sandbox/test/ticket03-v8-workspace-browser-modules.test.ts` (path escape/symlink checks, proxy credential scrubbing, screenshot path sanitization, ref normalization) and `packages/control-plane/test/ticket03-v8-sandbox-sentinel-modules.test.ts` (rule specificity/matching, protected System File risk classification, RPC URL normalization & error translation).
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `packages/sandbox/src/workspace.ts` <= 500 lines; `packages/sandbox/src/browser.ts` <= 450 lines; `packages/control-plane/src/sandbox/client.ts` <= 420 lines; `packages/control-plane/src/sentinel/policy.ts` <= 450 lines.
+- [x] All public exports (including `findChromiumExecutable`, `SandboxWorkspace`, `SandboxClient`, `SandboxClientLike`, `evaluatePolicy`, `classifyActionRisk`, `isLoopbackIpv4Literal`) stay 100% compatible.
+- [x] `[sentinel-loopback]`, `[sentinel-proxy]`, and `[sentinel-per-run-proxy]` guardrails remain green and `scripts/loop/ratchet-limits.json` is tightened for all 4 files.
+- [x] New focused behavior tests verify extracted deep modules directly: `packages/sandbox/test/ticket03-v8-workspace-browser-modules.test.ts` (path escape/symlink checks, proxy credential scrubbing, screenshot path sanitization, ref normalization) and `packages/control-plane/test/ticket03-v8-sandbox-sentinel-modules.test.ts` (rule specificity/matching, protected System File risk classification, RPC URL normalization & error translation).
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T10:00:24.033Z] Integrated at ca20da8 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
