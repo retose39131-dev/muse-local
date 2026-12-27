@@ -7,8 +7,8 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 1742,
-      "targetLines": 1742,
+      "maxLines": 1730,
+      "targetLines": 1730,
       "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/subagent-executor.ts": {
@@ -82,18 +82,18 @@
       "ownerTicket": "04"
     },
     "packages/control-plane/src/sentinel/proxy.ts": {
-      "maxLines": 1581,
-      "targetLines": 800,
+      "maxLines": 696,
+      "targetLines": 696,
       "ownerTicket": "07"
     },
     "packages/control-plane/src/notifications/service.ts": {
-      "maxLines": 1329,
-      "targetLines": 700,
+      "maxLines": 411,
+      "targetLines": 411,
       "ownerTicket": "07"
     },
     "packages/control-plane/src/sandbox/browser-tools.ts": {
-      "maxLines": 907,
-      "targetLines": 500,
+      "maxLines": 116,
+      "targetLines": 116,
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {

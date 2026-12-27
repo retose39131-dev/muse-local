@@ -1022,20 +1022,8 @@ export class ChatOrchestrator {
       .where(eq(runs.id, runId))
       .run();
     this.takeoverController.onRunStopped(runId);
-    const cancelledApprovals = this.sentinel.approvals.cancelPendingForRun(
-      runId,
-      now,
-    );
+    this.approvalCoordinator.cancelPendingForRun(runId, now);
     this.activeControllers.get(runId)?.abort();
-    for (const approval of cancelledApprovals) {
-      this.realtime.broadcast({
-        type: "approval.updated",
-        threadId: approval.threadId,
-        runId: approval.runId,
-        approval,
-      });
-      this.approvalCoordinator.resolveWaiter(approval.id, approval);
-    }
     if (target === "cancelled") {
       this.runStepLedger.clear(runId);
     }
