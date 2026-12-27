@@ -369,9 +369,9 @@ export function createControlPlane(
     routines,
   });
   chat.registerRunTerminalListener((event) => {
+    sentinel.revokeRunProxyToken(event.runId);
     goals.handleRoutineTerminal({
-      routineId: event.routineId,
-      status: event.status,
+      routineId: event.routineId, status: event.status,
     });
   });
   const ideas = new IdeasService({

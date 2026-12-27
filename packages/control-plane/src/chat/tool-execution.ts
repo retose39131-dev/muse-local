@@ -1,5 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
-import type { ChatMessageDto, PresentedOptionDto } from "@muse/shared";
+import type {
+  ChatMessageDto,
+  PresentedOptionDto,
+  SandboxProxyAuth,
+} from "@muse/shared";
 import { ToolExecutionError, type AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import { messages, threads } from "../db/schema.js";
@@ -33,6 +37,7 @@ export interface ToolExecutionServiceOptions {
   tools: AgentToolRegistry;
   realtime: RealtimeHub;
   taint?: RunTaintService;
+  resolveProxyAuth?: (runId: string) => SandboxProxyAuth | null | undefined;
   getRunRow: (runId: string) => RunRow | undefined;
   serializeMessage: (row: MessageRow) => ChatMessageDto;
   executeSubagent: (input: {
@@ -56,6 +61,7 @@ export class ToolExecutionService {
   private readonly tools: AgentToolRegistry;
   private readonly realtime: RealtimeHub;
   private readonly taint?: RunTaintService;
+  private readonly resolveProxyAuth?: ToolExecutionServiceOptions["resolveProxyAuth"];
   private readonly getRunRow: (runId: string) => RunRow | undefined;
   private readonly serializeMessage: (row: MessageRow) => ChatMessageDto;
   private readonly executeSubagentCallback: ToolExecutionServiceOptions["executeSubagent"];
@@ -69,6 +75,7 @@ export class ToolExecutionService {
     this.tools = options.tools;
     this.realtime = options.realtime;
     this.taint = options.taint;
+    this.resolveProxyAuth = options.resolveProxyAuth;
     this.getRunRow = options.getRunRow;
     this.serializeMessage = options.serializeMessage;
     this.executeSubagentCallback = options.executeSubagent;
@@ -229,11 +236,13 @@ export class ToolExecutionService {
       };
     }
     try {
+      const proxyAuth = this.resolveProxyAuth?.(input.runId);
       const result = await tool.execute(input.params, {
         runId: input.runId,
         threadId: input.threadId,
         toolCallId: input.toolCallId,
         signal: input.controller.signal,
+        ...(proxyAuth ? { proxyAuth } : {}),
         ...(input.subagent
           ? {}
           : {

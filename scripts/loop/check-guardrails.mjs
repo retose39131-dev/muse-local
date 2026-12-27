@@ -461,6 +461,66 @@ if (!existsSync(appSourcePath)) {
   }
 }
 
+// 4e-bis. Per-Run proxy attribution stays token-verified and hop-by-hop stripped
+// (Ticket 01 / principle-encode-lessons-in-structure).
+const perRunProxySentinelSource = sentinelSourceFiles
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
+const proxyRunAuthPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/proxy-run-auth.ts",
+);
+if (!existsSync(proxyRunAuthPath)) {
+  violations.push(
+    "[sentinel-per-run-proxy] Missing packages/control-plane/src/sentinel/proxy-run-auth.ts for per-Run proxy token registry and Proxy-Authorization parsing.",
+  );
+} else {
+  const proxyRunAuthSource = readFileSync(proxyRunAuthPath, "utf8");
+  if (!/\bresolveRunIdFromProxyAuth\s*\(/.test(proxyRunAuthSource)) {
+    violations.push(
+      "[sentinel-per-run-proxy] proxy-run-auth.ts must resolve per-Run proxy tokens via resolveRunIdFromProxyAuth().",
+    );
+  }
+  if (!/\bisRunActive\b/.test(proxyRunAuthSource)) {
+    violations.push(
+      "[sentinel-per-run-proxy] proxy-run-auth.ts must validate token Run ids through isRunActive().",
+    );
+  }
+}
+if (existsSync(sentinelProxyPath)) {
+  const proxySource = readFileSync(sentinelProxyPath, "utf8");
+  if (!/\bresolveProxyRunId\s*\(/.test(proxySource)) {
+    violations.push(
+      "[sentinel-per-run-proxy] proxy.ts must resolve Run identity through resolveProxyRunId(), which prioritizes verified Proxy-Authorization tokens.",
+    );
+  }
+}
+const hopByHopBlock = perRunProxySentinelSource.match(
+  /HOP_BY_HOP_HEADERS\s*=\s*new Set\(\[([\s\S]*?)\]\)/,
+);
+if (!hopByHopBlock || !/["']proxy-authorization["']/i.test(hopByHopBlock[1])) {
+  violations.push(
+    "[sentinel-per-run-proxy] packages/control-plane/src/sentinel must list proxy-authorization in HOP_BY_HOP_HEADERS so it never reaches upstream servers.",
+  );
+}
+if (
+  !/delete\s+[A-Za-z_$][\w$]*\[\s*PROXY_AUTHORIZATION_HEADER\s*\]/.test(
+    perRunProxySentinelSource,
+  )
+) {
+  violations.push(
+    "[sentinel-per-run-proxy] packages/control-plane/src/sentinel must strip PROXY_AUTHORIZATION_HEADER from internal control headers before approval/audit/forwarding.",
+  );
+}
+if (
+  !/\.resolveRunIdFromProxyAuth\s*\(/.test(perRunProxySentinelSource) ||
+  !/\bisRunActive\s*\(/.test(perRunProxySentinelSource)
+) {
+  violations.push(
+    "[sentinel-per-run-proxy] packages/control-plane/src/sentinel must validate per-Run proxy tokens through resolveRunIdFromProxyAuth() and isRunActive().",
+  );
+}
+
 let hasLoopbackLiteralGuard = false;
 for (const file of sentinelSourceFiles) {
   const content = readFileSync(file, "utf8");

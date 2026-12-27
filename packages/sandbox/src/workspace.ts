@@ -33,7 +33,9 @@ import {
   type SandboxMoveFileResult,
   type SandboxReadFileRawResult,
   type SandboxReadFileResult,
+  type SandboxProxyAuth,
   type SandboxShellExecResult,
+  type SandboxShellOptions as SharedSandboxShellOptions,
   type SandboxWorkspaceResetResult,
   type SandboxWriteFileResult,
 } from "@muse/shared";
@@ -71,9 +73,8 @@ export interface SandboxWriteOptions extends SandboxOperationOptions {
   encoding?: "utf8" | "base64";
 }
 
-export interface SandboxShellOptions extends SandboxOperationOptions {
-  timeoutMs?: number;
-}
+export interface SandboxShellOptions
+  extends SandboxOperationOptions, SharedSandboxShellOptions {}
 
 export interface SandboxResetOptions extends SandboxOperationOptions {
   clearBrowserProfile?: boolean;
@@ -111,6 +112,64 @@ async function exists(target: string): Promise<boolean> {
     if (isNotFound(error)) return false;
     throw error;
   }
+}
+
+const PROXY_ENV_KEYS = [
+  "HTTP_PROXY",
+  "http_proxy",
+  "HTTPS_PROXY",
+  "https_proxy",
+] as const;
+
+function embedProxyCredentials(
+  rawUrl: string,
+  proxyAuth: SandboxProxyAuth,
+): string {
+  try {
+    new URL(rawUrl);
+  } catch {
+    return rawUrl;
+  }
+  const match = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#@]*@)?([^/?#]+)(.*)$/i.exec(
+    rawUrl,
+  );
+  if (!match) return rawUrl;
+  const [, scheme, authority, rest] = match;
+  if (!scheme || !authority) return rawUrl;
+  return `${scheme}${encodeURIComponent(proxyAuth.username)}:${encodeURIComponent(proxyAuth.password)}@${authority}${rest ?? ""}`;
+}
+
+function buildShellEnvironment(
+  root: string,
+  proxyAuth?: SandboxProxyAuth,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    MUSE_WORKSPACE_ROOT: root,
+  };
+  if (!proxyAuth) return env;
+  for (const key of PROXY_ENV_KEYS) {
+    const current = env[key]?.trim();
+    if (!current) continue;
+    env[key] = embedProxyCredentials(current, proxyAuth);
+  }
+  return env;
+}
+
+function scrubProxySecret(text: string, proxyAuth?: SandboxProxyAuth): string {
+  if (!proxyAuth || text.length === 0) return text;
+  const secrets = new Set([
+    proxyAuth.password,
+    encodeURIComponent(proxyAuth.password),
+  ]);
+  let result = text;
+  for (const secret of secrets) {
+    if (secret.length === 0) continue;
+    if (result.includes(secret)) {
+      result = result.split(secret).join("[redacted]");
+    }
+  }
+  return result;
 }
 
 export class SandboxWorkspace {
@@ -901,6 +960,8 @@ export class SandboxWorkspace {
     );
 
     const startedAt = Date.now();
+    const proxyAuth = options.proxyAuth;
+    const shellEnvironment = buildShellEnvironment(realRoot, proxyAuth);
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let capturedBytes = 0;
@@ -914,17 +975,17 @@ export class SandboxWorkspace {
         child = spawn("/bin/bash", ["-c", trimmed], {
           cwd: realRoot,
           detached: process.platform !== "win32",
-          env: {
-            ...process.env,
-            MUSE_WORKSPACE_ROOT: realRoot,
-          },
+          env: shellEnvironment,
           stdio: ["ignore", "pipe", "pipe"],
         });
       } catch (error) {
         reject(
           new SandboxWorkspaceError(
             "EXEC_FAILED",
-            error instanceof Error ? error.message : String(error),
+            scrubProxySecret(
+              error instanceof Error ? error.message : String(error),
+              proxyAuth,
+            ),
             500,
           ),
         );
@@ -998,7 +1059,7 @@ export class SandboxWorkspace {
         reject(
           new SandboxWorkspaceError(
             "EXEC_FAILED",
-            `Unable to start command: ${error.message}`,
+            `Unable to start command: ${scrubProxySecret(error.message, proxyAuth)}`,
             500,
           ),
         );
@@ -1026,8 +1087,14 @@ export class SandboxWorkspace {
           command: trimmed,
           exitCode: timedOut ? null : code,
           signal: signal ?? null,
-          stdout: Buffer.concat(stdoutChunks).toString("utf8"),
-          stderr: Buffer.concat(stderrChunks).toString("utf8"),
+          stdout: scrubProxySecret(
+            Buffer.concat(stdoutChunks).toString("utf8"),
+            proxyAuth,
+          ),
+          stderr: scrubProxySecret(
+            Buffer.concat(stderrChunks).toString("utf8"),
+            proxyAuth,
+          ),
           timedOut,
           truncated,
           durationMs: Math.max(0, Date.now() - startedAt),

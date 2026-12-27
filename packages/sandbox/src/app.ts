@@ -203,6 +203,9 @@ export function createSandboxRuntime(
         case "shell.exec":
           result = await workspace.runShell(parsed.data.command, {
             timeoutMs: parsed.data.timeoutMs,
+            ...(parsed.data.proxyAuth
+              ? { proxyAuth: parsed.data.proxyAuth }
+              : {}),
           });
           break;
         case "browser.navigate":
