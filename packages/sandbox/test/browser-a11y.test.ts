@@ -6,6 +6,7 @@ import { chromium, type Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSandboxRuntime, type SandboxRuntime } from "../src/app.js";
 import { captureAccessibilitySnapshot } from "../src/a11y.js";
+import { findChromiumExecutable } from "../src/browser.js";
 import { createTempDir, type TempDir } from "./browser-helpers.js";
 
 interface TargetSite {
@@ -306,8 +307,11 @@ describe("Sandbox Browser Accessibility Tree snapshot and ref interaction", () =
   }, 30_000);
 
   it("falls back to public ariaSnapshot parsing and DOM collection when ariaSnapshotJSON throws or is unavailable", async () => {
+    const executablePath = await findChromiumExecutable(
+      process.env.MUSE_CHROMIUM_BIN?.trim() || undefined,
+    );
     const browser = await chromium.launch({
-      executablePath: process.env.MUSE_CHROMIUM_BIN ?? "/usr/bin/chromium",
+      executablePath,
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });

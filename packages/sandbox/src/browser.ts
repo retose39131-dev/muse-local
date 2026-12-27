@@ -71,7 +71,7 @@ async function fileExists(target: string): Promise<boolean> {
   }
 }
 
-async function findChromiumExecutable(explicit?: string): Promise<string> {
+export async function findChromiumExecutable(explicit?: string): Promise<string> {
   if (explicit && explicit.trim()) {
     const resolved = explicit.trim();
     if (await fileExists(resolved)) return resolved;
