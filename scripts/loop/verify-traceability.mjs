@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
 
 function parseArgs(argv) {
-  const args = { feature: "muse-bootstrap-v7", base: null, skipCommits: false };
+  const args = { feature: "muse-bootstrap-v8", base: null, skipCommits: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--feature" && argv[i + 1]) {
       args.feature = argv[++i];

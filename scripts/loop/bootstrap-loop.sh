@@ -18,7 +18,7 @@ export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.pi/agent/bin:
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-FEATURE="muse-bootstrap-v7"
+FEATURE="muse-bootstrap-v8"
 MODEL="opencode-go/deepseek-v4.1-flash"
 THINKING="max"
 MAX_TICKETS=0
