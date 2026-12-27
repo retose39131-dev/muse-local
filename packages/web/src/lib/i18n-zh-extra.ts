@@ -1528,4 +1528,18 @@ export const zhExtra: Record<string, string> = {
   "All day": "全天",
   "Preview": "预览",
 
+  // Document editor canonical English keys
+  "Back to system files": "返回系统文件",
+  "Open side chat": "打开并排聊天",
+  "Bold": "粗体",
+  "Italic": "斜体",
+  "Bulleted list": "无序列表",
+  "Numbered list": "有序列表",
+  "Unsaved": "未保存",
+  "Revert": "还原",
+  "About this file": "关于此文件",
+  "Document outline": "文档大纲",
+  "No headings in this document": "此文档暂无标题",
+  "Add # headings to jump between sections.": "添加 # 标题后可在各章节间快速跳转。",
+
 };

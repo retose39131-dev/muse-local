@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ListTree,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -9,6 +10,11 @@ import {
   X,
 } from "lucide-react";
 import { escapeHtml, htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
+import {
+  focusSourceOutlineHeading,
+  focusVisualOutlineHeading,
+} from "../../lib/document-outline-navigation";
+import { extractMarkdownOutline, type MarkdownHeadingItem } from "../../lib/markdown-outline";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
@@ -16,47 +22,14 @@ import { Button } from "../ui/button";
 import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
 import { Textarea } from "../ui/textarea";
+import { DocumentEditableSurface } from "./document-editable-surface";
+import { DocumentOutlinePopover } from "./document-outline-popover";
 import { EditorToolbar } from "./editor-toolbar";
 
 interface SelectionQuote {
   text: string;
   top: number;
   left: number;
-}
-
-function EditableSurface({
-  initialHtml,
-  readOnly,
-  contentRef,
-  onInput,
-  onSelectionChange,
-}: {
-  initialHtml: string;
-  readOnly?: boolean;
-  contentRef: RefObject<HTMLDivElement | null>;
-  onInput: (markdown: string) => void;
-  onSelectionChange: () => void;
-}) {
-  const initialRef = useRef(initialHtml);
-  return (
-    <div
-      ref={contentRef}
-      contentEditable={!readOnly}
-      suppressContentEditableWarning
-      role="textbox"
-      aria-multiline="true"
-      data-testid="document-editor-content"
-      className="muse-doc-content min-h-[50vh] w-full outline-none"
-      dangerouslySetInnerHTML={{ __html: initialRef.current }}
-      onInput={() => {
-        const editor = contentRef.current;
-        if (!editor) return;
-        onInput(htmlToMarkdown(editor.innerHTML));
-      }}
-      onMouseUp={onSelectionChange}
-      onKeyUp={onSelectionChange}
-    />
-  );
 }
 
 interface DocumentEditorProps {
@@ -102,16 +75,42 @@ export function DocumentEditor({
   onToggleSideChat,
   onDiscussSelection,
 }: DocumentEditorProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const outlineButtonRef = useRef<HTMLButtonElement>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [outlinePosition, setOutlinePosition] = useState<{ x: number; y: number } | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [visualRevision, setVisualRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [selectionQuote, setSelectionQuote] = useState<SelectionQuote | null>(null);
   const visualHtml = markdownToHtml(value);
+  const outline = useMemo(() => extractMarkdownOutline(value), [value]);
+
+  const selectOutlineHeading = (heading: MarkdownHeadingItem) => {
+    setOutlinePosition(null);
+    setSelectionQuote(null);
+    if (showSource) {
+      const source = sourceRef.current;
+      if (source) focusSourceOutlineHeading(source, value, heading);
+      return;
+    }
+    const surface = surfaceRef.current;
+    if (surface) focusVisualOutlineHeading(surface, outline, heading);
+  };
+
+  const toggleOutline = () => {
+    if (outlinePosition) {
+      setOutlinePosition(null);
+      return;
+    }
+    setMenuPosition(null);
+    const rect = outlineButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setOutlinePosition({ x: Math.max(8, rect.right - 300), y: rect.bottom + 6 });
+  };
 
   const toggleSource = () => {
     if (showSource) setVisualRevision((revision) => revision + 1);
@@ -270,7 +269,7 @@ export function DocumentEditor({
     },
     {
       id: "download",
-      label: t("下载"),
+      label: t("Download"),
       testId: "document-menu-download",
     },
     {
@@ -285,20 +284,20 @@ export function DocumentEditor({
     },
     {
       id: "save",
-      label: t("保存"),
+      label: t("Save"),
       icon: Save,
       testId: "document-menu-save",
       separatorBefore: true,
     },
     {
       id: "revert",
-      label: t("还原"),
+      label: t("Revert"),
       testId: "document-menu-revert",
       disabled: !dirty,
     },
     {
       id: "delete",
-      label: t("删除"),
+      label: t("Delete"),
       danger: true,
       disabled: !canDelete,
       testId: "document-menu-delete",
@@ -306,7 +305,7 @@ export function DocumentEditor({
     },
   ];
 
-  const statusLabel = saving ? t("正在保存…") : dirty ? t("未保存") : t("已保存");
+  const statusLabel = saving ? t("Saving…") : dirty ? t("Unsaved") : t("Saved");
 
   return (
     <div
@@ -322,14 +321,14 @@ export function DocumentEditor({
         <div className="flex min-w-0 items-center gap-1">
           <IconButton
             icon={ArrowLeft}
-            label={t("返回系统文件")}
+            label={t("Back to system files")}
             size={36}
             testId="document-back"
             onClick={onBack}
           />
           <IconButton
             icon={sideChatOpen ? PanelLeftClose : PanelLeftOpen}
-            label={t("打开并排聊天")}
+            label={t("Open side chat")}
             size={36}
             testId="document-toggle-side-chat"
             aria-pressed={sideChatOpen}
@@ -345,10 +344,10 @@ export function DocumentEditor({
         <EditorToolbar
           onCommand={runCommand}
           disabled={readOnly || showSource}
-          boldLabel={t("粗体")}
-          italicLabel={t("斜体")}
-          ulLabel={t("无序列表")}
-          olLabel={t("有序列表")}
+          boldLabel={t("Bold")}
+          italicLabel={t("Italic")}
+          ulLabel={t("Bulleted list")}
+          olLabel={t("Numbered list")}
           quoteLabel={t("Blockquote")}
           codeLabel={t("Inline code")}
           codeBlockLabel={t("Code block")}
@@ -366,9 +365,19 @@ export function DocumentEditor({
             {statusLabel}
           </span>
           <IconButton
+            ref={outlineButtonRef}
+            icon={ListTree}
+            label={t("Document outline")}
+            size={36}
+            testId="document-toggle-outline"
+            aria-expanded={outlinePosition !== null}
+            aria-pressed={outlinePosition !== null}
+            onClick={toggleOutline}
+          />
+          <IconButton
             icon={Save}
-            label={t("保存")}
-            title={`${t("保存")} (⌘S)`}
+            label={t("Save")}
+            title={`${t("Save")} (⌘S)`}
             size={36}
             testId="document-save-button"
             disabled={saving || readOnly}
@@ -377,7 +386,7 @@ export function DocumentEditor({
           <IconButton
             ref={moreButtonRef}
             icon={MoreHorizontal}
-            label={t("更多操作")}
+            label={t("More actions")}
             size={36}
             testId="document-more-menu"
             onClick={() => {
@@ -388,12 +397,21 @@ export function DocumentEditor({
           />
           <IconButton
             icon={X}
-            label={t("关闭")}
+            label={t("Close")}
             size={36}
             testId="document-close"
             onClick={onBack}
           />
         </div>
+        <DocumentOutlinePopover
+          position={outlinePosition}
+          headings={outline}
+          title={t("Document outline")}
+          emptyTitle={t("No headings in this document")}
+          emptyDescription={t("Add # headings to jump between sections.")}
+          onSelectHeading={selectOutlineHeading}
+          onClose={() => setOutlinePosition(null)}
+        />
         <FloatingMenu
           position={menuPosition}
           items={menuItems}
@@ -459,7 +477,8 @@ export function DocumentEditor({
             className="border-l-[3px] border-fill-divider pl-4 text-[16px] italic leading-6 text-text-primary"
           >
             <span className="font-semibold">
-              {t("关于此文件")}。 {description}
+              {t("About this file")}
+              {locale === "zh-CN" ? "。" : "."} {description}
             </span>
           </aside>
         ) : null}
@@ -481,7 +500,7 @@ export function DocumentEditor({
             />
           </div>
         ) : (
-          <EditableSurface
+          <DocumentEditableSurface
             key={`${documentKey}-${revision}-${visualRevision}`}
             initialHtml={visualHtml}
             readOnly={readOnly}
