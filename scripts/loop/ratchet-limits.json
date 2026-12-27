@@ -167,12 +167,12 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/connectors/mcp-connector-panel.tsx": {
-      "maxLines": 676,
+      "maxLines": 154,
       "targetLines": 450,
       "ownerTicket": "09"
     },
     "packages/web/src/components/views/routines-view.tsx": {
-      "maxLines": 644,
+      "maxLines": 211,
       "targetLines": 440,
       "ownerTicket": "09"
     },
@@ -182,7 +182,7 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/artifact-preview.tsx": {
-      "maxLines": 624,
+      "maxLines": 236,
       "targetLines": 420,
       "ownerTicket": "09"
     },
