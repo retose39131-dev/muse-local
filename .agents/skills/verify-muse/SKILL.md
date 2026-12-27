@@ -50,23 +50,30 @@ Stable selectors preferred in this repo:
 Every run writes durable proof artifacts under `.cache/verify-muse/<runId>/`:
 - `report.json`: pass/fail predicates, measured geometry, live `evidence.sandboxA11y` / `evidence.sentinelZhAudit` / `evidence.controlPlaneA11y` / `evidence.taintedEgress` / `evidence.dockedIgnoreQuote` / `evidence.drawerTabs` / `evidence.documentEditor` / `evidence.perRunProxyIsolation` / `evidence.shadowDomA11y` / `evidence.documentSelectionDiscuss` / `evidence.drawerEmailDetail`, page/console errors
 - `runtime.no_page_errors` strictly asserts `pageErrors.length === 0 && consoleErrors.length === 0` (any browser console error fails the run; guarded by `[verify-console]` in `scripts/loop/check-guardrails.mjs`)
-- Live checks (25 total):
-  - `feature.control_plane_sandbox_a11y`: drives `browser_navigate` + `browser_snapshot` through the Control Plane Run tool layer against the isolated Sandbox (fixture model provider + local `/login` page), masking password/OTP values.
-  - `feature.shadow_dom_a11y_redaction`: drives the same Control Plane browser pipeline against `/shadow-login` (open Shadow DOM custom element with `aria-labelledby` Password / One-time code / API token fields), proving plaintext secrets stay absent while `[redacted]` is returned.
-  - `feature.tainted_egress_approval`: reads private Memory then attempts external `browser_navigate`, asserts `waiting_approval`, pending Approval card, `tainted_egress_requires_approval` audit entry and Chinese Sentinel audit UI, then denies and asserts completion.
-  - `feature.per_run_proxy_taint_isolation`: opens the live SQLite state through a real `SentinelProxy` + `SentinelService`, starts two concurrent active Runs, mints per-Run proxy tokens, marks Run A tainted, and proves Run A gets `tainted_egress_requires_approval` attributed to `runId: A` while Run B succeeds under an allow policy attributed to `runId: B`, with `Proxy-Authorization` and `x-muse-run-id` stripped before the upstream fixture server.
-  - `feature.docked_discussion_ignore_quote`: clicks `忽略引用` in the live Feed dock, verifies the quote disappears while the 378px pane stays open and its composer remains editable.
-  - `feature.drawer_tabs_a11y`: asserts all four Assistant drawer Radix tabs resolve `aria-controls` to real tabpanels and switch visible panel content once per click.
-  - `feature.drawer_email_detail_view`: opens the Right Drawer Email tab, proves the disconnected Gmail empty state with refresh/settings controls, then serves a seeded inbox over route interception and drives item -> inline `email-inbox-detail` -> Back -> Draft reply prompt send with zero page/console errors.
-  - `feature.document_editor_fullscreen`: opens `/?file=HEARTBEAT.md`, verifies the 60px header, `document-toggle-side-chat` opens a 378px static side chat quoting the file, closes without dismissing the editor, and opens the document menu.
-  - `feature.document_editor_selection_discuss`: selects real text inside `document-editor-content`, clicks `document-selection-discuss`, verifies the 378px docked discussion opens with the selected excerpt in the quote banner, and proves the first sent turn carries the quoted context.
-- `screenshots/01-auth-setup.png` … `12-sentinel-audit-zh.png`, plus `13-control-plane-a11y.png`, `14-tainted-egress-approval.png`, `15-drawer-tabs-a11y.png`, `16-docked-ignore-quote.png`, `17-document-editor-fullscreen.png`, `18-document-editor-side-chat.png`, `19-document-editor-more-menu.png`, `20-shadow-dom-a11y.png`, `21-document-editor-selection-discuss.png`, `22-drawer-email-detail.png`
+- Live checks (25 total in `report.json`):
+  - **Doctor & baseline**: `doctor.health_and_fresh_auth`, `doctor.sandbox_running`, `feature.sandbox_health`, `seed.workspace_fixtures`
+  - **Parity & geometry**: `parity.main_chat_desktop`, `parity.right_drawer_geometry`, `parity.identity_card_to_editor`, `parity.dock_feed`, `parity.dock_ideas`, `parity.dock_goals`, `parity.mobile_no_horizontal_overflow`, `parity.dark_mode_surface`
+  - **Feature journeys**: `feature.cmdk_zh_main_chat`, `feature.sandbox_a11y_snapshot`, `feature.control_plane_sandbox_a11y`, `feature.shadow_dom_a11y_redaction`, `feature.tainted_egress_approval`, `feature.per_run_proxy_taint_isolation`, `feature.sentinel_zh_audit`, `feature.docked_discussion_ignore_quote`, `feature.drawer_tabs_a11y`, `feature.drawer_email_detail_view`, `feature.document_editor_fullscreen`, `feature.document_editor_selection_discuss`
+  - **Runtime**: `runtime.no_page_errors`
+- Complex journey coverage:
+  - `feature.control_plane_sandbox_a11y` drives `browser_navigate` + `browser_snapshot` through the Control Plane Run tool layer against the isolated Sandbox (fixture model provider + local `/login` page), masking password/OTP values.
+  - `feature.shadow_dom_a11y_redaction` drives the same Control Plane browser pipeline against `/shadow-login` (open Shadow DOM custom element with `aria-labelledby` Password / One-time code / API token fields), proving plaintext secrets stay absent while `[redacted]` is returned.
+  - `feature.tainted_egress_approval` reads private Memory then attempts external `browser_navigate`, asserts `waiting_approval`, pending Approval card, `tainted_egress_requires_approval` audit entry and Chinese Sentinel audit UI, then denies and asserts completion.
+  - `feature.per_run_proxy_taint_isolation` opens the live SQLite state through a real `SentinelProxy` + `SentinelService`, starts two concurrent active Runs, mints per-Run proxy tokens, marks Run A tainted, and proves Run A gets `tainted_egress_requires_approval` attributed to `runId: A` while Run B succeeds under an allow policy attributed to `runId: B`, with `Proxy-Authorization` and `x-muse-run-id` stripped before the upstream fixture server.
+  - `feature.drawer_email_detail_view` opens the Right Drawer Email tab, proves the disconnected Gmail empty state with refresh/settings controls, then serves a seeded inbox over route interception and drives item -> inline `email-inbox-detail` -> Back -> Draft reply prompt send with zero page/console errors.
+  - `feature.document_editor_fullscreen` opens `/?file=HEARTBEAT.md`, verifies the 60px header, `document-toggle-side-chat` opens a 378px static side chat quoting the file, closes without dismissing the editor, and opens the document menu.
+  - `feature.document_editor_selection_discuss` selects real text inside `document-editor-content`, clicks `document-selection-discuss`, verifies the 378px docked discussion opens with the selected excerpt in the quote banner, and proves the first sent turn carries the quoted context.
+- `screenshots/01-auth-setup.png` through `screenshots/22-drawer-email-detail.png` (feed/ideas/goals dock proofs at `07`–`09`; live a11y/approval/tabs/dock/editor/shadow/selection/email proofs at `13`–`22`)
 - `control-plane.log` and `sandbox.log`: stdout/stderr of the verified build
 
 Proof standard:
 - Exercise real UI controls (never call internal setters or bypass setup forms).
 - Inspect screenshots and `report.json` directly before claiming parity.
-- Reference the exact `.cache/verify-muse/<runId>/report.json` path in `.scratch/muse-bootstrap-v6/decisions.tsv`.
+- Reference the exact `.cache/verify-muse/<runId>/report.json` path in `.scratch/<feature>/decisions.tsv`.
+
+## Guardrails
+
+`pnpm run check:guardrails` enforces `[verify-console]` on the zero-error gate and `[docs-current-state]` on this skill's docs; Web journeys are covered by `[isolation]`, `[shadcn-spinner]`, `[shadcn-backdrop]`, `[shadcn-tabs]`, and `[shadcn-dialog]`, and Sentinel journeys by `[sentinel-proxy]`, `[sentinel-per-run-proxy]`, and `[sentinel-loopback]` in `scripts/loop/check-guardrails.mjs`.
 
 ## Cleanup
 

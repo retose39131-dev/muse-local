@@ -28,12 +28,12 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 ## Hard Guards (do not bypass)
 
 - `pnpm run check:guardrails` (add `--strict-ratchet` for Retro lock-in):
-  - **Ratchets**: `scripts/loop/ratchet-limits.json` file-line ceilings are exact and hard-checked in both directions across all controlled files (including the next-batch targets `proxy.ts`, `notifications/service.ts`, `browser-tools.ts`, `permissions-settings-panel.tsx`, `use-thread-chat.ts`); `rawHexAllowlist` caps are exact.
+  - **Ratchets**: `scripts/loop/ratchet-limits.json` file-line ceilings match exact `countLines()` values and are hard-checked in both directions across all controlled files, including the v8 Control Plane/Sandbox/Web targets (`connectors/mcp/service.ts`, `sandbox/workspace.ts`, `memory/service.ts`, `routines/service.ts`, `sandbox/client.ts`, `sandbox/browser.ts`, `sentinel/policy.ts`, `usage/service.ts`); `rawHexAllowlist` caps are exact.
   - **i18n**: `SENTINEL_REASON_TEMPLATES` stays locale-neutral English (`[i18n-sentinel]`); Chinese copy lives in Web i18n.
-  - **shadcn/Radix**: `components.json` stays aligned; no `space-x-*`/`space-y-*`; no manual z-index on Radix overlays; Radix `Tabs` must render matching `TabsPrimitive.Content` and never attach `onClick` to `TabsPrimitive.Trigger` (`[shadcn-tabs]`); `ModalDialog` renders `DialogPrimitive.Overlay` and `DialogPrimitive.Description` (`[shadcn-dialog]`).
-  - **Events & isolation**: every dispatched `CustomEvent` has a live listener; global Escape handlers honor `event.defaultPrevented`; shared UI (`components/ui`, `components/common`) never calls `api.*`/`fetch`/`WebSocket`; Brake 1 defaults `RUN_BROWSER_TESTS=1` and includes `pnpm test:browser`.
-  - **Sentinel boundaries**: the proxy resolves run identity from validated server-side active runs (`resolveActiveRunId`, `isRunActive`, `resolveProxyActiveRunId`), strips `x-muse-run-id` before forwarding (`[sentinel-proxy]`); loopback trust parses IPv4 octets via `isLoopbackIpv4Literal` instead of a `127.*` prefix match (`[sentinel-loopback]`).
-  - **Verification & docs**: `scripts/verify-muse.mjs` asserts `runtime.no_page_errors` with `pageErrors.length === 0 && consoleErrors.length === 0` (`[verify-console]`); `verify-muse` and `muse-bootstrap-loop` skill docs describe current state instead of ticket changelog phrasing (`[docs-current-state]`).
+  - **shadcn/Radix**: `components.json` stays aligned; no `space-x-*`/`space-y-*`; no manual z-index on Radix overlays; no raw `animate-spin` outside `components/ui/spinner.tsx` — render `<Spinner />` (`[shadcn-spinner]`); no raw `bg-black/*` or `bg-white/*` backdrops — use semantic scrim tokens (`[shadcn-backdrop]`); Radix `Tabs` renders matching `TabsPrimitive.Content` and never attaches `onClick` to `TabsPrimitive.Trigger` (`[shadcn-tabs]`); `ModalDialog` renders `DialogPrimitive.Overlay` and `DialogPrimitive.Description`, and Settings permissions surfaces render inline without nested `ModalDialog` (`[shadcn-dialog]`).
+  - **Events & isolation**: every dispatched `CustomEvent` has a live listener and global Escape handlers honor `event.defaultPrevented` (`[event-contract]`); modules under `packages/web/src/components` (excluding tests) never call `api.*`/`fetch`/`new WebSocket` or import `lib/api` — data and mutations live in hooks/containers (`[isolation]`); Brake 1 defaults `RUN_BROWSER_TESTS=1` and includes `pnpm test:browser` (`[gate]`).
+  - **Sentinel boundaries**: proxy run identity uses validated server-side active runs (`resolveActiveRunId`, `isRunActive`, `resolveProxyActiveRunId`) and strips `x-muse-run-id` before forwarding (`[sentinel-proxy]`); per-Run proxy tokens are minted, parsed, and revoked in `sentinel/proxy-run-auth.ts`, validated with `isRunActive()`, prioritized by `resolveProxyRunId()`, and `Proxy-Authorization` is hop-by-hop stripped before forwarding/audit (`[sentinel-per-run-proxy]`); loopback trust parses IPv4 octets via `isLoopbackIpv4Literal` instead of a `127.*` prefix match (`[sentinel-loopback]`).
+  - **Verification & docs**: `scripts/verify-muse.mjs` asserts `runtime.no_page_errors` with `pageErrors.length === 0 && consoleErrors.length === 0` across the 25-check live suite (`[verify-console]`); `verify-muse` and `muse-bootstrap-loop` skill docs describe current state instead of ticket-changelog phrasing (`[docs-current-state]`).
 - `pnpm run check:traceability`: spec/ticket/retro `**Skills:**` paths, `decisions.tsv` Skill references, and non-merge commit `Skills:` trailers must resolve; decision evidence must resolve commit SHAs, repo paths, `path@sha`, cache artifact patterns, or existing absolute artifact paths.
 - Retro lesson placement: mechanical lessons become a rule in `scripts/loop/check-guardrails.mjs` or `scripts/loop/verify-traceability.mjs`; only judgement calls stay in written standards/comments.
 
@@ -41,11 +41,11 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 
 ```bash
 # Dry-run frontier inspection
-bash scripts/loop/bootstrap-loop.sh --feature muse-bootstrap-v6 --dry-run
+bash scripts/loop/bootstrap-loop.sh --feature muse-bootstrap-v7 --dry-run
 
 # Run next N frontier tickets with deepseek-v4.1-flash max
 bash scripts/loop/bootstrap-loop.sh \
-  --feature muse-bootstrap-v6 \
+  --feature muse-bootstrap-v7 \
   --model opencode-go/deepseek-v4.1-flash \
   --thinking max \
   --max-tickets 2

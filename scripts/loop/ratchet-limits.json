@@ -115,6 +115,46 @@
       "maxLines": 187,
       "targetLines": 187,
       "ownerTicket": "04"
+    },
+    "packages/control-plane/src/connectors/mcp/service.ts": {
+      "maxLines": 1150,
+      "targetLines": 600,
+      "ownerTicket": "08"
+    },
+    "packages/sandbox/src/workspace.ts": {
+      "maxLines": 1106,
+      "targetLines": 550,
+      "ownerTicket": "08"
+    },
+    "packages/control-plane/src/memory/service.ts": {
+      "maxLines": 1002,
+      "targetLines": 500,
+      "ownerTicket": "08"
+    },
+    "packages/control-plane/src/routines/service.ts": {
+      "maxLines": 975,
+      "targetLines": 500,
+      "ownerTicket": "08"
+    },
+    "packages/control-plane/src/sandbox/client.ts": {
+      "maxLines": 929,
+      "targetLines": 460,
+      "ownerTicket": "08"
+    },
+    "packages/sandbox/src/browser.ts": {
+      "maxLines": 894,
+      "targetLines": 450,
+      "ownerTicket": "08"
+    },
+    "packages/control-plane/src/sentinel/policy.ts": {
+      "maxLines": 891,
+      "targetLines": 450,
+      "ownerTicket": "08"
+    },
+    "packages/control-plane/src/usage/service.ts": {
+      "maxLines": 815,
+      "targetLines": 420,
+      "ownerTicket": "08"
     }
   },
   "rawHexAllowlist": {
