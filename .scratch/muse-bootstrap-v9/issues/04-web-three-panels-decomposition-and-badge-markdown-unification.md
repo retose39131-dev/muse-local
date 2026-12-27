@@ -1,6 +1,6 @@
 # Ticket #04: Web 3-Panel Decomposition, MCP Badge Convergence & Single Markdown Renderer
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -38,9 +38,12 @@ Decompose all 3 files while strictly enforcing `AGENTS.md` UI/business isolation
 
 ## Acceptance Criteria
 
-- [ ] `mcp-connector-panel.tsx` <= 320 lines, `routines-view.tsx` <= 300 lines, `artifact-preview.tsx` <= 280 lines.
-- [ ] All MCP status, transport, read-only, override, and effect pills render via shared `<Badge>` with zero hand-rolled `rounded-full` status spans remaining in `components/connectors/`.
-- [ ] `artifact-preview.tsx` renders Markdown artifacts using shared `<MarkdownContent>` and contains no duplicate `parseInline` / `MarkdownPreview`.
-- [ ] Zero `[isolation]`, `[shadcn-*]`, or `[ratchet]` violations; `scripts/loop/ratchet-limits.json` is tightened for all 3 files.
-- [ ] `packages/web/test/ticket04-v9-web-modules.browser.test.tsx` verifies all 3 decomposed UI surfaces in Playwright Chromium.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `mcp-connector-panel.tsx` <= 320 lines, `routines-view.tsx` <= 300 lines, `artifact-preview.tsx` <= 280 lines.
+- [x] All MCP status, transport, read-only, override, and effect pills render via shared `<Badge>` with zero hand-rolled `rounded-full` status spans remaining in `components/connectors/`.
+- [x] `artifact-preview.tsx` renders Markdown artifacts using shared `<MarkdownContent>` and contains no duplicate `parseInline` / `MarkdownPreview`.
+- [x] Zero `[isolation]`, `[shadcn-*]`, or `[ratchet]` violations; `scripts/loop/ratchet-limits.json` is tightened for all 3 files.
+- [x] `packages/web/test/ticket04-v9-web-modules.browser.test.tsx` verifies all 3 decomposed UI surfaces in Playwright Chromium.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T14:05:22.431Z] Integrated at d99272e via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
