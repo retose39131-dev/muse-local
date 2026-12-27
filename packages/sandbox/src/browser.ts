@@ -1,13 +1,6 @@
-import { constants as fsConstants } from "node:fs";
-import { access, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import type { BrowserContext, Page } from "playwright-core";
 import {
-  chromium,
-  type BrowserContext,
-  type Page,
-} from "playwright-core";
-import {
-  normalizeBrowserRef as normalizeSharedBrowserRef,
   SANDBOX_DEFAULT_BROWSER_IDLE_TIMEOUT_MS,
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
   type SandboxBrowserClearCookiesResult,
@@ -22,176 +15,50 @@ import {
   type SandboxBrowserThumbnailResult,
 } from "@muse/shared";
 import {
-  captureAccessibilitySnapshot,
-  maskSensitiveValues,
-} from "./a11y.js";
+  backBrowser,
+  captureBrowserSnapshot,
+  clickBrowser,
+  fillBrowser,
+  keyboardBrowser,
+  navigateBrowser,
+  readBrowser,
+  screenshotBrowser,
+  scrollBrowser,
+  snapshotBrowser, tabsBrowser,
+  thumbnailBrowser,
+  waitBrowser,
+  type BackBrowserInput,
+  type BrowserActionsHost,
+  type ClickBrowserInput,
+  type FillBrowserInput,
+  type KeyboardBrowserInput,
+  type NavigateBrowserInput,
+  type ScreenshotBrowserInput,
+  type ScrollBrowserInput,
+  type TabsBrowserInput,
+  type WaitBrowserInput,
+} from "./browser-actions.js";
+import { SandboxBrowserError, type SandboxBrowserOptions } from "./browser-config.js";
+import {
+  clearBrowserProfileDirectory,
+  launchSandboxBrowserContext,
+} from "./browser-context.js";
 
-export class SandboxBrowserError extends Error {
-  readonly code: string;
-  readonly status: number;
-
-  constructor(code: string, message: string, status = 400) {
-    super(message);
-    this.name = "SandboxBrowserError";
-    this.code = code;
-    this.status = status;
-  }
-}
-
-export interface SandboxBrowserOptions {
-  profileDir: string;
-  workspaceRoot: string;
-  executablePath?: string;
-  headless?: boolean;
-  proxyServer?: string | null;
-  proxyBypassList?: string;
-  ignoreHttpsErrors?: boolean;
-  maxTextChars?: number;
-  defaultTimeoutMs?: number;
-  viewportWidth?: number;
-  viewportHeight?: number;
-  /** Idle timeout before the Browser Session self-destructs; 0 disables it. */
-  idleTimeoutMs?: number;
-}
-
-const CHROMIUM_CANDIDATES = [
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-];
-
-async function fileExists(target: string): Promise<boolean> {
-  try {
-    await access(target, fsConstants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function findChromiumExecutable(explicit?: string): Promise<string> {
-  if (explicit && explicit.trim()) {
-    const resolved = explicit.trim();
-    if (await fileExists(resolved)) return resolved;
-    throw new SandboxBrowserError(
-      "BROWSER_EXECUTABLE_NOT_FOUND",
-      `Configured Chromium executable is not available: ${resolved}`,
-      500,
-    );
-  }
-  for (const candidate of CHROMIUM_CANDIDATES) {
-    if (await fileExists(candidate)) return candidate;
-  }
-  throw new SandboxBrowserError(
-    "BROWSER_EXECUTABLE_NOT_FOUND",
-    "No Chromium executable was found in the Sandbox. Install Chromium or set MUSE_CHROMIUM_BIN.",
-    500,
-  );
-}
-
-function envFlag(raw: string | undefined): boolean | undefined {
-  if (raw === undefined || raw.trim() === "") return undefined;
-  return raw.trim() === "1" || raw.trim().toLowerCase() === "true";
-}
-
-function parsePositiveInt(raw: string | undefined): number | undefined {
-  if (raw === undefined || raw.trim() === "") return undefined;
-  const value = Number(raw);
-  return Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-function parseNonNegativeInt(raw: string | undefined): number | undefined {
-  if (raw === undefined || raw.trim() === "") return undefined;
-  const value = Number(raw);
-  return Number.isInteger(value) && value >= 0 ? value : undefined;
-}
-
-function proxyFromEnvironment(): string | null {
-  const raw =
-    process.env.HTTPS_PROXY ??
-    process.env.https_proxy ??
-    process.env.HTTP_PROXY ??
-    process.env.http_proxy;
-  const trimmed = raw?.trim();
-  return trimmed ? trimmed : null;
-}
-
-export function defaultBrowserOptions(
-  workspaceRoot: string,
-  profileDir?: string,
-): SandboxBrowserOptions {
-  const resolvedWorkspace = path.resolve(workspaceRoot);
-  const defaultProfile =
-    profileDir ??
-    process.env.MUSE_SANDBOX_BROWSER_PROFILE?.trim() ??
-    path.join(path.dirname(resolvedWorkspace), "browser-profile");
-  const headlessFlag = envFlag(process.env.MUSE_SANDBOX_BROWSER_HEADLESS);
-  const ignoreHttpsFlag = envFlag(process.env.MUSE_BROWSER_IGNORE_HTTPS_ERRORS);
-  return {
-    profileDir: path.resolve(defaultProfile),
-    workspaceRoot: resolvedWorkspace,
-    executablePath: process.env.MUSE_CHROMIUM_BIN?.trim() || undefined,
-    headless: headlessFlag ?? !process.env.DISPLAY,
-    proxyServer: process.env.MUSE_BROWSER_PROXY?.trim() || proxyFromEnvironment(),
-    proxyBypassList:
-      process.env.MUSE_BROWSER_PROXY_BYPASS?.trim() || "<-loopback>",
-    ignoreHttpsErrors: ignoreHttpsFlag ?? false,
-    maxTextChars: parsePositiveInt(process.env.MUSE_BROWSER_MAX_TEXT_CHARS),
-    defaultTimeoutMs: parsePositiveInt(
-      process.env.MUSE_BROWSER_DEFAULT_TIMEOUT_MS,
-    ),
-    viewportWidth: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_WIDTH),
-    viewportHeight: parsePositiveInt(process.env.MUSE_BROWSER_VIEWPORT_HEIGHT),
-    idleTimeoutMs: parseNonNegativeInt(
-      process.env.MUSE_SANDBOX_BROWSER_IDLE_TIMEOUT_MS,
-    ),
-  };
-}
-
-function clampTimeout(requested: number | undefined, fallback: number): number {
-  const value = requested ?? fallback;
-  return Math.min(60_000, Math.max(1_000, Math.floor(value)));
-}
-
-export function normalizeBrowserRef(raw: string): string {
-  try {
-    return normalizeSharedBrowserRef(raw);
-  } catch {
-    throw new SandboxBrowserError(
-      "BROWSER_REF_INVALID",
-      `Invalid browser element ref: ${raw}`,
-      400,
-    );
-  }
-}
-
-function sanitizeScreenshotPath(input: string | undefined, runId: string): string {
-  const fallback = `screenshots/browser-${runId.replace(/[^a-zA-Z0-9._-]+/g, "_")}-${Date.now()}.png`;
-  if (!input || !input.trim()) return fallback;
-  const raw = input.trim().replace(/\\/g, "/");
-  if (path.isAbsolute(raw) || raw.split("/").includes("..")) {
-    throw new SandboxBrowserError(
-      "PATH_ESCAPE",
-      "Screenshot path must be relative to the Sandbox workspace",
-      403,
-    );
-  }
-  const normalized = path.posix.normalize(raw);
-  if (normalized === "." || normalized.startsWith("../")) {
-    throw new SandboxBrowserError(
-      "PATH_ESCAPE",
-      "Screenshot path escapes the Sandbox workspace",
-      403,
-    );
-  }
-  return normalized.endsWith(".png") ? normalized : `${normalized}.png`;
-}
+export {
+  clampTimeout,
+  defaultBrowserOptions,
+  findChromiumExecutable,
+  normalizeBrowserRef,
+  proxyFromEnvironment,
+  sanitizeScreenshotPath,
+  SandboxBrowserError,
+} from "./browser-config.js";
+export type { SandboxBrowserOptions } from "./browser-config.js";
 
 export class SandboxBrowser {
   private readonly options: SandboxBrowserOptions;
   private readonly executablePath: string | null;
+  private readonly actionsHost: BrowserActionsHost;
   private context: BrowserContext | null = null;
   private seedPage: Page | null = null;
   private readonly pages = new Map<string, Page>();
@@ -207,13 +74,30 @@ export class SandboxBrowser {
   constructor(options: SandboxBrowserOptions) {
     this.options = options;
     this.executablePath = options.executablePath ?? null;
-  }
-
-  private timeoutMs(requested?: number): number {
-    return clampTimeout(
-      requested,
-      this.options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
-    );
+    this.actionsHost = {
+      workspaceRoot: path.resolve(options.workspaceRoot),
+      maxTextChars: options.maxTextChars ?? 20_000,
+      defaultTimeoutMs:
+        options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
+      ensurePage: (runId) => this.ensurePage(runId),
+      rememberTitle: (runId, title) => {
+        this.lastTitles.set(runId, title);
+      },
+      findPage: (runId) => {
+        const page =
+          (runId ? this.pages.get(runId) : null) ?? this.activePage();
+        if (!page || page.isClosed()) return null;
+        return { page, runId: this.lastActiveRunId ?? runId ?? "active" };
+      },
+      getPage: (runId) => this.pages.get(runId) ?? null,
+      setActiveRun: (runId) => {
+        this.lastActiveRunId = runId;
+      },
+      getActiveRunId: () => this.lastActiveRunId,
+      activePage: () => this.activePage(),
+      closePage: (runId) => this.closePageForRun(runId),
+      tabStates: () => this.buildTabStates(),
+    };
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
@@ -298,48 +182,27 @@ export class SandboxBrowser {
     }
   }
 
+  private async runAgentActivity<T>(operation: () => Promise<T>): Promise<T> {
+    this.assertAgentAccess();
+    return this.runActivity(async () => {
+      this.assertAgentAccess();
+      return operation();
+    });
+  }
+
   private async ensureContext(): Promise<BrowserContext> {
     if (this.context) return this.context;
     if (this.starting) {
       await this.starting;
       if (this.context) return this.context;
     }
-    const executablePath = await findChromiumExecutable(
-      this.executablePath ?? undefined,
-    );
-    await mkdir(this.options.profileDir, { recursive: true });
-    const args = [
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--disable-sync",
-      "--disable-translate",
-      "--metrics-recording-only",
-      "--mute-audio",
-      `--window-size=${this.options.viewportWidth ?? 1440},${this.options.viewportHeight ?? 900}`,
-    ];
-    if (this.options.proxyServer) {
-      args.push(`--proxy-server=${this.options.proxyServer}`);
-      if (this.options.proxyBypassList) {
-        args.push(`--proxy-bypass-list=${this.options.proxyBypassList}`);
-      }
-    }
     this.starting = (async () => {
-      const context = await chromium.launchPersistentContext(this.options.profileDir, {
-        executablePath,
-        headless: this.options.headless ?? false,
-        args,
-        viewport: {
-          width: this.options.viewportWidth ?? 1440,
-          height: this.options.viewportHeight ?? 900,
-        },
-        ignoreHTTPSErrors: this.options.ignoreHttpsErrors ?? false,
-        acceptDownloads: true,
-      });
+      const { context, seedPage } = await launchSandboxBrowserContext(
+        this.options,
+        this.executablePath,
+      );
       this.context = context;
+      this.seedPage = seedPage;
       context.on("close", () => {
         if (this.context === context) {
           this.resetSessionState();
@@ -347,19 +210,6 @@ export class SandboxBrowser {
           this.clearIdleTimer();
         }
       });
-      const initialPages = context.pages();
-      const seed = initialPages.find((page) => !page.isClosed()) ?? null;
-      // Keep the first page open as a seed: headed Chromium exits when its
-      // final page closes, which would break later newPage() calls.
-      this.seedPage = seed;
-      if (seed) {
-        for (const page of initialPages) {
-          if (page === seed || page.isClosed()) continue;
-          // Close extra startup pages only while the seed page remains alive.
-          if (seed.isClosed()) break;
-          await page.close().catch(() => undefined);
-        }
-      }
     })();
     try {
       await this.starting;
@@ -403,352 +253,55 @@ export class SandboxBrowser {
     return page;
   }
 
-  private async captureSnapshot(
-    runId: string,
-    page: Page,
-    status: number | null = null,
-  ): Promise<SandboxBrowserSnapshotResult> {
-    let title = "";
-    try {
-      title = await page.title();
-    } catch {
-      title = "";
-    }
-    const maxChars = this.options.maxTextChars ?? 20_000;
-    const { snapshot: accessibility, sensitiveValues } =
-      await captureAccessibilitySnapshot(page, { maxChars });
-    let text = "";
-    try {
-      text = (await page.locator("body").innerText({ timeout: 2_000 })).trim();
-    } catch {
-      text = "";
-    }
-    text = maskSensitiveValues(text, sensitiveValues);
-    this.lastTitles.set(runId, title);
-    if (text.length > maxChars) {
-      text = `${text.slice(0, maxChars)}\n…[page text truncated]`;
-    }
-    return {
-      runId,
-      url: page.url(),
-      title,
-      text,
-      status,
-      accessibility,
-    };
-  }
-
-  private resolveTarget(
-    page: Page,
-    input: { selector?: string; ref?: string },
-  ) {
-    if (typeof input.ref === "string" && input.ref.trim().length > 0) {
-      return page.locator(`aria-ref=${normalizeBrowserRef(input.ref)}`);
-    }
-    if (typeof input.selector === "string" && input.selector.trim().length > 0) {
-      return page.locator(input.selector).first();
-    }
-    throw new SandboxBrowserError(
-      "INVALID_TARGET",
-      "Either selector or ref is required",
-      400,
-    );
-  }
-
   async snapshot(
     input: string | { runId: string },
   ): Promise<SandboxBrowserSnapshotResult> {
     const runId = typeof input === "string" ? input : input.runId;
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(runId);
-      return this.captureSnapshot(runId, page);
-    });
+    return this.runAgentActivity(() => snapshotBrowser(this.actionsHost, runId));
   }
 
-  async navigate(input: {
-    runId: string;
-    url: string;
-    waitUntil?: "load" | "domcontentloaded" | "networkidle";
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const response = await page.goto(input.url, {
-        waitUntil: input.waitUntil ?? "domcontentloaded",
-        timeout: this.timeoutMs(input.timeoutMs),
-      });
-      return this.captureSnapshot(input.runId, page, response?.status() ?? null);
-    });
+  async navigate(input: NavigateBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => navigateBrowser(this.actionsHost, input));
   }
 
   async read(runId: string): Promise<SandboxBrowserSnapshotResult> {
-    return this.snapshot(runId);
+    return this.runAgentActivity(() => readBrowser(this.actionsHost, runId));
   }
 
-  async click(input: {
-    runId: string;
-    selector?: string;
-    ref?: string;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const timeout = this.timeoutMs(input.timeoutMs);
-      const target = this.resolveTarget(page, input);
-      await target.click({ timeout });
-      await page
-        .waitForLoadState("domcontentloaded", {
-          timeout: Math.min(timeout, 5_000),
-        })
-        .catch(() => undefined);
-      return this.captureSnapshot(input.runId, page);
-    });
+  async click(input: ClickBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => clickBrowser(this.actionsHost, input));
   }
 
-  async fill(input: {
-    runId: string;
-    selector?: string;
-    ref?: string;
-    value: string;
-    submit?: boolean;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const timeout = this.timeoutMs(input.timeoutMs);
-      const target = this.resolveTarget(page, input);
-      await target.fill(input.value, { timeout });
-      if (input.submit) {
-        await target.press("Enter", { timeout });
-        await page
-          .waitForLoadState("domcontentloaded", {
-            timeout: Math.min(timeout, 5_000),
-          })
-          .catch(() => undefined);
-      }
-      return this.captureSnapshot(input.runId, page);
-    });
+  async fill(input: FillBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => fillBrowser(this.actionsHost, input));
   }
 
-  async screenshot(input: {
-    runId: string;
-    path?: string;
-  }): Promise<SandboxBrowserScreenshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const relative = sanitizeScreenshotPath(input.path, input.runId);
-      const workspaceRoot = path.resolve(this.options.workspaceRoot);
-      const absolute = path.resolve(workspaceRoot, relative);
-      if (
-        absolute !== workspaceRoot &&
-        !absolute.startsWith(`${workspaceRoot}${path.sep}`)
-      ) {
-        throw new SandboxBrowserError(
-          "PATH_ESCAPE",
-          "Screenshot path escapes the Sandbox workspace",
-          403,
-        );
-      }
-      await mkdir(path.dirname(absolute), { recursive: true });
-      await page.screenshot({ path: absolute, fullPage: false });
-      const info = await stat(absolute);
-      const snapshot = await this.captureSnapshot(input.runId, page);
-      return {
-        path: relative,
-        mimeType: "image/png",
-        bytes: info.size,
-        url: snapshot.url,
-        title: snapshot.title,
-      };
-    });
+  async screenshot(input: ScreenshotBrowserInput): Promise<SandboxBrowserScreenshotResult> {
+    return this.runAgentActivity(() => screenshotBrowser(this.actionsHost, input));
   }
 
-  async scroll(input: {
-    runId: string;
-    deltaX?: number;
-    deltaY?: number;
-    selector?: string;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const timeout = this.timeoutMs(input.timeoutMs);
-      if (input.selector) {
-        await page.locator(input.selector).first().scrollIntoViewIfNeeded({ timeout });
-      } else {
-        await page.mouse.move(400, 400);
-        await page.mouse.wheel(input.deltaX ?? 0, input.deltaY ?? 600);
-      }
-      return this.captureSnapshot(input.runId, page);
-    });
+  async scroll(input: ScrollBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => scrollBrowser(this.actionsHost, input));
   }
 
-  async back(input: {
-    runId: string;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      await page.goBack({
-        waitUntil: "domcontentloaded",
-        timeout: this.timeoutMs(input.timeoutMs),
-      });
-      return this.captureSnapshot(input.runId, page);
-    });
+  async back(input: BackBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => backBrowser(this.actionsHost, input));
   }
 
-  async tabs(input: {
-    runId: string;
-    action: "list" | "switch" | "close";
-    targetRunId?: string;
-  }): Promise<SandboxBrowserTabsResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const target = input.targetRunId ?? input.runId;
-      if (input.action === "switch") {
-        const page = this.pages.get(target);
-        if (!page || page.isClosed()) {
-          throw new SandboxBrowserError(
-            "BROWSER_TAB_NOT_FOUND",
-            `No open browser tab for Run ${target}`,
-            404,
-          );
-        }
-        this.lastActiveRunId = target;
-        return {
-          action: input.action,
-          activeRunId: target,
-          tabs: this.buildState().tabs,
-          snapshot: await this.captureSnapshot(target, page),
-        };
-      }
-      if (input.action === "close") {
-        const page = this.pages.get(target);
-        if (page) {
-          this.pages.delete(target);
-          this.lastTitles.delete(target);
-          if (this.lastActiveRunId === target) {
-            this.lastActiveRunId = this.pages.keys().next().value ?? null;
-          }
-          if (!page.isClosed()) await page.close().catch(() => undefined);
-        }
-        const active = this.activePage();
-        return {
-          action: input.action,
-          activeRunId: this.lastActiveRunId,
-          tabs: this.buildState().tabs,
-          snapshot:
-            active && this.lastActiveRunId
-              ? await this.captureSnapshot(this.lastActiveRunId, active)
-              : null,
-        };
-      }
-      const page = this.pages.get(input.runId);
-      const snapshot =
-        page && !page.isClosed()
-          ? await this.captureSnapshot(input.runId, page)
-          : null;
-      return {
-        action: "list",
-        activeRunId: this.lastActiveRunId,
-        tabs: this.buildState().tabs,
-        snapshot,
-      };
-    });
+  async tabs(input: TabsBrowserInput): Promise<SandboxBrowserTabsResult> {
+    return this.runAgentActivity(() => tabsBrowser(this.actionsHost, input));
   }
 
-  async wait(input: {
-    runId: string;
-    ms?: number;
-    selector?: string;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const timeout = this.timeoutMs(input.timeoutMs);
-      if (input.selector) {
-        await page.waitForSelector(input.selector, { timeout });
-      } else if (input.ms && input.ms > 0) {
-        await page.waitForTimeout(Math.min(input.ms, timeout));
-      }
-      return this.captureSnapshot(input.runId, page);
-    });
+  async wait(input: WaitBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => waitBrowser(this.actionsHost, input));
   }
 
-  async keyboard(input: {
-    runId: string;
-    key?: string;
-    text?: string;
-    selector?: string;
-    timeoutMs?: number;
-  }): Promise<SandboxBrowserSnapshotResult> {
-    this.assertAgentAccess();
-    return this.runActivity(async () => {
-      this.assertAgentAccess();
-      const page = await this.ensurePage(input.runId);
-      const timeout = this.timeoutMs(input.timeoutMs);
-      if (input.selector) {
-        await page.locator(input.selector).first().focus({ timeout }).catch(() => undefined);
-        await page.click(input.selector, { timeout }).catch(() => undefined);
-      }
-      if (input.text) {
-        await page.keyboard.type(input.text, { delay: 0 });
-      }
-      if (input.key) {
-        await page.keyboard.press(input.key);
-      }
-      await page
-        .waitForLoadState("domcontentloaded", {
-          timeout: Math.min(timeout, 5_000),
-        })
-        .catch(() => undefined);
-      return this.captureSnapshot(input.runId, page);
-    });
+  async keyboard(input: KeyboardBrowserInput): Promise<SandboxBrowserSnapshotResult> {
+    return this.runAgentActivity(() => keyboardBrowser(this.actionsHost, input));
   }
 
   async thumbnail(input: { runId?: string } = {}): Promise<SandboxBrowserThumbnailResult> {
-    return this.withLock(async () => {
-      const page =
-        (input.runId ? this.pages.get(input.runId) : null) ?? this.activePage();
-      if (!page || page.isClosed()) {
-        throw new SandboxBrowserError(
-          "BROWSER_NOT_RUNNING",
-          "No active Sandbox browser page to capture a thumbnail from",
-          409,
-        );
-      }
-      const runId = this.lastActiveRunId ?? input.runId ?? "active";
-      const title = await page.title().catch(() => "");
-      const buffer = await page.screenshot({
-        type: "jpeg",
-        quality: 45,
-        fullPage: false,
-      });
-      return {
-        runId,
-        url: page.url(),
-        title,
-        mimeType: "image/jpeg",
-        base64: buffer.toString("base64"),
-      };
-    });
+    return this.withLock(async () => thumbnailBrowser(this.actionsHost, input));
   }
 
   async clearCookies(): Promise<SandboxBrowserClearCookiesResult> {
@@ -759,32 +312,28 @@ export class SandboxBrowser {
       if (context) {
         await context.close().catch(() => undefined);
       }
-      await mkdir(this.options.profileDir, { recursive: true });
-      const entries = await readdir(this.options.profileDir);
-      for (const entry of entries) {
-        await rm(path.join(this.options.profileDir, entry), {
-          recursive: true,
-          force: true,
-        });
-      }
+      await clearBrowserProfileDirectory(this.options.profileDir);
       return { cleared: true, closed: context !== null };
     });
   }
 
+  private async closePageForRun(runId: string): Promise<boolean> {
+    const page = this.pages.get(runId);
+    if (!page) return false;
+    this.pages.delete(runId);
+    this.lastTitles.delete(runId);
+    if (this.lastActiveRunId === runId) {
+      this.lastActiveRunId = this.pages.keys().next().value ?? null;
+    }
+    if (!page.isClosed()) await page.close().catch(() => undefined);
+    return true;
+  }
+
   async closeTab(runId: string): Promise<SandboxBrowserCloseTabResult> {
-    return this.runActivity(async () => {
-      const page = this.pages.get(runId);
-      if (!page) return { runId, closed: false };
-      this.pages.delete(runId);
-      this.lastTitles.delete(runId);
-      if (this.lastActiveRunId === runId) {
-        this.lastActiveRunId = this.pages.keys().next().value ?? null;
-      }
-      if (!page.isClosed()) {
-        await page.close().catch(() => undefined);
-      }
-      return { runId, closed: true };
-    });
+    return this.runActivity(async () => ({
+      runId,
+      closed: await this.closePageForRun(runId),
+    }));
   }
 
   private activePage(): Page | null {
@@ -798,7 +347,7 @@ export class SandboxBrowser {
     return null;
   }
 
-  private buildState(): SandboxBrowserStateResult {
+  private buildTabStates(): SandboxBrowserTabState[] {
     const tabs: SandboxBrowserTabState[] = [];
     for (const [runId, page] of this.pages) {
       if (page.isClosed()) continue;
@@ -808,6 +357,11 @@ export class SandboxBrowser {
         title: this.lastTitles.get(runId) ?? "",
       });
     }
+    return tabs;
+  }
+
+  private buildState(): SandboxBrowserStateResult {
+    const tabs = this.buildTabStates();
     const active = this.activePage();
     const activeUrl = active ? active.url() : "";
     const activeTitle = active ? (this.lastTitles.get(this.lastActiveRunId ?? "") ?? "") : "";
@@ -856,7 +410,9 @@ export class SandboxBrowser {
       }
       const page = this.activePage();
       const runId = this.lastActiveRunId ?? "takeover";
-      const snapshot = page ? await this.captureSnapshot(runId, page) : null;
+      const snapshot = page
+        ? await captureBrowserSnapshot(this.actionsHost, runId, page)
+        : null;
       this.takeoverLocked = false;
       return {
         locked: false,
