@@ -288,8 +288,24 @@ describe("Ticket 28 right drawer identity and email tabs", () => {
     await waitFor(() => expect(fetchState.getInboxCalls()).toBe(2));
 
     fireEvent.click(screen.getByTestId("email-inbox-item"));
+    expect(screen.getByTestId("email-inbox-detail").textContent).toContain(
+      "Snippet for msg-1",
+    );
+    expect(onSendPrompt).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("email-detail-discuss"));
     expect(onSendPrompt).toHaveBeenCalledTimes(1);
     expect(onSendPrompt.mock.calls[0]?.[0]).toContain("Welcome");
     expect(onSendPrompt.mock.calls[0]?.[0]).toContain("Alice");
+
+    fireEvent.click(screen.getByTestId("email-detail-draft-reply"));
+    expect(onSendPrompt).toHaveBeenCalledTimes(2);
+    expect(onSendPrompt.mock.calls[1]?.[0]).toContain("Welcome");
+    expect(onSendPrompt.mock.calls[1]?.[0]).toContain("Alice");
+    expect(onSendPrompt.mock.calls[1]?.[0]).toContain("起草");
+
+    fireEvent.click(screen.getByTestId("email-detail-back"));
+    expect(screen.queryByTestId("email-inbox-detail")).toBeNull();
+    expect(screen.getByTestId("email-inbox-item")).toBeTruthy();
   });
 });

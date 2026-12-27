@@ -279,14 +279,34 @@ describe("new Muse composite components", () => {
         italicLabel="italic"
         ulLabel="ul"
         olLabel="ol"
+        quoteLabel="quote"
+        codeLabel="code"
+        codeBlockLabel="codeBlock"
+        hrLabel="hr"
       />,
     );
-    for (const id of ["bold", "italic", "h1", "h2", "h3", "ul", "ol"]) {
+    for (const id of [
+      "bold",
+      "italic",
+      "h1",
+      "h2",
+      "h3",
+      "ul",
+      "ol",
+      "quote",
+      "code",
+      "codeBlock",
+      "hr",
+    ]) {
       fireEvent.click(screen.getByTestId(`document-toolbar-${id}`));
     }
-    expect(onCommand).toHaveBeenCalledTimes(7);
+    expect(onCommand).toHaveBeenCalledTimes(11);
     expect(onCommand).toHaveBeenCalledWith("bold");
     expect(onCommand).toHaveBeenCalledWith("formatBlock", "h1");
+    expect(onCommand).toHaveBeenCalledWith("formatBlock", "blockquote");
+    expect(onCommand).toHaveBeenCalledWith("inlineCode");
+    expect(onCommand).toHaveBeenCalledWith("insertCodeBlock");
+    expect(onCommand).toHaveBeenCalledWith("insertHorizontalRule");
   });
 
   it("EmailInboxPanel renders skeleton rows while loading and items after", () => {

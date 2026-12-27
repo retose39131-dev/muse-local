@@ -1,10 +1,17 @@
+import type { MouseEvent } from "react";
 import {
   Bold,
+  Code,
   Italic,
   List,
   ListOrdered,
+  Quote,
+  SeparatorHorizontal,
+  SquareCode,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { IconButton } from "../ui/icon-button";
+import { Separator } from "../ui/separator";
 
 export interface EditorToolbarProps {
   onCommand: (command: string, argument?: string) => void;
@@ -14,6 +21,10 @@ export interface EditorToolbarProps {
   italicLabel: string;
   ulLabel: string;
   olLabel: string;
+  quoteLabel: string;
+  codeLabel: string;
+  codeBlockLabel: string;
+  hrLabel: string;
   className?: string;
 }
 
@@ -25,40 +36,48 @@ export function EditorToolbar({
   italicLabel,
   ulLabel,
   olLabel,
+  quoteLabel,
+  codeLabel,
+  codeBlockLabel,
+  hrLabel,
   className,
 }: EditorToolbarProps) {
-  const button =
+  const buttonClass =
+    "rounded-8 text-text-primary hover:bg-fill-secondary-elevated";
+  const textButton =
     "inline-flex size-9 items-center justify-center rounded-8 text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated disabled:opacity-40";
+  const preventSelectionLoss = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+  };
   return (
     <div
       data-testid={testIdPrefix}
       className={cn("hidden items-center gap-0.5 sm:flex", className)}
     >
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-bold`}
-        aria-label={boldLabel}
-        title={boldLabel}
+      <IconButton
+        icon={Bold}
+        label={boldLabel}
+        size={36}
+        testId={`${testIdPrefix}-bold`}
         disabled={disabled}
-        onMouseDown={(event) => event.preventDefault()}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
         onClick={() => onCommand("bold")}
-        className={button}
-      >
-        <Bold className="size-[21px]" />
-      </button>
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-italic`}
-        aria-label={italicLabel}
-        title={italicLabel}
+      />
+      <IconButton
+        icon={Italic}
+        label={italicLabel}
+        size={36}
+        testId={`${testIdPrefix}-italic`}
         disabled={disabled}
-        onMouseDown={(event) => event.preventDefault()}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
         onClick={() => onCommand("italic")}
-        className={button}
-      >
-        <Italic className="size-[21px]" />
-      </button>
-      <span className="mx-0.5 h-5 w-px bg-fill-divider" />
+      />
+      <Separator
+        orientation="vertical"
+        className="mx-0.5 h-5 self-center"
+      />
       {(["h1", "h2", "h3"] as const).map((level) => (
         <button
           key={level}
@@ -67,40 +86,83 @@ export function EditorToolbar({
           aria-label={level.toUpperCase()}
           title={level.toUpperCase()}
           disabled={disabled}
-          onMouseDown={(event) => event.preventDefault()}
+          onMouseDown={preventSelectionLoss}
           onClick={() => onCommand("formatBlock", level)}
-          className={button}
+          className={textButton}
         >
           <span className="text-caption-1 font-semibold!">
             {level.toUpperCase()}
           </span>
         </button>
       ))}
-      <span className="mx-0.5 h-5 w-px bg-fill-divider" />
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-ul`}
-        aria-label={ulLabel}
-        title={ulLabel}
+      <Separator
+        orientation="vertical"
+        className="mx-0.5 h-5 self-center"
+      />
+      <IconButton
+        icon={List}
+        label={ulLabel}
+        size={36}
+        testId={`${testIdPrefix}-ul`}
         disabled={disabled}
-        onMouseDown={(event) => event.preventDefault()}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
         onClick={() => onCommand("insertUnorderedList")}
-        className={button}
-      >
-        <List className="size-[21px]" />
-      </button>
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-ol`}
-        aria-label={olLabel}
-        title={olLabel}
+      />
+      <IconButton
+        icon={ListOrdered}
+        label={olLabel}
+        size={36}
+        testId={`${testIdPrefix}-ol`}
         disabled={disabled}
-        onMouseDown={(event) => event.preventDefault()}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
         onClick={() => onCommand("insertOrderedList")}
-        className={button}
-      >
-        <ListOrdered className="size-[21px]" />
-      </button>
+      />
+      <Separator
+        orientation="vertical"
+        className="mx-0.5 h-5 self-center"
+      />
+      <IconButton
+        icon={Quote}
+        label={quoteLabel}
+        size={36}
+        testId={`${testIdPrefix}-quote`}
+        disabled={disabled}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
+        onClick={() => onCommand("formatBlock", "blockquote")}
+      />
+      <IconButton
+        icon={Code}
+        label={codeLabel}
+        size={36}
+        testId={`${testIdPrefix}-code`}
+        disabled={disabled}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
+        onClick={() => onCommand("inlineCode")}
+      />
+      <IconButton
+        icon={SquareCode}
+        label={codeBlockLabel}
+        size={36}
+        testId={`${testIdPrefix}-codeBlock`}
+        disabled={disabled}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
+        onClick={() => onCommand("insertCodeBlock")}
+      />
+      <IconButton
+        icon={SeparatorHorizontal}
+        label={hrLabel}
+        size={36}
+        testId={`${testIdPrefix}-hr`}
+        disabled={disabled}
+        className={buttonClass}
+        onMouseDown={preventSelectionLoss}
+        onClick={() => onCommand("insertHorizontalRule")}
+      />
     </div>
   );
 }
