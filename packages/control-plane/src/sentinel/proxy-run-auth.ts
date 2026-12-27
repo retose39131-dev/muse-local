@@ -101,6 +101,12 @@ export interface ProxyRunResolutionOptions {
     host: string;
     method: string;
   }) => string | null | undefined;
+  /**
+   * Opt-in compatibility escape hatch for legacy callers that still send the
+   * internal `x-muse-run-id` header without per-Run proxy credentials. Defaults
+   * to `false`: production proxy resolution must fail closed.
+   */
+  allowLegacyHeaderFallback?: boolean;
 }
 
 /**
@@ -206,7 +212,13 @@ export function resolveProxyRunId(
     }
   }
 
-  const headerValue = readHeader(input.headers, LEGACY_RUN_ID_HEADER)?.trim();
-  if (!headerValue) return null;
-  return safeIsRunActive(options.isRunActive, headerValue) ? headerValue : null;
+  if (options.allowLegacyHeaderFallback === true) {
+    const headerValue = readHeader(input.headers, LEGACY_RUN_ID_HEADER)?.trim();
+    if (!headerValue) return null;
+    return safeIsRunActive(options.isRunActive, headerValue) ? headerValue : null;
+  }
+
+  // Fail closed: untrusted client headers never identify a Run unless legacy
+  // compatibility was explicitly opted into.
+  return null;
 }
