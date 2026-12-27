@@ -440,6 +440,40 @@ if (
   );
 }
 
+// 4a-quinquies. Artifact Markdown previews reuse the shared MarkdownContent
+// renderer instead of carrying a duplicate Markdown parser (Ticket 04 /
+// principle-encode-lessons-in-structure).
+const artifactPreviewPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/artifact-preview.tsx",
+);
+if (!existsSync(artifactPreviewPath)) {
+  violations.push(
+    "[artifact-markdown-single-source] Missing packages/web/src/components/artifact-preview.tsx.",
+  );
+} else {
+  const artifactPreviewSource = readFileSync(artifactPreviewPath, "utf8");
+  if (
+    !/from\s+["'][^"']*markdown-content(?:\.js|\.ts)?["']/.test(
+      artifactPreviewSource,
+    ) ||
+    !/<MarkdownContent\b/.test(artifactPreviewSource)
+  ) {
+    violations.push(
+      "[artifact-markdown-single-source] packages/web/src/components/artifact-preview.tsx must render Markdown artifacts through shared <MarkdownContent> from components/ui/markdown-content.tsx.",
+    );
+  }
+  if (
+    /\b(?:function|const)\s+(?:MarkdownPreview|parseInline)\b/.test(
+      artifactPreviewSource,
+    )
+  ) {
+    violations.push(
+      "[artifact-markdown-single-source] packages/web/src/components/artifact-preview.tsx must not define a duplicate MarkdownPreview or parseInline renderer.",
+    );
+  }
+}
+
 // 4b. Radix Tabs must render matching TabsPrimitive.Content and never duplicate
 // Trigger callbacks (Ticket 02 / shadcn composition rules).
 for (const file of webFiles) {
