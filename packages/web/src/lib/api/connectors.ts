@@ -8,6 +8,7 @@ import type {
   ConnectorPermissionsUpdateRequest,
   ConnectorResponse,
   GmailInboxResponse,
+  GmailMessageDetailResponse,
   GoogleCredentialsRequest,
   McpServerCreateRequest,
   McpServerListResponse,
@@ -81,6 +82,10 @@ export const connectorsApi = {
   connectors: () => request<ConnectorListResponse>("/api/connectors"),
   gmailInbox: (limit = 10) =>
     request<GmailInboxResponse>(`/api/connectors/gmail/inbox?limit=${limit}`),
+  gmailMessage: (messageId: string) =>
+    request<GmailMessageDetailResponse>(
+      `/api/connectors/gmail/messages/${encodeURIComponent(messageId)}`,
+    ),
   saveGoogleCredentials: (body: GoogleCredentialsRequest) =>
     request<ConnectorResponse>("/api/connectors/google/credentials", {
       method: "PUT",

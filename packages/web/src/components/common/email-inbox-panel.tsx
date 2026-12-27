@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { IconButton } from "../ui/icon-button";
 import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
 
 export type { EmailInboxItem };
 
@@ -23,6 +24,14 @@ export interface EmailInboxPanelProps {
   refreshing?: boolean;
   connected?: boolean;
   items?: EmailInboxItem[];
+  selectedId?: string | null;
+  detailLoading?: boolean;
+  detailError?: string | null;
+  detailLoadingLabel?: string;
+  detailErrorLabel?: string;
+  redactedNoticeFallbackLabel?: string;
+  recipientsLabel?: string;
+  ccLabel?: string;
   emptyTitle?: string;
   emptyDescription?: string;
   connectLabel?: string;
@@ -33,6 +42,8 @@ export interface EmailInboxPanelProps {
   refreshLabel?: string;
   onRefresh?: () => void;
   onConnect?: () => void;
+  onSelectItem?: (item: EmailInboxItem) => void;
+  onBack?: () => void;
   onDiscuss?: (item: EmailInboxItem) => void;
   onDraftReply?: (item: EmailInboxItem) => void;
   onOpenSettings?: () => void;
@@ -45,6 +56,14 @@ export function EmailInboxPanel({
   refreshing = false,
   connected = true,
   items = [],
+  selectedId,
+  detailLoading = false,
+  detailError,
+  detailLoadingLabel = "Loading email body…",
+  detailErrorLabel = "Unable to load full email. Showing the preview instead.",
+  redactedNoticeFallbackLabel = "Sentinel redacted sensitive content from this email.",
+  recipientsLabel = "Recipients",
+  ccLabel = "Cc",
   emptyTitle,
   emptyDescription,
   connectLabel,
@@ -55,14 +74,30 @@ export function EmailInboxPanel({
   refreshLabel,
   onRefresh,
   onConnect,
+  onSelectItem,
+  onBack,
   onDiscuss,
   onDraftReply,
   onOpenSettings,
 }: EmailInboxPanelProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
+    null,
+  );
+  const selectionControlled = selectedId !== undefined;
+  const activeSelectedId = selectionControlled ? selectedId : internalSelectedId;
   const selectedItem = connected
-    ? items.find((item) => item.id === selectedId) ?? null
+    ? items.find((item) => item.id === activeSelectedId) ?? null
     : null;
+
+  const handleSelectItem = (item: EmailInboxItem) => {
+    if (!selectionControlled) setInternalSelectedId(item.id);
+    onSelectItem?.(item);
+  };
+
+  const handleBack = () => {
+    if (!selectionControlled) setInternalSelectedId(null);
+    onBack?.();
+  };
 
   return (
     <section data-testid="email-inbox-panel" className="flex flex-col">
@@ -137,7 +172,7 @@ export function EmailInboxPanel({
               size="sm"
               data-testid="email-detail-back"
               className="-ml-2"
-              onClick={() => setSelectedId(null)}
+              onClick={handleBack}
             >
               <ArrowLeft data-icon="inline-start" />
               {backLabel}
@@ -164,10 +199,44 @@ export function EmailInboxPanel({
             >
               {selectedItem.subject}
             </h4>
+            {selectedItem.to || selectedItem.cc ? (
+              <p
+                data-testid="email-detail-to"
+                className="break-words text-caption-1 text-text-secondary"
+              >
+                {selectedItem.to
+                  ? `${recipientsLabel}: ${selectedItem.to}`
+                  : null}
+                {selectedItem.to && selectedItem.cc ? " · " : null}
+                {selectedItem.cc ? `${ccLabel}: ${selectedItem.cc}` : null}
+              </p>
+            ) : null}
           </div>
+          {selectedItem.redacted ? (
+            <AlertBanner tone="info" testId="email-detail-redacted-notice">
+              {selectedItem.redactionNotice || redactedNoticeFallbackLabel}
+            </AlertBanner>
+          ) : null}
+          {detailError ? (
+            <AlertBanner tone="error" testId="email-detail-error">
+              <span>{detailErrorLabel}</span>
+              <span className="mt-1 block text-caption-1 opacity-80">
+                {detailError}
+              </span>
+            </AlertBanner>
+          ) : null}
+          {detailLoading ? (
+            <div
+              data-testid="email-detail-loading"
+              className="flex items-center gap-2 text-caption-1 text-text-secondary"
+            >
+              <Spinner size="sm" />
+              <span>{detailLoadingLabel}</span>
+            </div>
+          ) : null}
           <p
             data-testid="email-detail-body"
-            className="whitespace-pre-wrap text-footnote leading-5 text-text-secondary"
+            className="whitespace-pre-wrap break-words text-footnote leading-5 text-text-secondary"
           >
             {selectedItem.body || selectedItem.preview}
           </p>
@@ -207,7 +276,7 @@ export function EmailInboxPanel({
               <button
                 type="button"
                 data-testid="email-inbox-item"
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => handleSelectItem(item)}
                 className="flex w-full flex-col gap-0.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
               >
                 <span className="flex items-center gap-2 text-footnote-medium text-text-primary">
