@@ -1,6 +1,6 @@
 # Ticket #02: DocumentEditor Live Markdown Outline (TOC) & English Locale Key Normalization
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,8 +34,11 @@ Real Muse's fullscreen document editor supports quick structured outline navigat
 
 ## Acceptance Criteria
 
-- [ ] `extractMarkdownOutline()` accurately parses H1–H3 headings, skips fenced code blocks, handles duplicate titles, and is unit-tested in `packages/web/test/markdown-outline.test.ts`.
-- [ ] `DocumentOutlinePopover` is a pure presentational `shadcn/ui` component wired to `data-testid="document-toggle-outline"` in `DocumentEditor`, supporting heading navigation in both visual and source modes.
-- [ ] Zero Chinese strings remain as `t(...)` keys in `document-editor.tsx`; both `en` and `zh-CN` locales render accurately with zero Chinese leakage in `en` and zero regression in `zh-CN`.
-- [ ] `packages/web/test/ticket02-v10-document-outline.browser.test.tsx` verifies outline navigation and dual-locale rendering in Playwright Chromium.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `extractMarkdownOutline()` accurately parses H1–H3 headings, skips fenced code blocks, handles duplicate titles, and is unit-tested in `packages/web/test/markdown-outline.test.ts`.
+- [x] `DocumentOutlinePopover` is a pure presentational `shadcn/ui` component wired to `data-testid="document-toggle-outline"` in `DocumentEditor`, supporting heading navigation in both visual and source modes.
+- [x] Zero Chinese strings remain as `t(...)` keys in `document-editor.tsx`; both `en` and `zh-CN` locales render accurately with zero Chinese leakage in `en` and zero regression in `zh-CN`.
+- [x] `packages/web/test/ticket02-v10-document-outline.browser.test.tsx` verifies outline navigation and dual-locale rendering in Playwright Chromium.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T16:19:41.077Z] Integrated at b764fb8 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
