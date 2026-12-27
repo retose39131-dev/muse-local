@@ -11,6 +11,7 @@ import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Field, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 
@@ -247,9 +248,10 @@ export function NotificationSettingsPanel() {
           </div>
           <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {EVENT_LABELS.map((event) => (
-              <div
+              <Field
                 key={event.key}
-                className="flex cursor-pointer items-start gap-2 rounded-xl border border-fill-divider bg-fill-primary px-2.5 py-2 text-[11.5px]"
+                orientation="horizontal"
+                className="items-start rounded-xl border border-fill-divider bg-fill-primary px-2.5 py-2 text-[11.5px]"
               >
                 <Checkbox
                   id={`notification-event-${event.key}`}
@@ -270,16 +272,16 @@ export function NotificationSettingsPanel() {
                   ariaLabel={t(event.label)}
                   className="mt-0.5"
                 />
-                <label
+                <FieldLabel
                   htmlFor={`notification-event-${event.key}`}
-                  className="min-w-0 flex-1"
+                  className="min-w-0 flex-1 cursor-pointer font-normal"
                 >
                   <span className="block font-medium text-text-secondary">{t(event.label)}</span>
                   <span className="block text-[10.5px] leading-4 text-text-tertiary">
                     {t(event.description)}
                   </span>
-                </label>
-              </div>
+                </FieldLabel>
+              </Field>
             ))}
           </div>
         </div>

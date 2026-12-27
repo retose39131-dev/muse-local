@@ -20,6 +20,7 @@ import { useI18n, localeCode } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Field, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 
 const CATEGORY_STYLES: Record<MemoryCategory, string> = {
@@ -312,7 +313,7 @@ export function MemoryView() {
                 </option>
               ))}
             </Select>
-            <div className="inline-flex items-center gap-1.5">
+            <Field orientation="horizontal" className="gap-1.5">
               <Checkbox
                 id="memory-create-pinned"
                 testId="memory-create-pinned"
@@ -320,13 +321,13 @@ export function MemoryView() {
                 onCheckedChange={setCreatePinned}
                 ariaLabel={t("Pin to core profile")}
               />
-              <label
+              <FieldLabel
                 htmlFor="memory-create-pinned"
-                className="text-[12px] text-text-secondary"
+                className="cursor-pointer text-[12px] font-normal text-text-secondary"
               >
                 {t("Pin to core profile")}
-              </label>
-            </div>
+              </FieldLabel>
+            </Field>
             <Button
               type="submit"
               size="sm"
@@ -391,7 +392,7 @@ export function MemoryView() {
                             </option>
                           ))}
                         </Select>
-                        <div className="inline-flex items-center gap-1.5">
+                        <Field orientation="horizontal" className="gap-1.5">
                           <Checkbox
                             id="memory-edit-pinned"
                             testId="memory-edit-pinned"
@@ -399,13 +400,13 @@ export function MemoryView() {
                             onCheckedChange={setEditPinned}
                             ariaLabel={t("Pinned")}
                           />
-                          <label
+                          <FieldLabel
                             htmlFor="memory-edit-pinned"
-                            className="text-[11.5px] text-text-secondary"
+                            className="cursor-pointer text-[11.5px] font-normal text-text-secondary"
                           >
                             {t("Pinned")}
-                          </label>
-                        </div>
+                          </FieldLabel>
+                        </Field>
                         <div className="ml-auto flex items-center gap-1.5">
                           <Button
                             type="button"

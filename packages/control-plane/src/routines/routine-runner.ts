@@ -6,7 +6,7 @@ import { routines } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-import { normalizeScheduleType, toRoutineDto, type RoutineRow } from "./routine-schedule.js";
+import { toRoutineDto, type RoutineRow } from "./routine-schedule.js";
 
 export interface RoutineRunnerOptions {
   db: MuseDatabase;

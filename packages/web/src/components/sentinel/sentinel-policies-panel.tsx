@@ -14,7 +14,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { EmptyState } from "../ui/empty-state";
-import { FieldGroup, FormField } from "../ui/form-field";
+import { Field, FieldGroup, FieldLabel, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import {
@@ -177,7 +177,7 @@ export function SentinelPoliciesPanel({
           )}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5">
+          <Field orientation="horizontal" className="gap-1.5">
             <Checkbox
               id="policy-enabled-input"
               testId="policy-enabled-checkbox"
@@ -185,13 +185,13 @@ export function SentinelPoliciesPanel({
               onCheckedChange={(checked) => onFormPatch({ enabled: checked })}
               ariaLabel={t("Enabled")}
             />
-            <label
+            <FieldLabel
               htmlFor="policy-enabled-input"
-              className="text-[11.5px] text-text-secondary"
+              className="cursor-pointer text-[11.5px] font-normal text-text-secondary"
             >
               {t("Enabled")}
-            </label>
-          </div>
+            </FieldLabel>
+          </Field>
           <Button
             type="submit"
             size="sm"

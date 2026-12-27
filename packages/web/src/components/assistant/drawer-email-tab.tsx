@@ -56,14 +56,22 @@ export function DrawerEmailTab({
         discussLabel={t("Discuss with Muse")}
         draftReplyLabel={t("Draft reply")}
         refreshLabel={t("Refresh inbox")}
-        onRefresh={() => void emailInbox.refresh()}
+        onRefresh={() => {
+          void emailInbox.refresh();
+          if (selectedId) {
+            void emailInbox.loadMessageDetail(selectedId, { force: true });
+          }
+        }}
         onConnect={() => onOpenSettings?.("connectors")}
         onOpenSettings={() => onOpenSettings?.("connectors")}
         onSelectItem={(item) => {
           setSelectedId(item.id);
           void emailInbox.loadMessageDetail(item.id);
         }}
-        onBack={() => setSelectedId(null)}
+        onBack={() => {
+          emailInbox.cancelDetailLoad?.();
+          setSelectedId(null);
+        }}
         onDiscuss={(item) => {
           onSendPrompt?.(
             t(

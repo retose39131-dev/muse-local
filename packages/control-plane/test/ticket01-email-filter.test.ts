@@ -78,4 +78,27 @@ describe("Ticket 01 email sensitive content filtering", () => {
     expect(merged?.notice).toContain("密码重置链接");
     expect(merged?.notice).toContain("Magic Link");
   });
+
+  it("strips HTML markup and decodes &amp; query params so HTML-only transactional emails cannot bypass OTP or magic-link redaction", () => {
+    const htmlEmail = `
+      <html><head><style>.otp { font-weight: bold; }</style></head>
+      <body>
+        <table>
+          <tr>
+            <td style="padding: 16px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #222222; background: #fafafa;">Verification code</td>
+            <td style="padding: 16px; font-size: 24px; letter-spacing: 4px; font-weight: 700;">918273</td>
+          </tr>
+        </table>
+        <p>Or sign in directly: <a href="https://auth.example.com/signin?next=/&amp;token=secret-magic-xyz">Sign in</a></p>
+      </body></html>
+    `;
+    const result = sanitizeEmailText(htmlEmail);
+    expect(result.redactions?.otpCodes).toBe(1);
+    expect(result.redactions?.magicLinks).toBe(1);
+    expect(result.text).not.toContain("918273");
+    expect(result.text).not.toContain("secret-magic-xyz");
+    expect(result.text).not.toContain("<table");
+    expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.one_time_code);
+    expect(result.text).toContain(EMAIL_REDACTION_PLACEHOLDERS.magic_link);
+  });
 });

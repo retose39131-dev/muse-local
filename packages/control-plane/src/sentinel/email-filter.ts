@@ -46,10 +46,66 @@ function addCounts(target: RedactionCounts, source: RedactionCounts): void {
   target.magic_link += source.magic_link;
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    });
+}
+
+const HTML_EMAIL_TAG_PATTERN =
+  /<\/?(?:html|head|body|table|thead|tbody|tr|td|th|div|p|br|span|a|style|script|section|article|h[1-6]|ul|ol|li)\b[^>]*>/i;
+
+function normalizeEmailHtml(input: string): string {
+  if (!HTML_EMAIL_TAG_PATTERN.test(input)) return input;
+  let text = input
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+  // Preserve anchor href URLs alongside visible label so sensitive links stay
+  // visible to replaceSensitiveUrls after HTML stripping.
+  text = text.replace(
+    /<a\b[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi,
+    (_m, dq: string | undefined, sq: string | undefined, bare: string | undefined, label: string) => {
+      const href = decodeHtmlEntities(dq ?? sq ?? bare ?? "").trim();
+      const visible = label.replace(/<[^>]+>/g, " ").trim();
+      if (!href) return visible;
+      if (!visible || visible === href) return ` ${href} `;
+      return ` ${visible} (${href}) `;
+    },
+  );
+  text = text
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6]|section|article|table|blockquote)>/gi, "\n")
+    .replace(/<\/(?:td|th)>/gi, " ")
+    .replace(/<[^>]+>/g, " ");
+  return decodeHtmlEntities(text)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function classifySensitiveUrl(rawUrl: string): EmailRedactionCategory | null {
   let url: URL;
   try {
-    url = new URL(rawUrl);
+    url = new URL(rawUrl.replace(/&amp;/gi, "&"));
   } catch {
     return null;
   }
@@ -205,7 +261,8 @@ function sanitizeText(input: string): {
   text: string;
   counts: RedactionCounts;
 } {
-  const urls = replaceSensitiveUrls(input);
+  const normalized = normalizeEmailHtml(input);
+  const urls = replaceSensitiveUrls(normalized);
   const otp = replaceOtpCodes(urls.text);
   return {
     text: otp.text,

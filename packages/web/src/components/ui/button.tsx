@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-subheadline-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent)_55%,transparent)] focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-subheadline-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent)_55%,transparent)] focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -21,12 +21,11 @@ const buttonVariants = cva(
         link: "bg-transparent px-0 text-accent hover:text-[var(--accent-hover)] hover:underline",
       },
       size: {
-        default: "h-9 px-3.5",
-        sm: "h-8 px-3 text-footnote-medium",
-        lg: "h-11 px-4",
-        icon: "size-9 p-0 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-        "icon-sm":
-          "size-7 p-0 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+        default: "h-9 px-3.5 [&_svg:not([class*='size-'])]:size-4",
+        sm: "h-8 px-3 text-footnote-medium [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-11 px-4 [&_svg:not([class*='size-'])]:size-4",
+        icon: "size-9 p-0 [&_svg:not([class*='size-'])]:size-4",
+        "icon-sm": "size-7 p-0 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

@@ -40,16 +40,24 @@ export function Field({
   className,
   invalid,
   disabled,
+  orientation = "vertical",
   ...props
 }: HTMLAttributes<HTMLDivElement> & {
   invalid?: boolean;
   disabled?: boolean;
+  orientation?: "vertical" | "horizontal";
 }) {
   return (
     <div
       data-invalid={invalid ? "true" : undefined}
       data-disabled={disabled ? "true" : undefined}
-      className={cn("flex flex-col gap-1.5", className)}
+      data-orientation={orientation}
+      className={cn(
+        orientation === "horizontal"
+          ? "flex flex-row items-center gap-2"
+          : "flex flex-col gap-1.5",
+        className,
+      )}
       {...props}
     />
   );

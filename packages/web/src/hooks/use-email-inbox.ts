@@ -15,7 +15,11 @@ export interface EmailInboxController {
   error: string | null;
   messages: EmailInboxItem[];
   refresh: () => Promise<void>;
-  loadMessageDetail: (messageId: string) => Promise<void>;
+  loadMessageDetail: (
+    messageId: string,
+    options?: { force?: boolean },
+  ) => Promise<void>;
+  cancelDetailLoad: () => void;
   loadingDetailId: string | null;
   detailError: string | null;
 }
@@ -84,6 +88,7 @@ export function useEmailInbox({
   const mountedRef = useRef(true);
   const loadedRef = useRef(false);
   const detailCacheRef = useRef(new Map<string, EmailInboxItem>());
+  const accountEmailRef = useRef<string | null>(null);
   const detailRequestTokenRef = useRef(0);
 
   const applyCachedDetails = useCallback(
@@ -105,6 +110,10 @@ export function useEmailInbox({
     try {
       const result = await api.gmailInbox();
       if (!mountedRef.current) return;
+      if (!result.connected || accountEmailRef.current !== result.accountEmail) {
+        detailCacheRef.current.clear();
+      }
+      accountEmailRef.current = result.accountEmail;
       setConnected(result.connected);
       setMessages(applyCachedDetails(result.messages.map(toMessageView)));
     } catch (caught) {
@@ -119,48 +128,59 @@ export function useEmailInbox({
     }
   }, [applyCachedDetails]);
 
-  const loadMessageDetail = useCallback(async (messageId: string) => {
-    const cached = detailCacheRef.current.get(messageId);
-    if (cached) {
-      detailRequestTokenRef.current += 1;
-      setLoadingDetailId(null);
-      setDetailError(null);
-      setMessages((current) =>
-        current.map((item) =>
-          item.id === messageId ? mergeMessageDetail(item, cached) : item,
-        ),
-      );
-      return;
-    }
+  const cancelDetailLoad = useCallback(() => {
     detailRequestTokenRef.current += 1;
-    const token = detailRequestTokenRef.current;
-    setLoadingDetailId(messageId);
+    setLoadingDetailId(null);
     setDetailError(null);
-    try {
-      const result = await api.gmailMessage(messageId);
-      if (!mountedRef.current) return;
-      const detailView = toDetailView(result.message);
-      detailCacheRef.current.set(messageId, detailView);
-      if (detailRequestTokenRef.current === token) {
+  }, []);
+
+  const loadMessageDetail = useCallback(
+    async (messageId: string, options: { force?: boolean } = {}) => {
+      const cached = options.force
+        ? undefined
+        : detailCacheRef.current.get(messageId);
+      if (cached) {
+        detailRequestTokenRef.current += 1;
+        setLoadingDetailId(null);
+        setDetailError(null);
         setMessages((current) =>
           current.map((item) =>
-            item.id === messageId
-              ? mergeMessageDetail(item, detailView)
-              : item,
+            item.id === messageId ? mergeMessageDetail(item, cached) : item,
           ),
         );
+        return;
       }
-    } catch (caught) {
-      if (!mountedRef.current) return;
-      if (detailRequestTokenRef.current === token) {
-        setDetailError(errorMessage(caught));
+      detailRequestTokenRef.current += 1;
+      const token = detailRequestTokenRef.current;
+      setLoadingDetailId(messageId);
+      setDetailError(null);
+      try {
+        const result = await api.gmailMessage(messageId);
+        if (!mountedRef.current) return;
+        const detailView = toDetailView(result.message);
+        detailCacheRef.current.set(messageId, detailView);
+        if (detailRequestTokenRef.current === token) {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === messageId
+                ? mergeMessageDetail(item, detailView)
+                : item,
+            ),
+          );
+        }
+      } catch (caught) {
+        if (!mountedRef.current) return;
+        if (detailRequestTokenRef.current === token) {
+          setDetailError(errorMessage(caught));
+        }
+      } finally {
+        if (mountedRef.current && detailRequestTokenRef.current === token) {
+          setLoadingDetailId(null);
+        }
       }
-    } finally {
-      if (mountedRef.current && detailRequestTokenRef.current === token) {
-        setLoadingDetailId(null);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -189,6 +209,7 @@ export function useEmailInbox({
     messages,
     refresh,
     loadMessageDetail,
+    cancelDetailLoad,
     loadingDetailId,
     detailError,
   };

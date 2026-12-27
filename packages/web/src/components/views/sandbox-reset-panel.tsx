@@ -4,6 +4,7 @@ import { AlertBanner } from "../ui/alert-banner";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Field, FieldLabel } from "../ui/form-field";
 import { Spinner } from "../ui/spinner";
 
 export function SandboxResetPanel() {
@@ -37,7 +38,7 @@ export function SandboxResetPanel() {
           )}
         </p>
 
-        <div className="mt-4 inline-flex items-center gap-2">
+        <Field orientation="horizontal" className="mt-4">
           <Checkbox
             id="sandbox-reset-clear-browser"
             testId="sandbox-reset-clear-browser"
@@ -46,13 +47,13 @@ export function SandboxResetPanel() {
             onCheckedChange={setClearBrowserProfile}
             ariaLabel={t("Also clear browser login state (persistent browser profile)")}
           />
-          <label
+          <FieldLabel
             htmlFor="sandbox-reset-clear-browser"
-            className="text-[12.5px] text-text-secondary"
+            className="cursor-pointer text-[12.5px] font-normal text-text-secondary"
           >
             {t("Also clear browser login state (persistent browser profile)")}
-          </label>
-        </div>
+          </FieldLabel>
+        </Field>
 
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Button
