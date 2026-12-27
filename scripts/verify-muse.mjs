@@ -3062,7 +3062,8 @@ async function main() {
         `[data-testid="audit-entry"][data-run-id="${piRunId}"]`,
       );
       const piSecurityAuditUi = piRunAuditEntries
-        .filter({ hasText: "间接提示词注入" })
+        .filter({ hasText: "检测到潜在的间接提示词注入" })
+        .filter({ hasText: "browser_read" })
         .first();
       await piSecurityAuditUi.waitFor({ timeout: 8_000 });
       const piSecurityAuditUiText = (
