@@ -74,7 +74,7 @@ Proof standard:
 
 ## Guardrails
 
-`pnpm run check:guardrails` enforces `[verify-console]` on the zero-error gate and `[docs-current-state]` on this skill's docs; Web journeys are covered by `[isolation]`, `[shadcn-spinner]`, `[shadcn-backdrop]`, `[shadcn-tabs]`, and `[shadcn-dialog]`, and Sentinel journeys by `[sentinel-proxy]`, `[sentinel-per-run-proxy]`, and `[sentinel-loopback]` in `scripts/loop/check-guardrails.mjs`.
+`pnpm run check:guardrails` enforces `[verify-console]` on the zero-error gate, `[verify-live-proxy]` on the running Control Plane `SentinelProxy` proof, `[verify-email-detail]` on the sanitized Gmail full-body journey, and `[docs-current-state]` on this skill's docs; Web journeys are covered by `[isolation]`, `[shadcn-spinner]`, `[shadcn-backdrop]`, `[shadcn-checkbox]`, `[shadcn-field-group]`, `[escape-html]`, `[shadcn-tabs]`, and `[shadcn-dialog]`; Sentinel journeys by `[sentinel-proxy]`, `[sentinel-per-run-proxy]`, `[sentinel-loopback]`, and `[gmail-sanitize]` in `scripts/loop/check-guardrails.mjs`.
 
 ## Cleanup
 

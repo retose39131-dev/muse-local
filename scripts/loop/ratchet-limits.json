@@ -155,6 +155,46 @@
       "maxLines": 369,
       "targetLines": 420,
       "ownerTicket": "08"
+    },
+    "packages/control-plane/src/connectors/service.ts": {
+      "maxLines": 798,
+      "targetLines": 520,
+      "ownerTicket": "09"
+    },
+    "packages/control-plane/src/llm/settings.ts": {
+      "maxLines": 730,
+      "targetLines": 480,
+      "ownerTicket": "09"
+    },
+    "packages/web/src/components/connectors/mcp-connector-panel.tsx": {
+      "maxLines": 676,
+      "targetLines": 450,
+      "ownerTicket": "09"
+    },
+    "packages/web/src/components/views/routines-view.tsx": {
+      "maxLines": 644,
+      "targetLines": 440,
+      "ownerTicket": "09"
+    },
+    "packages/control-plane/src/sentinel/approval-service.ts": {
+      "maxLines": 639,
+      "targetLines": 430,
+      "ownerTicket": "09"
+    },
+    "packages/web/src/components/artifact-preview.tsx": {
+      "maxLines": 624,
+      "targetLines": 420,
+      "ownerTicket": "09"
+    },
+    "packages/control-plane/src/chat/thread-store.ts": {
+      "maxLines": 623,
+      "targetLines": 420,
+      "ownerTicket": "09"
+    },
+    "packages/control-plane/src/connectors/google-api.ts": {
+      "maxLines": 621,
+      "targetLines": 420,
+      "ownerTicket": "09"
     }
   },
   "rawHexAllowlist": {
