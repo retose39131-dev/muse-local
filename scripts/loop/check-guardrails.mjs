@@ -412,6 +412,96 @@ if (!existsSync(verifyMusePath)) {
   }
 }
 
+// 4e. Sentinel failure-closed boundaries stay explicit in source:
+// run identity comes from validated server-side active runs, never an unvalidated header,
+// and loopback trust never uses an unbounded 127.* prefix match.
+const sentinelProxyPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/proxy.ts",
+);
+const appSourcePath = path.join(REPO_ROOT, "packages/control-plane/src/app.ts");
+if (!existsSync(sentinelProxyPath)) {
+  violations.push("[sentinel-proxy] Missing packages/control-plane/src/sentinel/proxy.ts.");
+} else {
+  const proxySource = readFileSync(sentinelProxyPath, "utf8");
+  if (!/\bresolveActiveRunId\b/.test(proxySource)) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must support resolveActiveRunId so proxy run identity is resolved server-side.",
+    );
+  }
+  const isRunActiveChecks = proxySource.match(/\bisRunActive\s*\(/g)?.length ?? 0;
+  if (isRunActiveChecks < 2) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must validate both resolved and header run ids through SentinelService.isRunActive().",
+    );
+  }
+  if (!/delete\s+[A-Za-z_$][\w$]*\[\s*RUN_ID_HEADER\s*\]/.test(proxySource)) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/sentinel/proxy.ts must strip the internal x-muse-run-id header before forwarding upstream.",
+    );
+  }
+}
+if (!existsSync(appSourcePath)) {
+  violations.push("[sentinel-proxy] Missing packages/control-plane/src/app.ts.");
+} else {
+  const appSource = readFileSync(appSourcePath, "utf8");
+  if (!/\bresolveActiveRunId\s*:/.test(appSource)) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/app.ts must wire SentinelProxy resolveActiveRunId so client headers cannot spoof run identity.",
+    );
+  }
+  if (!/\bresolveProxyActiveRunId\s*\(/.test(appSource)) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/app.ts must call resolveProxyActiveRunId so tainted active runs take priority.",
+    );
+  }
+}
+
+const sentinelDir = path.join(REPO_ROOT, "packages/control-plane/src/sentinel");
+const sentinelSourceFiles = walkFiles(sentinelDir, (p) => /\.ts$/.test(p));
+let hasLoopbackLiteralGuard = false;
+for (const file of sentinelSourceFiles) {
+  const content = readFileSync(file, "utf8");
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+    if (/\bstartsWith\(\s*["']127\./.test(line)) {
+      violations.push(
+        `[sentinel-loopback] ${rel(file)}:${i + 1} trusts 127.* via startsWith prefix; parse IPv4 octets with isLoopbackIpv4Literal() so 127.0.0.1.evil.com cannot bypass tainted egress approval.`,
+      );
+    }
+  }
+  if (/isLoopbackIpv4Literal\s*\(/.test(content)) {
+    hasLoopbackLiteralGuard = true;
+  }
+}
+if (!hasLoopbackLiteralGuard) {
+  violations.push(
+    "[sentinel-loopback] packages/control-plane/src/sentinel must validate loopback IPv4 literals with isLoopbackIpv4Literal() instead of trusting hostname prefixes.",
+  );
+}
+
+// 4f. Skill docs describe current behavior rather than ticket changelog history.
+const skillDocRoots = [
+  path.join(REPO_ROOT, ".agents/skills/verify-muse"),
+  path.join(REPO_ROOT, ".agents/skills/muse-bootstrap-loop"),
+];
+const changelogDocRe =
+  /\b(?:added|introduced|updated|changed|implemented|expanded)\s+in\s+(?:Ticket|T)\s*#?\d+/i;
+for (const root of skillDocRoots) {
+  for (const doc of walkFiles(root, (p) => /\.md$/.test(p))) {
+    const lines = readFileSync(doc, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (changelogDocRe.test(lines[i])) {
+        violations.push(
+          `[docs-current-state] ${rel(doc)}:${i + 1} uses ticket-changelog phrasing; describe current architecture and guardrails instead.`,
+        );
+      }
+    }
+  }
+}
+
 if (notices.length > 0) {
   console.log("Guardrail notices:");
   for (const note of notices) console.log(`  - ${note}`);
@@ -423,4 +513,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log("Guardrails PASSED (docs, ratchet limits, event contracts, UI isolation, shadcn styling, gate ladder).");
+console.log("Guardrails PASSED (docs, ratchet limits, event contracts, UI isolation, shadcn styling, sentinel invariants, docs current-state, gate ladder).");

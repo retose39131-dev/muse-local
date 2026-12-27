@@ -80,6 +80,31 @@
       "maxLines": 164,
       "targetLines": 164,
       "ownerTicket": "04"
+    },
+    "packages/control-plane/src/sentinel/proxy.ts": {
+      "maxLines": 1581,
+      "targetLines": 800,
+      "ownerTicket": "07"
+    },
+    "packages/control-plane/src/notifications/service.ts": {
+      "maxLines": 1329,
+      "targetLines": 700,
+      "ownerTicket": "07"
+    },
+    "packages/control-plane/src/sandbox/browser-tools.ts": {
+      "maxLines": 907,
+      "targetLines": 500,
+      "ownerTicket": "07"
+    },
+    "packages/web/src/components/settings/permissions-settings-panel.tsx": {
+      "maxLines": 840,
+      "targetLines": 450,
+      "ownerTicket": "07"
+    },
+    "packages/web/src/hooks/use-thread-chat.ts": {
+      "maxLines": 805,
+      "targetLines": 450,
+      "ownerTicket": "07"
     }
   },
   "rawHexAllowlist": {

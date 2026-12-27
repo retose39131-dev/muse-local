@@ -49,7 +49,7 @@ Stable selectors preferred in this repo:
 Every run writes durable proof artifacts under `.cache/verify-muse/<runId>/`:
 - `report.json`: pass/fail predicates, measured geometry, live `evidence.sandboxA11y` / `evidence.sentinelZhAudit` / `evidence.controlPlaneA11y` / `evidence.taintedEgress` / `evidence.dockedIgnoreQuote` / `evidence.drawerTabs` / `evidence.documentEditor`, page/console errors
 - `runtime.no_page_errors` strictly asserts `pageErrors.length === 0 && consoleErrors.length === 0` (any browser console error fails the run; guarded by `[verify-console]` in `scripts/loop/check-guardrails.mjs`)
-- Live checks added in Ticket 05:
+- Live checks:
   - `feature.control_plane_sandbox_a11y`: drives `browser_navigate` + `browser_snapshot` through the Control Plane Run tool layer against the isolated Sandbox (fixture model provider + local `/login` page), masking password/OTP values.
   - `feature.tainted_egress_approval`: reads private Memory then attempts external `browser_navigate`, asserts `waiting_approval`, pending Approval card, `tainted_egress_requires_approval` audit entry and Chinese Sentinel audit UI, then denies and asserts completion.
   - `feature.docked_discussion_ignore_quote`: clicks `忽略引用` in the live Feed dock, verifies the quote disappears while the 378px pane stays open and its composer remains editable.
