@@ -11,7 +11,7 @@ import type { AuthService } from "../../auth/service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { SandboxClientLike } from "../../sandbox/client.js";
 import type { SentinelService } from "../../sentinel/service.js";
-import { buildAssistantStatus } from "./assistant-settings-routes.js";
+import { buildAssistantStatus } from "../assistant-status.js";
 import type { MuseAppEnv } from "../context.js";
 
 export interface SystemRouteDeps {

@@ -1,0 +1,151 @@
+import {
+  SENTINEL_PROXY_TOOL_NAME,
+  type ApprovalDto,
+} from "@muse/shared";
+import type { RealtimeHub } from "../realtime/hub.js";
+import type { PolicyDecision, SentinelAction, SentinelClientKind } from "./policy.js";
+import {
+  proxyApprovalParamsSchema,
+  type ProxyApprovalParams,
+} from "./proxy-params.js";
+import { toHeaderMapRecord, type HeaderMap } from "./proxy-headers.js";
+import type { SentinelService } from "./service.js";
+import type { EffectiveProxyRequest } from "./proxy-forwarder.js";
+
+export interface ProxyApprovalGateOptions {
+  sentinel: SentinelService;
+  realtime?: RealtimeHub;
+  clock: () => Date;
+  approvalTimeoutMs: number;
+  appendAudit: (
+    action: SentinelAction,
+    decision: PolicyDecision,
+    options?: { approvalId?: string | null; runId?: string | null },
+  ) => void;
+}
+
+export function buildProxyApprovalParams(input: {
+  url: URL;
+  method: string;
+  headers: HeaderMap;
+  body: Buffer;
+  client: SentinelClientKind;
+  passthrough?: boolean;
+}): ProxyApprovalParams {
+  return {
+    url: input.url.toString(),
+    method: input.method.toUpperCase(),
+    headers: input.headers,
+    ...(input.body.length > 0 ? { body: input.body.toString("utf8") } : {}),
+    client:
+      input.client === "browser" || input.client === "script"
+        ? input.client
+        : undefined,
+    ...(input.passthrough ? { passthrough: true } : {}),
+  };
+}
+
+export function resolveEditedProxyRequest(
+  original: EffectiveProxyRequest,
+  approvalParams: ProxyApprovalParams,
+  decided: ApprovalDto,
+): { ok: true; request: EffectiveProxyRequest } | { ok: false; message: string } {
+  if (decided.status !== "edited" || !decided.editedParams) {
+    return { ok: true, request: original };
+  }
+  const merged: Record<string, unknown> = {
+    ...approvalParams,
+    ...decided.editedParams,
+  };
+  const parsed = proxyApprovalParamsSchema.safeParse(merged);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ?? "Invalid edited request parameters",
+    };
+  }
+  let url: URL;
+  try {
+    url = new URL(parsed.data.url);
+  } catch {
+    return { ok: false, message: "Edited request URL is invalid" };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, message: "Edited request URL must use http or https" };
+  }
+  return {
+    ok: true,
+    request: {
+      url,
+      method: parsed.data.method.toUpperCase(),
+      headers: toHeaderMapRecord(parsed.data.headers ?? {}),
+      body:
+        parsed.data.body !== undefined
+          ? Buffer.from(parsed.data.body, "utf8")
+          : Buffer.alloc(0),
+      client: parsed.data.client ?? original.client,
+    },
+  };
+}
+
+/** Owns creating, waiting on and cancelling Sentinel proxy Approvals. */
+export class ProxyApprovalGate {
+  private readonly sentinel: SentinelService;
+  private readonly realtime?: RealtimeHub;
+  private readonly clock: () => Date;
+  private readonly approvalTimeoutMs: number;
+  private readonly appendAudit: ProxyApprovalGateOptions["appendAudit"];
+
+  constructor(options: ProxyApprovalGateOptions) {
+    this.sentinel = options.sentinel;
+    this.realtime = options.realtime;
+    this.clock = options.clock;
+    this.approvalTimeoutMs = options.approvalTimeoutMs;
+    this.appendAudit = options.appendAudit;
+  }
+
+  private nowMs(): number {
+    return this.clock().getTime();
+  }
+
+  async createAndWaitForApproval(input: {
+    action: SentinelAction;
+    auditAction: SentinelAction;
+    decision: PolicyDecision;
+    signal: AbortSignal;
+    runId: string | null;
+  }): Promise<ApprovalDto | null> {
+    if (input.signal.aborted) return null;
+    const createdAt = this.nowMs();
+    const approvalRunId =
+      input.runId && this.sentinel.runExists(input.runId) ? input.runId : null;
+    const approval = this.sentinel.approvals.create({
+      runId: approvalRunId,
+      threadId: null,
+      toolCallId: null,
+      toolName: SENTINEL_PROXY_TOOL_NAME,
+      action: input.action,
+      createdAt,
+      expiresAt: createdAt + this.approvalTimeoutMs,
+    });
+    this.appendAudit(input.auditAction, input.decision, {
+      approvalId: approval.id,
+      runId: input.runId,
+    });
+    this.realtime?.broadcast({
+      type: "approval.created",
+      threadId: null,
+      runId: approvalRunId,
+      approval,
+    });
+    const decided = await this.sentinel.approvals.waitForDecision(approval.id, {
+      signal: input.signal,
+    });
+    if (input.signal.aborted && (!decided || decided.status === "pending")) {
+      this.sentinel.approvals.cancel(approval.id, this.nowMs());
+      return null;
+    }
+    return decided;
+  }
+}

@@ -3,7 +3,6 @@ import {
   assistantProfileUpdateRequestSchema,
   assistantSoulUpdateRequestSchema,
   type AssistantProfileResponse,
-  type AssistantStatusResponse,
   type AssistantSoulResponse,
 } from "@muse/shared";
 import type { AssistantService } from "../../assistant/service.js";
@@ -15,21 +14,13 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { buildAssistantStatus } from "../assistant-status.js";
 
 export interface AssistantSettingsRouteDeps {
   assistant: AssistantService;
   systemFiles: SystemFilesService;
   chat: ChatOrchestrator;
   sentinel: SentinelService;
-}
-
-export function buildAssistantStatus(
-  deps: Pick<AssistantSettingsRouteDeps, "assistant" | "chat" | "sentinel">,
-): AssistantStatusResponse {
-  return deps.assistant.getStatusResponse({
-    activeRuns: deps.chat.listActiveRunSummaries(),
-    pendingApprovals: deps.sentinel.listApprovals({ status: "pending" }).length,
-  });
 }
 
 export function registerAssistantSettingsRoutes(
