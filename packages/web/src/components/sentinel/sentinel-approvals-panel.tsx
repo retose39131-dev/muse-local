@@ -1,0 +1,82 @@
+import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
+import { useI18n } from "../../lib/i18n";
+import { ApprovalCard } from "../approval-card";
+import { ApprovalHistoryItem } from "../common/approval-history-item";
+
+export function SentinelApprovalsPanel({
+  pendingApprovals,
+  approvalHistory,
+  approvalPendingId,
+  revokingApprovalId,
+  onDecide,
+  onRevoke,
+}: {
+  pendingApprovals: ApprovalDto[];
+  approvalHistory: ApprovalDto[];
+  approvalPendingId: string | null;
+  revokingApprovalId: string | null;
+  onDecide: (
+    approvalId: string,
+    request: ApprovalDecisionRequest,
+  ) => Promise<boolean>;
+  onRevoke: (approvalId: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {pendingApprovals.length > 0 ? (
+        <section
+          aria-labelledby="pending-approvals-heading"
+          data-testid="sentinel-pending-approvals"
+          className="mt-6"
+        >
+          <h2
+            id="pending-approvals-heading"
+            className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+          >
+            {t("Pending approvals")}
+          </h2>
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            {pendingApprovals.map((approval) => (
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                pending={approvalPendingId === approval.id}
+                onDecide={onDecide}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section
+        aria-labelledby="approval-history-heading"
+        data-testid="sentinel-approval-history"
+        className="mt-6"
+      >
+        <h2
+          id="approval-history-heading"
+          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+        >
+          {t("Approval history")}
+        </h2>
+        {approvalHistory.length === 0 ? (
+          <p className="mt-3 rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
+            {t("No approval history yet")}
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-col gap-1 rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur">
+            {approvalHistory.map((approval) => (
+              <ApprovalHistoryItem
+                key={approval.id}
+                approval={approval}
+                revoking={revokingApprovalId === approval.id}
+                onRevoke={onRevoke}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
