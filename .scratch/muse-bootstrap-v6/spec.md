@@ -1,6 +1,6 @@
 # Muse Local v6 深度安全闭环、UI 原语对齐与架构重塑规格（Bootstrap Loop v6 Spec）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Skills:** .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, .agents/skills/figure-it-out/SKILL.md, .agents/skills/software-factory/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/domain-modeling/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/retro/SKILL.md, .agents/skills/poteto-mode/SKILL.md, .agents/skills/poteto-mode/playbooks/autonomous-run.md, .agents/skills/poteto-mode/playbooks/visual-parity.md, .agents/skills/principle-build-the-lever/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-redesign-from-first-principles/SKILL.md, .agents/skills/principle-model-the-domain/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/principle-subtract-before-you-add/SKILL.md, .agents/skills/principle-test-behavior-not-implementation/SKILL.md, .agents/skills/principle-separate-before-serializing-shared-state/SKILL.md, .agents/skills/principle-make-operations-idempotent/SKILL.md
 
 ## Problem Statement
