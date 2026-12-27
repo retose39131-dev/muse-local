@@ -372,6 +372,74 @@ for (const file of componentFiles) {
   }
 }
 
+// 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
+const formFieldPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/ui/form-field.tsx",
+);
+if (!existsSync(formFieldPath)) {
+  violations.push(
+    "[shadcn-field-group] Missing packages/web/src/components/ui/form-field.tsx.",
+  );
+} else {
+  const formFieldSource = readFileSync(formFieldPath, "utf8");
+  if (!/export\s+function\s+FieldGroup\b/.test(formFieldSource)) {
+    violations.push(
+      "[shadcn-field-group] ui/form-field.tsx must export FieldGroup for shared form layout.",
+    );
+  }
+  if (!/export\s+function\s+FormField\b/.test(formFieldSource)) {
+    violations.push(
+      "[shadcn-field-group] ui/form-field.tsx must export FormField for labeled form controls.",
+    );
+  }
+}
+const connectorsComponentsDir = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/connectors",
+);
+for (const file of walkFiles(connectorsComponentsDir, (p) => /\.tsx$/.test(p))) {
+  const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*(?:\/\/|\*|\/\*|\{\/\*)/.test(line)) continue;
+    if (/<label\b/.test(line)) {
+      violations.push(
+        `[shadcn-field-group] ${rel(file)}:${i + 1} renders a raw <label> in a connector form; use FieldGroup + FormField from ui/form-field.tsx.`,
+      );
+    }
+  }
+}
+const webLibFiles = walkFiles(
+  path.join(REPO_ROOT, "packages/web/src"),
+  (p) => /\.(ts|tsx)$/.test(p) && !/\.test\.(ts|tsx)$/.test(p),
+);
+const markdownEditorPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/markdown-editor.ts",
+);
+if (
+  !existsSync(markdownEditorPath) ||
+  !/export\s+function\s+escapeHtml\b/.test(
+    readFileSync(markdownEditorPath, "utf8"),
+  )
+) {
+  violations.push(
+    "[escape-html] packages/web/src/lib/markdown-editor.ts must export the shared escapeHtml helper.",
+  );
+}
+const escapeHtmlDefinitions = webLibFiles
+  .filter((file) => /\bfunction\s+escapeHtml\b/.test(readFileSync(file, "utf8")))
+  .map((file) => rel(file));
+if (
+  escapeHtmlDefinitions.length !== 1 ||
+  escapeHtmlDefinitions[0] !== "packages/web/src/lib/markdown-editor.ts"
+) {
+  violations.push(
+    `[escape-html] escapeHtml must have exactly one definition at packages/web/src/lib/markdown-editor.ts (found: ${escapeHtmlDefinitions.join(", ") || "none"}).`,
+  );
+}
+
 // 4b. Radix Tabs must render matching TabsPrimitive.Content and never duplicate
 // Trigger callbacks (Ticket 02 / shadcn composition rules).
 for (const file of webFiles) {
@@ -497,6 +565,125 @@ if (!existsSync(verifyMusePath)) {
   if (!verifyMuse.includes("msg.type() === \"error\"")) {
     violations.push(
       "[verify-console] scripts/verify-muse.mjs must collect browser console errors via page.on(\"console\") before asserting zero consoleErrors.",
+    );
+  }
+}
+
+// 4d-bis. Live verification harness must drive the running Control Plane's own
+// SentinelProxy and full sanitized Gmail detail journey end to end.
+if (existsSync(verifyMusePath)) {
+  const verifyMuse = readFileSync(verifyMusePath, "utf8");
+  if (!verifyMuse.includes("MUSE_SENTINEL_PROXY_PORT: String(sentinelPort)")) {
+    violations.push(
+      "[verify-live-proxy] scripts/verify-muse.mjs must start the Control Plane with its own MUSE_SENTINEL_PROXY_PORT.",
+    );
+  }
+  if (!verifyMuse.includes("HTTP_PROXY: sentinelProxyUrl")) {
+    violations.push(
+      "[verify-live-proxy] scripts/verify-muse.mjs must point the Sandbox HTTP_PROXY at the running Control Plane SentinelProxy.",
+    );
+  }
+  if (!/delete\s+controlPlaneEnv\[\s*key\s*\]/.test(verifyMuse)) {
+    violations.push(
+      "[verify-live-proxy] scripts/verify-muse.mjs must strip proxy environment variables from the Control Plane process so RPC and fixture traffic stay direct.",
+    );
+  }
+  if (
+    /(?:new\s+SentinelProxy\b|from\s+["'][^"']*sentinel\/proxy(?:\.js)?["'])/.test(
+      verifyMuse,
+    )
+  ) {
+    violations.push(
+      "[verify-live-proxy] scripts/verify-muse.mjs must not instantiate a standalone SentinelProxy; prove egress through the running Control Plane proxy.",
+    );
+  }
+  for (const token of [
+    "feature.per_run_proxy_taint_isolation",
+    "sandbox_run_command",
+    "headersStripped",
+    "tokenLeaked",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-live-proxy] scripts/verify-muse.mjs must assert live proxy isolation evidence (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "**/api/connectors/gmail/messages/*",
+    "feature.drawer_email_detail_view",
+    "email-detail-body",
+    "email-detail-redacted-notice",
+    "email-detail-discuss",
+    "email-detail-draft-reply",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-email-detail] scripts/verify-muse.mjs must exercise the sanitized Gmail full-body reader (${token}).`,
+      );
+    }
+  }
+}
+
+// 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
+const emailFilterPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/email-filter.ts",
+);
+if (!existsSync(emailFilterPath)) {
+  violations.push(
+    "[gmail-sanitize] Missing packages/control-plane/src/sentinel/email-filter.ts.",
+  );
+} else {
+  const emailFilterSource = readFileSync(emailFilterPath, "utf8");
+  for (const fn of ["sanitizeGmailSummary", "sanitizeGmailDetail"]) {
+    if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(emailFilterSource)) {
+      violations.push(
+        `[gmail-sanitize] sentinel/email-filter.ts must export ${fn}().`,
+      );
+    }
+  }
+}
+const connectorsRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/connectors-routes.ts",
+);
+if (!existsSync(connectorsRoutesPath)) {
+  violations.push(
+    "[gmail-sanitize] Missing packages/control-plane/src/http/routes/connectors-routes.ts.",
+  );
+} else {
+  const connectorsRoutes = readFileSync(connectorsRoutesPath, "utf8");
+  for (const route of [
+    "/api/connectors/gmail/inbox",
+    "/api/connectors/gmail/messages/:messageId",
+  ]) {
+    if (!connectorsRoutes.includes(route)) {
+      violations.push(
+        `[gmail-sanitize] connectors-routes.ts must define ${route}.`,
+      );
+    }
+  }
+  if (
+    !connectorsRoutes.includes("redacted") ||
+    !connectorsRoutes.includes("redactionNotice")
+  ) {
+    violations.push(
+      "[gmail-sanitize] Gmail message detail responses must expose redacted and redactionNotice fields.",
+    );
+  }
+}
+const controlPlaneSrcFiles = walkFiles(
+  path.join(REPO_ROOT, "packages/control-plane/src"),
+  (p) => /\.ts$/.test(p) && !/\.test\.ts$/.test(p),
+);
+const controlPlaneSource = controlPlaneSrcFiles
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
+for (const call of ["sanitizeGmailSummary(", "sanitizeGmailDetail("]) {
+  if (!controlPlaneSource.includes(call)) {
+    violations.push(
+      `[gmail-sanitize] packages/control-plane/src must call ${call}) on Gmail reads so OTP codes and reset links cannot leak.`,
     );
   }
 }
