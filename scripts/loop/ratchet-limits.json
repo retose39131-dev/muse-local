@@ -195,6 +195,46 @@
       "maxLines": 176,
       "targetLines": 420,
       "ownerTicket": "09"
+    },
+    "packages/sandbox/src/a11y.ts": {
+      "maxLines": 860,
+      "targetLines": 520,
+      "ownerTicket": "10"
+    },
+    "packages/shared/src/sandbox.ts": {
+      "maxLines": 602,
+      "targetLines": 380,
+      "ownerTicket": "10"
+    },
+    "packages/control-plane/src/auth/service.ts": {
+      "maxLines": 581,
+      "targetLines": 360,
+      "ownerTicket": "10"
+    },
+    "packages/control-plane/src/connectors/mcp/http-transport.ts": {
+      "maxLines": 576,
+      "targetLines": 360,
+      "ownerTicket": "10"
+    },
+    "packages/web/src/components/views/library-view.tsx": {
+      "maxLines": 568,
+      "targetLines": 320,
+      "ownerTicket": "10"
+    },
+    "packages/control-plane/src/connectors/tools.ts": {
+      "maxLines": 560,
+      "targetLines": 340,
+      "ownerTicket": "10"
+    },
+    "packages/control-plane/src/sandbox/tools.ts": {
+      "maxLines": 547,
+      "targetLines": 340,
+      "ownerTicket": "10"
+    },
+    "packages/web/src/components/sidebar.tsx": {
+      "maxLines": 537,
+      "targetLines": 320,
+      "ownerTicket": "10"
     }
   },
   "rawHexAllowlist": {
