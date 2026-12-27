@@ -117,7 +117,7 @@
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
-      "maxLines": 1150,
+      "maxLines": 448,
       "targetLines": 600,
       "ownerTicket": "08"
     },
@@ -127,12 +127,12 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/memory/service.ts": {
-      "maxLines": 1002,
+      "maxLines": 462,
       "targetLines": 500,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/routines/service.ts": {
-      "maxLines": 975,
+      "maxLines": 473,
       "targetLines": 500,
       "ownerTicket": "08"
     },
@@ -152,7 +152,7 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/usage/service.ts": {
-      "maxLines": 815,
+      "maxLines": 369,
       "targetLines": 420,
       "ownerTicket": "08"
     }
