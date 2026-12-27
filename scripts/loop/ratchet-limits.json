@@ -7,14 +7,14 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 3463,
-      "targetLines": 3500,
-      "ownerTicket": "02"
+      "maxLines": 1742,
+      "targetLines": 1742,
+      "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/subagent-executor.ts": {
-      "maxLines": 696,
-      "targetLines": 650,
-      "ownerTicket": "02"
+      "maxLines": 548,
+      "targetLines": 548,
+      "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/activity-summarizer.ts": {
       "maxLines": 494,
@@ -22,9 +22,9 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/http/routes/settings-routes.ts": {
-      "maxLines": 643,
-      "targetLines": 550,
-      "ownerTicket": "02"
+      "maxLines": 80,
+      "targetLines": 80,
+      "ownerTicket": "03"
     },
     "packages/control-plane/src/http/routes/workspace-routes.ts": {
       "maxLines": 443,

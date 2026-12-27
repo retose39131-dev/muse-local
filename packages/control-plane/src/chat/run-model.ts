@@ -28,6 +28,13 @@ import {
   threads,
 } from "../db/schema.js";
 
+export type RunTerminalStatus =
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "paused"
+  | "budget_exceeded";
+
 export type ThreadRow = typeof threads.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
