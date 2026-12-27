@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { and, asc, desc, eq, inArray, like, type SQL } from "drizzle-orm";
+import { and, desc, eq, like, type SQL } from "drizzle-orm";
 import {
   MEMORY_CATEGORIES,
   type MemoryCategory,
@@ -9,29 +9,29 @@ import {
   type MemorySettingsUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { memories, memorySettings, messages, modelRoutes } from "../db/schema.js";
+import { memories, memorySettings } from "../db/schema.js";
 import { AppError } from "../errors.js";
-import type {
-  LlmConversationMessage,
-  LlmEmbedRequest,
-  LlmGateway,
-  LlmUsage,
-} from "../llm/gateway.js";
+import type { LlmGateway } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { UsageService } from "../usage/service.js";
+import { ensureMemoryFts } from "./fts.js";
 import {
-  classifyMemoryCandidate,
-  memoryTextSimilarity,
-  normalizeMemoryContent,
-  type ExistingMemorySummary,
-} from "./dedupe.js";
-import { ensureMemoryFts, searchMemoryFts, searchMemoryLike } from "./fts.js";
+  MemoryEmbeddingIndex,
+  searchMemories,
+  type UsageAttribution,
+} from "./memory-embedding.js";
+import { MemoryDistiller } from "./memory-distiller.js";
 import {
-  exportMemoryMarkdown,
-  parseMemoryMarkdown,
-  type MemoryMarkdownEntry,
-} from "./markdown.js";
+  exportMemoriesMarkdown,
+  importMemoriesMarkdownIntoDatabase,
+} from "./memory-markdown.js";
+
+export {
+  parseDistilledCandidates,
+  type ParsedCandidate,
+} from "./memory-distiller.js";
+export type { MemoryMarkdownEntry } from "./memory-markdown.js";
 
 type MemoryRow = typeof memories.$inferSelect;
 type MemorySettingsRow = typeof memorySettings.$inferSelect;
@@ -46,21 +46,8 @@ export interface MemoryServiceOptions {
   clock?: () => Date;
 }
 
-interface EmbeddingSpec {
-  provider: string;
-  model: string;
-  key: string;
-}
-
-interface UsageAttribution {
-  threadId?: string | null;
-  runId?: string | null;
-  routineId?: string | null;
-}
-
 const MAX_RELEVANT_MEMORIES = 8;
 const MAX_PINNED_MEMORIES = 24;
-const VECTOR_MIN_SIMILARITY = 0.1;
 
 function isCategory(value: string): value is MemoryCategory {
   return (MEMORY_CATEGORIES as readonly string[]).includes(value);
@@ -80,114 +67,52 @@ function toDto(row: MemoryRow): MemoryDto {
   };
 }
 
-function parseEmbedding(raw: string | null): number[] | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.length > 0 &&
-      parsed.every((value) => typeof value === "number" && Number.isFinite(value))
-    ) {
-      return parsed as number[];
-    }
-  } catch {
-    // Ignore malformed stored vectors.
-  }
-  return null;
-}
-
-function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    const left = a[i]!;
-    const right = b[i]!;
-    dot += left * right;
-    normA += left * left;
-    normB += right * right;
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
-interface ParsedCandidate {
-  content: string;
-  category: MemoryCategory;
-}
-
-function stripCodeFence(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  return fenced?.[1]?.trim() ?? trimmed;
-}
-
-export function parseDistilledCandidates(raw: string): ParsedCandidate[] {
-  const text = stripCodeFence(raw);
-  if (!text) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    const startArray = text.indexOf("[");
-    const endArray = text.lastIndexOf("]");
-    if (startArray >= 0 && endArray > startArray) {
-      try {
-        parsed = JSON.parse(text.slice(startArray, endArray + 1));
-      } catch {
-        return [];
-      }
-    } else {
-      return [];
-    }
-  }
-  const list = Array.isArray(parsed)
-    ? parsed
-    : parsed &&
-        typeof parsed === "object" &&
-        Array.isArray((parsed as { memories?: unknown }).memories)
-      ? ((parsed as { memories: unknown[] }).memories)
-      : [];
-  const candidates: ParsedCandidate[] = [];
-  for (const item of list) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const record = item as Record<string, unknown>;
-    if (typeof record.content !== "string") continue;
-    const content = record.content.trim().slice(0, 4_000);
-    if (!content) continue;
-    const categoryRaw =
-      typeof record.category === "string" ? record.category.trim() : "fact";
-    candidates.push({
-      content,
-      category: isCategory(categoryRaw) ? categoryRaw : "fact",
-    });
-  }
-  return candidates;
-}
-
 export class MemoryService {
   private readonly db: MuseDatabase;
   private readonly sqlite: Database.Database;
   private readonly models: ModelSettingsService;
   private readonly gateway: LlmGateway;
-  private readonly usage?: UsageService;
   private readonly realtime?: RealtimeHub;
   private readonly clock: () => Date;
-  private readonly pendingExtractions = new Set<Promise<void>>();
-  private readonly extractionControllers = new Set<AbortController>();
-  private closed = false;
+  private readonly embeddingIndex: MemoryEmbeddingIndex;
+  private readonly distiller: MemoryDistiller;
 
   constructor(options: MemoryServiceOptions) {
     this.db = options.db;
     this.sqlite = options.sqlite;
     this.models = options.models;
     this.gateway = options.gateway;
-    this.usage = options.usage;
     this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
-    ensureMemoryFts(this.sqlite);
+    ensureMemoryFts(options.sqlite);
+    this.embeddingIndex = new MemoryEmbeddingIndex({
+      db: options.db,
+      sqlite: options.sqlite,
+      gateway: options.gateway,
+      usage: options.usage,
+      capabilities: {
+        providerExists: (provider) => this.models.providerExists(provider),
+        hasProviderKey: (provider) => this.models.hasProviderKey(provider),
+      },
+      getSettingsRow: () => this.getSettingsRow(),
+      toDto: (row) => toDto(row),
+    });
+    this.distiller = new MemoryDistiller({
+      db: options.db,
+      models: options.models,
+      gateway: options.gateway,
+      usage: options.usage,
+      clock: this.clock,
+      isAutoExtractEnabled: () => this.getSettingsRow().autoExtract,
+      onMemoryCreated: (id) => {
+        const dto = this.get(id);
+        if (dto) this.broadcastMemory("created", dto);
+      },
+      onMemoryUpdated: (id) => {
+        const dto = this.get(id);
+        if (dto) this.broadcastMemory("updated", dto);
+      },
+    });
   }
 
   private nowMs(): number {
@@ -232,61 +157,6 @@ export class MemoryService {
       .get();
     if (!created) throw new Error("Unable to initialize memory settings");
     return created;
-  }
-
-  private embeddingSpec(): EmbeddingSpec | null {
-    const row = this.getSettingsRow();
-    const provider = row.embeddingProvider;
-    const model = row.embeddingModel;
-    if (!provider || !model) return null;
-    if (!this.models.providerExists(provider)) return null;
-    if (!this.models.hasProviderKey(provider)) return null;
-    return { provider, model, key: `${provider}:${model}` };
-  }
-
-  private async embedText(
-    text: string,
-    spec: EmbeddingSpec,
-    attribution: UsageAttribution = {},
-  ): Promise<number[] | null> {
-    if (!this.gateway.embed) return null;
-    try {
-      const request: LlmEmbedRequest = {
-        provider: spec.provider,
-        model: spec.model,
-        text,
-        threadId: attribution.threadId ?? null,
-        runId: attribution.runId ?? null,
-        routineId: attribution.routineId ?? null,
-      };
-      const raw = await this.gateway.embed(request);
-      let vector: unknown;
-      let reportedUsage: LlmUsage | undefined;
-      if (Array.isArray(raw)) {
-        vector = raw;
-      } else {
-        vector = raw.embedding;
-        reportedUsage = raw.usage;
-      }
-      if (!Array.isArray(vector) || vector.length === 0) return null;
-      const embedding = vector.map((value) => Number(value));
-      const inputTokens =
-        reportedUsage?.inputTokens ?? Math.max(1, Math.ceil(text.length / 4));
-      const outputTokens = reportedUsage?.outputTokens ?? 0;
-      this.usage?.record({
-        provider: spec.provider,
-        model: spec.model,
-        role: "embedding",
-        threadId: attribution.threadId ?? null,
-        runId: attribution.runId ?? null,
-        routineId: attribution.routineId ?? null,
-        inputTokens,
-        outputTokens,
-      });
-      return embedding;
-    } catch {
-      return null;
-    }
   }
 
   getSettings(): MemorySettingsResponse {
@@ -508,220 +378,26 @@ export class MemoryService {
     query: string,
     options: { limit?: number; category?: MemoryCategory } = {},
   ): MemoryDto[] {
-    const limit = Math.min(Math.max(options.limit ?? 10, 1), 50);
-    const trimmed = query.trim();
-    if (!trimmed) {
-      return this.list({
-        ...(options.category ? { category: options.category } : {}),
-      }).slice(0, limit);
-    }
-    const matches: MemoryDto[] = [];
-    const seen = new Set<number>();
-    const add = (dto: MemoryDto): void => {
-      if (seen.has(dto.id)) return;
-      if (options.category && dto.category !== options.category) return;
-      seen.add(dto.id);
-      matches.push(dto);
-    };
-    for (const match of searchMemoryFts(this.sqlite, trimmed, limit * 2)) {
-      const dto = this.get(match.id);
-      if (dto) add(dto);
-    }
-    if (matches.length < limit) {
-      for (const dto of this.list({
-        q: trimmed,
-        ...(options.category ? { category: options.category } : {}),
-      })) {
-        add(dto);
-        if (matches.length >= limit) break;
-      }
-    }
-    if (matches.length === 0) {
-      for (const dto of this.list({
-        ...(options.category ? { category: options.category } : {}),
-      })) {
-        if (dto.content.toLowerCase().includes(trimmed.toLowerCase())) add(dto);
-        if (matches.length >= limit) break;
-      }
-    }
-    return matches.slice(0, limit);
+    return searchMemories(this.sqlite, query, options, {
+      list: (filter) => this.list(filter),
+      get: (id) => this.get(id),
+    });
   }
 
   exportMarkdown(): string {
-    return exportMemoryMarkdown(this.list());
+    return exportMemoriesMarkdown(this.list());
   }
 
   importMarkdown(
     markdown: string,
     options: { replace?: boolean } = {},
   ): MemoryImportResponse {
-    const now = this.nowMs();
-    const entries = parseMemoryMarkdown(markdown, now);
-    if (options.replace) {
-      this.db.delete(memories).run();
-    }
-    const existing = this.db
-      .select()
-      .from(memories)
-      .orderBy(asc(memories.id))
-      .all()
-      .map((row) => ({
-        id: row.id,
-        content: row.content,
-        category: isCategory(row.category) ? row.category : ("fact" as const),
-      }));
-    const known = new Set(existing.map((entry) => normalizeMemoryContent(entry.content)));
-    let imported = 0;
-    let skipped = 0;
-    for (const entry of entries) {
-      const normalized = normalizeMemoryContent(entry.content);
-      if (!normalized || known.has(normalized)) {
-        skipped += 1;
-        continue;
-      }
-      const createdAt = Date.parse(entry.createdAt);
-      const updatedAt = Date.parse(entry.updatedAt);
-      this.db
-        .insert(memories)
-        .values({
-          content: entry.content,
-          category: entry.category,
-          pinned: entry.pinned,
-          sourceThreadId: entry.sourceThreadId,
-          sourceRunId: entry.sourceRunId,
-          embedding: null,
-          embeddingModel: null,
-          createdAt: Number.isNaN(createdAt) ? now : createdAt,
-          updatedAt: Number.isNaN(updatedAt) ? now : updatedAt,
-        })
-        .run();
-      known.add(normalized);
-      imported += 1;
-    }
-    return {
-      imported,
-      skipped,
-      total: this.db.select().from(memories).all().length,
-    };
-  }
-
-  private async ensureRowEmbedding(
-    row: MemoryRow,
-    spec: EmbeddingSpec,
-    attribution: UsageAttribution,
-  ): Promise<number[] | null> {
-    if (row.embeddingModel === spec.key) {
-      const stored = parseEmbedding(row.embedding);
-      if (stored) return stored;
-    }
-    const vector = await this.embedText(row.content, spec, attribution);
-    if (!vector) return null;
-    this.db
-      .update(memories)
-      .set({
-        embedding: JSON.stringify(vector),
-        embeddingModel: spec.key,
-      })
-      .where(eq(memories.id, row.id))
-      .run();
-    return vector;
-  }
-
-  private async searchRelevant(
-    query: string,
-    excludeIds: ReadonlySet<number>,
-    limit: number,
-    attribution: UsageAttribution,
-  ): Promise<MemoryDto[]> {
-    const trimmed = query.trim();
-    if (!trimmed) return [];
-    let ftsMatches = searchMemoryFts(this.sqlite, trimmed, 50);
-    if (ftsMatches.length === 0) {
-      ftsMatches = searchMemoryLike(this.sqlite, trimmed, 50);
-    }
-    ftsMatches = ftsMatches.filter((match) => !excludeIds.has(match.id));
-    const ftsIds = ftsMatches.map((match) => match.id);
-    const ftsRank = new Map<number, number>();
-    ftsMatches.forEach((match, index) => {
-      ftsRank.set(
-        match.id,
-        1 - (index / Math.max(ftsMatches.length, 1)) * 0.5,
-      );
-    });
-
-    const spec = this.embeddingSpec();
-    const hasEmbed = Boolean(spec && this.gateway.embed);
-    if (!hasEmbed || !spec) {
-      if (ftsIds.length === 0) return [];
-      const rows = this.db
-        .select()
-        .from(memories)
-        .where(inArray(memories.id, ftsIds))
-        .all();
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      return ftsIds
-        .map((id) => byId.get(id))
-        .filter((row): row is MemoryRow => row !== undefined)
-        .slice(0, limit)
-        .map(toDto);
-    }
-
-    const queryVector = await this.embedText(trimmed, spec, attribution);
-    if (!queryVector) {
-      if (ftsIds.length === 0) return [];
-      const rows = this.db
-        .select()
-        .from(memories)
-        .where(inArray(memories.id, ftsIds))
-        .all();
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      return ftsIds
-        .map((id) => byId.get(id))
-        .filter((row): row is MemoryRow => row !== undefined)
-        .slice(0, limit)
-        .map(toDto);
-    }
-
-    const allRows = this.db
-      .select()
-      .from(memories)
-      .where(eq(memories.pinned, false))
-      .orderBy(desc(memories.updatedAt), desc(memories.id))
-      .all();
-    const vectors = new Map<number, number>();
-    for (const row of allRows) {
-      if (excludeIds.has(row.id)) continue;
-      const vector = await this.ensureRowEmbedding(row, spec, attribution);
-      if (!vector) continue;
-      vectors.set(row.id, cosineSimilarity(queryVector, vector));
-    }
-
-    const scored: Array<{ row: MemoryRow; score: number }> = [];
-    for (const row of allRows) {
-      if (excludeIds.has(row.id)) continue;
-      const fts = ftsRank.get(row.id);
-      const similarity = vectors.get(row.id);
-      if (fts === undefined && (similarity === undefined || similarity < VECTOR_MIN_SIMILARITY)) {
-        continue;
-      }
-      let score = 0;
-      if (fts !== undefined && similarity !== undefined) {
-        score = fts * 0.45 + Math.max(0, similarity) * 0.55;
-      } else if (fts !== undefined) {
-        score = fts * 0.45;
-      } else if (similarity !== undefined) {
-        score = similarity;
-      }
-      scored.push({ row, score });
-    }
-    scored.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (a.row.updatedAt !== b.row.updatedAt) {
-        return b.row.updatedAt - a.row.updatedAt;
-      }
-      return b.row.id - a.row.id;
-    });
-    return scored.slice(0, limit).map((item) => toDto(item.row));
+    return importMemoriesMarkdownIntoDatabase(
+      this.db,
+      markdown,
+      this.nowMs(),
+      options,
+    );
   }
 
   /**
@@ -742,7 +418,7 @@ export class MemoryService {
       .all()
       .map(toDto);
     const pinnedIds = new Set(pinned.map((memory) => memory.id));
-    const relevant = await this.searchRelevant(
+    const relevant = await this.embeddingIndex.searchRelevant(
       query,
       pinnedIds,
       MAX_RELEVANT_MEMORIES,
@@ -767,235 +443,19 @@ export class MemoryService {
     return lines.join("\n");
   }
 
-  private allSummaryRows(): Array<{
-    id: number;
-    content: string;
-    category: MemoryCategory;
-  }> {
-    return this.db
-      .select()
-      .from(memories)
-      .orderBy(asc(memories.id))
-      .all()
-      .map((row) => ({
-        id: row.id,
-        content: row.content,
-        category: isCategory(row.category) ? row.category : ("fact" as const),
-      }));
-  }
-
-  /**
-   * Schedules background Memory distillation after a Run completes. Never
-   * blocks the Run and never throws into the caller.
-   */
   triggerExtraction(input: {
     threadId: string;
     runId: string;
     routineId?: string | null;
   }): void {
-    if (this.closed) return;
-    const promise = Promise.resolve()
-      .then(() => this.extractFromRun(input))
-      .catch(() => undefined)
-      .finally(() => {
-        this.pendingExtractions.delete(promise);
-      });
-    this.pendingExtractions.add(promise);
+    this.distiller.triggerExtraction(input);
   }
 
-  async waitForIdle(): Promise<void> {
-    while (this.pendingExtractions.size > 0) {
-      await Promise.all([...this.pendingExtractions]);
-    }
-  }
-
-  /**
-   * Resolves the background Memory distillation route. The dedicated role
-   * (`memory_extract`, then `memory`) is preferred when its provider still has
-   * an API key; otherwise we fall back to the configured primary reasoning
-   * route instead of silently dropping extraction.
-   */
-  private resolveExtractionRoute(): {
-    provider: string;
-    model: string;
-  } | null {
-    for (const role of ["memory_extract", "memory"]) {
-      const row = this.db
-        .select()
-        .from(modelRoutes)
-        .where(eq(modelRoutes.role, role))
-        .get();
-      if (
-        row?.provider &&
-        row.model &&
-        this.models.providerExists(row.provider) &&
-        this.models.hasProviderKey(row.provider)
-      ) {
-        return { provider: row.provider, model: row.model };
-      }
-    }
-    try {
-      const fallback = this.models.resolveRoute("reasoning");
-      return { provider: fallback.provider, model: fallback.model };
-    } catch {
-      return null;
-    }
-  }
-
-  private async extractFromRun(input: {
-    threadId: string;
-    runId: string;
-    routineId?: string | null;
-  }): Promise<void> {
-    if (this.closed) return;
-    const settings = this.getSettingsRow();
-    if (!settings.autoExtract) return;
-    if (this.usage?.isOverGlobalBudget(this.clock())) return;
-    const route = this.resolveExtractionRoute();
-    if (!route) return;
-    const rows = this.db
-      .select()
-      .from(messages)
-      .where(eq(messages.runId, input.runId))
-      .orderBy(asc(messages.id))
-      .all();
-    const transcript = rows
-      .filter(
-        (row) =>
-          (row.role === "owner" || row.role === "assistant") &&
-          row.content.trim().length > 0,
-      )
-      .map((row) => `${row.role === "owner" ? "Owner" : "Assistant"}: ${row.content.trim()}`)
-      .join("\n");
-    if (!transcript) return;
-    const existing = this.allSummaryRows();
-    const messagesForModel: LlmConversationMessage[] = [
-      {
-        role: "system",
-        content:
-          "You distill durable personal Memory about the Owner from one Run transcript. Return ONLY a JSON array of objects with keys content and category. Category must be one of preference, fact, contact, goal, rule. Skip transient chatter and duplicates of existing memories.",
-      },
-      {
-        role: "user",
-        content: JSON.stringify({
-          transcript,
-          existingMemories: existing satisfies ExistingMemorySummary[],
-        }),
-      },
-    ];
-    const controller = new AbortController();
-    this.extractionControllers.add(controller);
-    let text = "";
-    let inputTokens = 0;
-    let outputTokens = 0;
-    let usageReported = false;
-    try {
-      for await (const event of this.gateway.stream({
-        role: "memory",
-        provider: route.provider,
-        model: route.model,
-        threadId: input.threadId,
-        runId: input.runId,
-        routineId: input.routineId ?? null,
-        step: 0,
-        messages: messagesForModel,
-        signal: controller.signal,
-      })) {
-        if (controller.signal.aborted) return;
-        if (event.type === "text-delta") {
-          text += event.text;
-        } else if (event.type === "done") {
-          inputTokens = event.usage.inputTokens;
-          outputTokens = event.usage.outputTokens;
-          usageReported = true;
-        }
-      }
-    } catch {
-      return;
-    } finally {
-      this.extractionControllers.delete(controller);
-    }
-    if (!usageReported) return;
-    this.usage?.record({
-      provider: route.provider,
-      model: route.model,
-      role: "memory",
-      threadId: input.threadId,
-      runId: input.runId,
-      routineId: input.routineId ?? null,
-      inputTokens,
-      outputTokens,
-    });
-    if (this.closed || !text.trim()) return;
-    if (!this.getSettingsRow().autoExtract) return;
-    const candidates = parseDistilledCandidates(text);
-    if (candidates.length === 0) return;
-
-    const now = this.nowMs();
-    const current = this.allSummaryRows();
-    for (const candidate of candidates) {
-      const decision = classifyMemoryCandidate(current, candidate);
-      if (decision.kind === "skip") continue;
-      if (decision.kind === "merge") {
-        const target = current.find((entry) =>
-          candidate.content.trim().length > entry.content.trim().length &&
-          (normalizeMemoryContent(candidate.content).includes(
-            normalizeMemoryContent(entry.content),
-          ) ||
-            memoryTextSimilarity(entry.content, candidate.content) >= 0.8),
-        );
-        if (target) {
-          this.db
-            .update(memories)
-            .set({
-              content: decision.content,
-              category: decision.category,
-              embedding: null,
-              embeddingModel: null,
-              updatedAt: now,
-            })
-            .where(eq(memories.id, target.id))
-            .run();
-          const merged = this.get(target.id);
-          if (merged) this.broadcastMemory("updated", merged);
-          target.content = decision.content;
-          target.category = decision.category;
-          continue;
-        }
-      }
-      const row = this.db
-        .insert(memories)
-        .values({
-          content: candidate.content,
-          category: candidate.category,
-          pinned: false,
-          sourceThreadId: input.threadId,
-          sourceRunId: input.runId,
-          embedding: null,
-          embeddingModel: null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-      const dto = this.get(row.id);
-      if (dto) this.broadcastMemory("created", dto);
-      current.push({
-        id: row.id,
-        content: row.content,
-        category: candidate.category,
-      });
-    }
+  waitForIdle(): Promise<void> {
+    return this.distiller.waitForIdle();
   }
 
   close(): void {
-    this.closed = true;
-    for (const controller of this.extractionControllers) {
-      controller.abort();
-    }
-    this.extractionControllers.clear();
+    this.distiller.close();
   }
 }
-
-// Keep MemoryMarkdownEntry exported for typed test fixtures.
-export type { MemoryMarkdownEntry };

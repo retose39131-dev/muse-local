@@ -1,8 +1,13 @@
+import { asc } from "drizzle-orm";
 import {
   MEMORY_CATEGORIES,
   type MemoryCategory,
   type MemoryDto,
+  type MemoryImportResponse,
 } from "@muse/shared";
+import type { MuseDatabase } from "../db/client.js";
+import { memories } from "../db/schema.js";
+import { normalizeMemoryContent } from "./memory-distiller.js";
 
 export interface MemoryMarkdownEntry {
   content: string;
@@ -41,7 +46,7 @@ function formatEntry(entry: MemoryDto | MemoryMarkdownEntry): string {
  * explicit metadata markers so a round-trip import preserves category, pinned
  * state, source Thread and timestamps.
  */
-export function exportMemoryMarkdown(
+export function exportMemoriesMarkdown(
   memories: readonly (MemoryDto | MemoryMarkdownEntry)[],
 ): string {
   const header = "# Muse Memory\n\n";
@@ -68,10 +73,11 @@ function parseTimestamp(raw: string | undefined, fallback: number): number {
 }
 
 /**
- * Parses Markdown produced by `exportMemoryMarkdown`. Unknown categories fall
- * back to `fact`; entries without content are ignored.
+ * Parses Markdown produced by `exportMemoriesMarkdown` back into entries ready
+ * to persist. Unknown categories fall back to `fact`; entries without content
+ * are ignored.
  */
-export function parseMemoryMarkdown(
+export function importMemoriesMarkdown(
   markdown: string,
   now: number,
 ): MemoryMarkdownEntry[] {
@@ -108,4 +114,60 @@ export function parseMemoryMarkdown(
     });
   }
   return entries;
+}
+
+export function importMemoriesMarkdownIntoDatabase(
+  db: MuseDatabase,
+  markdown: string,
+  now: number,
+  options: { replace?: boolean } = {},
+): MemoryImportResponse {
+  const entries = importMemoriesMarkdown(markdown, now);
+  if (options.replace) {
+    db.delete(memories).run();
+  }
+  const existing = db
+    .select()
+    .from(memories)
+    .orderBy(asc(memories.id))
+    .all()
+    .map((row) => ({
+      id: row.id,
+      content: row.content,
+      category: isCategory(row.category) ? row.category : ("fact" as const),
+    }));
+  const known = new Set(
+    existing.map((entry) => normalizeMemoryContent(entry.content)),
+  );
+  let imported = 0;
+  let skipped = 0;
+  for (const entry of entries) {
+    const normalized = normalizeMemoryContent(entry.content);
+    if (!normalized || known.has(normalized)) {
+      skipped += 1;
+      continue;
+    }
+    const createdAt = Date.parse(entry.createdAt);
+    const updatedAt = Date.parse(entry.updatedAt);
+    db.insert(memories)
+      .values({
+        content: entry.content,
+        category: entry.category,
+        pinned: entry.pinned,
+        sourceThreadId: entry.sourceThreadId,
+        sourceRunId: entry.sourceRunId,
+        embedding: null,
+        embeddingModel: null,
+        createdAt: Number.isNaN(createdAt) ? now : createdAt,
+        updatedAt: Number.isNaN(updatedAt) ? now : updatedAt,
+      })
+      .run();
+    known.add(normalized);
+    imported += 1;
+  }
+  return {
+    imported,
+    skipped,
+    total: db.select().from(memories).all().length,
+  };
 }
