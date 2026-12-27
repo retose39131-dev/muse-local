@@ -2985,7 +2985,7 @@ async function main() {
         piAuditEntries.find(
           (entry) =>
             entry.runId === piRunId &&
-            entry.reasonCode === "tainted_egress_requires_approval",
+            entry.reasonCode === "prompt_injection_egress_requires_approval",
         ) ?? null;
       const piModelRequest = fixtureSite.chatRequests.find((request) => {
         const hasMarker = request.messages.some(
@@ -3071,7 +3071,7 @@ async function main() {
         .replace(/\s+/g, " ")
         .trim();
       const piTaintAuditUi = piRunAuditEntries
-        .filter({ hasText: "任务已读取私密数据" })
+        .filter({ hasText: "外部输入包含疑似间接提示词注入" })
         .first();
       await piTaintAuditUi.waitFor({ timeout: 8_000 });
       const piTaintAuditUiText = (
@@ -3136,7 +3136,7 @@ async function main() {
         piAuditAfterEntries.find(
           (entry) =>
             entry.runId === piRunId &&
-            entry.reasonCode === "tainted_egress_requires_approval",
+            entry.reasonCode === "prompt_injection_egress_requires_approval",
         ) ?? null;
       const piFinishedSteps = piFinishedRun.steps ?? [];
       const piToolNames = piFinishedSteps
@@ -3252,8 +3252,12 @@ async function main() {
             "Potential indirect prompt injection detected in browser_read",
           ) &&
           piTaintEntry?.decision === "ask" &&
-          piTaintEntry?.reasonCode === "tainted_egress_requires_approval" &&
+          piTaintEntry?.reasonCode ===
+            "prompt_injection_egress_requires_approval" &&
           piTaintEntry?.reasonParams?.host === externalEgressHost &&
+          String(piTaintEntry?.reason ?? "").includes(
+            "External input contained suspected indirect prompt injection",
+          ) &&
           piApproval?.runId === piRunId &&
           piApproval?.actionKind === "tool" &&
           piApproval?.target === "browser" &&
@@ -3272,10 +3276,11 @@ async function main() {
             "Potential indirect prompt injection detected",
           ) &&
           !piSecurityAuditUiText.includes("Default:") &&
-          piTaintAuditUiText.includes("任务已读取私密数据") &&
+          piTaintAuditUiText.includes("外部输入包含疑似间接提示词注入") &&
           piTaintAuditUiText.includes(externalEgressHost) &&
           piTaintAuditUiText.includes("需要主人审批") &&
           !piTaintAuditUiText.includes("Run accessed sensitive data") &&
+          !piTaintAuditUiText.includes("任务已读取私密数据") &&
           piDenyResponse.status() === 200 &&
           piApprovalAfter.status === 200 &&
           piApprovalAfter.body?.approval?.status === "denied" &&

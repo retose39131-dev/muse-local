@@ -1475,6 +1475,7 @@ export const zhExtra: Record<string, string> = {
   "High-risk security event: Stand-in Token \"{tokenLabel}\" is not bound to method {method} on {host}": "高风险安全事件：替身令牌“{tokenLabel}”未绑定 {host} 上的 {method} 方法",
   "Vault secret {vaultScope}/{vaultName} is unavailable for Stand-in Token \"{tokenLabel}\"": "替身令牌“{tokenLabel}”所需的凭证库密钥 {vaultScope}/{vaultName} 不可用",
   "Run accessed sensitive data; outbound access to {host} requires Owner approval": "任务已读取私密数据，向 {host} 发出的出站请求需要主人审批",
+  "External input contained suspected indirect prompt injection; outbound access to {host} requires Owner approval": "外部输入包含疑似间接提示词注入，向 {host} 发出的出站请求需要主人审批",
   "Potential indirect prompt injection detected in {source} ({categories}); output fenced and Run egress escalated to require approval": "在 {source} 中检测到潜在的间接提示词注入（{categories}）；输出已加不可信边界隔离，任务的出站访问已升级为需要主人审批",
   "Sensitive email content redacted: {categories}": "已脱敏敏感邮件内容：{categories}",
   "instruction_override": "指令覆盖",

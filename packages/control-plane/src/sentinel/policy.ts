@@ -18,6 +18,7 @@ import {
 import {
   defaultDecision,
   taintedEgressHostFor,
+  taintedEgressReasonCode,
   type EvaluatePolicyOptions,
   type PolicyDecision,
 } from "./policy-defaults.js";
@@ -156,16 +157,14 @@ export function evaluatePolicy(
       : null;
   if (taintedEgressHost) {
     const reasonParams: SentinelReasonParams = { host: taintedEgressHost };
+    const reasonCode = taintedEgressReasonCode(options.runTaintSources);
     return {
       effect: "ask",
       source: "default",
       policyId: null,
       policyName: null,
-      reason: formatSentinelReason(
-        "tainted_egress_requires_approval",
-        reasonParams,
-      ),
-      reasonCode: "tainted_egress_requires_approval",
+      reason: formatSentinelReason(reasonCode, reasonParams),
+      reasonCode,
       reasonParams,
     };
   }

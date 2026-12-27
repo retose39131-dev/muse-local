@@ -111,7 +111,7 @@ describe("Ticket 27 secure credential storage in a real browser", () => {
       policyRevoked: false,
       humanTitle: "使用安全凭证填写登录表单",
       humanDescription:
-        "Phoenix 想要使用安全存储中的网站凭证自动填写账号与密码。",
+        "Muse 想要使用安全存储中的网站凭证自动填写账号与密码。",
       iconKind: "tool",
       createdAt: "2026-07-01T09:00:00.000Z",
       expiresAt: "2026-07-02T09:00:00.000Z",

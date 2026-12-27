@@ -32,6 +32,7 @@ export interface EvaluatePolicyOptions {
   networkPreset?: "partial" | "always";
   browserPermission?: (key: BrowserPermissionKey) => PolicyEffect | null;
   runTainted?: boolean;
+  runTaintSources?: readonly string[];
 }
 
 function normalizedHeaderRecord(
@@ -379,6 +380,24 @@ function isTrustedLoopbackHost(host: string): boolean {
     normalized === "0:0:0:0:0:0:0:1" ||
     isLoopbackIpv4Literal(normalized)
   );
+}
+
+const SENSITIVE_RUN_TAINT_SOURCES = [
+  "protected_system_file",
+  "private_memory",
+  "email_content",
+] as const;
+
+export function taintedEgressReasonCode(
+  runTaintSources: readonly string[] | undefined,
+): SentinelReasonCode {
+  const sources = runTaintSources ?? [];
+  const injectionOnly =
+    sources.includes("prompt_injection_detected") &&
+    !SENSITIVE_RUN_TAINT_SOURCES.some((source) => sources.includes(source));
+  return injectionOnly
+    ? "prompt_injection_egress_requires_approval"
+    : "tainted_egress_requires_approval";
 }
 
 export function taintedEgressHostFor(action: NormalizedAction): string | null {
