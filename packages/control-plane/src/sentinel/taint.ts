@@ -11,6 +11,7 @@ export const RUN_TAINT_SOURCES = [
   "protected_system_file",
   "private_memory",
   "email_content",
+  "prompt_injection_detected",
 ] as const;
 export type RunTaintSource = (typeof RUN_TAINT_SOURCES)[number];
 
@@ -28,7 +29,7 @@ function systemFileNameFromAction(action: SentinelAction): string | null {
 /**
  * Classifies whether a completed tool read touched data that must taint its
  * Run's egress decisions: protected System Files, private Memory or mailbox
- * content.
+ * content. Prompt-injection taint is marked by the tool execution scanner.
  */
 export function classifyTaintSource(
   action: SentinelAction,
