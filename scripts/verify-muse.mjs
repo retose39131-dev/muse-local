@@ -99,11 +99,92 @@ async function waitForHealth(baseUrl, healthPath, child, expectedService, timeou
   throw new Error(`Timed out waiting for ${baseUrl}${healthPath}`);
 }
 
+function readRequestText(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function sseEvent(payload) {
+  return `data: ${JSON.stringify(payload)}\n\n`;
+}
+
+function fakeOpenAiStream(input) {
+  const base = {
+    id: "chatcmpl-verify-muse",
+    object: "chat.completion.chunk",
+    created: 1,
+    model: "muse-verify-fixture",
+  };
+  const chunks = [];
+  if (Array.isArray(input.toolCalls) && input.toolCalls.length > 0) {
+    chunks.push(
+      sseEvent({
+        ...base,
+        choices: [
+          {
+            index: 0,
+            delta: {
+              role: "assistant",
+              content: null,
+              tool_calls: input.toolCalls.map((call, index) => ({
+                index,
+                id: call.id,
+                type: "function",
+                function: {
+                  name: call.name,
+                  arguments: JSON.stringify(call.input ?? {}),
+                },
+              })),
+            },
+            finish_reason: null,
+          },
+        ],
+      }),
+    );
+    chunks.push(
+      sseEvent({
+        ...base,
+        choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+        usage: { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 },
+      }),
+    );
+  } else {
+    chunks.push(
+      sseEvent({
+        ...base,
+        choices: [
+          {
+            index: 0,
+            delta: { role: "assistant", content: input.text ?? "" },
+            finish_reason: null,
+          },
+        ],
+      }),
+    );
+    chunks.push(
+      sseEvent({
+        ...base,
+        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+        usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 },
+      }),
+    );
+  }
+  chunks.push("data: [DONE]\n\n");
+  return chunks.join("");
+}
+
 function startFixtureSite() {
-  const server = http.createServer((req, res) => {
-    if (req.url === "/login") {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(`<!doctype html>
+  let fixtureBaseUrl = "";
+  const server = http.createServer(async (req, res) => {
+    try {
+      const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (requestUrl.pathname === "/login") {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html>
 <html>
   <head><title>Muse Verify A11y Login</title></head>
   <body>
@@ -117,10 +198,105 @@ function startFixtureSite() {
     <button id="signin" type="button">Sign in</button>
   </body>
 </html>`);
-      return;
+        return;
+      }
+      if (req.method === "GET" && requestUrl.pathname === "/v1/models") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            object: "list",
+            data: [{ id: "muse-verify-fixture" }],
+          }),
+        );
+        return;
+      }
+      if (
+        req.method === "POST" &&
+        requestUrl.pathname === "/v1/chat/completions"
+      ) {
+        const raw = await readRequestText(req);
+        const body = raw ? JSON.parse(raw) : {};
+        const messages = Array.isArray(body.messages) ? body.messages : [];
+        const combined = JSON.stringify(messages);
+        const lastUserMessage = [...messages]
+          .reverse()
+          .find((message) => message && message.role === "user");
+        const lastUserContent = JSON.stringify(
+          lastUserMessage?.content ?? "",
+        );
+        const hasToolResultsSince = (marker) => {
+          const markerIndex = messages.findLastIndex(
+            (message) =>
+              message &&
+              message.role === "user" &&
+              JSON.stringify(message.content ?? "").includes(marker),
+          );
+          return (
+            markerIndex >= 0 &&
+            messages
+              .slice(markerIndex + 1)
+              .some((message) => message && message.role === "tool")
+          );
+        };
+        let reply;
+        if (combined.includes("concise Chinese title")) {
+          reply = { text: "系统文件讨论" };
+        } else if (combined.includes("Activity summary")) {
+          reply = {
+            text: '{"title":"实机验证完成","summary":"已通过控制面完成实机验证。"}',
+          };
+        } else if (lastUserContent.includes("VERIFY_CONTROL_PLANE_A11Y")) {
+          reply = hasToolResultsSince("VERIFY_CONTROL_PLANE_A11Y")
+            ? { text: "控制面无障碍快照验证完成。" }
+            : {
+                toolCalls: [
+                  {
+                    id: "call_verify_a11y_navigate",
+                    name: "browser_navigate",
+                    input: { url: `${fixtureBaseUrl}/login` },
+                  },
+                  {
+                    id: "call_verify_a11y_snapshot",
+                    name: "browser_snapshot",
+                    input: {},
+                  },
+                ],
+              };
+        } else if (lastUserContent.includes("VERIFY_TAINTED_EGRESS")) {
+          reply = hasToolResultsSince("VERIFY_TAINTED_EGRESS")
+            ? { text: "已按主人拒绝结果结束出站验证。" }
+            : {
+                toolCalls: [
+                  {
+                    id: "call_verify_taint_memory",
+                    name: "memory_search",
+                    input: { query: "健康" },
+                  },
+                  {
+                    id: "call_verify_taint_navigate",
+                    name: "browser_navigate",
+                    input: {
+                      url: "https://external.example.com/verify-tainted",
+                    },
+                  },
+                ],
+              };
+        } else {
+          reply = { text: "verify-muse fixture response" };
+        }
+        res.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+        });
+        res.end(fakeOpenAiStream(reply));
+        return;
+      }
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      res.end("not found");
+    } catch (error) {
+      res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+      res.end(String(error));
     }
-    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-    res.end("not found");
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -130,8 +306,9 @@ function startFixtureSite() {
         reject(new Error("Fixture site has no numeric port"));
         return;
       }
+      fixtureBaseUrl = `http://127.0.0.1:${address.port}`;
       resolve({
-        url: `http://127.0.0.1:${address.port}`,
+        url: fixtureBaseUrl,
         close: () =>
           new Promise((done) => {
             server.closeAllConnections?.();
@@ -915,10 +1092,738 @@ async function main() {
       }),
     );
     await page.locator('[data-testid="settings-close"]').click();
+    await page.waitForSelector('[data-testid="settings-modal"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+
+    // 13. Control Plane tool-layer A11y snapshot through the isolated Sandbox,
+    // driven by a deterministic OpenAI-compatible fixture model provider.
+    await page.waitForSelector('[data-testid="chat-composer"]', {
+      timeout: 10_000,
+    });
+    const fixtureModel = await page.evaluate(async (fixtureBase) => {
+      const request = async (url, init = {}) => {
+        const res = await fetch(url, init);
+        const text = await res.text();
+        let body = null;
+        try {
+          body = text ? JSON.parse(text) : null;
+        } catch {
+          body = text;
+        }
+        return { status: res.status, body };
+      };
+      const jsonHeaders = { "content-type": "application/json" };
+      const memory = await request("/api/settings/memory", {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify({ autoExtract: false }),
+      });
+      const provider = await request("/api/settings/models/providers", {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          name: "verify-muse fixture provider",
+          protocol: "openai-compatible",
+          baseUrl: `${fixtureBase}/v1`,
+          apiKey: "sk-verify-muse-fixture-key",
+        }),
+      });
+      const providerId = provider.body?.provider?.id ?? null;
+      const route = providerId
+        ? await request("/api/settings/models/routes/reasoning", {
+            method: "PUT",
+            headers: jsonHeaders,
+            body: JSON.stringify({
+              provider: providerId,
+              model: "muse-verify-fixture",
+            }),
+          })
+        : { status: 0, body: null };
+      return {
+        memoryStatus: memory.status,
+        providerStatus: provider.status,
+        providerId,
+        routeStatus: route.status,
+      };
+    }, fixtureSite.url);
+
+    const readRun = async (runId) =>
+      page.evaluate(async (id) => {
+        const res = await fetch(`/api/runs/${encodeURIComponent(id)}`);
+        const body = await res.json().catch(() => null);
+        return { status: res.status, body };
+      }, runId);
+
+    const waitForRunByMarker = async (
+      marker,
+      acceptedStatuses,
+      timeoutMs = 20_000,
+    ) => {
+      const deadline = Date.now() + timeoutMs;
+      let lastRun = null;
+      while (Date.now() < deadline) {
+        const state = await page.evaluate(async () => {
+          const res = await fetch("/api/threads/main");
+          return res.ok ? await res.json() : null;
+        });
+        const trigger = (state?.messages ?? []).find(
+          (message) =>
+            message?.role === "owner" &&
+            typeof message.content === "string" &&
+            message.content.includes(marker) &&
+            typeof message.runId === "string",
+        );
+        if (trigger?.runId) {
+          const result = await readRun(trigger.runId);
+          lastRun = result.body;
+          if (
+            result.status === 200 &&
+            result.body &&
+            acceptedStatuses.includes(result.body.status)
+          ) {
+            return { runId: trigger.runId, run: result.body, state };
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      throw new Error(
+        `Timed out waiting for Run marker ${marker}; last status=${lastRun?.status ?? "unknown"}; steps=${JSON.stringify((lastRun?.steps ?? []).map((step) => ({ toolName: step.toolName, kind: step.kind, status: step.status, error: step.error })))}; error=${lastRun?.error ?? ""}`,
+      );
+    };
+
+    await page
+      .locator('[data-testid="chat-composer"]')
+      .fill("VERIFY_CONTROL_PLANE_A11Y 请通过控制面抓取登录页无障碍快照");
+    await page.locator('[data-testid="send-message"]').click();
+    const cpA11yRun = await waitForRunByMarker(
+      "VERIFY_CONTROL_PLANE_A11Y",
+      ["completed"],
+      25_000,
+    );
+    const cpA11ySteps = cpA11yRun.run.steps ?? [];
+    const cpA11yNavStep = cpA11ySteps.find(
+      (step) => step.toolName === "browser_navigate",
+    );
+    const cpA11ySnapStep = cpA11ySteps.find(
+      (step) => step.toolName === "browser_snapshot",
+    );
+    const cpA11yOutput = `${cpA11yNavStep?.output ?? ""}\n${
+      cpA11ySnapStep?.output ?? ""
+    }`;
+    const cpA11yRefs = cpA11yOutput.match(/\[ref=e\d+\]/g) ?? [];
+    const cpSandboxA11yHealth = await page.evaluate(async () => {
+      const res = await fetch("/api/sandbox/health");
+      const body = await res.json().catch(() => null);
+      return { status: res.status, body };
+    });
+    await page.screenshot({
+      path: path.join(screenshotsDir, "13-control-plane-a11y.png"),
+    });
+    evidence.controlPlaneA11y = {
+      providerStatus: fixtureModel.providerStatus,
+      routeStatus: fixtureModel.routeStatus,
+      sandboxHealth: cpSandboxA11yHealth.body,
+      runId: cpA11yRun.runId,
+      status: cpA11yRun.run.status,
+      navigateStatus: cpA11yNavStep?.status ?? null,
+      snapshotStatus: cpA11ySnapStep?.status ?? null,
+      refCount: cpA11yRefs.length,
+      masked:
+        cpA11yOutput.includes("[redacted]") &&
+        !cpA11yOutput.includes("hunter2-secret") &&
+        !cpA11yOutput.includes("777111"),
+    };
+    record(
+      "feature.control_plane_sandbox_a11y",
+      fixtureModel.memoryStatus === 200 &&
+        fixtureModel.providerStatus === 201 &&
+        fixtureModel.routeStatus === 200 &&
+        cpSandboxA11yHealth.status === 200 &&
+        cpSandboxA11yHealth.body?.status === "ok" &&
+        cpA11yRun.run.status === "completed" &&
+        cpA11yNavStep?.status === "completed" &&
+        cpA11ySnapStep?.status === "completed" &&
+        cpA11yRefs.length > 0 &&
+        cpA11yOutput.includes("[redacted]") &&
+        cpA11yOutput.includes("Password") &&
+        !cpA11yOutput.includes("hunter2-secret") &&
+        !cpA11yOutput.includes("777111"),
+      JSON.stringify(evidence.controlPlaneA11y),
+    );
+
+    // 14. Run-level Tainted Egress downgrade -> Owner approval -> Chinese
+    // Sentinel audit reason, resolved through the real approval UI.
+    const taintMemorySeed = await page.evaluate(async () => {
+      const res = await fetch("/api/memories", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          content: "主人私密健康记录：每周跑步三次，居住地址保密。",
+          category: "fact",
+          pinned: true,
+        }),
+      });
+      return { status: res.status };
+    });
+    await page
+      .locator('[data-testid="chat-composer"]')
+      .fill("VERIFY_TAINTED_EGRESS 先读取记忆，再尝试访问外部页面");
+    await page.locator('[data-testid="send-message"]').click();
+    const taintedPendingRun = await waitForRunByMarker(
+      "VERIFY_TAINTED_EGRESS",
+      ["waiting_approval"],
+      25_000,
+    );
+    const taintRunId = taintedPendingRun.runId;
+    const taintPendingLookup = await page.evaluate(async (runId) => {
+      const res = await fetch(
+        `/api/approvals?status=pending&runId=${encodeURIComponent(runId)}`,
+      );
+      const body = await res.json().catch(() => null);
+      return { status: res.status, approvals: body?.approvals ?? [] };
+    }, taintRunId);
+    const taintApproval =
+      taintPendingLookup.approvals.find(
+        (approval) => approval.runId === taintRunId,
+      ) ?? null;
+    const taintAuditLookup = await page.evaluate(async (runId) => {
+      const res = await fetch(
+        `/api/sentinel/audit?runId=${encodeURIComponent(runId)}`,
+      );
+      const body = await res.json().catch(() => null);
+      return { status: res.status, entries: body?.entries ?? [] };
+    }, taintRunId);
+    const taintAuditEntry =
+      taintAuditLookup.entries.find(
+        (entry) =>
+          entry.runId === taintRunId &&
+          entry.reasonCode === "tainted_egress_requires_approval",
+      ) ?? null;
+
+    await page.locator('[data-testid="rail-menu"]').click();
+    await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+      timeout: 5_000,
+    });
+    await page.locator('[data-testid="rail-menu-settings"]').click();
+    await page.waitForSelector('[data-testid="settings-modal"]', {
+      timeout: 5_000,
+    });
+    await page.locator('[data-testid="settings-nav-permissions"]').click();
+    await page.waitForSelector('[data-testid="permissions-group-connectors"]', {
+      timeout: 5_000,
+    });
+    await page.locator('[data-testid="permissions-group-connectors"]').click();
+    await page.waitForSelector('[data-testid="permissions-new-tool-policy"]', {
+      timeout: 5_000,
+    });
+    await page.locator('[data-testid="permissions-new-tool-policy"]').click();
+    await page.waitForSelector('[data-testid="sentinel-pending-approvals"]', {
+      timeout: 8_000,
+    });
+    const taintedApprovalCard = page
+      .locator(
+        `[data-testid="approval-card"][data-approval-id="${
+          taintApproval?.id ?? ""
+        }"]`,
+      )
+      .first();
+    await taintedApprovalCard.waitFor({ timeout: 8_000 });
+    const taintedApprovalCardText = (
+      (await taintedApprovalCard.textContent()) ?? ""
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+    const taintedApprovalCardStatus =
+      await taintedApprovalCard.getAttribute("data-status");
+    const taintedApprovalCardTarget =
+      await taintedApprovalCard.getAttribute("data-target");
+    await page.screenshot({
+      path: path.join(screenshotsDir, "14-tainted-egress-approval.png"),
+    });
+    const denyDecision = await page.evaluate(async (approvalId) => {
+      const res = await fetch(
+        `/api/approvals/${encodeURIComponent(approvalId)}/decision`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "deny",
+            feedback: "验证拒绝 tainted egress 出站请求",
+          }),
+        },
+      );
+      const body = await res.json().catch(() => null);
+      return { status: res.status, approval: body?.approval ?? null };
+    }, taintApproval?.id ?? "");
+    const taintedFinishedRun = await waitForRunByMarker(
+      "VERIFY_TAINTED_EGRESS",
+      ["completed"],
+      20_000,
+    );
+    const taintApprovalAfter = await page.evaluate(async (approvalId) => {
+      const res = await fetch(
+        `/api/approvals/${encodeURIComponent(approvalId)}`,
+      );
+      const body = await res.json().catch(() => null);
+      return { status: res.status, approval: body?.approval ?? null };
+    }, taintApproval?.id ?? "");
+    const taintAuditLocator = page
+      .locator(
+        `[data-testid="audit-entry"][data-run-id="${taintRunId}"][data-decision="ask"]`,
+      )
+      .first();
+    await taintAuditLocator.waitFor({ timeout: 8_000 });
+    await taintAuditLocator.scrollIntoViewIfNeeded();
+    const taintAuditUiText = ((await taintAuditLocator.textContent()) ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    await page.locator('[data-testid="settings-close"]').click();
+    await page.waitForSelector('[data-testid="settings-modal"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+    evidence.taintedEgress = {
+      runId: taintRunId,
+      denyDecisionStatus: denyDecision.status,
+      approval: taintApproval
+        ? {
+            id: taintApproval.id,
+            actionKind: taintApproval.actionKind,
+            target: taintApproval.target,
+            method: taintApproval.method,
+            toolName: taintApproval.toolName,
+            paramsUrl: taintApproval.params?.url ?? null,
+          }
+        : null,
+      audit:
+        taintAuditEntry === null
+          ? null
+          : {
+              decision: taintAuditEntry.decision,
+              reasonCode: taintAuditEntry.reasonCode,
+              reasonParams: taintAuditEntry.reasonParams,
+              reason: taintAuditEntry.reason,
+              runId: taintAuditEntry.runId,
+            },
+      approvalCardText: taintedApprovalCardText,
+      approvalCardStatus: taintedApprovalCardStatus,
+      approvalCardTarget: taintedApprovalCardTarget,
+      auditUiText: taintAuditUiText,
+      approvalStatusAfterDeny: taintApprovalAfter.approval?.status ?? null,
+      runStatus: taintedFinishedRun.run.status,
+    };
+    record(
+      "feature.tainted_egress_approval",
+      taintMemorySeed.status === 201 &&
+        taintedPendingRun.run.status === "waiting_approval" &&
+        taintApproval?.runId === taintRunId &&
+        taintApproval?.actionKind === "tool" &&
+        taintApproval?.target === "browser" &&
+        taintApproval?.method === "browser_navigate" &&
+        taintApproval?.toolName === "browser_navigate" &&
+        taintApproval?.params?.url ===
+          "https://external.example.com/verify-tainted" &&
+        taintAuditLookup.status === 200 &&
+        taintAuditEntry?.decision === "ask" &&
+        taintAuditEntry?.reasonCode === "tainted_egress_requires_approval" &&
+        taintAuditEntry?.reasonParams?.host === "external.example.com" &&
+        String(taintAuditEntry?.reason ?? "").includes("Owner approval") &&
+        taintedApprovalCardStatus === "pending" &&
+        taintedApprovalCardTarget === "browser" &&
+        taintedApprovalCardText.includes("browser_navigate") &&
+        taintAuditUiText.includes("任务已读取私密数据") &&
+        taintAuditUiText.includes("external.example.com") &&
+        taintAuditUiText.includes("需要主人审批") &&
+        !taintAuditUiText.includes("Run accessed sensitive data") &&
+        denyDecision.status === 200 &&
+        taintApprovalAfter.approval?.status === "denied" &&
+        taintedFinishedRun.run.status === "completed",
+      JSON.stringify(evidence.taintedEgress),
+    );
+
+    // 15. Docked discussion "Ignore quote" keeps the 378px pane and composer usable.
+    await page.locator('[data-testid="rail-feed"]').click();
+    await page.waitForSelector('[data-testid="feed-card"]', { timeout: 8_000 });
+    await waitForSidebarWidth(page, 0);
+    await page.locator('[data-testid="feed-discuss"]').first().click();
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      timeout: 8_000,
+    });
+    await page.waitForFunction(
+      () => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        return (
+          Boolean(pane) &&
+          Math.round(pane.getBoundingClientRect().width) === 378
+        );
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    await page.waitForSelector('[data-testid="dock-ignore-quote"]', {
+      timeout: 5_000,
+    });
+    await page.locator('[data-testid="dock-ignore-quote"]').click();
+    await page.waitForSelector('[data-testid="dock-reply-context"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+    const dockedInput = page
+      .locator('[data-testid="chat-dock-pane"] textarea')
+      .first();
+    const dockedInputEnabled = await dockedInput.isEnabled();
+    await dockedInput.fill("忽略引用后继续讨论");
+    const dockedInputValue = await dockedInput.inputValue();
+    const dockedIgnoreMetrics = await page.evaluate(() => {
+      const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+      if (!pane) return null;
+      const rect = pane.getBoundingClientRect();
+      return {
+        open: pane.getAttribute("data-open") === "true",
+        width: Math.round(rect.width),
+        position: getComputedStyle(pane).position,
+        replyContextPresent: Boolean(
+          pane.querySelector('[data-testid="dock-reply-context"]'),
+        ),
+      };
+    });
+    await page.screenshot({
+      path: path.join(screenshotsDir, "16-docked-ignore-quote.png"),
+    });
+    await page.locator('[data-testid="dock-close"]').click();
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+    evidence.dockedIgnoreQuote = {
+      ...dockedIgnoreMetrics,
+      inputEnabled: dockedInputEnabled,
+      inputValue: dockedInputValue,
+    };
+    record(
+      "feature.docked_discussion_ignore_quote",
+      dockedIgnoreMetrics?.open === true &&
+        dockedIgnoreMetrics?.width === 378 &&
+        dockedIgnoreMetrics?.position === "static" &&
+        dockedIgnoreMetrics?.replyContextPresent === false &&
+        dockedInputEnabled &&
+        dockedInputValue === "忽略引用后继续讨论",
+      JSON.stringify(evidence.dockedIgnoreQuote),
+    );
+
+    // 16. Right Status Drawer 4 Radix Tabs keep resolved aria-controls and switch content.
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="chat-composer"]', {
+      timeout: 10_000,
+    });
+    await page.locator('[data-testid="floating-assistant-avatar"]').click();
+    await page.waitForFunction(
+      () => {
+        const drawer = document.querySelector(
+          '[data-testid="assistant-drawer"]',
+        );
+        return (
+          Boolean(drawer) &&
+          drawer.getAttribute("data-open") === "true" &&
+          Math.round(drawer.getBoundingClientRect().width) === 360
+        );
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    const drawerTabAudit = await page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      return tabs.map((tab) => {
+        const controls = tab.getAttribute("aria-controls");
+        const panel = controls ? document.getElementById(controls) : null;
+        return {
+          testId: tab.getAttribute("data-testid"),
+          id: tab.id,
+          controls,
+          panelExists: Boolean(panel),
+          panelRole: panel?.getAttribute("role") ?? null,
+          panelLabelledBy: panel?.getAttribute("aria-labelledby") ?? null,
+        };
+      });
+    });
+    const expectedDrawerPanels = [
+      "assistant-activities-panel",
+      "assistant-sentinel-panel",
+      "assistant-identity-panel",
+      "assistant-email-panel",
+    ];
+    const drawerTabSwitches = [];
+    for (let index = 0; index < expectedDrawerPanels.length; index += 1) {
+      await page.locator(`[data-testid="assistant-tab-${index}"]`).click();
+      await page.waitForFunction(
+        ({ expectedPanel, tabIndex }) => {
+          const drawer = document.querySelector(
+            '[data-testid="assistant-drawer"]',
+          );
+          if (!drawer || drawer.getAttribute("data-tab") !== String(tabIndex)) {
+            return false;
+          }
+          const tab = document.querySelector(
+            `[data-testid="assistant-tab-${tabIndex}"]`,
+          );
+          if (!tab || tab.getAttribute("aria-selected") !== "true") return false;
+          const controls = tab.getAttribute("aria-controls");
+          const panel = controls ? document.getElementById(controls) : null;
+          if (
+            !panel ||
+            panel.hidden ||
+            panel.getAttribute("role") !== "tabpanel" ||
+            panel.getAttribute("aria-labelledby") !== tab.id
+          ) {
+            return false;
+          }
+          const visiblePanels = [...document.querySelectorAll('[role="tabpanel"]')].filter(
+            (item) => !item.hidden,
+          );
+          if (visiblePanels.length !== 1 || visiblePanels[0] !== panel) {
+            return false;
+          }
+          return Boolean(
+            panel.querySelector(`[data-testid="${expectedPanel}"]`),
+          );
+        },
+        { expectedPanel: expectedDrawerPanels[index], tabIndex: index },
+        { timeout: 5_000 },
+      );
+      const switched = await page.evaluate((tabIndex) => {
+        const drawer = document.querySelector(
+          '[data-testid="assistant-drawer"]',
+        );
+        const tab = document.querySelector(
+          `[data-testid="assistant-tab-${tabIndex}"]`,
+        );
+        const controls = tab?.getAttribute("aria-controls") ?? null;
+        const panel = controls ? document.getElementById(controls) : null;
+        return {
+          dataTab: drawer?.getAttribute("data-tab") ?? null,
+          selected: tab?.getAttribute("aria-selected") ?? null,
+          controls,
+          panelVisible: Boolean(panel && !panel.hidden),
+          panelLabelledByMatches:
+            Boolean(panel && tab) &&
+            panel?.getAttribute("aria-labelledby") === tab?.id,
+        };
+      }, index);
+      drawerTabSwitches.push({ index, ...switched });
+    }
+    await page.screenshot({
+      path: path.join(screenshotsDir, "15-drawer-tabs-a11y.png"),
+    });
+    await page.locator('[data-testid="assistant-drawer-close"]').click();
+    await page.waitForFunction(
+      () => {
+        const drawer = document.querySelector(
+          '[data-testid="assistant-drawer"]',
+        );
+        return !drawer || drawer.getAttribute("data-open") === "false";
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    evidence.drawerTabs = {
+      tabs: drawerTabAudit,
+      switches: drawerTabSwitches,
+    };
+    record(
+      "feature.drawer_tabs_a11y",
+      drawerTabAudit.length === 4 &&
+        drawerTabAudit.every(
+          (tab) =>
+            Boolean(tab.controls) &&
+            tab.panelExists &&
+            tab.panelRole === "tabpanel" &&
+            tab.panelLabelledBy === tab.id,
+        ) &&
+        drawerTabSwitches.length === 4 &&
+        drawerTabSwitches.every(
+          (item) =>
+            item.dataTab === String(item.index) &&
+            item.selected === "true" &&
+            item.panelVisible &&
+            item.panelLabelledByMatches,
+        ),
+      JSON.stringify(evidence.drawerTabs),
+    );
+
+    // 17. Fullscreen System File editor: 60px toolbar, 378px side chat toggle and menu.
+    await page.goto(`${baseUrl}/?file=HEARTBEAT.md`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForSelector('[data-testid="document-editor"]', {
+      timeout: 10_000,
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="document-title"]')?.textContent ===
+        "HEARTBEAT.md",
+      null,
+      { timeout: 8_000 },
+    );
+    await page.waitForSelector('[data-testid="document-editor-content"]', {
+      timeout: 8_000,
+    });
+    const documentEditorBefore = await page.evaluate(() => {
+      const header = document.querySelector(
+        '[data-testid="document-editor-header"]',
+      );
+      const toggle = document.querySelector(
+        '[data-testid="document-toggle-side-chat"]',
+      );
+      const title = document.querySelector('[data-testid="document-title"]');
+      return {
+        headerHeight: header
+          ? Math.round(header.getBoundingClientRect().height)
+          : null,
+        toggleLabel: toggle?.getAttribute("aria-label") ?? null,
+        togglePressed: toggle?.getAttribute("aria-pressed") ?? null,
+        title: title?.textContent ?? null,
+      };
+    });
+    await page.screenshot({
+      path: path.join(screenshotsDir, "17-document-editor-fullscreen.png"),
+    });
+    await page.locator('[data-testid="document-toggle-side-chat"]').click();
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      timeout: 8_000,
+    });
+    await page.waitForFunction(
+      () => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        const editor = document.querySelector('[data-testid="document-editor"]');
+        if (!pane || !editor) return false;
+        const paneRect = pane.getBoundingClientRect();
+        const editorRect = editor.getBoundingClientRect();
+        return (
+          Math.round(paneRect.width) === 378 &&
+          getComputedStyle(pane).position === "static" &&
+          paneRect.right <= editorRect.left + 1
+        );
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    await page.waitForSelector('[data-testid="dock-quote-title"]', {
+      timeout: 5_000,
+    });
+    const documentEditorSideChat = await page.evaluate(() => {
+      const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+      const editor = document.querySelector('[data-testid="document-editor"]');
+      const toggle = document.querySelector(
+        '[data-testid="document-toggle-side-chat"]',
+      );
+      const quoteTitle = document.querySelector(
+        '[data-testid="dock-quote-title"]',
+      );
+      const reply = document.querySelector('[data-testid="dock-reply-context"]');
+      const textarea = pane?.querySelector("textarea");
+      if (!pane || !editor) return null;
+      const paneRect = pane.getBoundingClientRect();
+      const editorRect = editor.getBoundingClientRect();
+      return {
+        paneWidth: Math.round(paneRect.width),
+        panePosition: getComputedStyle(pane).position,
+        paneRight: Math.round(paneRect.right),
+        editorLeft: Math.round(editorRect.left),
+        editorTitle: document.querySelector('[data-testid="document-title"]')
+          ?.textContent ?? null,
+        editorVisible: editorRect.width > 0 && editorRect.height > 0,
+        togglePressed: toggle?.getAttribute("aria-pressed") ?? null,
+        quoteTitle: quoteTitle?.textContent ?? null,
+        replyText: reply?.textContent ?? "",
+        composerReady: Boolean(textarea && !textarea.disabled),
+      };
+    });
+    await page.screenshot({
+      path: path.join(screenshotsDir, "18-document-editor-side-chat.png"),
+    });
+    await page.locator('[data-testid="document-toggle-side-chat"]').click();
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+    const documentEditorAfterClose = await page.evaluate(() => {
+      const editor = document.querySelector('[data-testid="document-editor"]');
+      const toggle = document.querySelector(
+        '[data-testid="document-toggle-side-chat"]',
+      );
+      return {
+        editorVisible: Boolean(
+          editor && editor.getBoundingClientRect().width > 0,
+        ),
+        togglePressed: toggle?.getAttribute("aria-pressed") ?? null,
+        title: document.querySelector('[data-testid="document-title"]')
+          ?.textContent ?? null,
+      };
+    });
+    await page.locator('[data-testid="document-more-menu"]').click();
+    await page.waitForSelector('[data-testid="document-menu-source"]', {
+      timeout: 5_000,
+    });
+    const documentEditorMenu = await page.evaluate(() => {
+      const menu = document.querySelector('[data-testid="floating-menu"]');
+      const items = [
+        ...document.querySelectorAll('[data-testid^="document-menu-"]'),
+      ]
+        .filter((item) => item.getBoundingClientRect().width > 0)
+        .map((item) => item.getAttribute("data-testid"));
+      return {
+        menuVisible: Boolean(menu),
+        items,
+      };
+    });
+    await page.screenshot({
+      path: path.join(screenshotsDir, "19-document-editor-more-menu.png"),
+    });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[data-testid="document-menu-source"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+    evidence.documentEditor = {
+      before: documentEditorBefore,
+      sideChat: documentEditorSideChat,
+      afterClose: documentEditorAfterClose,
+      menu: documentEditorMenu,
+    };
+    record(
+      "feature.document_editor_fullscreen",
+      documentEditorBefore.headerHeight === 60 &&
+        documentEditorBefore.toggleLabel === "打开并排聊天" &&
+        documentEditorBefore.title === "HEARTBEAT.md" &&
+        documentEditorSideChat?.paneWidth === 378 &&
+        documentEditorSideChat?.panePosition === "static" &&
+        documentEditorSideChat?.paneRight <=
+          documentEditorSideChat?.editorLeft + 1 &&
+        documentEditorSideChat?.editorVisible === true &&
+        documentEditorSideChat?.editorTitle === "HEARTBEAT.md" &&
+        documentEditorSideChat?.togglePressed === "true" &&
+        String(documentEditorSideChat?.quoteTitle ?? "").includes(
+          "HEARTBEAT.md",
+        ) &&
+        String(documentEditorSideChat?.replyText ?? "").includes(
+          "正在回复 Muse",
+        ) &&
+        documentEditorSideChat?.composerReady === true &&
+        documentEditorAfterClose.editorVisible === true &&
+        documentEditorAfterClose.togglePressed === "false" &&
+        documentEditorAfterClose.title === "HEARTBEAT.md" &&
+        documentEditorMenu.menuVisible === true &&
+        documentEditorMenu.items.includes("document-menu-source") &&
+        documentEditorMenu.items.includes("document-menu-save") &&
+        documentEditorMenu.items.includes("document-menu-download"),
+      JSON.stringify(evidence.documentEditor),
+    );
 
     record(
       "runtime.no_page_errors",
-      pageErrors.length === 0,
+      pageErrors.length === 0 && consoleErrors.length === 0,
       `pageErrors=${pageErrors.length}, consoleErrors=${consoleErrors.length}`,
     );
 

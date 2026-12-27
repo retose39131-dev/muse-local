@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { ArrowLeft, MoreHorizontal, Save, X } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Save, X } from "lucide-react";
 import { htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
@@ -50,12 +50,14 @@ interface DocumentEditorProps {
   readOnly?: boolean;
   canDelete?: boolean;
   error?: string | null;
+  sideChatOpen?: boolean;
   onChange: (markdown: string) => void;
   onSave: () => void;
   onRevert: () => void;
   onDownload: () => void;
   onDelete: () => void;
   onBack: () => void;
+  onToggleSideChat?: () => void;
 }
 
 export function DocumentEditor({
@@ -69,12 +71,14 @@ export function DocumentEditor({
   readOnly = false,
   canDelete = true,
   error,
+  sideChatOpen = false,
   onChange,
   onSave,
   onRevert,
   onDownload,
   onDelete,
   onBack,
+  onToggleSideChat,
 }: DocumentEditorProps) {
   const { t } = useI18n();
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -189,6 +193,21 @@ export function DocumentEditor({
             className={headerButton}
           >
             <ArrowLeft className="size-[21px]" strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
+            data-testid="document-toggle-side-chat"
+            aria-label={t("打开并排聊天")}
+            title={t("打开并排聊天")}
+            aria-pressed={sideChatOpen}
+            onClick={() => onToggleSideChat?.()}
+            className={headerButton}
+          >
+            {sideChatOpen ? (
+              <PanelLeftClose className="size-[21px]" strokeWidth={1.7} />
+            ) : (
+              <PanelLeftOpen className="size-[21px]" strokeWidth={1.7} />
+            )}
           </button>
           <h1
             data-testid="document-title"

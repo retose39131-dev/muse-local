@@ -7,12 +7,15 @@ Verifies Muse Local desktop (`1440×710`), dark mode, and mobile (`390×844`) su
 - `parity.tokens`: Light body `#fcfcfc`, Dark body `#111112`, zero untracked raw hex literals outside exact rawHexAllowlist caps.
 - `parity.responsive`: Mobile `390×844` has `<= 1px` horizontal overflow and bottom navigation never overlaps the chat composer.
 - `parity.docked_chat`: Feed / Ideas / Goals "讨论" opens a 378px docked chat pane (`position: static`, flex sibling) with `正在回复 Muse` reply context, structured quote title, ignore button, main content reflow, and `<= 1px` restore; report checks `parity.dock_feed`, `parity.dock_ideas`, `parity.dock_goals` and `computedStyles.surfaces.dock_*`.
+- `docked_discussion.ignore_quote` (`feature.docked_discussion_ignore_quote`): clicking `忽略引用` in the live Feed dock removes `dock-reply-context` while `chat-dock-pane` stays open at 378px and its composer textarea remains enabled/editable.
+- `document_editor.fullscreen` (`feature.document_editor_fullscreen`): opening `/?file=HEARTBEAT.md` renders the 60px `document-editor-header`, `document-toggle-side-chat` (`aria-label="打开并排聊天"`) opens a 378px static `chat-dock-pane` quoting `HEARTBEAT.md`, the editor stays mounted, toggling closes the pane, and `document-more-menu` exposes `document-menu-source` / `save` / `download`.
 - `parity.shadcn`: Overlays, menus, dialogs, tooltips, and switches use accessible Radix primitives configured via `packages/web/components.json` without manual overlay z-index.
 
 ## How to get to it (user POV)
 
 - Switch across Main Chat, Feed, Ideas, Goals, Library, DocumentEditor, Right Status Drawer, Task Detail, and Settings in both Light and Dark themes and resize to `390×844`.
-- In Feed, Ideas, or Goals click `讨论`, confirm the 378px left dock pane opens and the main content shifts right, then click `忽略引用` and confirm layout restores.
+- In Feed, Ideas, or Goals click `讨论`, confirm the 378px left dock pane opens and the main content shifts right, then click `忽略引用` and confirm the pane stays open with a usable composer; closing restores the layout.
+- In Library/System Files open `HEARTBEAT.md` (or deep link `/?file=HEARTBEAT.md`) to verify the 60px fullscreen editor header, `打开并排聊天` toggle producing a 378px side chat quote, and the more-actions menu.
 
 ## Driving it with verify-muse and browser mode
 
@@ -20,10 +23,11 @@ Preconditions: `pnpm build` succeeded.
 
 - Run `pnpm run check:guardrails` -> zero ratchet, event-contract, UI isolation, raw-hex, or shadcn violations.
 - Run `pnpm test:browser` -> all `@vitest/browser-playwright` tests pass.
-- Run `pnpm run verify:muse` -> inspect `parity.main_chat_desktop`, `parity.right_drawer_geometry`, `parity.dock_feed/ideas/goals`, `parity.mobile_no_horizontal_overflow`, and `parity.dark_mode_surface`; compare `.cache/verify-muse/<runId>/screenshots/` against `.scratch/muse-live-audit/screenshots/`.
+- Run `pnpm run verify:muse` -> inspect `parity.main_chat_desktop`, `parity.right_drawer_geometry`, `parity.dock_feed/ideas/goals`, `feature.docked_discussion_ignore_quote`, `feature.document_editor_fullscreen`, `parity.mobile_no_horizontal_overflow`, and `parity.dark_mode_surface`; compare `.cache/verify-muse/<runId>/screenshots/` against `.scratch/muse-live-audit/screenshots/` and inspect `16-docked-ignore-quote.png`, `17-document-editor-fullscreen.png`, `18-document-editor-side-chat.png`, `19-document-editor-more-menu.png`.
 
 ## Gotchas
 
 - Keep `±1px` tolerance on modal width/height and dock restore checks in Chromium to prevent sub-pixel rounding flakes (TODO F5).
 - Always run live browser visual checks on the local machine before declaring visual parity done per `AGENTS.md`.
 - The dark-mode surface check toggles `html.dark`; `verify-muse` reloads before the Sentinel audit drive so the modal screenshot stays on the light theme.
+- The docked side-chat width animation (`muse-dock-width-in`, 320ms) means live probes and browser tests must wait for `getBoundingClientRect().width === 378` instead of sampling immediately after click.

@@ -8,6 +8,9 @@ Verifies Sentinel Chinese audit reasons, sensitive write protections, email OTP 
 - `sentinel.otp_filter`: Email connector read paths redact OTP codes and password-reset / magic links (covered by `packages/control-plane/test/ticket03-sentinel-defense.test.ts`).
 - `sentinel.tainted_egress`: After a Run reads private Memory, protected System Files, or email, non-whitelisted outbound requests downgrade to `Ask` (covered by Control Plane tests).
 - `sandbox.a11y_ref`: A real Sandbox returns Accessibility Tree snapshots with stable `[ref=eN]` handles, accepts ref-based `browser.fill`, keeps password / one-time-code values as `[redacted]`, and never leaks the secret in snapshot JSON or text.
+- `control_plane.sandbox_a11y` (`feature.control_plane_sandbox_a11y`): Control Plane `/api/sandbox/health` is online and a real Run (via deterministic OpenAI-compatible fixture provider) executes `browser_navigate` + `browser_snapshot` through the Control Plane tool layer; step output has `[ref=eN]` handles and `[redacted]` password/OTP values without leaking fixtures.
+- `sentinel.tainted_egress_approval` (`feature.tainted_egress_approval`): a Run reads private Memory then requests external `browser_navigate`, enters `waiting_approval`, surfaces a pending `approval-card` and `tainted_egress_requires_approval` audit entry, renders the Chinese reasoning (`任务已读取私密数据…需要主人审批`) through the Sentinel UI, denies via `/api/approvals/:id/decision`, and completes after the denial.
+- `runtime.no_page_errors`: strictly asserts both `pageErrors.length === 0` and `consoleErrors.length === 0`; any console error fails the live probe.
 
 ## How to get to it (user POV)
 
@@ -19,7 +22,7 @@ Verifies Sentinel Chinese audit reasons, sensitive write protections, email OTP 
 
 Preconditions: workspace built via `pnpm build`.
 
-- Run live probe: `pnpm run verify:muse` -> inspect `feature.sandbox_health`, `doctor.sandbox_running`, `feature.sandbox_a11y_snapshot`, and `feature.sentinel_zh_audit` in `report.json`; inspect `evidence.sandboxA11y`, `evidence.sentinelZhAudit`, and `screenshots/12-sentinel-audit-zh.png`.
+- Run live probe: `pnpm run verify:muse` -> inspect `feature.sandbox_health`, `doctor.sandbox_running`, `feature.sandbox_a11y_snapshot`, `feature.control_plane_sandbox_a11y`, `feature.tainted_egress_approval`, `feature.sentinel_zh_audit`, and `runtime.no_page_errors` in `report.json`; inspect `evidence.sandboxA11y`, `evidence.controlPlaneA11y`, `evidence.taintedEgress`, `evidence.sentinelZhAudit`, and `screenshots/12-sentinel-audit-zh.png`, `13-control-plane-a11y.png`, `14-tainted-egress-approval.png`.
 - Run Control Plane security suite: `pnpm --filter @muse/control-plane test` -> Sentinel policy, approval, OTP filter, Tainted Egress, and browser tool tests pass.
 - Run Sandbox browser suite: `pnpm --filter @muse/sandbox test` -> A11y Tree snapshot, ref click/fill, password masking, and Takeover hard-lock tests pass.
 - Run Web browser tests: `pnpm test:browser` -> Settings permissions and audit log localization pass in real Chromium.
@@ -30,3 +33,5 @@ Preconditions: workspace built via `pnpm build`.
 - Never allow `Always allow` on `Sensitive Write` actions (`credential_fill`, `protected_system_file`, `email_send`, `payment_submit`, `destructive_delete`).
 - The `verify-muse` Sentinel check creates a disposable `deny` policy for `audit-verify.example`, sends one request through the isolated Sentinel proxy (expects HTTP `403`), and inspects the live audit entry; it never performs real network egress.
 - The `verify-muse` Sandbox check passes the discovered Chromium executable via `MUSE_CHROMIUM_BIN`; its fixture page contains fake secrets (`hunter2-secret`, `777111`) that must stay redacted.
+- `feature.control_plane_sandbox_a11y` and `feature.tainted_egress_approval` configure a disposable custom OpenAI-compatible fixture provider on the harness fixture server; the fixture returns scripted tool calls/turns over SSE and never sends real external traffic or credentials.
+- The live fixture provider is configured with `autoExtract: false`; keep Memory auto-extraction disabled during the run so background model calls cannot pollute deterministic turns.
