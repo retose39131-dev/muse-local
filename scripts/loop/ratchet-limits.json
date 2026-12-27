@@ -7,7 +7,7 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 1730,
+      "maxLines": 1131,
       "targetLines": 1730,
       "ownerTicket": "03"
     },
@@ -217,7 +217,7 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 568,
+      "maxLines": 252,
       "targetLines": 320,
       "ownerTicket": "10"
     },
@@ -232,7 +232,7 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/sidebar.tsx": {
-      "maxLines": 537,
+      "maxLines": 227,
       "targetLines": 320,
       "ownerTicket": "10"
     }

@@ -1,10 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  ACTIVE_RUN_STATUSES,
-  ACTIVITY_RUN_STATUSES,
-  isActiveRunStatus,
-  MAIN_THREAD_ID,
   type ActiveRunSummary,
   type ActivitiesResponse,
   type ApprovalDecisionRequest,
@@ -12,15 +7,12 @@ import {
   type BrowserReleaseResponse,
   type BrowserTakeoverResponse,
   type BudgetRelaxRequest,
-  type AttachmentDto,
   type ChatMessageDto,
   type ChatMessageStatus,
   type MainChatStateResponse,
   type RunDetailResponse,
   type RunDto,
-  type RunKind,
   type ApprovalRevokeResponse,
-  type RunStatus,
   type SendMessageResponse,
   type SystemFileName,
   type ThreadArchiveFilter,
@@ -34,18 +26,8 @@ import { AgentToolRegistry } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { AttachmentService } from "./attachment-service.js";
 import type { MuseDatabase } from "../db/client.js";
-import {
-  messages,
-  routines,
-  runSteering,
-  runSteps,
-  runs,
-} from "../db/schema.js";
-import {
-  deriveModelStatusPhrase,
-  deriveRunTitle,
-} from "./presentation.js";
-import { AppError } from "../errors.js";
+import { messages, routines, runSteps, runs } from "../db/schema.js";
+import { deriveModelStatusPhrase } from "./presentation.js";
 import type {
   LlmConversationMessage,
   LlmGateway,
@@ -57,7 +39,8 @@ import type { ArtifactService } from "../artifacts/service.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
-import type { BudgetExceededKind, UsageService } from "../usage/service.js";
+import type { UsageService } from "../usage/service.js";
+import { ActivityProjector } from "./activity-projector.js";
 import { ActivitySummarizer } from "./activity-summarizer.js";
 import { ApprovalCoordinator } from "./approval-coordinator.js";
 import { ContextCompactor } from "./context-compactor.js";
@@ -65,11 +48,13 @@ import { streamModelTurn } from "./model-stream.js";
 import {
   buildModelStepDetail,
   resolveRunKind,
-  toStepDto,
   type RunRow,
-  type RunTerminalStatus,
 } from "./run-model.js";
 import { RunDetailProjector } from "./run-detail-projector.js";
+import {
+  RunQueueManager,
+  type RunTerminalListener,
+} from "./run-queue-manager.js";
 import { RunStepLedger } from "./run-step-ledger.js";
 import { SlashCommandEngine } from "./slash-commands.js";
 import {
@@ -82,20 +67,8 @@ import { ToolCallCoordinator } from "./tool-call-coordinator.js";
 import { ThreadStore } from "./thread-store.js";
 import { ToolExecutionService } from "./tool-execution.js";
 
+export type { RunTerminalEvent, RunTerminalListener } from "./run-queue-manager.js";
 export type { RunTerminalStatus } from "./run-model.js";
-
-export interface RunTerminalEvent {
-  runId: string;
-  threadId: string;
-  routineId: string | null;
-  runKind: RunKind;
-  status: RunTerminalStatus;
-  error: string | null;
-  budgetKind: BudgetExceededKind | null;
-  summary: string | null;
-}
-
-export type RunTerminalListener = (event: RunTerminalEvent) => void;
 
 export interface ChatOrchestratorOptions {
   db: MuseDatabase;
@@ -150,8 +123,8 @@ export class ChatOrchestrator {
   private readonly takeoverController: TakeoverController;
   private readonly approvalCoordinator: ApprovalCoordinator;
   private readonly toolCallCoordinator: ToolCallCoordinator;
-  private readonly activeControllers = new Map<string, AbortController>();
-  private readonly runTerminalListeners: RunTerminalListener[] = [];
+  private readonly activity: ActivityProjector;
+  private readonly runQueue: RunQueueManager;
   private closed = false;
 
   constructor(options: ChatOrchestratorOptions) {
@@ -177,7 +150,7 @@ export class ChatOrchestrator {
       clock: options.clock,
       realtime: options.realtime,
       onThreadDeleting: (threadId, now) =>
-        this.cleanupThreadRuns(threadId, now),
+        this.runQueue.cleanupThreadRuns(threadId, now),
     });
     this.contextCompactor = new ContextCompactor({
       db: options.db,
@@ -207,8 +180,8 @@ export class ChatOrchestrator {
       gateway: options.gateway,
       usage: options.usage,
       isClosed: () => this.closed,
-      onRunUpdated: (runId) => this.emitRunUpdated(runId),
-      onActivityUpdated: (runId) => this.emitActivityUpdated(runId),
+      onRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
+      onActivityUpdated: (runId) => this.activity.emitActivityUpdated(runId),
       onThreadUpdated: (threadId) =>
         this.threadStore.broadcastThreadUpdated(threadId),
     });
@@ -217,6 +190,18 @@ export class ChatOrchestrator {
       realtime: options.realtime,
       getRunRow: (runId) => this.getRunRow(runId),
     });
+    this.activity = new ActivityProjector({
+      db: options.db,
+      realtime: options.realtime,
+      activitySummarizer: this.activitySummarizer,
+      runSteps: this.runStepLedger,
+      threadStore: this.threadStore,
+      sentinel: this.sentinel,
+      attachments: options.attachments,
+      artifacts: options.artifacts,
+      getRunRow: (runId) => this.getRunRow(runId),
+      ensureMainThread: () => this.ensureMainThread(),
+    });
     this.runDetailProjector = new RunDetailProjector({
       db: options.db,
       activitySummarizer: this.activitySummarizer,
@@ -224,7 +209,7 @@ export class ChatOrchestrator {
       artifacts: options.artifacts,
       browserSession: options.browserSession,
       getRunRow: (runId) => this.getRunRow(runId),
-      toRunDto: (row) => this.toRunDto(row),
+      toRunDto: (row) => this.activity.toRunDto(row),
       ensureMainThread: () => this.ensureMainThread(),
     });
     this.takeoverController = new TakeoverController({
@@ -234,14 +219,14 @@ export class ChatOrchestrator {
       browserSession: options.browserSession,
       notifications: options.notifications,
       getRunRow: (runId) => this.getRunRow(runId),
-      getRunDto: (runId) => this.getRunDto(runId),
-      getActiveRunRow: (threadId) => this.getActiveRunRow(threadId),
+      getRunDto: (runId) => this.activity.getRunDto(runId),
+      getActiveRunRow: (threadId) => this.activity.getActiveRunRow(threadId),
       getThreadRow: (threadId) => this.threadStore.getThreadRow(threadId),
       ensureMainThread: () => this.ensureMainThread(),
       runSteps: this.runStepLedger,
       insertToolResultMessage: (input) =>
         this.toolExecution.insertToolResultMessage(input),
-      emitRunUpdated: (runId) => this.emitRunUpdated(runId),
+      emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
       scheduleRun: (runId) =>
         queueMicrotask(() => {
           void this.processRun(runId);
@@ -260,10 +245,10 @@ export class ChatOrchestrator {
       runtime: {
         isClosed: () => this.closed,
         updateRunStatusPhrase: (runId, phrase) =>
-          this.updateRunStatusPhrase(runId, phrase),
-        emitRunUpdated: (runId) => this.emitRunUpdated(runId),
+          this.runQueue.updateRunStatusPhrase(runId, phrase),
+        emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
         markRunBudgetExceeded: (runId, message, budgetKind) =>
-          this.markRunBudgetExceeded(runId, message, budgetKind),
+          this.runQueue.markRunBudgetExceeded(runId, message, budgetKind),
         handleToolCalls: (input) => this.handleToolCalls(input),
       },
     });
@@ -272,13 +257,16 @@ export class ChatOrchestrator {
       clock: options.clock,
       tools: this.tools,
       realtime: options.realtime,
-      taint: this.sentinel.taint, audit: this.sentinel.audit, resolveProxyAuth: (runId) => this.sentinel.issueRunProxyToken(runId),
+      taint: this.sentinel.taint,
+      audit: this.sentinel.audit,
+      resolveProxyAuth: (runId) => this.sentinel.issueRunProxyToken(runId),
       getRunRow: (runId) => this.getRunRow(runId),
       serializeMessage: (row) => this.threadStore.serializeMessage(row),
       executeSubagent: (input) => this.subagents.execute(input),
-      updateRunStep: (stepId, patch) => this.runStepLedger.update(stepId, patch),
+      updateRunStep: (stepId, patch) =>
+        this.runStepLedger.update(stepId, patch),
       emitRunStep: (step) => this.runStepLedger.emit(step),
-      emitRunUpdated: (runId) => this.emitRunUpdated(runId),
+      emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
     });
     this.approvalCoordinator = new ApprovalCoordinator({
       db: options.db,
@@ -290,9 +278,9 @@ export class ChatOrchestrator {
       approvalTimeoutMs: options.approvalTimeoutMs ?? 24 * 60 * 60 * 1000,
       sweepIntervalMs: options.approvalSweepIntervalMs ?? 5_000,
       getRunRow: (runId) => this.getRunRow(runId),
-      toRunDto: (row) => this.toRunDto(row),
+      toRunDto: (row) => this.activity.toRunDto(row),
       emitRunTerminal: (runId, details) =>
-        this.emitRunTerminal(runId, details),
+        this.runQueue.emitRunTerminal(runId, details),
       scheduleRun: (runId) =>
         queueMicrotask(() => {
           void this.processRun(runId);
@@ -311,9 +299,31 @@ export class ChatOrchestrator {
       runSteps: this.runStepLedger,
       getRunRow: (runId) => this.getRunRow(runId),
       updateRunStatusPhrase: (runId, phrase) =>
-        this.updateRunStatusPhrase(runId, phrase),
-      emitRunUpdated: (runId) => this.emitRunUpdated(runId),
+        this.runQueue.updateRunStatusPhrase(runId, phrase),
+      emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
       isClosed: () => this.closed,
+    });
+    this.runQueue = new RunQueueManager({
+      db: options.db,
+      clock: options.clock,
+      models: options.models,
+      realtime: options.realtime,
+      threadStore: this.threadStore,
+      runSteps: this.runStepLedger,
+      activitySummarizer: this.activitySummarizer,
+      attachments: options.attachments,
+      notifications: options.notifications,
+      sentinel: this.sentinel,
+      approvals: this.approvalCoordinator,
+      takeover: this.takeoverController,
+      getRunRow: (runId) => this.getRunRow(runId),
+      getActiveRunRow: (threadId) => this.activity.getActiveRunRow(threadId),
+      getRunDto: (runId) => this.activity.getRunDto(runId),
+      emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
+      scheduleRun: (runId) =>
+        queueMicrotask(() => {
+          void this.processRun(runId);
+        }),
     });
     this.ensureMainThread();
   }
@@ -323,58 +333,11 @@ export class ChatOrchestrator {
   }
 
   registerRunTerminalListener(listener: RunTerminalListener): () => void {
-    this.runTerminalListeners.push(listener);
-    return () => {
-      const index = this.runTerminalListeners.indexOf(listener);
-      if (index >= 0) this.runTerminalListeners.splice(index, 1);
-    };
-  }
-
-  private emitRunTerminal(
-    runId: string,
-    details: {
-      status: RunTerminalStatus;
-      budgetKind?: BudgetExceededKind | null;
-    },
-  ): void {
-    const row = this.getRunRow(runId);
-    if (!row) return;
-    const event: RunTerminalEvent = {
-      runId,
-      threadId: row.threadId,
-      routineId: row.routineId,
-      runKind: resolveRunKind(row.runKind, row.routineId),
-      status: details.status,
-      error: row.error,
-      budgetKind: details.budgetKind ?? null,
-      summary:
-        details.status === "completed"
-          ? this.activitySummarizer.latestAssistantSummary(runId)
-          : null,
-    };
-    for (const listener of [...this.runTerminalListeners]) {
-      try {
-        listener(event);
-      } catch {
-        // Routine bookkeeping must never break the Run state machine.
-      }
-    }
+    return this.runQueue.registerRunTerminalListener(listener);
   }
 
   ensureMainThread(): ThreadDto {
     return this.threadStore.ensureMainThread();
-  }
-
-  private cleanupThreadRuns(threadId: string, now: number): void {
-    const threadRuns = this.db
-      .select()
-      .from(runs)
-      .where(eq(runs.threadId, threadId))
-      .all();
-    for (const run of threadRuns) {
-      this.approvalCoordinator.cancelPendingForRun(run.id, now);
-      this.activeControllers.get(run.id)?.abort();
-    }
   }
 
   listThreads(
@@ -388,26 +351,7 @@ export class ChatOrchestrator {
   }
 
   listActiveRunSummaries(): ActiveRunSummary[] {
-    this.ensureMainThread();
-    return this.db
-      .select({
-        threadId: runs.threadId,
-        runId: runs.id,
-        status: runs.status,
-        statusPhrase: runs.statusPhrase,
-        createdAt: runs.createdAt,
-      })
-      .from(runs)
-      .where(inArray(runs.status, [...ACTIVITY_RUN_STATUSES]))
-      .orderBy(desc(runs.createdAt))
-      .all()
-      .map((row) => ({
-        threadId: row.threadId,
-        runId: row.runId,
-        status: row.status as RunStatus,
-        statusPhrase: row.statusPhrase ?? null,
-        createdAt: new Date(row.createdAt).toISOString(),
-      }));
+    return this.activity.listActiveRunSummaries();
   }
 
   createSideThread(
@@ -481,119 +425,26 @@ export class ChatOrchestrator {
     return this.db.select().from(runs).where(eq(runs.id, runId)).get();
   }
 
-  private getRunDto(runId: string): RunDto {
-    const row = this.getRunRow(runId);
-    if (!row) {
-      throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
-    }
-    return this.toRunDto(row);
-  }
-
-  private toRunDto(row: RunRow): RunDto {
-    const title = this.activitySummarizer.titleForRun(row);
-    return {
-      id: row.id,
-      threadId: row.threadId,
-      title,
-      activitySummary: this.activitySummarizer.activitySummaryForRun(row, title),
-      statusPhrase: row.statusPhrase ?? null,
-      summary: this.activitySummarizer.summaryForRun(row),
-      status: row.status as RunStatus,
-      triggerMessageId: row.triggerMessageId,
-      routineId: row.routineId,
-      runKind: resolveRunKind(row.runKind, row.routineId),
-      error: row.error,
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-      createdAt: new Date(row.createdAt).toISOString(),
-      startedAt:
-        row.startedAt !== null ? new Date(row.startedAt).toISOString() : null,
-      completedAt:
-        row.completedAt !== null
-          ? new Date(row.completedAt).toISOString()
-          : null,
-      steps: this.runStepLedger.list(row.id).map(toStepDto),
-    };
-  }
-
-  private getActiveRunRow(threadId: string): RunRow | undefined {
-    return this.db
-      .select()
-      .from(runs)
-      .where(
-        and(
-          eq(runs.threadId, threadId),
-          inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
-        ),
-      )
-      .orderBy(desc(sql`runs.rowid`))
-      .get();
-  }
-
-  private getLatestRunRow(threadId: string): RunRow | undefined {
-    return this.db
-      .select()
-      .from(runs)
-      .where(eq(runs.threadId, threadId))
-      .orderBy(desc(sql`runs.rowid`))
-      .get();
-  }
-
   getMainChatState(): MainChatStateResponse {
-    this.ensureMainThread();
-    return this.getThreadState(MAIN_THREAD_ID);
+    return this.activity.getMainChatState();
   }
 
   getThreadState(threadId: string): MainChatStateResponse {
-    this.ensureMainThread();
-    const row = this.threadStore.requireThreadRow(threadId);
-    const activeRow = this.getActiveRunRow(threadId);
-    const latestRow = this.getLatestRunRow(threadId);
-    const attachmentMap = this.attachments
-      ? this.attachments.listByMessageIds(threadId)
-      : new Map<number, AttachmentDto[]>();
-    return {
-      thread: this.threadStore.threadDto(row),
-      messages: this.threadStore.listDisplayMessages(threadId).map((message) =>
-        this.threadStore.serializeMessage(
-          message,
-          attachmentMap.get(message.id) ?? [],
-        ),
-      ),
-      activeRun: activeRow ? this.toRunDto(activeRow) : null,
-      latestRun: latestRow ? this.toRunDto(latestRow) : null,
-      approvals: this.sentinel.listApprovals({ threadId }),
-      artifacts: this.artifacts ? this.artifacts.list({ threadId }) : [],
-    };
+    return this.activity.getThreadState(threadId);
   }
 
   getRun(runId: string): RunDto {
-    return this.getRunDto(runId);
+    return this.activity.getRunDto(runId);
   }
 
   listActivities(
     filter: { threadId?: string; limit?: number } = {},
   ): ActivitiesResponse {
-    return this.runDetailProjector.listActivities(filter);
+    return this.activity.listActivities(filter);
   }
 
   async getRunDetail(runId: string): Promise<RunDetailResponse> {
     return this.runDetailProjector.getRunDetail(runId);
-  }
-
-  private updateRunStatusPhrase(runId: string, phrase: string): void {
-    const trimmed = phrase.trim();
-    if (!trimmed) return;
-    const row = this.getRunRow(runId);
-    if (!row) return;
-    if (!isActiveRunStatus(row.status)) return;
-    if (row.statusPhrase === trimmed) return;
-    this.db
-      .update(runs)
-      .set({ statusPhrase: trimmed })
-      .where(eq(runs.id, runId))
-      .run();
-    this.emitRunUpdated(runId);
   }
 
   async waitForTitleRefinements(): Promise<void> {
@@ -605,8 +456,7 @@ export class ChatOrchestrator {
   }
 
   hasActiveRun(threadId: string): boolean {
-    this.ensureMainThread();
-    return this.getActiveRunRow(threadId) !== undefined;
+    return this.activity.hasActiveRun(threadId);
   }
 
   sendOwnerMessage(
@@ -615,171 +465,12 @@ export class ChatOrchestrator {
     attachmentIds: string[] = [],
     replyToMessageId: number | null = null,
   ): SendMessageResponse {
-    this.ensureMainThread();
-    const thread = this.threadStore.requireThreadRow(threadId);
-    if (replyToMessageId !== null) {
-      const replyTarget = this.threadStore.getMessageRow(
-        threadId,
-        replyToMessageId,
-      );
-      if (!replyTarget) {
-        throw new AppError(
-          400,
-          "VALIDATION_ERROR",
-          "Reply target was not found in this Thread",
-        );
-      }
-    }
-    let attachmentsToLink: AttachmentDto[] = [];
-    if (attachmentIds.length > 0) {
-      if (!this.attachments) {
-        throw new AppError(
-          400,
-          "ATTACHMENTS_UNAVAILABLE",
-          "Attachment storage is not configured",
-        );
-      }
-      attachmentsToLink = this.attachments.validateForLink(
-        threadId,
-        attachmentIds,
-      );
-    }
-    const linkIds = attachmentsToLink.map((attachment) => attachment.id);
-
-    const provisionalSideTitle = this.threadStore.applyProvisionalSideTitle(
-      thread,
+    return this.runQueue.sendOwnerMessage(
+      threadId,
       content,
+      attachmentIds,
+      replyToMessageId,
     );
-
-    const activeRun = this.getActiveRunRow(threadId);
-    if (activeRun) {
-      const now = this.nowMs();
-      const inserted = this.db
-        .insert(messages)
-        .values({
-          threadId,
-          role: "owner",
-          content,
-          status: "complete",
-          runId: activeRun.id,
-          toolCallId: null,
-          toolName: null,
-          toolCalls: null,
-          replyToMessageId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-      if (linkIds.length > 0) {
-        this.attachments?.linkToMessage(linkIds, inserted.id);
-      }
-      this.db
-        .insert(runSteering)
-        .values({
-          runId: activeRun.id,
-          messageId: inserted.id,
-          content,
-          status: "pending",
-          createdAt: now,
-          consumedAt: null,
-        })
-        .run();
-      this.threadStore.broadcastThreadUpdated(threadId, now);
-      const message = this.threadStore.serializeMessage(
-        inserted,
-        this.attachments?.listForMessage(inserted.id) ?? [],
-      );
-      this.realtime.broadcast({
-        type: "thread.message.created",
-        threadId,
-        runId: activeRun.id,
-        message,
-      });
-      return {
-        message,
-        run: this.getRunDto(activeRun.id),
-        steering: true,
-      };
-    }
-
-    this.models.resolveRoute("reasoning");
-
-    const now = this.nowMs();
-    const runId = randomUUID();
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        replyToMessageId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    if (linkIds.length > 0) {
-      this.attachments?.linkToMessage(linkIds, inserted.id);
-    }
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId,
-        status: "queued",
-        title: deriveRunTitle(content),
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        runKind: "chat",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(threadId, now);
-
-    const message = this.threadStore.serializeMessage(
-      inserted,
-      this.attachments?.listForMessage(inserted.id) ?? [],
-    );
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
-      threadId,
-      runId,
-      message,
-    });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId,
-      run,
-    });
-
-    if (provisionalSideTitle) {
-      this.activitySummarizer.scheduleSideTitleRefinement({
-        threadId,
-        content,
-        provisionalTitle: provisionalSideTitle,
-        runId,
-      });
-    }
-
-    queueMicrotask(() => {
-      void this.processRun(runId);
-    });
-
-    return { message, run, steering: false };
   }
 
   /**
@@ -793,143 +484,22 @@ export class ChatOrchestrator {
     threadId: string;
     instruction: string;
   }): RunDto {
-    this.ensureMainThread();
-    this.threadStore.requireThreadRow(input.threadId);
-    this.models.resolveRoute("reasoning");
-    const now = this.nowMs();
-    const runId = randomUUID();
-    const content = `[Routine: ${input.routineName.trim()}]\n${input.instruction.trim()}`;
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId: input.threadId,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId: input.threadId,
-        status: "queued",
-        title: deriveRunTitle(input.routineName.trim() || input.instruction, {
-          preserveExact: true,
-        }),
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        routineId: input.routineId,
-        runKind: "routine",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(input.threadId, now);
-    const message = this.threadStore.serializeMessage(inserted);
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
-      threadId: input.threadId,
-      runId,
-      message,
-    });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: input.threadId,
-      run,
-    });
-    queueMicrotask(() => {
-      void this.processRun(runId);
-    });
-    return run;
+    return this.runQueue.startRoutineRun(input);
   }
 
   startHeartbeatRun(input: {
     instruction: string;
     content: string;
   }): RunDto {
-    this.ensureMainThread();
-    this.models.resolveRoute("reasoning");
-    const now = this.nowMs();
-    const runId = randomUUID();
-    const content = `[Heartbeat]\n${input.instruction.trim()}\n\n${input.content.trim()}`;
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId: MAIN_THREAD_ID,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId: MAIN_THREAD_ID,
-        status: "queued",
-        title: "Heartbeat",
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        routineId: null,
-        runKind: "heartbeat",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(MAIN_THREAD_ID, now);
-    const message = this.threadStore.serializeMessage(inserted);
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
-      threadId: MAIN_THREAD_ID,
-      runId,
-      message,
-    });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: MAIN_THREAD_ID,
-      run,
-    });
-    queueMicrotask(() => {
-      void this.processRun(runId);
-    });
-    return run;
+    return this.runQueue.startHeartbeatRun(input);
   }
 
   pauseRun(runId: string): RunDto {
-    return this.stopRun(runId, "paused");
+    return this.runQueue.pauseRun(runId);
   }
 
   cancelRun(runId: string): RunDto {
-    return this.stopRun(runId, "cancelled");
+    return this.runQueue.cancelRun(runId);
   }
 
   /**
@@ -949,94 +519,6 @@ export class ChatOrchestrator {
     return this.approvalCoordinator.relaxRunBudget(runId, request);
   }
 
-  private countPendingSteering(runId: string): number {
-    const row = this.db
-      .select({ count: sql<number>`count(*)` })
-      .from(runSteering)
-      .where(
-        and(
-          eq(runSteering.runId, runId),
-          eq(runSteering.status, "pending"),
-        ),
-      )
-      .get();
-    return Number(row?.count ?? 0);
-  }
-
-  private markRunBudgetExceeded(
-    runId: string,
-    message: string,
-    budgetKind: BudgetExceededKind | null = null,
-  ): void {
-    const now = this.nowMs();
-    const result = this.db
-      .update(runs)
-      .set({
-        status: "budget_exceeded",
-        error: message,
-        completedAt: now,
-      })
-      .where(and(eq(runs.id, runId), eq(runs.status, "running")))
-      .run();
-    if (result.changes > 0) {
-      this.emitRunUpdated(runId);
-      const row = this.getRunRow(runId);
-      if (row && this.notifications) {
-        this.notifications.track(
-          this.notifications.notifyBudgetExceeded({
-            runId,
-            threadId: row.threadId,
-            message,
-          }),
-        );
-      }
-      this.emitRunTerminal(runId, { status: "budget_exceeded", budgetKind });
-    }
-  }
-
-  private stopRun(runId: string, target: "paused" | "cancelled"): RunDto {
-    const row = this.getRunRow(runId);
-    if (!row) {
-      throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
-    }
-    if (row.status === target) {
-      return this.toRunDto(row);
-    }
-    if (
-      row.status !== "queued" &&
-      row.status !== "running" &&
-      row.status !== "waiting_approval" &&
-      row.status !== "budget_exceeded" &&
-      row.status !== "waiting_takeover"
-    ) {
-      throw new AppError(
-        409,
-        "RUN_NOT_ACTIVE",
-        `Run is already ${row.status} and cannot be ${target}`,
-      );
-    }
-    const now = this.nowMs();
-    this.db
-      .update(runs)
-      .set({ status: target, completedAt: now })
-      .where(eq(runs.id, runId))
-      .run();
-    this.takeoverController.onRunStopped(runId);
-    this.approvalCoordinator.cancelPendingForRun(runId, now);
-    this.activeControllers.get(runId)?.abort();
-    if (target === "cancelled") {
-      this.runStepLedger.clear(runId);
-    }
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: row.threadId,
-      run,
-    });
-    this.emitRunTerminal(runId, { status: target });
-    return run;
-  }
-
   async startBrowserTakeover(input: {
     threadId?: string;
     runId?: string;
@@ -1053,10 +535,7 @@ export class ChatOrchestrator {
 
   close(): void {
     this.closed = true;
-    for (const controller of this.activeControllers.values()) {
-      controller.abort();
-    }
-    this.activeControllers.clear();
+    this.runQueue.close();
     this.approvalCoordinator.close();
     this.takeoverController.close();
   }
@@ -1085,87 +564,6 @@ export class ChatOrchestrator {
     return this.approvalCoordinator.expireDueApprovals();
   }
 
-  private async buildConversation(
-    threadId: string,
-    signal?: AbortSignal,
-  ): Promise<LlmConversationMessage[]> {
-    return this.contextCompactor.buildConversation(threadId, signal);
-  }
-
-  private consumePendingSteering(
-    runId: string,
-    startStepIndex: number,
-  ): { count: number; nextStepIndex: number } {
-    const pending = this.db
-      .select()
-      .from(runSteering)
-      .where(
-        and(eq(runSteering.runId, runId), eq(runSteering.status, "pending")),
-      )
-      .orderBy(asc(runSteering.id))
-      .all();
-    if (pending.length === 0) {
-      return { count: 0, nextStepIndex: startStepIndex };
-    }
-    let nextStepIndex = startStepIndex;
-    const now = this.nowMs();
-    for (const item of pending) {
-      this.db
-        .update(runSteering)
-        .set({ status: "consumed", consumedAt: now })
-        .where(eq(runSteering.id, item.id))
-        .run();
-      const step = this.runStepLedger.insert({
-        runId,
-        kind: "steering",
-        status: "completed",
-        provider: null,
-        model: null,
-        detail: item.content,
-        startedAt: now,
-        completedAt: now,
-      });
-      this.runStepLedger.emit(step);
-      nextStepIndex = step.stepIndex + 1;
-    }
-    return { count: pending.length, nextStepIndex };
-  }
-
-  private emitActivityUpdated(runId: string): void {
-    const row = this.getRunRow(runId);
-    if (!row) return;
-    const thread = this.threadStore.getThreadRow(row.threadId);
-    this.realtime.broadcast({
-      type: "activity.updated",
-      threadId: row.threadId,
-      activity: this.activitySummarizer.activityDto(row, thread?.title ?? null),
-    });
-  }
-
-  private emitRunUpdated(runId: string): void {
-    const row = this.getRunRow(runId);
-    if (!row) return;
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: row.threadId,
-      run: this.toRunDto(row),
-    });
-  }
-
-  private failRun(runId: string, message: string): void {
-    const now = this.nowMs();
-    const result = this.db
-      .update(runs)
-      .set({ status: "failed", error: message, completedAt: now })
-      .where(eq(runs.id, runId))
-      .run();
-    this.emitRunUpdated(runId);
-    if (result.changes > 0) {
-      this.runStepLedger.clear(runId);
-      this.emitRunTerminal(runId, { status: "failed" });
-    }
-  }
-
   private async handleToolCalls(input: {
     runId: string;
     threadId: string;
@@ -1182,8 +580,7 @@ export class ChatOrchestrator {
     const initial = this.getRunRow(runId);
     if (!initial || initial.status !== "queued") return;
 
-    const controller = new AbortController();
-    this.activeControllers.set(runId, controller);
+    const controller = this.runQueue.attachController(runId);
     const threadId = initial.threadId;
     const routineId = initial.routineId;
 
@@ -1201,8 +598,8 @@ export class ChatOrchestrator {
         .where(and(eq(runs.id, runId), eq(runs.status, "queued")))
         .run();
       if (startResult.changes === 0) return;
-      this.emitRunUpdated(runId);
-      this.emitActivityUpdated(runId);
+      this.activity.emitRunUpdated(runId);
+      this.activity.emitActivityUpdated(runId);
 
       const existingSteps = this.runStepLedger.list(runId);
       let nextStepIndex = existingSteps.reduce(
@@ -1237,10 +634,10 @@ export class ChatOrchestrator {
         );
         nextStepIndex = takeoverSync.nextStepIndex;
         if (takeoverSync.consumed) {
-          this.emitRunUpdated(runId);
+          this.activity.emitRunUpdated(runId);
         }
 
-        const pendingSteering = this.countPendingSteering(runId);
+        const pendingSteering = this.runQueue.pendingSteeringCount(runId);
         if (
           modelStepCount > 0 &&
           pendingSteering === 0 &&
@@ -1251,7 +648,7 @@ export class ChatOrchestrator {
 
         const budget = this.usage.evaluateRunBudget(runId, this.clock());
         if (budget.exceeded) {
-          this.markRunBudgetExceeded(
+          this.runQueue.markRunBudgetExceeded(
             runId,
             budget.message ?? "Run budget limit reached",
             budget.kind,
@@ -1259,11 +656,14 @@ export class ChatOrchestrator {
           return;
         }
 
-        const steering = this.consumePendingSteering(runId, nextStepIndex);
+        const steering = this.runQueue.consumePendingSteering(
+          runId,
+          nextStepIndex,
+        );
         nextStepIndex = steering.nextStepIndex;
         continueAfterTools = false;
         if (steering.count > 0) {
-          this.emitRunUpdated(runId);
+          this.activity.emitRunUpdated(runId);
         }
 
         const readyRow = this.getRunRow(runId);
@@ -1273,7 +673,7 @@ export class ChatOrchestrator {
         try {
           route = this.models.resolveRoute("reasoning");
         } catch (error) {
-          this.failRun(
+          this.runQueue.failRun(
             runId,
             error instanceof Error ? error.message : String(error),
           );
@@ -1292,10 +692,11 @@ export class ChatOrchestrator {
           }
           if (this.closed) return;
         }
-        const baseConversation = await this.buildConversation(
-          threadId,
-          controller.signal,
-        );
+        const baseConversation =
+          await this.contextCompactor.buildConversation(
+            threadId,
+            controller.signal,
+          );
         let ownerTimezone: string | null = null;
         try {
           ownerTimezone = this.ownerTimezoneProvider?.()?.trim() || null;
@@ -1321,7 +722,7 @@ export class ChatOrchestrator {
         ];
         const stepStartedAt = this.nowMs();
         nextStepIndex = Math.max(nextStepIndex, this.runStepLedger.peekNextStepIndex(runId));
-        this.updateRunStatusPhrase(runId, deriveModelStatusPhrase());
+        this.runQueue.updateRunStatusPhrase(runId, deriveModelStatusPhrase());
         const stepRow = this.runStepLedger.insert({
           runId,
           kind: "model",
@@ -1508,7 +909,7 @@ export class ChatOrchestrator {
               .run();
           }
           modelStepCount += 1;
-          this.emitRunUpdated(runId);
+          this.activity.emitRunUpdated(runId);
           streamSucceeded = true;
         } catch (error) {
           if (this.closed) return;
@@ -1560,7 +961,7 @@ export class ChatOrchestrator {
               }
               this.threadStore.broadcastThreadUpdated(threadId, stoppedAt);
             }
-            this.emitRunUpdated(runId);
+            this.activity.emitRunUpdated(runId);
             return;
           }
 
@@ -1623,7 +1024,7 @@ export class ChatOrchestrator {
             .where(eq(runSteps.id, stepRow.id))
             .get();
           if (failedStep) this.runStepLedger.emit(failedStep);
-          this.failRun(runId, errorMessage);
+          this.runQueue.failRun(runId, errorMessage);
           return;
         }
 
@@ -1686,8 +1087,8 @@ export class ChatOrchestrator {
           })
           .where(and(eq(runs.id, runId), eq(runs.status, "running")))
           .run();
-        this.emitRunUpdated(runId);
-        this.emitActivityUpdated(runId);
+        this.activity.emitRunUpdated(runId);
+        this.activity.emitActivityUpdated(runId);
         if (result.changes > 0) {
           this.runStepLedger.clear(runId);
           this.activitySummarizer.scheduleRunSummaryRefinement({
@@ -1719,11 +1120,11 @@ export class ChatOrchestrator {
               }),
             );
           }
-          this.emitRunTerminal(runId, { status: "completed" });
+          this.runQueue.emitRunTerminal(runId, { status: "completed" });
         }
       }
     } finally {
-      this.activeControllers.delete(runId);
+      this.runQueue.releaseController(runId);
     }
   }
 }
