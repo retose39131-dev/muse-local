@@ -776,7 +776,7 @@ describe("Ticket 03 v9 approval presenter", () => {
       "把信息分享给 example.com",
     );
     expect(approvalHumanDescription(httpRow, {}, "web")).toBe(
-      "Phoenix 想要向 example.com/articles/1 发送 GET 请求。",
+      "Muse 想要向 example.com/articles/1 发送 GET 请求。",
     );
 
     const gmailParams = {
@@ -789,7 +789,7 @@ describe("Ticket 03 v9 approval presenter", () => {
     expect(
       approvalHumanDescription(createApprovalRow(), gmailParams, "gmail"),
     ).toBe(
-      "Phoenix 想要使用 Gmail gmail_send，收件人：alice@example.com，主题：Quarterly update。",
+      "Muse 想要使用 Gmail gmail_send，收件人：alice@example.com，主题：Quarterly update。",
     );
 
     const calendarRow = createApprovalRow({
@@ -807,7 +807,7 @@ describe("Ticket 03 v9 approval presenter", () => {
         "calendar",
       ),
     ).toBe(
-      "Phoenix 想要使用日历 calendar_create_event，主题：Team sync。",
+      "Muse 想要使用日历 calendar_create_event，主题：Team sync。",
     );
 
     const systemFileRow = createApprovalRow({
@@ -827,7 +827,7 @@ describe("Ticket 03 v9 approval presenter", () => {
     ).toBe("修改核心系统文件 SOUL.md");
     expect(
       approvalHumanDescription(systemFileRow, systemFileParams, "tool"),
-    ).toContain("Phoenix 想要以 append 方式修改核心系统文件 SOUL.md。");
+    ).toContain("Muse 想要以 append 方式修改核心系统文件 SOUL.md。");
     expect(
       approvalHumanDescription(systemFileRow, systemFileParams, "tool"),
     ).toContain("内容预览：New rule");
@@ -979,7 +979,7 @@ describe("Ticket 03 v9 approval presenter", () => {
       policyRevoked: true,
       humanTitle: "使用安全凭证填写登录表单",
       humanDescription:
-        "Phoenix 想要使用安全存储中的网站凭证「GitLab」（gitlab.com） 账号 owner自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。",
+        "Muse 想要使用安全存储中的网站凭证「GitLab」（gitlab.com） 账号 owner自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。",
       iconKind: "tool",
       createdAt: "2026-01-01T00:00:00.000Z",
       expiresAt: "2026-01-01T00:05:00.000Z",

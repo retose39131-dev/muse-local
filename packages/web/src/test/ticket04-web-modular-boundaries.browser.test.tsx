@@ -202,7 +202,7 @@ function approvalFixture(overrides: Partial<ApprovalDto> = {}): ApprovalDto {
     policyId: null,
     policyRevoked: false,
     humanTitle: "向 example.com 提交表单",
-    humanDescription: "Phoenix 想要向 example.com 提交表单。",
+    humanDescription: "Muse 想要向 example.com 提交表单。",
     iconKind: "web",
     createdAt: NOW,
     expiresAt: "2026-12-19T10:00:00.000Z",

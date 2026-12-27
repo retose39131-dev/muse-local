@@ -145,6 +145,9 @@ export class SentinelService {
     options: { runId?: string | null; runTainted?: boolean } = {},
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
+    const runTaintSources = options.runId
+      ? this.taint.sources(options.runId)
+      : [];
     const runTainted = Boolean(
       options.runTainted ||
         (options.runId && this.taint.isTainted(options.runId)),
@@ -157,6 +160,7 @@ export class SentinelService {
       networkPreset: presets.networkDefault,
       browserPermission: (key) => this.securitySettings.browserPermissionFor(key),
       runTainted,
+      runTaintSources,
     });
     if (decision.effect === "deny") return decision;
     if (options.runId && this.hasTaskGrant(options.runId, action)) {

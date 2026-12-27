@@ -169,7 +169,7 @@ function approvalFixture(overrides: Partial<ApprovalDto> = {}): ApprovalDto {
     policyId: null,
     policyRevoked: false,
     humanTitle: "Send email with Muse",
-    humanDescription: "Phoenix wants to send an email.",
+    humanDescription: "Muse wants to send an email.",
     iconKind: "gmail",
     createdAt: NOW,
     expiresAt: "2026-12-19T10:00:00.000Z",

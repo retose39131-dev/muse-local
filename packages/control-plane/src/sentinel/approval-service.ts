@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lte, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, ne, type SQL } from "drizzle-orm";
 import type {
   ApprovalDecisionScope,
   ApprovalDto,
@@ -50,9 +50,8 @@ export class ApprovalService {
     this.db = db;
   }
 
-  private toDto(row: ApprovalRow): ApprovalDto {
-    let policyRevoked = false;
-    if (row.policyId) {
+  private toDto(row: ApprovalRow, policyRevoked?: boolean): ApprovalDto {
+    if (policyRevoked === undefined && row.policyId) {
       const policy = this.db
         .select({ id: sentinelPolicies.id })
         .from(sentinelPolicies)
@@ -60,7 +59,7 @@ export class ApprovalService {
         .get();
       policyRevoked = policy === undefined;
     }
-    return projectApprovalDto(row, { policyRevoked });
+    return projectApprovalDto(row, { policyRevoked: policyRevoked ?? false });
   }
 
   onUpdated(listener: (approval: ApprovalDto) => void): () => void {
@@ -164,13 +163,28 @@ export class ApprovalService {
     if (filter.runId) {
       conditions.push(eq(sentinelApprovals.runId, filter.runId));
     }
-    let approvals = this.db
+    const rows = this.db
       .select()
       .from(sentinelApprovals)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(sentinelApprovals.createdAt), asc(sentinelApprovals.id))
-      .all()
-      .map((row) => this.toDto(row));
+      .all();
+    const policyIds = new Set(
+      rows.flatMap((row) => (row.policyId ? [row.policyId] : [])),
+    );
+    const existingPolicyIds = new Set<string>(
+      policyIds.size === 0
+        ? []
+        : this.db
+            .select({ id: sentinelPolicies.id })
+            .from(sentinelPolicies)
+            .where(inArray(sentinelPolicies.id, [...policyIds]))
+            .all()
+            .map((policy) => policy.id),
+    );
+    let approvals = rows.map((row) =>
+      this.toDto(row, row.policyId !== null && !existingPolicyIds.has(row.policyId)),
+    );
     if (status && historyFilters.has(status)) {
       approvals = approvals.filter(
         (approval) => approval.decisionKind === status,
@@ -268,22 +282,26 @@ export class ApprovalService {
     });
   }
 
-  expireDue(now: number): ApprovalDto[] {
-    const due = this.db
+  private closePending(
+    condition: SQL,
+    status: ApprovalStatus,
+    now: number,
+  ): ApprovalDto[] {
+    const rows = this.db
       .select()
       .from(sentinelApprovals)
       .where(
         and(
           eq(sentinelApprovals.status, "pending"),
-          lte(sentinelApprovals.expiresAt, now),
+          condition,
         ),
       )
       .all();
-    const expired: ApprovalDto[] = [];
-    for (const row of due) {
+    const closed: ApprovalDto[] = [];
+    for (const row of rows) {
       const updated = this.db
         .update(sentinelApprovals)
-        .set({ status: "expired", decidedAt: now })
+        .set({ status, decidedAt: now })
         .where(
           and(
             eq(sentinelApprovals.id, row.id),
@@ -291,48 +309,27 @@ export class ApprovalService {
           ),
         )
         .run();
-      if (updated.changes > 0) {
-        const dto = this.get(row.id);
-        if (dto) {
-          expired.push(dto);
-          this.emitUpdated(dto);
-        }
-      }
+      const dto = updated.changes > 0 ? this.get(row.id) : null;
+      if (!dto) continue;
+      closed.push(dto);
+      this.emitUpdated(dto);
     }
-    return expired;
+    return closed;
+  }
+
+  expireDue(now: number): ApprovalDto[] {
+    return this.closePending(
+      lte(sentinelApprovals.expiresAt, now),
+      "expired",
+      now,
+    );
   }
 
   cancelPendingForRun(runId: string, now: number): ApprovalDto[] {
-    const pending = this.db
-      .select()
-      .from(sentinelApprovals)
-      .where(
-        and(
-          eq(sentinelApprovals.runId, runId),
-          eq(sentinelApprovals.status, "pending"),
-        ),
-      )
-      .all();
-    const cancelled: ApprovalDto[] = [];
-    for (const row of pending) {
-      const updated = this.db
-        .update(sentinelApprovals)
-        .set({ status: "cancelled", decidedAt: now })
-        .where(
-          and(
-            eq(sentinelApprovals.id, row.id),
-            eq(sentinelApprovals.status, "pending"),
-          ),
-        )
-        .run();
-      if (updated.changes > 0) {
-        const dto = this.get(row.id);
-        if (dto) {
-          cancelled.push(dto);
-          this.emitUpdated(dto);
-        }
-      }
-    }
-    return cancelled;
+    return this.closePending(
+      eq(sentinelApprovals.runId, runId),
+      "cancelled",
+      now,
+    );
   }
 }

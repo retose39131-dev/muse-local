@@ -75,7 +75,7 @@ function approvalFixture(overrides: Partial<ApprovalDto> = {}): ApprovalDto {
     policyId: null,
     policyRevoked: false,
     humanTitle: "向 example.com 提交表单",
-    humanDescription: "Phoenix 想要向 example.com 提交表单。",
+    humanDescription: "Muse 想要向 example.com 提交表单。",
     iconKind: "web",
     createdAt: "2026-07-01T09:00:00.000Z",
     expiresAt: "2026-07-02T09:00:00.000Z",
@@ -238,7 +238,7 @@ describe("ApprovalCard HITL 5-tier and Sensitive Write preview", () => {
             riskCategory: "credential_fill",
             canAlwaysAllow: false,
             humanTitle: "使用安全凭证填写登录表单",
-            humanDescription: "Phoenix 想要使用安全存储中的网站凭证自动填写账号与密码。",
+            humanDescription: "Muse 想要使用安全存储中的网站凭证自动填写账号与密码。",
           })}
           pending={false}
           onDecide={onDecide}

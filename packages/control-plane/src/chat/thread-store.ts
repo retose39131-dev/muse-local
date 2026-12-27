@@ -283,11 +283,9 @@ export class ThreadStore {
       .where(eq(threads.id, threadId))
       .run();
     const updated = this.getThreadRow(threadId) ?? row;
-    this.realtime.broadcast({
-      type: "thread.updated",
-      thread: this.threadDto(updated),
-    });
-    return this.threadDto(updated);
+    const dto = this.threadDto(updated);
+    this.realtime.broadcast({ type: "thread.updated", thread: dto });
+    return dto;
   }
 
   selectMessageOption(

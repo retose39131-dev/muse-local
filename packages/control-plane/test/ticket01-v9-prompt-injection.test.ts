@@ -720,7 +720,7 @@ describe("Prompt injection Run taint escalation end to end", () => {
           actionKind: "tool",
           target: "browser",
           method: "browser_navigate",
-          reasonCode: "tainted_egress_requires_approval",
+          reasonCode: "prompt_injection_egress_requires_approval",
           reasonParams: { host: "external.example.com" },
         }),
       ]),
@@ -770,7 +770,7 @@ describe("Prompt injection Run taint escalation end to end", () => {
     ).toBe("allow");
     expect(pipeline.evaluateForRun(proxyAction, sent.run.id)).toMatchObject({
       effect: "ask",
-      reasonCode: "tainted_egress_requires_approval",
+      reasonCode: "prompt_injection_egress_requires_approval",
       reasonParams: { host: "example.com" },
     });
 

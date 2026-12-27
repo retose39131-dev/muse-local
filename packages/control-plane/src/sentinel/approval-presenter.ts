@@ -144,13 +144,13 @@ export function approvalHumanDescription(
       ? params[key].trim()
       : null;
   if (row.actionKind === "http") {
-    return `Phoenix 想要向 ${row.target}${row.path ?? ""} 发送 ${row.method} 请求。`;
+    return `Muse 想要向 ${row.target}${row.path ?? ""} 发送 ${row.method} 请求。`;
   }
   if (row.actionKind === "connector") {
     if (iconKind === "gmail") {
       const to = stringParam("to") ?? stringParam("recipient");
       const subject = stringParam("subject") ?? stringParam("query");
-      const parts = [`Phoenix 想要使用 Gmail ${row.method}`];
+      const parts = [`Muse 想要使用 Gmail ${row.method}`];
       if (to) parts.push(`，收件人：${to}`);
       if (subject) parts.push(`，主题：${truncateText(subject, 120)}`);
       return `${parts.join("")}。`;
@@ -159,13 +159,13 @@ export function approvalHumanDescription(
       const summary =
         stringParam("summary") ?? stringParam("title") ?? stringParam("query");
       return summary
-        ? `Phoenix 想要使用日历 ${row.method}，主题：${truncateText(summary, 120)}。`
-        : `Phoenix 想要使用日历 ${row.method}。`;
+        ? `Muse 想要使用日历 ${row.method}，主题：${truncateText(summary, 120)}。`
+        : `Muse 想要使用日历 ${row.method}。`;
     }
     if (iconKind === "mcp") {
-      return `Phoenix 想要调用 MCP 工具 ${row.toolName}。`;
+      return `Muse 想要调用 MCP 工具 ${row.toolName}。`;
     }
-    return `Phoenix 想要使用连接器 ${row.target} 执行 ${row.method}。`;
+    return `Muse 想要使用连接器 ${row.target} 执行 ${row.method}。`;
   }
   if (row.actionKind === "tool") {
     if (row.method.toLowerCase() === "browser_fill_credential") {
@@ -177,7 +177,7 @@ export function approvalHumanDescription(
         credentialHost ? `（${credentialHost}）` : "",
         username ? ` 账号 ${username}` : "",
       ].join("");
-      return `Phoenix 想要使用安全存储中的网站凭证${target}自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。`;
+      return `Muse 想要使用安全存储中的网站凭证${target}自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。`;
     }
     if (isSystemFileApproval(row)) {
       const file = systemFilePath(row, params);
@@ -185,17 +185,17 @@ export function approvalHumanDescription(
       const content = stringParam("content");
       const preview = content ? truncateText(content, 160) : null;
       const suffix = preview ? ` 内容预览：${preview}` : "";
-      return `Phoenix 想要以 ${mode} 方式修改核心系统文件 ${file}。该文件定义代理的人格、身份或行为边界，修改后将立即影响后续所有任务。${suffix}`;
+      return `Muse 想要以 ${mode} 方式修改核心系统文件 ${file}。该文件定义代理的人格、身份或行为边界，修改后将立即影响后续所有任务。${suffix}`;
     }
     if (iconKind === "shell") {
       const command = stringParam("command");
       return command
-        ? `Phoenix 想要在沙箱终端执行命令：${truncateText(command, 160)}。`
-        : "Phoenix 想要在沙箱终端执行命令。";
+        ? `Muse 想要在沙箱终端执行命令：${truncateText(command, 160)}。`
+        : "Muse 想要在沙箱终端执行命令。";
     }
-    return `Phoenix 想要调用工具 ${row.toolName}。`;
+    return `Muse 想要调用工具 ${row.toolName}。`;
   }
-  return `Phoenix 想要执行 ${row.method}（目标 ${row.target}）。`;
+  return `Muse 想要执行 ${row.method}（目标 ${row.target}）。`;
 }
 
 export function resolveDecisionScope(row: ApprovalRow): ApprovalDecisionScope {

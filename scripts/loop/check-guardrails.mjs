@@ -90,6 +90,27 @@ if (!existsSync(sentinelSharedPath)) {
   }
 }
 
+// 1c. Brand consistency: user-facing approval copy addresses the Owner as Muse.
+const brandScanRoots = [
+  path.join(REPO_ROOT, "packages/control-plane/src"),
+  path.join(REPO_ROOT, "packages/web/src"),
+];
+const legacyBrandCopyRe = /Phoenix\s*(?:想要|wants)/;
+for (const root of brandScanRoots) {
+  for (const file of walkFiles(root, (p) => /\.(ts|tsx)$/.test(p))) {
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (/^\s*(?:\/\/|\*|\/\*|\{\/\*)/.test(line)) continue;
+      if (legacyBrandCopyRe.test(line)) {
+        violations.push(
+          `[brand-consistency] ${rel(file)}:${i + 1} uses legacy "Phoenix" approval copy; address the Owner as "Muse" (e.g. "Muse 想要...").`,
+        );
+      }
+    }
+  }
+}
+
 // 2. Ratchet file-size checks (prevent god-file regressions).
 const ratchetPath = path.join(REPO_ROOT, "scripts/loop/ratchet-limits.json");
 const ratchetConfig = JSON.parse(readFileSync(ratchetPath, "utf8"));
