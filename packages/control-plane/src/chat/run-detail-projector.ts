@@ -1,8 +1,6 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type {
   ActivitiesResponse,
-  ActivityDto,
-  ActivityGroupDto,
   ArtifactDto,
   BrowserStateDto,
   RunDetailResponse,
@@ -13,8 +11,9 @@ import type {
 import type { ArtifactService } from "../artifacts/service.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { MuseDatabase } from "../db/client.js";
-import { runSubagents, runs, threads } from "../db/schema.js";
+import { runSubagents } from "../db/schema.js";
 import { AppError } from "../errors.js";
+import { groupActivitiesByDay } from "./activity-projector.js";
 import type { ActivitySummarizer } from "./activity-summarizer.js";
 import {
   extractPublishedArtifactId,
@@ -66,44 +65,12 @@ export class RunDetailProjector {
     filter: { threadId?: string; limit?: number } = {},
   ): ActivitiesResponse {
     this.ensureMainThread();
-    const limit = Math.min(200, Math.max(1, filter.limit ?? 100));
-    const rows = filter.threadId
-      ? this.db
-          .select()
-          .from(runs)
-          .where(eq(runs.threadId, filter.threadId))
-          .orderBy(desc(runs.createdAt), desc(sql`runs.rowid`))
-          .limit(limit)
-          .all()
-      : this.db
-          .select()
-          .from(runs)
-          .orderBy(desc(runs.createdAt), desc(sql`runs.rowid`))
-          .limit(limit)
-          .all();
-    const threadTitles = new Map(
-      this.db
-        .select({ id: threads.id, title: threads.title })
-        .from(threads)
-        .all()
-        .map((row) => [row.id, row.title]),
-    );
-    const groups = new Map<string, ActivityDto[]>();
-    for (const row of rows) {
-      const createdAt = new Date(row.createdAt);
-      const date = createdAt.toISOString().slice(0, 10);
-      const activity = this.activitySummarizer.activityDto(
-        row,
-        threadTitles.get(row.threadId) ?? null,
-      );
-      const bucket = groups.get(date);
-      if (bucket) bucket.push(activity);
-      else groups.set(date, [activity]);
-    }
-    const ordered: ActivityGroupDto[] = [...groups.entries()]
-      .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
-      .map(([date, activities]) => ({ date, activities }));
-    return { groups: ordered };
+    return groupActivitiesByDay({
+      db: this.db,
+      activityDto: (row, threadTitle) =>
+        this.activitySummarizer.activityDto(row, threadTitle),
+      filter,
+    });
   }
 
   async getRunDetail(runId: string): Promise<RunDetailResponse> {
