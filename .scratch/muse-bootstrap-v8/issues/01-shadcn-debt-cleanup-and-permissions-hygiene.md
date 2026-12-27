@@ -1,6 +1,6 @@
 # Ticket #01: Connectors, Sentinel & Permissions shadcn/ui Compliance Cleanup & Guardrails
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,9 +39,12 @@ The v7 independent Standards audit verified zero security, isolation, spinner, o
 
 ## Acceptance Criteria
 
-- [ ] `FieldGroup` is exported from `packages/web/src/components/ui/form-field.tsx` (and `ui/index.ts`) and used by `google-oauth-card.tsx`, `google-permissions-card.tsx`, and `mcp-connector-panel.tsx`.
-- [ ] `sentinel-policies-panel.tsx`, `sentinel-audit-panel.tsx`, and `sentinel-approvals-panel.tsx` use `<Checkbox>`, `<Badge>`, `<EmptyState>`, and `<Button>` with zero raw `type="checkbox"`, zero hand-rolled `effectBadge` spans, and zero explicit icon sizing classes on icon buttons.
-- [ ] `PermissionsPolicyEditorPage` replaces `PermissionsPolicyEditorModal`, `scripts/loop/check-guardrails.mjs` `[shadcn-dialog]` verifies the renamed file remains inline (no `ModalDialog`), and `permissions-detail-pages.tsx` removes `data-icon="inline-start"` from icon-only buttons.
-- [ ] `document-editor.tsx` reuses shared `escapeHtml` and removes conflicting `sm:grid sm:grid-cols-1`; `email-inbox-panel.tsx` has zero unused props.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[shadcn-checkbox]` and passes alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
-- [ ] New browser tests (`packages/web/test/ticket01-v8-shadcn-cleanup.browser.test.tsx`) verify `<Checkbox>` toggling in `SentinelPoliciesPanel`, `<Badge>` / `<EmptyState>` rendering in Sentinel panels, and `FieldGroup` form controls in Google OAuth / permissions cards in Playwright Chromium.
+- [x] `FieldGroup` is exported from `packages/web/src/components/ui/form-field.tsx` (and `ui/index.ts`) and used by `google-oauth-card.tsx`, `google-permissions-card.tsx`, and `mcp-connector-panel.tsx`.
+- [x] `sentinel-policies-panel.tsx`, `sentinel-audit-panel.tsx`, and `sentinel-approvals-panel.tsx` use `<Checkbox>`, `<Badge>`, `<EmptyState>`, and `<Button>` with zero raw `type="checkbox"`, zero hand-rolled `effectBadge` spans, and zero explicit icon sizing classes on icon buttons.
+- [x] `PermissionsPolicyEditorPage` replaces `PermissionsPolicyEditorModal`, `scripts/loop/check-guardrails.mjs` `[shadcn-dialog]` verifies the renamed file remains inline (no `ModalDialog`), and `permissions-detail-pages.tsx` removes `data-icon="inline-start"` from icon-only buttons.
+- [x] `document-editor.tsx` reuses shared `escapeHtml` and removes conflicting `sm:grid sm:grid-cols-1`; `email-inbox-panel.tsx` has zero unused props.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[shadcn-checkbox]` and passes alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
+- [x] New browser tests (`packages/web/test/ticket01-v8-shadcn-cleanup.browser.test.tsx`) verify `<Checkbox>` toggling in `SentinelPoliciesPanel`, `<Badge>` / `<EmptyState>` rendering in Sentinel panels, and `FieldGroup` form controls in Google OAuth / permissions cards in Playwright Chromium.
+
+## Resolution
+- [2026-12-27T08:48:28.178Z] Integrated at 81110de via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
