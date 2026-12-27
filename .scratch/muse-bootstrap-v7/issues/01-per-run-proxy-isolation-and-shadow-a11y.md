@@ -1,6 +1,6 @@
 # Ticket #01: Per-Run Proxy Auth Attribution & Shadow DOM / aria-labelledby A11y Redaction
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,10 +34,13 @@ In v6, `SentinelProxy` closed client-header spoofing by ignoring untrusted `x-mu
 
 ## Acceptance Criteria
 
-- [ ] New `packages/control-plane/src/sentinel/proxy-run-auth.ts` mints, resolves, and revokes cryptographic per-Run proxy tokens without leaking tokens into audit logs or errors.
-- [ ] `SentinelProxy` prioritizes verified active per-Run `Proxy-Authorization` tokens on both HTTP requests and HTTPS `CONNECT` requests, strips `Proxy-Authorization` and `x-muse-run-id` before forwarding upstream, and falls back fail-closed to `resolveActiveRunId` when no valid token is supplied.
-- [ ] Concurrent Runs isolation works end-to-end: when Run A is tainted and Run B is untainted, HTTP/HTTPS proxy requests carrying Run A's token trigger `tainted_egress_requires_approval` attributed to `runId: A`, while concurrent requests carrying Run B's token follow normal policy attributed to `runId: B`; forged/revoked tokens cannot impersonate Run B and fall back fail-closed.
-- [ ] `sandbox_run_command` passes the active Run's `proxyAuth` token through `SandboxClient` to `SandboxWorkspace.runShell()`, which injects credentials only into existing `HTTP_PROXY`/`HTTPS_PROXY` env vars for that child process and revokes the token when the Run completes/stops.
-- [ ] `packages/sandbox/src/a11y.ts` traverses open Shadow DOM roots and resolves `aria-labelledby` references in a single `page.evaluate()` round trip, redacting sensitive values to `[redacted]` in both public ariaSnapshot and DOM fallback modes.
-- [ ] `scripts/loop/check-guardrails.mjs` encodes `[sentinel-per-run-proxy]` and passes alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
-- [ ] Behavior-first TDD tests cover: (a) concurrent tainted vs clean Run proxy isolation + revoked/forged token fail-closed fallback + header stripping (`packages/control-plane/test/ticket01-v7-per-run-proxy.test.ts`), (b) `SandboxWorkspace.runShell` proxy env credential injection without overriding proxy host (`packages/sandbox/test/workspace-proxy-auth.test.ts`), and (c) Shadow DOM + `aria-labelledby` password/OTP redaction (`packages/sandbox/test/browser-a11y.test.ts`).
+- [x] New `packages/control-plane/src/sentinel/proxy-run-auth.ts` mints, resolves, and revokes cryptographic per-Run proxy tokens without leaking tokens into audit logs or errors.
+- [x] `SentinelProxy` prioritizes verified active per-Run `Proxy-Authorization` tokens on both HTTP requests and HTTPS `CONNECT` requests, strips `Proxy-Authorization` and `x-muse-run-id` before forwarding upstream, and falls back fail-closed to `resolveActiveRunId` when no valid token is supplied.
+- [x] Concurrent Runs isolation works end-to-end: when Run A is tainted and Run B is untainted, HTTP/HTTPS proxy requests carrying Run A's token trigger `tainted_egress_requires_approval` attributed to `runId: A`, while concurrent requests carrying Run B's token follow normal policy attributed to `runId: B`; forged/revoked tokens cannot impersonate Run B and fall back fail-closed.
+- [x] `sandbox_run_command` passes the active Run's `proxyAuth` token through `SandboxClient` to `SandboxWorkspace.runShell()`, which injects credentials only into existing `HTTP_PROXY`/`HTTPS_PROXY` env vars for that child process and revokes the token when the Run completes/stops.
+- [x] `packages/sandbox/src/a11y.ts` traverses open Shadow DOM roots and resolves `aria-labelledby` references in a single `page.evaluate()` round trip, redacting sensitive values to `[redacted]` in both public ariaSnapshot and DOM fallback modes.
+- [x] `scripts/loop/check-guardrails.mjs` encodes `[sentinel-per-run-proxy]` and passes alongside `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, and `pnpm run check:traceability`.
+- [x] Behavior-first TDD tests cover: (a) concurrent tainted vs clean Run proxy isolation + revoked/forged token fail-closed fallback + header stripping (`packages/control-plane/test/ticket01-v7-per-run-proxy.test.ts`), (b) `SandboxWorkspace.runShell` proxy env credential injection without overriding proxy host (`packages/sandbox/test/workspace-proxy-auth.test.ts`), and (c) Shadow DOM + `aria-labelledby` password/OTP redaction (`packages/sandbox/test/browser-a11y.test.ts`).
+
+## Resolution
+- [2026-12-27T05:04:48.520Z] Integrated at 50449c6 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
