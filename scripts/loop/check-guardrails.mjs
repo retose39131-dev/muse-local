@@ -164,20 +164,22 @@ if (!existsSync(shadcnConfigPath)) {
   }
 }
 
-// 3. Presentation/Business isolation for shared UI & common components (AGENTS.md).
-const isolatedDirs = [
-  path.join(REPO_ROOT, "packages/web/src/components/ui"),
-  path.join(REPO_ROOT, "packages/web/src/components/common"),
-];
+// 3. Presentation/Business isolation for all Web UI modules under components/ (AGENTS.md).
+// Hooks and container views own api.*, fetch, and WebSocket; presentational modules receive props.
+const isolatedDirs = [path.join(REPO_ROOT, "packages/web/src/components")];
 const forbiddenInIsolated = [
-  { regex: /\bapi\.[a-zA-Z_$]/, label: "direct api.* call" },
+  // Skip URL text such as "https://api.example.com/v1" when scanning api.* identifiers.
+  { regex: /(?<![/\w])api\.[a-zA-Z_$]/, label: "direct api.* call" },
   { regex: /\bnew\s+WebSocket\b/, label: "direct WebSocket construction" },
   { regex: /\bfetch\s*\(/, label: "direct fetch() call" },
   { regex: /from\s+["'][^"']*\/lib\/api(?:\.js|\.ts)?["']/, label: "import from lib/api" },
 ];
 
 for (const dir of isolatedDirs) {
-  const files = walkFiles(dir, (p) => /\.(ts|tsx)$/.test(p));
+  const files = walkFiles(
+    dir,
+    (p) => /\.(ts|tsx)$/.test(p) && !/\.test\.(ts|tsx)$/.test(p),
+  );
   for (const file of files) {
     const content = readFileSync(file, "utf8");
     const lines = content.split(/\r?\n/);
@@ -414,6 +416,33 @@ if (!existsSync(modalDialogPath)) {
     violations.push(
       "[shadcn-dialog] packages/web/src/components/ui/modal-dialog.tsx must render DialogPrimitive.Description (with sr-only fallback).",
     );
+  }
+}
+
+// Settings permissions surfaces render inline inside the Settings ModalDialog; mounting a
+// nested always-open ModalDialog intercepts pointer events and blocks closing the host modal.
+const permissionsUiDir = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/permissions",
+);
+const permissionsPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/permissions-settings-panel.tsx",
+);
+const permissionsUiFiles = [
+  ...walkFiles(permissionsUiDir, (p) => /\.tsx$/.test(p)),
+  ...(existsSync(permissionsPanelPath) ? [permissionsPanelPath] : []),
+];
+for (const file of permissionsUiFiles) {
+  const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*(?:\/\/|\*|\/\*|\{\/\*)/.test(line)) continue;
+    if (/\bModalDialog\b/.test(line)) {
+      violations.push(
+        `[shadcn-dialog] ${rel(file)}:${i + 1} must render inline inside the Settings ModalDialog; remove nested ModalDialog so pointer events reach the host settings surface.`,
+      );
+    }
   }
 }
 
