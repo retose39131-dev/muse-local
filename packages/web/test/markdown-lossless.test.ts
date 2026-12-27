@@ -69,6 +69,41 @@ describe("lossless Markdown roundtrip", () => {
     expect(htmlToMarkdown(markdownToHtml(markdown))).toBe(markdown);
   });
 
+  it("roundtrips blockquotes, inline code, fenced code blocks and horizontal rules losslessly", () => {
+    const markdown = [
+      "> 引用含 `行内代码` 与 **粗体**",
+      "",
+      "```ts",
+      "const value = 1;",
+      "```",
+      "",
+      "---",
+      "",
+      "结尾段落",
+    ].join("\n");
+    const html = markdownToHtml(markdown);
+    expect(html).toContain("<blockquote>");
+    expect(html).toContain("<code>行内代码</code>");
+    expect(html).toContain('<pre><code class="language-ts" data-language="ts">');
+    expect(html).toContain("<hr>");
+    expect(htmlToMarkdown(html)).toBe(markdown);
+  });
+
+  it("converts toolbar-generated block HTML into canonical Markdown blocks", () => {
+    expect(htmlToMarkdown("<blockquote><p>引用</p></blockquote>")).toBe(
+      "> 引用",
+    );
+    expect(htmlToMarkdown("<p>前 <code>inline</code> 后</p>")).toBe(
+      "前 `inline` 后",
+    );
+    expect(htmlToMarkdown("<pre><code>line1\nline2</code></pre>")).toBe(
+      "```\nline1\nline2\n```",
+    );
+    expect(htmlToMarkdown("<p>before</p>\n<hr>\n<p>after</p>")).toBe(
+      "before\n\n---\n\nafter",
+    );
+  });
+
   it("drops unsafe javascript URLs instead of injecting them into HTML", () => {
     const html = markdownToHtml("[click](javascript:alert(1))");
     expect(html).not.toContain("javascript:");

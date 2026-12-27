@@ -1070,6 +1070,16 @@ export const zhExtra: Record<string, string> = {
   "Restore default permissions? Custom Sentinel policies, connector overrides, browser permissions and presets will be reset.": "恢复默认权限？自定义哨兵策略、连接器覆盖、浏览器权限与默认预设都将被重置。",
   "Site": "站点",
   "Allowed for this site": "已允许此网站",
+  "Blockquote": "引用块",
+  "Inline code": "行内代码",
+  "Code block": "代码块",
+  "Horizontal rule": "水平分割线",
+  "Discuss selection with Muse": "与 Muse 讨论选中内容",
+  "Back to inbox": "返回收件箱",
+  "Discuss with Muse": "与 Muse 讨论",
+  "Draft reply": "起草回复",
+  "Help me draft a reply to this email: {subject} (from {sender})\n\n{preview}": "帮我起草这封邮件的回复：{subject}（来自 {sender}）\n\n{preview}",
+
   // Ticket 28: document editor, identity and email inbox
   "Edit identity": "编辑身份",
   "Gmail inbox not connected": "尚未连接 Gmail 收件箱",

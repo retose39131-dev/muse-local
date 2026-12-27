@@ -232,6 +232,15 @@ export function SystemFilesWorkspace({
         summary: documentDescription,
       });
     };
+    const discussSelection = (selectedText: string) => {
+      const excerpt = selectedText.trim();
+      if (!excerpt) return;
+      void discussion.open({
+        key: document.path,
+        title: document.name,
+        summary: excerpt,
+      });
+    };
     return (
       <>
         <div className="flex min-h-full w-full">
@@ -285,6 +294,7 @@ export function SystemFilesWorkspace({
               }
               onBack={files.closeDocument}
               onToggleSideChat={toggleSideChat}
+              onDiscussSelection={discussSelection}
             />
           </div>
         </div>

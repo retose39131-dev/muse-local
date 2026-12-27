@@ -84,6 +84,36 @@ describe("Ticket 28 DocumentEditor", () => {
     expect(code?.getAttribute("data-language")).toBe("ts");
   });
 
+  it("saves on Ctrl/Cmd+S inside DocumentEditor and prevents the browser save dialog", () => {
+    const onSave = vi.fn();
+    render(
+      <LocaleProvider>
+        <DocumentEditor
+          documentKey="notes.md"
+          revision={0}
+          title="notes.md"
+          value="# Notes"
+          dirty
+          saving={false}
+          onChange={() => undefined}
+          onSave={onSave}
+          onRevert={() => undefined}
+          onDownload={() => undefined}
+          onDelete={() => undefined}
+          onBack={() => undefined}
+        />
+      </LocaleProvider>,
+    );
+    const event = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
   it("routes print and PDF export through window.print", () => {
     const printSpy = vi
       .spyOn(window, "print")

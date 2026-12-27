@@ -18,7 +18,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -179,9 +179,47 @@ function fakeOpenAiStream(input) {
 
 function startFixtureSite() {
   let fixtureBaseUrl = "";
+  const requests = [];
+  const holds = new Map();
   const server = http.createServer(async (req, res) => {
     try {
       const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+      requests.push({
+        method: req.method ?? "",
+        path: requestUrl.pathname,
+        headers: req.headers,
+      });
+      if (
+        req.method === "GET" &&
+        (requestUrl.pathname === "/verify-proxy-a" ||
+          requestUrl.pathname === "/verify-proxy-b")
+      ) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: true, path: requestUrl.pathname }));
+        return;
+      }
+      if (requestUrl.pathname === "/shadow-login") {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html>
+<html>
+  <head><title>Shadow Login</title></head>
+  <body>
+    <h1>Owner shadow sign in</h1>
+    <muse-shadow-login></muse-shadow-login>
+    <script>
+      class MuseShadowLogin extends HTMLElement {
+        connectedCallback() {
+          if (this.shadowRoot) return;
+          const root = this.attachShadow({ mode: "open" });
+          root.innerHTML = '<label id="pw-label">Password</label><input id="shadow-pw" type="password" aria-labelledby="pw-label" value="shadow-secret-2026" /><label id="otp-label">One-time code</label><input id="shadow-otp" autocomplete="one-time-code" aria-labelledby="otp-label" value="864209" /><label id="token-label">API token</label><input id="shadow-token" aria-labelledby="token-label" value="shadow-token-42" />';
+        }
+      }
+      customElements.define("muse-shadow-login", MuseShadowLogin);
+    </script>
+  </body>
+</html>`);
+        return;
+      }
       if (requestUrl.pathname === "/login") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(`<!doctype html>
@@ -262,6 +300,31 @@ function startFixtureSite() {
                   },
                 ],
               };
+        } else if (lastUserContent.includes("VERIFY_PROXY_ISOLATION_A")) {
+          const gate = holds.get("VERIFY_PROXY_ISOLATION_A");
+          if (gate) await gate.promise;
+          reply = { text: "Proxy isolation Run A 完成。" };
+        } else if (lastUserContent.includes("VERIFY_PROXY_ISOLATION_B")) {
+          const gate = holds.get("VERIFY_PROXY_ISOLATION_B");
+          if (gate) await gate.promise;
+          reply = { text: "Proxy isolation Run B 完成。" };
+        } else if (lastUserContent.includes("VERIFY_SHADOW_DOM_A11Y")) {
+          reply = hasToolResultsSince("VERIFY_SHADOW_DOM_A11Y")
+            ? { text: "Shadow DOM 无障碍快照验证完成。" }
+            : {
+                toolCalls: [
+                  {
+                    id: "call_verify_shadow_navigate",
+                    name: "browser_navigate",
+                    input: { url: `${fixtureBaseUrl}/shadow-login` },
+                  },
+                  {
+                    id: "call_verify_shadow_snapshot",
+                    name: "browser_snapshot",
+                    input: {},
+                  },
+                ],
+              };
         } else if (lastUserContent.includes("VERIFY_TAINTED_EGRESS")) {
           reply = hasToolResultsSince("VERIFY_TAINTED_EGRESS")
             ? { text: "已按主人拒绝结果结束出站验证。" }
@@ -309,8 +372,24 @@ function startFixtureSite() {
       fixtureBaseUrl = `http://127.0.0.1:${address.port}`;
       resolve({
         url: fixtureBaseUrl,
+        requests,
+        hold(marker) {
+          let release;
+          const promise = new Promise((resolveHold) => {
+            release = resolveHold;
+          });
+          holds.set(marker, { promise, release });
+        },
+        release(marker) {
+          const gate = holds.get(marker);
+          if (!gate) return;
+          holds.delete(marker);
+          gate.release();
+        },
         close: () =>
           new Promise((done) => {
+            for (const gate of holds.values()) gate.release();
+            holds.clear();
             server.closeAllConnections?.();
             server.close(() => done());
           }),
@@ -338,7 +417,7 @@ function flattenNodes(nodes) {
   return out;
 }
 
-function sendHttpViaProxy(proxyPort, targetUrl) {
+function sendHttpViaProxy(proxyPort, targetUrl, extraHeaders = {}) {
   const target = new URL(targetUrl);
   return new Promise((resolve, reject) => {
     const req = http.request(
@@ -347,7 +426,7 @@ function sendHttpViaProxy(proxyPort, targetUrl) {
         port: proxyPort,
         method: "GET",
         path: targetUrl,
-        headers: { host: target.host },
+        headers: { host: target.host, ...extraHeaders },
       },
       (res) => {
         const chunks = [];
@@ -363,6 +442,17 @@ function sendHttpViaProxy(proxyPort, targetUrl) {
     req.on("error", reject);
     req.end();
   });
+}
+
+const PROXY_BROWSER_HEADERS = {
+  "user-agent":
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-site": "none",
+};
+
+function basicProxyAuth(auth) {
+  return `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString("base64")}`;
 }
 
 async function main() {
@@ -429,6 +519,7 @@ async function main() {
 
   let browser;
   let fixtureSite = null;
+  let liveProxyCheck = null;
   const checks = [];
   const pageErrors = [];
   const consoleErrors = [];
@@ -1825,6 +1916,731 @@ async function main() {
       JSON.stringify(evidence.documentEditor),
     );
 
+    // 22. Real SentinelProxy per-Run Proxy-Authorization isolation on live state.
+    {
+      const controlDist = (relative) =>
+        pathToFileURL(
+          path.join(REPO_ROOT, "packages/control-plane/dist", relative),
+        ).href;
+      try {
+        fixtureSite.hold("VERIFY_PROXY_ISOLATION_A");
+        fixtureSite.hold("VERIFY_PROXY_ISOLATION_B");
+        const createIsolatedThread = (title) =>
+          page.evaluate(async (nextTitle) => {
+            const res = await fetch("/api/threads", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ title: nextTitle }),
+            });
+            return {
+              status: res.status,
+              body: await res.json().catch(() => null),
+            };
+          }, title);
+        const startIsolatedRun = (threadId, marker) =>
+          page.evaluate(
+            async ({ nextThreadId, nextMarker }) => {
+              const res = await fetch(
+                `/api/threads/${encodeURIComponent(nextThreadId)}/messages`,
+                {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    content: `${nextMarker} 保持活动状态以验证代理隔离`,
+                  }),
+                },
+              );
+              return {
+                status: res.status,
+                body: await res.json().catch(() => null),
+              };
+            },
+            { nextThreadId: threadId, nextMarker: marker },
+          );
+        const waitForRunStatus = async (runId, accepted, timeoutMs = 15_000) => {
+          const deadline = Date.now() + timeoutMs;
+          let lastStatus = null;
+          while (Date.now() < deadline) {
+            const result = await readRun(runId);
+            lastStatus = result.body?.status ?? null;
+            if (result.status === 200 && accepted.includes(lastStatus)) {
+              return result.body;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 150));
+          }
+          throw new Error(
+            `Timed out waiting for Run ${runId}; last status=${lastStatus}`,
+          );
+        };
+        const fetchAudit = (runId) =>
+          page.evaluate(async (id) => {
+            const res = await fetch(
+              `/api/sentinel/audit?runId=${encodeURIComponent(id)}`,
+            );
+            return {
+              status: res.status,
+              body: await res.json().catch(() => null),
+            };
+          }, runId);
+
+        const threadA = await createIsolatedThread(
+          "Proxy isolation Run A",
+        );
+        const threadB = await createIsolatedThread(
+          "Proxy isolation Run B",
+        );
+        const threadAId = threadA.body?.thread?.id ?? "";
+        const threadBId = threadB.body?.thread?.id ?? "";
+        const runAStart = await startIsolatedRun(
+          threadAId,
+          "VERIFY_PROXY_ISOLATION_A",
+        );
+        const runBStart = await startIsolatedRun(
+          threadBId,
+          "VERIFY_PROXY_ISOLATION_B",
+        );
+        const runAId = runAStart.body?.run?.id ?? "";
+        const runBId = runBStart.body?.run?.id ?? "";
+        const runAStatus = await waitForRunStatus(runAId, ["running"]);
+        const runBStatus = await waitForRunStatus(runBId, ["running"]);
+
+        const proxyAllowPolicyName = "验证 Proxy Run B 放行策略";
+        const allowPolicy = await page.evaluate(async (name) => {
+          const res = await fetch("/api/sentinel/policies", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name,
+              effect: "allow",
+              host: "127.0.0.1",
+              method: "GET",
+              path: "/verify-proxy-b",
+            }),
+          });
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        }, proxyAllowPolicyName);
+
+        const { openDatabase: openProxyDatabase } = await import(
+          controlDist("db/client.js")
+        );
+        const { SentinelService } = await import(
+          controlDist("sentinel/service.js")
+        );
+        const { SentinelProxy } = await import(
+          controlDist("sentinel/proxy.js")
+        );
+        const { InternalCertificateAuthority } = await import(
+          controlDist("sentinel/certificate-authority.js")
+        );
+        const { Vault } = await import(controlDist("vault/vault.js"));
+        const proxyDb = openProxyDatabase({
+          dbPath: path.join(disposableDataDir, "muse.sqlite3"),
+        });
+        const proxySentinel = new SentinelService(proxyDb.db);
+        const proxyVault = new Vault(
+          proxyDb.db,
+          Buffer.from(masterKey, "base64"),
+        );
+        const proxy = new SentinelProxy({
+          sentinel: proxySentinel,
+          vault: proxyVault,
+          ca: InternalCertificateAuthority.createEphemeral(),
+        });
+        liveProxyCheck = { proxy, db: proxyDb };
+        const proxyAddress = await proxy.listen(0, "127.0.0.1");
+
+        const runAAuth = proxySentinel.issueRunProxyToken(runAId);
+        const runBAuth = proxySentinel.issueRunProxyToken(runBId);
+        const taintMarked = proxySentinel.markRunTainted(
+          runAId,
+          "private_memory",
+        );
+        const runATainted = proxySentinel.isRunTainted(runAId);
+        const runBTainted = proxySentinel.isRunTainted(runBId);
+
+        const taintedPromise = sendHttpViaProxy(
+          proxyAddress.port,
+          `${fixtureSite.url}/verify-proxy-a`,
+          {
+            "proxy-authorization": basicProxyAuth(runAAuth),
+            "x-muse-run-id": runBId,
+            ...PROXY_BROWSER_HEADERS,
+          },
+        );
+
+        const waitForPendingApproval = async (
+          runId,
+          pathName,
+          timeoutMs = 10_000,
+        ) => {
+          const deadline = Date.now() + timeoutMs;
+          while (Date.now() < deadline) {
+            const lookup = await page.evaluate(async (id) => {
+              const res = await fetch(
+                `/api/approvals?status=pending&runId=${encodeURIComponent(id)}`,
+              );
+              return {
+                status: res.status,
+                body: await res.json().catch(() => null),
+              };
+            }, runId);
+            const approval = (lookup.body?.approvals ?? []).find(
+              (item) => item.path === pathName,
+            );
+            if (approval) return approval;
+            await new Promise((resolve) => setTimeout(resolve, 150));
+          }
+          throw new Error(
+            `Timed out waiting for pending proxy approval on ${pathName}`,
+          );
+        };
+        const taintedApproval = await waitForPendingApproval(
+          runAId,
+          "/verify-proxy-a",
+        );
+
+        const cleanResult = await sendHttpViaProxy(
+          proxyAddress.port,
+          `${fixtureSite.url}/verify-proxy-b`,
+          {
+            "proxy-authorization": basicProxyAuth(runBAuth),
+            "x-muse-run-id": runAId,
+            ...PROXY_BROWSER_HEADERS,
+          },
+        );
+        const runAAuditBefore = await fetchAudit(runAId);
+        const runBAudit = await fetchAudit(runBId);
+        const taintedAuditEntry = (runAAuditBefore.body?.entries ?? []).find(
+          (entry) =>
+            entry.runId === runAId && entry.path === "/verify-proxy-a",
+        );
+        const cleanAuditEntry = (runBAudit.body?.entries ?? []).find(
+          (entry) =>
+            entry.runId === runBId && entry.path === "/verify-proxy-b",
+        );
+
+        proxySentinel.approvals.decide(taintedApproval.id, {
+          status: "approved",
+          feedback: null,
+          remember: false,
+          decisionScope: "once",
+          decidedAt: Date.now(),
+        });
+        const taintedResult = await taintedPromise;
+        const approvalAfter = await page.evaluate(async (approvalId) => {
+          const res = await fetch(
+            `/api/approvals/${encodeURIComponent(approvalId)}`,
+          );
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        }, taintedApproval.id);
+
+        const upstreamA = fixtureSite.requests.find(
+          (item) => item.path === "/verify-proxy-a",
+        );
+        const upstreamB = fixtureSite.requests.find(
+          (item) => item.path === "/verify-proxy-b",
+        );
+        const headersStripped =
+          Boolean(upstreamA && upstreamB) &&
+          [upstreamA, upstreamB].every(
+            (item) =>
+              item.headers["proxy-authorization"] === undefined &&
+              item.headers["x-muse-run-id"] === undefined,
+          );
+        const serializedEvidence = JSON.stringify({
+          taintedApproval,
+          runAAuditBefore,
+          runBAudit,
+          approvalAfter,
+        });
+        const tokenLeaked =
+          serializedEvidence.includes(runAAuth.password) ||
+          serializedEvidence.includes(runBAuth.password);
+
+        evidence.perRunProxyIsolation = {
+          runAId,
+          runBId,
+          proxyPort: proxyAddress.port,
+          runAStatus: runAStatus?.status ?? null,
+          runBStatus: runBStatus?.status ?? null,
+          allowPolicyStatus: allowPolicy.status,
+          taintMarked,
+          runATainted,
+          runBTainted,
+          taintedApproval: {
+            id: taintedApproval.id,
+            runId: taintedApproval.runId,
+            actionKind: taintedApproval.actionKind,
+            target: taintedApproval.target,
+            method: taintedApproval.method,
+            path: taintedApproval.path,
+          },
+          taintedAudit: taintedAuditEntry
+            ? {
+                runId: taintedAuditEntry.runId,
+                decision: taintedAuditEntry.decision,
+                reasonCode: taintedAuditEntry.reasonCode,
+                path: taintedAuditEntry.path,
+              }
+            : null,
+          cleanAudit: cleanAuditEntry
+            ? {
+                runId: cleanAuditEntry.runId,
+                decision: cleanAuditEntry.decision,
+                reasonCode: cleanAuditEntry.reasonCode,
+                policyName: cleanAuditEntry.policyName,
+                path: cleanAuditEntry.path,
+              }
+            : null,
+          cleanStatus: cleanResult.status,
+          taintedStatus: taintedResult.status,
+          approvalStatusAfterApprove:
+            approvalAfter.body?.approval?.status ?? null,
+          headersStripped,
+          tokenLeaked,
+          runAHasCleanPath: (runAAuditBefore.body?.entries ?? []).some(
+            (entry) => entry.path === "/verify-proxy-b",
+          ),
+          runBHasTaintedPath: (runBAudit.body?.entries ?? []).some(
+            (entry) => entry.path === "/verify-proxy-a",
+          ),
+        };
+        record(
+          "feature.per_run_proxy_taint_isolation",
+          threadA.status === 201 &&
+            threadB.status === 201 &&
+            runAStart.status === 201 &&
+            runBStart.status === 201 &&
+            runAStatus?.status === "running" &&
+            runBStatus?.status === "running" &&
+            allowPolicy.status === 201 &&
+            taintMarked &&
+            runATainted &&
+            !runBTainted &&
+            taintedApproval?.runId === runAId &&
+            taintedApproval?.path === "/verify-proxy-a" &&
+            taintedApproval?.actionKind === "http" &&
+            taintedApproval?.method === "GET" &&
+            taintedAuditEntry?.runId === runAId &&
+            taintedAuditEntry?.decision === "ask" &&
+            taintedAuditEntry?.reasonCode ===
+              "tainted_egress_requires_approval" &&
+            cleanResult.status === 200 &&
+            cleanAuditEntry?.runId === runBId &&
+            cleanAuditEntry?.decision === "allow" &&
+            cleanAuditEntry?.reasonCode === "rule_allow_matched" &&
+            cleanAuditEntry?.policyName === proxyAllowPolicyName &&
+            !evidence.perRunProxyIsolation.runAHasCleanPath &&
+            !evidence.perRunProxyIsolation.runBHasTaintedPath &&
+            approvalAfter.body?.approval?.status === "approved" &&
+            taintedResult.status === 200 &&
+            headersStripped &&
+            !tokenLeaked,
+          JSON.stringify(evidence.perRunProxyIsolation),
+        );
+        fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
+        fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
+        await waitForRunStatus(runAId, ["completed"], 10_000).catch(
+          () => null,
+        );
+        await waitForRunStatus(runBId, ["completed"], 10_000).catch(
+          () => null,
+        );
+      } finally {
+        fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
+        fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
+        if (liveProxyCheck) {
+          await liveProxyCheck.proxy.close().catch(() => {});
+          liveProxyCheck.db.close();
+          liveProxyCheck = null;
+        }
+      }
+    }
+
+    // 23. Shadow DOM + aria-labelledby A11y redaction through the live Control Plane.
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="chat-composer"]', {
+      timeout: 10_000,
+    });
+    await page
+      .locator('[data-testid="chat-composer"]')
+      .fill("VERIFY_SHADOW_DOM_A11Y 请通过控制面抓取 Shadow DOM 登录页无障碍快照");
+    await page.locator('[data-testid="send-message"]').click();
+    const shadowRun = await waitForRunByMarker(
+      "VERIFY_SHADOW_DOM_A11Y",
+      ["completed"],
+      25_000,
+    );
+    const shadowSteps = shadowRun.run.steps ?? [];
+    const shadowNavStep = shadowSteps.find(
+      (step) => step.toolName === "browser_navigate",
+    );
+    const shadowSnapStep = shadowSteps.find(
+      (step) => step.toolName === "browser_snapshot",
+    );
+    const shadowOutput = `${shadowNavStep?.output ?? ""}\n${
+      shadowSnapStep?.output ?? ""
+    }`;
+    const shadowSecrets = ["shadow-secret-2026", "864209", "shadow-token-42"];
+    const shadowLeakedSecrets = shadowSecrets.filter((secret) =>
+      shadowOutput.includes(secret),
+    );
+    await page.screenshot({
+      path: path.join(screenshotsDir, "20-shadow-dom-a11y.png"),
+    });
+    evidence.shadowDomA11y = {
+      runId: shadowRun.runId,
+      status: shadowRun.run.status,
+      navigateStatus: shadowNavStep?.status ?? null,
+      snapshotStatus: shadowSnapStep?.status ?? null,
+      redacted: shadowOutput.includes("[redacted]"),
+      hasPasswordLabel: shadowOutput.includes("Password"),
+      hasOtpLabel: shadowOutput.includes("One-time code"),
+      hasTokenLabel: shadowOutput.includes("API token"),
+      leakedSecrets: shadowLeakedSecrets,
+    };
+    record(
+      "feature.shadow_dom_a11y_redaction",
+      shadowRun.run.status === "completed" &&
+        shadowNavStep?.status === "completed" &&
+        shadowSnapStep?.status === "completed" &&
+        shadowOutput.includes("[redacted]") &&
+        shadowOutput.includes("Password") &&
+        shadowOutput.includes("One-time code") &&
+        shadowOutput.includes("API token") &&
+        shadowLeakedSecrets.length === 0,
+      JSON.stringify(evidence.shadowDomA11y),
+    );
+
+    // 24. DocumentEditor text selection opens the 378px docked discussion with quote context.
+    const selectionExcerpt = "保持专注并记录进展";
+    const heartbeatContent = `# 巡检清单\n\n每日巡检重点：${selectionExcerpt}。\n\n- [ ] 检查邮件`;
+    const heartbeatSave = await page.evaluate(async (content) => {
+      const res = await fetch("/api/system-files/content", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "HEARTBEAT.md", content }),
+      });
+      return { status: res.status };
+    }, heartbeatContent);
+    await page.goto(`${baseUrl}/?file=HEARTBEAT.md`, {
+      waitUntil: "networkidle",
+    });
+    await page.waitForSelector('[data-testid="document-editor-content"]', {
+      timeout: 10_000,
+    });
+    await page.waitForFunction(
+      (excerpt) =>
+        (document.querySelector('[data-testid="document-editor-content"]')
+          ?.textContent ?? "").includes(excerpt),
+      selectionExcerpt,
+      { timeout: 8_000 },
+    );
+    const selectedText = await page.evaluate((excerpt) => {
+      const surface = document.querySelector(
+        '[data-testid="document-editor-content"]',
+      );
+      if (!surface) return null;
+      const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        const text = node.textContent ?? "";
+        const index = text.indexOf(excerpt);
+        if (index >= 0) {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + excerpt.length);
+          const selection = window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          document.dispatchEvent(new Event("selectionchange"));
+          window.dispatchEvent(new Event("mouseup"));
+          return selection?.toString().trim() ?? null;
+        }
+        node = walker.nextNode();
+      }
+      return null;
+    }, selectionExcerpt);
+    await page.waitForSelector('[data-testid="document-selection-discuss"]', {
+      timeout: 5_000,
+    });
+    const selectionDiscussLabel = await page
+      .locator('[data-testid="document-selection-discuss"]')
+      .textContent();
+    const [threadCreateResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/threads") &&
+          response.request().method() === "POST",
+        { timeout: 10_000 },
+      ),
+      page.locator('[data-testid="document-selection-discuss"]').click(),
+    ]);
+    const selectionThreadBody = await threadCreateResponse.json();
+    const selectionThreadId = selectionThreadBody?.thread?.id ?? "";
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      timeout: 8_000,
+    });
+    await page.waitForFunction(
+      () => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        if (!pane) return false;
+        return (
+          Math.round(pane.getBoundingClientRect().width) === 378 &&
+          !(pane.textContent ?? "").includes("加载中…")
+        );
+      },
+      null,
+      { timeout: 8_000 },
+    );
+    const selectionDock = await page.evaluate(() => {
+      const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+      if (!pane) return null;
+      const rect = pane.getBoundingClientRect();
+      return {
+        paneWidth: Math.round(rect.width),
+        panePosition: getComputedStyle(pane).position,
+        quoteTitle:
+          pane.querySelector('[data-testid="dock-quote-title"]')?.textContent ??
+          "",
+        quoteSnippet:
+          pane.querySelector('[data-testid="dock-quote-snippet"]')
+            ?.textContent ?? "",
+        replyText:
+          pane.querySelector('[data-testid="dock-reply-context"]')
+            ?.textContent ?? "",
+      };
+    });
+    await page
+      .locator('[data-testid="chat-dock-pane"] textarea')
+      .fill("请帮我提炼巡检重点");
+    await page.waitForFunction(
+      () => {
+        const pane = document.querySelector('[data-testid="chat-dock-pane"]');
+        const button = pane?.querySelector('[data-testid="send-message"]');
+        return Boolean(button && !button.disabled);
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    const [selectionSendResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response
+            .url()
+            .includes(
+              `/api/threads/${encodeURIComponent(selectionThreadId)}/messages`,
+            ) && response.request().method() === "POST",
+        { timeout: 10_000 },
+      ),
+      page
+        .locator('[data-testid="chat-dock-pane"] [data-testid="send-message"]')
+        .click(),
+    ]);
+    const selectionThreadState = await page.evaluate(async (threadId) => {
+      const res = await fetch(`/api/threads/${encodeURIComponent(threadId)}`);
+      return { status: res.status, body: await res.json().catch(() => null) };
+    }, selectionThreadId);
+    const selectionFirstMessage =
+      selectionThreadState.body?.messages?.find(
+        (message) => message.role === "owner",
+      )?.content ?? "";
+    await page.screenshot({
+      path: path.join(screenshotsDir, "21-document-editor-selection-discuss.png"),
+    });
+    evidence.documentSelectionDiscuss = {
+      heartbeatSaveStatus: heartbeatSave.status,
+      selectedText,
+      buttonLabel: selectionDiscussLabel?.trim() ?? "",
+      threadId: selectionThreadId,
+      dock: selectionDock,
+      sendStatus: selectionSendResponse.status(),
+      firstMessageIncludesExcerpt: selectionFirstMessage.includes(
+        selectionExcerpt,
+      ),
+      firstMessageIncludesPrompt: selectionFirstMessage.includes(
+        "请帮我提炼巡检重点",
+      ),
+      firstMessageIncludesQuoteContext: selectionFirstMessage.includes(
+        "引用上下文",
+      ),
+    };
+    record(
+      "feature.document_editor_selection_discuss",
+      heartbeatSave.status === 200 &&
+        selectedText === selectionExcerpt &&
+        String(selectionDiscussLabel ?? "").includes("与 Muse 讨论选中内容") &&
+        selectionThreadId.length > 0 &&
+        selectionDock?.paneWidth === 378 &&
+        selectionDock?.panePosition === "static" &&
+        selectionDock?.quoteTitle === "HEARTBEAT.md" &&
+        String(selectionDock?.quoteSnippet ?? "").includes(selectionExcerpt) &&
+        String(selectionDock?.replyText ?? "").includes("正在回复 Muse") &&
+        selectionSendResponse.status() === 201 &&
+        selectionFirstMessage.includes("引用上下文") &&
+        selectionFirstMessage.includes("HEARTBEAT.md") &&
+        selectionFirstMessage.includes(selectionExcerpt) &&
+        selectionFirstMessage.includes("请帮我提炼巡检重点"),
+      JSON.stringify(evidence.documentSelectionDiscuss),
+    );
+    await page.locator('[data-testid="dock-close"]').click();
+    await page.waitForSelector('[data-testid="chat-dock-pane"]', {
+      state: "detached",
+      timeout: 5_000,
+    });
+
+    // 25. Right Drawer email tab disconnected state and inline detail reader.
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="chat-composer"]', {
+      timeout: 10_000,
+    });
+    await page.locator('[data-testid="floating-assistant-avatar"]').click();
+    await page.waitForFunction(
+      () => {
+        const drawer = document.querySelector(
+          '[data-testid="assistant-drawer"]',
+        );
+        return (
+          Boolean(drawer) &&
+          drawer.getAttribute("data-open") === "true"
+        );
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    await page.locator('[data-testid="assistant-tab-3"]').click();
+    await page.waitForSelector('[data-testid="assistant-email-panel"]', {
+      timeout: 8_000,
+    });
+    await page.waitForSelector('[data-testid="email-inbox-disconnected"]', {
+      timeout: 8_000,
+    });
+    const emailDisconnected = await page.evaluate(() => {
+      const panel = document.querySelector('[data-testid="email-inbox-panel"]');
+      return {
+        disconnectedVisible: Boolean(
+          panel?.querySelector('[data-testid="email-inbox-disconnected"]'),
+        ),
+        refreshVisible: Boolean(
+          panel?.querySelector('[data-testid="drawer-email-refresh"]'),
+        ),
+        settingsVisible: Boolean(
+          panel?.querySelector('[data-testid="drawer-email-settings"]'),
+        ),
+      };
+    });
+    const emailInboxSeed = {
+      connected: true,
+      accountEmail: "owner@example.com",
+      messages: [
+        {
+          id: "msg-verify-email-1",
+          threadId: "thread-verify-email-1",
+          sender: "Alice <alice@example.com>",
+          subject: "季度计划确认",
+          snippet: "请确认下周三的季度计划会议时间与参会人。",
+          date: "2026-12-27T08:00:00.000Z",
+        },
+      ],
+    };
+    const emailInboxPattern = "**/api/connectors/gmail/inbox*";
+    await page.route(emailInboxPattern, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(emailInboxSeed),
+      });
+    });
+    try {
+      await page.locator('[data-testid="drawer-email-refresh"]').click();
+      await page.waitForSelector('[data-testid="email-inbox-item"]', {
+        timeout: 8_000,
+      });
+      await page.locator('[data-testid="email-inbox-item"]').first().click();
+      await page.waitForSelector('[data-testid="email-inbox-detail"]', {
+        timeout: 5_000,
+      });
+      const emailDetail = await page.evaluate(() => {
+        const detail = document.querySelector(
+          '[data-testid="email-inbox-detail"]',
+        );
+        return {
+          text: (detail?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          discussVisible: Boolean(
+            detail?.querySelector('[data-testid="email-detail-discuss"]'),
+          ),
+          draftVisible: Boolean(
+            detail?.querySelector('[data-testid="email-detail-draft-reply"]'),
+          ),
+          backVisible: Boolean(
+            detail?.querySelector('[data-testid="email-detail-back"]'),
+          ),
+        };
+      });
+      await page.screenshot({
+        path: path.join(screenshotsDir, "22-drawer-email-detail.png"),
+      });
+      await page.locator('[data-testid="email-detail-back"]').click();
+      await page.waitForSelector('[data-testid="email-inbox-detail"]', {
+        state: "detached",
+        timeout: 5_000,
+      });
+      const listRestored = await page
+        .locator('[data-testid="email-inbox-item"]')
+        .first()
+        .isVisible();
+      await page.locator('[data-testid="email-inbox-item"]').first().click();
+      await page.waitForSelector('[data-testid="email-inbox-detail"]', {
+        timeout: 5_000,
+      });
+      const [draftResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/threads/main/messages") &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        ),
+        page.locator('[data-testid="email-detail-draft-reply"]').click(),
+      ]);
+      const draftPrompt =
+        draftResponse.request().postDataJSON?.()?.content ?? "";
+      evidence.drawerEmailDetail = {
+        disconnected: emailDisconnected,
+        detail: emailDetail,
+        listRestored,
+        draftStatus: draftResponse.status(),
+        draftPrompt,
+      };
+      record(
+        "feature.drawer_email_detail_view",
+        emailDisconnected.disconnectedVisible &&
+          emailDisconnected.refreshVisible &&
+          emailDisconnected.settingsVisible &&
+          emailDetail.backVisible &&
+          emailDetail.discussVisible &&
+          emailDetail.draftVisible &&
+          emailDetail.text.includes("Alice <alice@example.com>") &&
+          emailDetail.text.includes("季度计划确认") &&
+          emailDetail.text.includes(
+            "请确认下周三的季度计划会议时间与参会人。",
+          ) &&
+          listRestored &&
+          draftResponse.status() === 201 &&
+          draftPrompt.includes("季度计划确认") &&
+          draftPrompt.includes("Alice") &&
+          draftPrompt.includes("起草"),
+        JSON.stringify(evidence.drawerEmailDetail),
+      );
+    } finally {
+      await page.unroute(emailInboxPattern).catch(() => {});
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -1850,6 +2666,15 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
+    if (liveProxyCheck) {
+      await liveProxyCheck.proxy.close().catch(() => {});
+      liveProxyCheck.db.close();
+      liveProxyCheck = null;
+    }
+    if (fixtureSite) {
+      fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
+      fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
+    }
     if (browser) await browser.close().catch(() => {});
     if (sandboxChild.exitCode === null) {
       sandboxChild.kill("SIGTERM");

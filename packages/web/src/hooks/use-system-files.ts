@@ -354,18 +354,6 @@ export function useSystemFiles(): SystemFilesController {
     return () => window.clearTimeout(timer);
   }, [dirty, saving, error, save]);
 
-  useEffect(() => {
-    if (!isEditing) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void save();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isEditing, save]);
-
   const memo = useMemo(
     () => ({
       entries,

@@ -3,5 +3,6 @@ export interface EmailInboxItem {
   sender: string;
   subject: string;
   preview: string;
+  body?: string;
   time: string;
 }
