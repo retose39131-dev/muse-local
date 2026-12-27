@@ -197,22 +197,22 @@
       "ownerTicket": "09"
     },
     "packages/sandbox/src/a11y.ts": {
-      "maxLines": 860,
+      "maxLines": 126,
       "targetLines": 520,
       "ownerTicket": "10"
     },
     "packages/shared/src/sandbox.ts": {
-      "maxLines": 602,
+      "maxLines": 8,
       "targetLines": 380,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/auth/service.ts": {
-      "maxLines": 581,
+      "maxLines": 268,
       "targetLines": 360,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/mcp/http-transport.ts": {
-      "maxLines": 576,
+      "maxLines": 79,
       "targetLines": 360,
       "ownerTicket": "10"
     },
@@ -222,12 +222,12 @@
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
-      "maxLines": 541,
+      "maxLines": 22,
       "targetLines": 340,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/sandbox/tools.ts": {
-      "maxLines": 547,
+      "maxLines": 143,
       "targetLines": 340,
       "ownerTicket": "10"
     },
