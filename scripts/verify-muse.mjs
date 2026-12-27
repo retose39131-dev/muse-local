@@ -2550,11 +2550,36 @@ async function main() {
       ],
     };
     const emailInboxPattern = "**/api/connectors/gmail/inbox*";
+    const emailMessagePattern = "**/api/connectors/gmail/messages/*";
+    const emailMessageDetailBody =
+      "请确认下周三的季度计划会议时间与参会人。\n\n会议议程：1. Q1 里程碑复盘；2. 安全验证基线对齐。\n登录验证码：[已由 Sentinel 隐藏]。";
     await page.route(emailInboxPattern, async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(emailInboxSeed),
+      });
+    });
+    await page.route(emailMessagePattern, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: {
+            id: "msg-verify-email-1",
+            threadId: "thread-verify-email-1",
+            sender: "Alice <alice@example.com>",
+            to: "owner@example.com",
+            cc: null,
+            subject: "季度计划确认",
+            snippet: "请确认下周三的季度计划会议时间与参会人。",
+            body: emailMessageDetailBody,
+            date: "2026-12-27T08:00:00.000Z",
+            redacted: true,
+            redactionNotice:
+              "Sentinel redacted sensitive verification codes from this email.",
+          },
+        }),
       });
     });
     try {
@@ -2566,12 +2591,26 @@ async function main() {
       await page.waitForSelector('[data-testid="email-inbox-detail"]', {
         timeout: 5_000,
       });
+      await page.waitForSelector('[data-testid="email-detail-redacted-notice"]', {
+        timeout: 5_000,
+      });
       const emailDetail = await page.evaluate(() => {
         const detail = document.querySelector(
           '[data-testid="email-inbox-detail"]',
         );
         return {
           text: (detail?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          bodyText: (
+            detail?.querySelector('[data-testid="email-detail-body"]')
+              ?.textContent ?? ""
+          )
+            .replace(/\s+/g, " ")
+            .trim(),
+          redactedNoticeVisible: Boolean(
+            detail?.querySelector(
+              '[data-testid="email-detail-redacted-notice"]',
+            ),
+          ),
           discussVisible: Boolean(
             detail?.querySelector('[data-testid="email-detail-discuss"]'),
           ),
@@ -2672,6 +2711,8 @@ async function main() {
           emailDetail.backVisible &&
           emailDetail.discussVisible &&
           emailDetail.draftVisible &&
+          emailDetail.redactedNoticeVisible &&
+          emailDetail.bodyText.includes("会议议程") &&
           emailDetail.text.includes("Alice <alice@example.com>") &&
           emailDetail.text.includes("季度计划确认") &&
           emailDetail.text.includes(
@@ -2680,14 +2721,17 @@ async function main() {
           listRestored &&
           discussResponse.status() === 201 &&
           discussPrompt.includes("季度计划确认") &&
+          discussPrompt.includes("会议议程") &&
           draftResponse.status() === 201 &&
           draftPrompt.includes("季度计划确认") &&
+          draftPrompt.includes("会议议程") &&
           draftPrompt.includes("Alice") &&
           draftPrompt.includes("起草"),
         JSON.stringify(evidence.drawerEmailDetail),
       );
     } finally {
       await page.unroute(emailInboxPattern).catch(() => {});
+      await page.unroute(emailMessagePattern).catch(() => {});
     }
 
     record(
