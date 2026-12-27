@@ -482,7 +482,7 @@ export function createControlPlane(
   });
   registerConnectorRoutes(app, {
     connectors,
-    mcp,
+    mcp, clock,
   });
   registerSettingsRoutes(app, {
     version,

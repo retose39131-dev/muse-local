@@ -3,6 +3,7 @@ import type {
   BrowserReleaseResponse,
   BrowserStateResponse,
   BrowserTakeoverResponse,
+  CalendarAgendaResponse,
   ConnectorListResponse,
   ConnectorPermissionsResponse,
   ConnectorPermissionsUpdateRequest,
@@ -86,6 +87,15 @@ export const connectorsApi = {
     request<GmailMessageDetailResponse>(
       `/api/connectors/gmail/messages/${encodeURIComponent(messageId)}`,
     ),
+  calendarEvents: (options: { days?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (options.days !== undefined) query.set("days", String(options.days));
+    if (options.limit !== undefined) query.set("limit", String(options.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<CalendarAgendaResponse>(
+      `/api/connectors/calendar/events${suffix}`,
+    );
+  },
   saveGoogleCredentials: (body: GoogleCredentialsRequest) =>
     request<ConnectorResponse>("/api/connectors/google/credentials", {
       method: "PUT",

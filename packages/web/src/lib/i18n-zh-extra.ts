@@ -1499,4 +1499,25 @@ export const zhExtra: Record<string, string> = {
 
   "Untitled task": "未命名任务",
 
+  // Google Calendar agenda drawer
+  "Calendar": "日历",
+  "Upcoming agenda": "近期日程",
+  "Loading calendar…": "正在加载日历日程…",
+  "Refresh agenda": "刷新日程",
+  "Unable to load calendar agenda": "无法加载日历日程",
+  "No upcoming events": "近期暂无日程",
+  "Calendar not connected": "尚未连接 Google 日历",
+  "Connect Google Calendar to see upcoming events here and discuss or prepare agendas with Muse.": "连接 Google 日历后可在这里查看近期日程，并与 Muse 讨论或准备会议议程。",
+  "Connect Calendar": "连接日历",
+  "Back to agenda": "返回日程",
+  "Prepare agenda": "准备议程",
+  "Untitled event": "未命名日程",
+  "Time not specified": "时间未定",
+  "Attendees": "参会人",
+  "Location": "地点",
+  "Sentinel redacted sensitive content from this event.": "哨兵已脱敏此日程中的敏感内容。",
+  "{count} attendees": "{count} 位参会人",
+  "Help me review and discuss this calendar event: {summary}\nWhen: {timeRange}\nLocation: {location}\nAttendees: {attendees}\n\n{description}": "帮我查看并讨论这个日历日程：{summary}\n时间：{timeRange}\n地点：{location}\n参会人：{attendees}\n\n{description}",
+  "Help me prepare a meeting agenda for this calendar event: {summary}\nWhen: {timeRange}\nLocation: {location}\nAttendees: {attendees}\n\n{description}": "帮我为这个日历日程准备会议议程：{summary}\n时间：{timeRange}\n地点：{location}\n参会人：{attendees}\n\n{description}",
+
 };

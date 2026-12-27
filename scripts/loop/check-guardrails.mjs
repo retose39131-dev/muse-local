@@ -688,6 +688,48 @@ for (const call of ["sanitizeGmailSummary(", "sanitizeGmailDetail("]) {
   }
 }
 
+// 4d-ter-bis. Google Calendar agenda reads exist and sanitize invite text
+// through Sentinel's calendar filter so OTP codes and reset links cannot leak
+// (Ticket 02 / principle-encode-lessons-in-structure).
+const calendarAgendaRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/connectors-routes.ts",
+);
+if (!existsSync(calendarAgendaRoutesPath)) {
+  violations.push(
+    "[calendar-agenda] Missing packages/control-plane/src/http/routes/connectors-routes.ts.",
+  );
+} else {
+  const calendarRoutesSource = readFileSync(
+    calendarAgendaRoutesPath,
+    "utf8",
+  );
+  if (!calendarRoutesSource.includes("/api/connectors/calendar/events")) {
+    violations.push(
+      "[calendar-agenda] connectors-routes.ts must define GET /api/connectors/calendar/events.",
+    );
+  }
+  if (!calendarRoutesSource.includes("sanitizeCalendarEvent(")) {
+    violations.push(
+      "[calendar-agenda] connectors-routes.ts calendar agenda route must invoke sanitizeCalendarEvent().",
+    );
+  }
+}
+const calendarFilterPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/email-filter.ts",
+);
+if (
+  !existsSync(calendarFilterPath) ||
+  !/export\s+function\s+sanitizeCalendarEvent\b/.test(
+    readFileSync(calendarFilterPath, "utf8"),
+  )
+) {
+  violations.push(
+    "[calendar-agenda] sentinel/email-filter.ts must export sanitizeCalendarEvent() so calendar invite secrets are redacted.",
+  );
+}
+
 // 4d-quater. Untrusted external tool outputs pass through the deterministic
 // prompt-injection guard and Run taint escalation (Ticket 01 /
 // principle-encode-lessons-in-structure).
