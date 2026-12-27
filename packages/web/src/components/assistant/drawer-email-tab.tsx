@@ -1,0 +1,57 @@
+import type { EmailInboxController } from "../../hooks/use-email-inbox";
+import { useI18n } from "../../lib/i18n";
+import { EmailInboxPanel } from "../common/email-inbox-panel";
+
+export interface DrawerEmailTabProps {
+  emailInbox: EmailInboxController;
+  onOpenSettings?: (tab?: "connectors") => void;
+  onSendPrompt?: (prompt: string) => void;
+}
+
+export function DrawerEmailTab({
+  emailInbox,
+  onOpenSettings,
+  onSendPrompt,
+}: DrawerEmailTabProps) {
+  const { t } = useI18n();
+  return (
+          <div data-testid="assistant-email-panel" className="flex flex-col gap-3">
+            <EmailInboxPanel
+              title={t("Inbox")}
+              settingsLabel={t("Email settings")}
+              loading={emailInbox.loading}
+              refreshing={emailInbox.refreshing}
+              connected={emailInbox.connected}
+              items={emailInbox.messages}
+              error={emailInbox.error}
+              emptyTitle={
+                emailInbox.error
+                  ? t("Unable to load Gmail inbox")
+                  : emailInbox.connected
+                    ? t("No messages yet")
+                    : t("Gmail inbox not connected")
+              }
+              emptyDescription={t(
+                "Connect Gmail to see recent messages here and click one to discuss it with Muse.",
+              )}
+              connectLabel={t("Connect Gmail")}
+              refreshLabel={t("Refresh inbox")}
+              onRefresh={() => void emailInbox.refresh()}
+              onConnect={() => onOpenSettings?.("connectors")}
+              onOpenSettings={() => onOpenSettings?.("connectors")}
+              onSelect={(item) => {
+                onSendPrompt?.(
+                  t(
+                    "Help me review and discuss this email: {subject} (from {sender})\n\n{preview}",
+                    {
+                      subject: item.subject,
+                      sender: item.sender,
+                      preview: item.preview,
+                    },
+                  ),
+                );
+              }}
+            />
+          </div>
+  );
+}

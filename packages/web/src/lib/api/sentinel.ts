@@ -1,0 +1,108 @@
+import type {
+  ApprovalDecisionRequest,
+  ApprovalListResponse,
+  ApprovalResponse,
+  ApprovalRevokeResponse,
+  ApprovalHistoryFilter,
+  ApprovalStatus,
+  AuditLogListResponse,
+  PolicyCreateRequest,
+  PolicyListResponse,
+  PolicyResponse,
+  PolicyUpdateRequest,
+  PassthroughDomainCreateRequest,
+  PassthroughDomainListResponse,
+  PassthroughDomainResponse,
+  StandInTokenCreateRequest,
+  StandInTokenListResponse,
+  StandInTokenResponse,
+} from "@muse/shared";
+import { request } from "./http";
+
+export const sentinelApi = {
+  approvals: (params: { status?: ApprovalStatus | ApprovalHistoryFilter; threadId?: string; runId?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    if (params.threadId) query.set("threadId", params.threadId);
+    if (params.runId) query.set("runId", params.runId);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<ApprovalListResponse>(`/api/approvals${suffix}`);
+  },
+  decideApproval: (approvalId: string, body: ApprovalDecisionRequest) =>
+    request<ApprovalResponse>(
+      `/api/approvals/${encodeURIComponent(approvalId)}/decision`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+  revokeApproval: (approvalId: string) =>
+    request<ApprovalRevokeResponse>(
+      `/api/approvals/${encodeURIComponent(approvalId)}/revoke`,
+      { method: "POST" },
+    ),
+  sentinelPolicies: () =>
+    request<PolicyListResponse>("/api/sentinel/policies"),
+  passthroughDomains: () =>
+    request<PassthroughDomainListResponse>("/api/sentinel/passthrough"),
+  createPassthroughDomain: (body: PassthroughDomainCreateRequest) =>
+    request<PassthroughDomainResponse>("/api/sentinel/passthrough", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deletePassthroughDomain: (passthroughId: string) =>
+    request<void>(
+      `/api/sentinel/passthrough/${encodeURIComponent(passthroughId)}`,
+      { method: "DELETE" },
+    ),
+  standInTokens: () =>
+    request<StandInTokenListResponse>("/api/sentinel/standin-tokens"),
+  createStandInToken: (body: StandInTokenCreateRequest) =>
+    request<StandInTokenResponse>("/api/sentinel/standin-tokens", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteStandInToken: (tokenId: string) =>
+    request<void>(
+      `/api/sentinel/standin-tokens/${encodeURIComponent(tokenId)}`,
+      { method: "DELETE" },
+    ),
+  createPolicy: (body: PolicyCreateRequest) =>
+    request<PolicyResponse>("/api/sentinel/policies", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updatePolicy: (policyId: string, body: PolicyUpdateRequest) =>
+    request<PolicyResponse>(
+      `/api/sentinel/policies/${encodeURIComponent(policyId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
+  deletePolicy: (policyId: string) =>
+    request<void>(`/api/sentinel/policies/${encodeURIComponent(policyId)}`, {
+      method: "DELETE",
+    }),
+  reorderPolicies: (ids: string[]) =>
+    request<PolicyListResponse>("/api/sentinel/policies/reorder", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
+  sentinelAudit: (filters: {
+    from?: string;
+    to?: string;
+    runId?: string;
+    target?: string;
+    decision?: string;
+    limit?: number;
+    offset?: number;
+  } = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AuditLogListResponse>(`/api/sentinel/audit${suffix}`);
+  },
+};

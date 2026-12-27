@@ -485,3 +485,5 @@ export function useModelProviders() {
     handleRemoveModel,
   };
 }
+
+export type ModelProvidersController = ReturnType<typeof useModelProviders>;
