@@ -23,6 +23,7 @@ import {
 } from "../lib/activity-status";
 import { dateKeyInTimeZone } from "../lib/schedule";
 import { useApprovalHistory } from "./use-approval-history";
+import { useCalendarAgenda } from "./use-calendar-agenda";
 import { useEmailInbox } from "./use-email-inbox";
 import { useRealtimeEvents } from "./use-realtime-events";
 import { queueRoutineEditDraft } from "../lib/routine-edit-draft";
@@ -74,6 +75,7 @@ export function useAssistantDrawer({
   const [stopBusyRunId, setStopBusyRunId] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const emailInbox = useEmailInbox({ enabled: open && tab === 3 });
+  const calendarAgenda = useCalendarAgenda({ enabled: open && tab === 3 });
 
   useEffect(() => {
     editingProfileRef.current = editingProfile;
@@ -426,6 +428,7 @@ export function useAssistantDrawer({
     soulUpdatedAt,
     memoryUpdatedAt,
     emailInbox,
+    calendarAgenda,
     routinesOpen,
     setRoutinesOpen,
     selectedRunId,

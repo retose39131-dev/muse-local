@@ -71,7 +71,7 @@ export function AssistantDrawer({
     policies,
     soulUpdatedAt,
     memoryUpdatedAt,
-    emailInbox,
+    emailInbox, calendarAgenda,
     routinesOpen,
     setRoutinesOpen,
     selectedRunId,
@@ -226,7 +226,7 @@ export function AssistantDrawer({
 
         {tab === 3 ? (
           <DrawerEmailTab
-            emailInbox={emailInbox}
+            emailInbox={emailInbox} calendarAgenda={calendarAgenda}
             onOpenSettings={onOpenSettings}
             onSendPrompt={onSendPrompt}
           />

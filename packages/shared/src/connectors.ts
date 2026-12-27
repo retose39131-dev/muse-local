@@ -130,3 +130,23 @@ export interface GmailMessageDetailDto {
 export interface GmailMessageDetailResponse {
   message: GmailMessageDetailDto;
 }
+
+export interface CalendarAgendaEventDto {
+  id: string;
+  summary: string;
+  description: string | null;
+  location: string | null;
+  start: string | null;
+  end: string | null;
+  htmlLink: string | null;
+  status: string | null;
+  attendees: string[];
+  redacted: boolean;
+  redactionNotice: string | null;
+}
+
+export interface CalendarAgendaResponse {
+  connected: boolean;
+  accountEmail: string | null;
+  events: CalendarAgendaEventDto[];
+}

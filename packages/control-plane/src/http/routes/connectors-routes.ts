@@ -5,6 +5,7 @@ import {
   mcpServerCreateRequestSchema,
   mcpServerUpdateRequestSchema,
   mcpToolPolicyUpdateRequestSchema,
+  type CalendarAgendaResponse,
   type ConnectorListResponse,
   type ConnectorPermissionsResponse,
   type ConnectorResponse,
@@ -21,6 +22,7 @@ import {
   type GoogleWorkspaceConnectorService,
 } from "../../connectors/service.js";
 import type { McpConnectorService } from "../../connectors/mcp/service.js";
+import { sanitizeCalendarEvent } from "../../sentinel/email-filter.js";
 import {
   apiError,
   googleCallbackUri,
@@ -32,6 +34,7 @@ import {
 export interface ConnectorRouteDeps {
   connectors: GoogleWorkspaceConnectorService;
   mcp: McpConnectorService;
+  clock?: () => Date;
 }
 
 const GMAIL_MESSAGE_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
@@ -40,11 +43,60 @@ function isValidGmailMessageId(value: string): boolean {
   return GMAIL_MESSAGE_ID_PATTERN.test(value);
 }
 
+function parseBoundedIntegerQuery(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number | null {
+  if (raw === undefined) return fallback;
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) return null;
+  return value;
+}
+
+function calendarTimeValue(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.dateTime === "string" && record.dateTime.trim()) {
+    return record.dateTime;
+  }
+  if (typeof record.date === "string" && record.date.trim()) {
+    return record.date;
+  }
+  return null;
+}
+
+function calendarAttendees(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const attendees: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      if (item.trim()) attendees.push(item.trim());
+      continue;
+    }
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const email =
+      typeof record.email === "string" ? record.email.trim() : "";
+    const displayName =
+      typeof record.displayName === "string"
+        ? record.displayName.trim()
+        : "";
+    const label = email || displayName;
+    if (label) attendees.push(label);
+  }
+  return attendees;
+}
+
 export function registerConnectorRoutes(
   app: Hono<MuseAppEnv>,
   deps: ConnectorRouteDeps,
 ): void {
-  const { connectors, mcp } = deps;
+  const { connectors, mcp, clock } = deps;
   app.get("/api/connectors", (c) => {
     const body: ConnectorListResponse = {
       connectors: [connectors.getStatus(googleCallbackUri(c))],
@@ -112,6 +164,87 @@ export function registerConnectorRoutes(
         502,
         "GMAIL_INBOX_FAILED",
         error instanceof Error ? error.message : "Unable to load Gmail inbox",
+      );
+    }
+  });
+
+  app.get("/api/connectors/calendar/events", async (c) => {
+    const days = parseBoundedIntegerQuery(c.req.query("days"), 7, 1, 30);
+    if (days === null) {
+      return apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        "days must be an integer between 1 and 30",
+      );
+    }
+    const limit = parseBoundedIntegerQuery(c.req.query("limit"), 20, 1, 50);
+    if (limit === null) {
+      return apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        "limit must be an integer between 1 and 50",
+      );
+    }
+    const status = connectors.getStatus(googleCallbackUri(c));
+    if (!status.connected) {
+      const body: CalendarAgendaResponse = {
+        connected: false,
+        accountEmail: status.accountEmail,
+        events: [],
+      };
+      return c.json(body, 200);
+    }
+    const now = (clock?.() ?? new Date()).getTime();
+    const timeMin = new Date(now).toISOString();
+    const timeMax = new Date(now + days * 86_400_000).toISOString();
+    try {
+      const events = await connectors.listCalendarEvents({
+        timeMin,
+        timeMax,
+        maxResults: limit,
+      });
+      const body: CalendarAgendaResponse = {
+        connected: true,
+        accountEmail: status.accountEmail,
+        events: events.map((event) => {
+          const sanitized = sanitizeCalendarEvent(event);
+          const redactions = sanitized.redactions;
+          return {
+            id: event.id ?? "",
+            summary: sanitized.value.summary ?? "",
+            description: sanitized.value.description,
+            location: sanitized.value.location,
+            start: calendarTimeValue(event.start),
+            end: calendarTimeValue(event.end),
+            htmlLink: event.htmlLink,
+            status: event.status,
+            attendees: calendarAttendees(event.attendees),
+            redacted: Boolean(redactions && redactions.total > 0),
+            redactionNotice: redactions?.notice ?? null,
+          };
+        }),
+      };
+      return c.json(body, 200);
+    } catch (error) {
+      if (
+        error instanceof ConnectorError &&
+        (error.code === "GOOGLE_NOT_CONNECTED" ||
+          error.code === "GOOGLE_REAUTH_REQUIRED")
+      ) {
+        const body: CalendarAgendaResponse = {
+          connected: false,
+          accountEmail: status.accountEmail,
+          events: [],
+        };
+        return c.json(body, 200);
+      }
+      return apiError(
+        c,
+        502,
+        "CALENDAR_AGENDA_FAILED",
+        error instanceof Error ? error.message : "Unable to load calendar agenda",
       );
     }
   });

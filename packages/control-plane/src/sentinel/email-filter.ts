@@ -280,14 +280,20 @@ const EMAIL_REDACTION_LABELS: Record<EmailRedactionCategory, string> = {
   magic_link: "Magic Link",
 };
 
-function buildNotice(categories: readonly EmailRedactionCategory[]): string {
+function buildNotice(
+  categories: readonly EmailRedactionCategory[],
+  subject = "邮件",
+): string {
   const labels = EMAIL_REDACTION_CATEGORIES.filter((category) =>
     categories.includes(category),
   ).map((category) => EMAIL_REDACTION_LABELS[category]);
-  return `安全过滤：已脱敏邮件中的敏感内容（${labels.join("、")}）。`;
+  return `安全过滤：已脱敏${subject}中的敏感内容（${labels.join("、")}）。`;
 }
 
-function buildSummary(counts: RedactionCounts): EmailRedactionSummary | null {
+function buildSummary(
+  counts: RedactionCounts,
+  subject = "邮件",
+): EmailRedactionSummary | null {
   const total = counts.one_time_code + counts.reset_link + counts.magic_link;
   if (total === 0) return null;
   const categories = EMAIL_REDACTION_CATEGORIES.filter(
@@ -299,7 +305,7 @@ function buildSummary(counts: RedactionCounts): EmailRedactionSummary | null {
     magicLinks: counts.magic_link,
     total,
     categories,
-    notice: buildNotice(categories),
+    notice: buildNotice(categories, subject),
   };
 }
 
@@ -361,6 +367,36 @@ export function sanitizeGmailSummary<
       ...message,
       subject,
       snippet,
+      ...(redactions ? { redactions } : {}),
+    },
+    redactions,
+  };
+}
+
+export function sanitizeCalendarEvent<
+  T extends {
+    summary: string | null;
+    description: string | null;
+    location: string | null;
+  },
+>(event: T): SanitizedEmailFields<T & { redactions?: EmailRedactionSummary }> {
+  const counts = emptyCounts();
+  const sanitizeField = (value: string | null): string | null => {
+    if (typeof value !== "string") return value;
+    const result = sanitizeText(value);
+    addCounts(counts, result.counts);
+    return result.text;
+  };
+  const summary = sanitizeField(event.summary);
+  const description = sanitizeField(event.description);
+  const location = sanitizeField(event.location);
+  const redactions = buildSummary(counts, "日历日程");
+  return {
+    value: {
+      ...event,
+      summary,
+      description,
+      location,
       ...(redactions ? { redactions } : {}),
     },
     redactions,
