@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane 5-Engine Deep-Module Decomposition (v9 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -42,8 +42,11 @@ Decompose all 5 files into deep modules with clear single responsibilities and z
 
 ## Acceptance Criteria
 
-- [ ] `connectors/service.ts` <= 420 lines, `llm/settings.ts` <= 380 lines, `sentinel/approval-service.ts` <= 380 lines, `chat/thread-store.ts` <= 360 lines, `connectors/google-api.ts` <= 360 lines.
-- [ ] Zero breaking changes to any existing exported symbol, class method, or HTTP behavior across `@muse/control-plane`.
-- [ ] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 5 targets.
-- [ ] `packages/control-plane/test/ticket03-v9-control-plane-modules.test.ts` tests the extracted deep modules through their public interfaces.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `connectors/service.ts` <= 420 lines, `llm/settings.ts` <= 380 lines, `sentinel/approval-service.ts` <= 380 lines, `chat/thread-store.ts` <= 360 lines, `connectors/google-api.ts` <= 360 lines.
+- [x] Zero breaking changes to any existing exported symbol, class method, or HTTP behavior across `@muse/control-plane`.
+- [x] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 5 targets.
+- [x] `packages/control-plane/test/ticket03-v9-control-plane-modules.test.ts` tests the extracted deep modules through their public interfaces.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T13:35:10.881Z] Integrated at 8ca5f47 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
