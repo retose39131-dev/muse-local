@@ -1,6 +1,6 @@
 # Muse Local Bootstrap v8: Complete shadcn Hygiene, Gmail Full-Body Reader, 8-Engine Decomposition & Live Control-Plane Proxy Proof
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Branch:** `feat/bootstrap-v8` (branched from merged `main` at `72aecf3`)
 **Skills:** .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, .agents/skills/software-factory/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/retro/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md
 

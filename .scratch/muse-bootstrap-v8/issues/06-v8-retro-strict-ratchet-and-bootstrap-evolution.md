@@ -1,6 +1,6 @@
 # Ticket #06: v8 Retrospective, Strict Ratchet Lock-In & v9 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,9 +32,12 @@ This closing ticket completes the v8 self-bootstrapping loop: harvest all operat
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v8/retro.md` exists, cites real `.agents/skills/...` paths, and classifies every T01–T05 finding with disposition.
-- [ ] Every mechanical lesson discovered during v8 is encoded in `scripts/loop/check-guardrails.mjs` or `scripts/loop/verify-traceability.mjs`.
-- [ ] `node scripts/loop/check-guardrails.mjs --strict-ratchet` passes with zero violations and zero ratchet shrink notices, with the 8 v9 target files onboarded into `scripts/loop/ratchet-limits.json`.
-- [ ] `.agents/skills/muse-bootstrap-loop/SKILL.md` and `.agents/skills/verify-muse/` accurately reflect current state and pass `[docs-current-state]`.
-- [ ] Fresh `pnpm build && pnpm run verify:muse` passes all 25/25 live checks (`pageErrors = 0`, `consoleErrors = 0`) and is logged in `.scratch/muse-bootstrap-v8/decisions.tsv`.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `node scripts/loop/check-guardrails.mjs --strict-ratchet`, and `pnpm run check:traceability -- --feature muse-bootstrap-v8` pass cleanly.
+- [x] `.scratch/muse-bootstrap-v8/retro.md` exists, cites real `.agents/skills/...` paths, and classifies every T01–T05 finding with disposition.
+- [x] Every mechanical lesson discovered during v8 is encoded in `scripts/loop/check-guardrails.mjs` or `scripts/loop/verify-traceability.mjs`.
+- [x] `node scripts/loop/check-guardrails.mjs --strict-ratchet` passes with zero violations and zero ratchet shrink notices, with the 8 v9 target files onboarded into `scripts/loop/ratchet-limits.json`.
+- [x] `.agents/skills/muse-bootstrap-loop/SKILL.md` and `.agents/skills/verify-muse/` accurately reflect current state and pass `[docs-current-state]`.
+- [x] Fresh `pnpm build && pnpm run verify:muse` passes all 25/25 live checks (`pageErrors = 0`, `consoleErrors = 0`) and is logged in `.scratch/muse-bootstrap-v8/decisions.tsv`.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `node scripts/loop/check-guardrails.mjs --strict-ratchet`, and `pnpm run check:traceability -- --feature muse-bootstrap-v8` pass cleanly.
+
+## Resolution
+- [2026-12-27T11:30:25.046Z] Integrated at 9e52a87 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
