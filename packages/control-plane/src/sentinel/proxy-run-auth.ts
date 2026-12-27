@@ -172,13 +172,18 @@ export function resolveProxyRunId(
   input: ProxyRunResolutionInput,
   options: ProxyRunResolutionOptions,
 ): string | null {
+  const hasProxyAuthHeader =
+    readHeader(input.headers, PROXY_AUTHORIZATION_HEADER)?.trim().length ?? 0;
   const tokenRunId = options.auth.resolveRunIdFromProxyAuth(
     input.headers,
     options.isRunActive,
   );
   if (tokenRunId) return tokenRunId;
 
-  if (input.preferredRunId) {
+  // Only inherit the tunnel's preferredRunId when the client did not present
+  // an explicit Proxy-Authorization header; forged or revoked credentials must
+  // fall through directly to the fail-closed active-run resolver.
+  if (hasProxyAuthHeader === 0 && input.preferredRunId) {
     const preferred = input.preferredRunId.trim();
     if (preferred && safeIsRunActive(options.isRunActive, preferred)) {
       return preferred;

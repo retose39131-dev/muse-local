@@ -24,6 +24,7 @@ import { InternalCertificateAuthority } from "../src/sentinel/certificate-author
 import {
   SentinelRunProxyAuth,
   parseProxyAuthorizationHeader,
+  resolveProxyRunId,
 } from "../src/sentinel/proxy-run-auth.js";
 import {
   createTempDir,
@@ -1070,5 +1071,40 @@ describe("Ticket 01 v7 per-Run Sentinel proxy auth attribution", () => {
       else process.env.HTTP_PROXY = savedProxy;
     }
   }, 30_000);
+
+  it("ignores tunnel preferredRunId when an explicit forged Proxy-Authorization header is supplied", () => {
+    const auth = new SentinelRunProxyAuth();
+    const cleanToken = auth.issue("run-clean");
+    const forged = `Basic ${Buffer.from(`muse:${cleanToken.password}-bad`).toString("base64")}`;
+    const resolved = resolveProxyRunId(
+      {
+        headers: { "proxy-authorization": forged },
+        host: "example.com",
+        method: "GET",
+        preferredRunId: "run-clean",
+      },
+      {
+        auth,
+        isRunActive: (id) => id === "run-clean" || id === "run-tainted",
+        resolveActiveRunId: () => "run-tainted",
+      },
+    );
+    expect(resolved).toBe("run-tainted");
+
+    const inherited = resolveProxyRunId(
+      {
+        headers: {},
+        host: "example.com",
+        method: "GET",
+        preferredRunId: "run-clean",
+      },
+      {
+        auth,
+        isRunActive: (id) => id === "run-clean" || id === "run-tainted",
+        resolveActiveRunId: () => "run-tainted",
+      },
+    );
+    expect(inherited).toBe("run-clean");
+  });
 
 });

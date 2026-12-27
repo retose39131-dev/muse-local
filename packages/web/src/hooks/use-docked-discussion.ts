@@ -75,6 +75,7 @@ export function useDockedDiscussion(
   const targetRef = useRef<DockedDiscussionTarget | null>(null);
   const quoteDismissedRef = useRef(false);
   const quoteContextPendingRef = useRef(false);
+  const lastQuotedByKeyRef = useRef(new Map<string, string>());
   const requestRef = useRef(0);
   const threadsByKeyRef = useRef(new Map<string, string>());
 
@@ -92,6 +93,13 @@ export function useDockedDiscussion(
       next.threadId?.trim() ||
       threadsByKeyRef.current.get(next.key) ||
       null;
+    const previousQuote = lastQuotedByKeyRef.current.get(next.key);
+    const nextQuote = (next.summary ?? "").trim();
+    const quoteChanged =
+      nextQuote.length > 0 && previousQuote !== undefined && previousQuote !== nextQuote;
+    if (nextQuote.length > 0) {
+      lastQuotedByKeyRef.current.set(next.key, nextQuote);
+    }
     threadIdRef.current = existingThreadId;
     targetRef.current = next;
     quoteDismissedRef.current = false;
@@ -110,7 +118,7 @@ export function useDockedDiscussion(
       try {
         const state = await api.threadState(resolvedThreadId);
         if (requestRef.current !== token) return;
-        quoteContextPendingRef.current = state.messages.length === 0;
+        quoteContextPendingRef.current = state.messages.length === 0 || quoteChanged;
         setMessages(state.messages);
         setLoading(false);
         return;

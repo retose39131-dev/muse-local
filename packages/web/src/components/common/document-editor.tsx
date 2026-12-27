@@ -129,6 +129,13 @@ export function DocumentEditor({
   useEffect(() => {
     if (readOnly) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || saving) return;
+      if (
+        typeof document !== "undefined" &&
+        document.querySelector('[role="dialog"][aria-modal="true"]')
+      ) {
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         onSave();
@@ -136,7 +143,7 @@ export function DocumentEditor({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onSave, readOnly]);
+  }, [onSave, readOnly, saving]);
 
   const refreshSelectionQuote = useCallback(() => {
     if (!onDiscussSelection) {

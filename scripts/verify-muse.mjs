@@ -2599,6 +2599,51 @@ async function main() {
       await page.waitForSelector('[data-testid="email-inbox-detail"]', {
         timeout: 5_000,
       });
+      const [discussResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/threads/main/messages") &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        ),
+        page.locator('[data-testid="email-detail-discuss"]').click(),
+      ]);
+      const discussPrompt =
+        discussResponse.request().postDataJSON?.()?.content ?? "";
+      await page.locator('[data-testid="floating-assistant-avatar"]').click();
+      await page.waitForFunction(
+        () => {
+          const drawer = document.querySelector(
+            '[data-testid="assistant-drawer"]',
+          );
+          return (
+            Boolean(drawer) &&
+            drawer.getAttribute("data-open") === "true"
+          );
+        },
+        null,
+        { timeout: 5_000 },
+      );
+      await page.locator('[data-testid="assistant-tab-3"]').click();
+      await page.waitForSelector('[data-testid="assistant-email-panel"]', {
+        timeout: 8_000,
+      });
+      if (
+        (await page.locator('[data-testid="email-inbox-detail"]').count()) === 0
+      ) {
+        if (
+          (await page.locator('[data-testid="email-inbox-item"]').count()) === 0
+        ) {
+          await page.locator('[data-testid="drawer-email-refresh"]').click();
+        }
+        await page.waitForSelector('[data-testid="email-inbox-item"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="email-inbox-item"]').first().click();
+        await page.waitForSelector('[data-testid="email-inbox-detail"]', {
+          timeout: 5_000,
+        });
+      }
       const [draftResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -2614,6 +2659,8 @@ async function main() {
         disconnected: emailDisconnected,
         detail: emailDetail,
         listRestored,
+        discussStatus: discussResponse.status(),
+        discussPrompt,
         draftStatus: draftResponse.status(),
         draftPrompt,
       };
@@ -2631,6 +2678,8 @@ async function main() {
             "请确认下周三的季度计划会议时间与参会人。",
           ) &&
           listRestored &&
+          discussResponse.status() === 201 &&
+          discussPrompt.includes("季度计划确认") &&
           draftResponse.status() === 201 &&
           draftPrompt.includes("季度计划确认") &&
           draftPrompt.includes("Alice") &&
