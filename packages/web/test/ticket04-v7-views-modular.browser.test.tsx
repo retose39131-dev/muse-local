@@ -412,6 +412,7 @@ describe("Ticket 04 v7 permissions modular view in a real browser", () => {
     fireEvent.click(screen.getByTestId("permissions-group-connectors"));
     fireEvent.click(await screen.findByTestId("permissions-new-tool-policy"));
     await screen.findByTestId("permissions-policy-editor");
+    expect(screen.getByTestId("permissions-policy-editor").getAttribute("role")).not.toBe("dialog");
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByTestId("policy-name-input")),
     );
