@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Core Engines Deep-Module Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md
 
@@ -45,10 +45,13 @@ In addition, v6 Retro logged two low-severity orchestration smells:
 
 ## Acceptance Criteria
 
-- [ ] `packages/control-plane/src/sentinel/proxy.ts` is `<= 750` lines with `proxy-headers.ts`, `proxy-standin.ts`, and `proxy-forwarder.ts` cleanly extracted and all existing proxy + Ticket #01 tests passing without modification to public contracts.
-- [ ] `packages/control-plane/src/notifications/service.ts` is `<= 650` lines with `anti-noise.ts`, `payload-builder.ts`, and `delivery.ts` cleanly extracted.
-- [ ] `packages/control-plane/src/sandbox/browser-tools.ts` is `<= 450` lines with `browser-tool-schemas.ts`, `browser-snapshot-format.ts`, and `browser-tool-handlers.ts` cleanly extracted.
-- [ ] `orchestrator.ts` `stopRun()` delegates pending approval cancellation to `ApprovalCoordinator.cancelPendingForRun`, and `system-routes.ts` no longer imports from `assistant-settings-routes.ts`.
-- [ ] `scripts/loop/ratchet-limits.json` is tightened for all modified ratcheted files.
-- [ ] New focused behavior tests (`packages/control-plane/test/ticket03-v7-core-engines.test.ts`) directly verify `AntiNoiseGate` (quiet hours wrapping midnight across timezones, `[NO_ACTION]` suppression, cooldown dedup), `proxy-headers`/`proxy-standin` edge cases, and `browser-snapshot-format` + `orchestrator.stopRun` approval cancellation.
-- [ ] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+- [x] `packages/control-plane/src/sentinel/proxy.ts` is `<= 750` lines with `proxy-headers.ts`, `proxy-standin.ts`, and `proxy-forwarder.ts` cleanly extracted and all existing proxy + Ticket #01 tests passing without modification to public contracts.
+- [x] `packages/control-plane/src/notifications/service.ts` is `<= 650` lines with `anti-noise.ts`, `payload-builder.ts`, and `delivery.ts` cleanly extracted.
+- [x] `packages/control-plane/src/sandbox/browser-tools.ts` is `<= 450` lines with `browser-tool-schemas.ts`, `browser-snapshot-format.ts`, and `browser-tool-handlers.ts` cleanly extracted.
+- [x] `orchestrator.ts` `stopRun()` delegates pending approval cancellation to `ApprovalCoordinator.cancelPendingForRun`, and `system-routes.ts` no longer imports from `assistant-settings-routes.ts`.
+- [x] `scripts/loop/ratchet-limits.json` is tightened for all modified ratcheted files.
+- [x] New focused behavior tests (`packages/control-plane/test/ticket03-v7-core-engines.test.ts`) directly verify `AntiNoiseGate` (quiet hours wrapping midnight across timezones, `[NO_ACTION]` suppression, cooldown dedup), `proxy-headers`/`proxy-standin` edge cases, and `browser-snapshot-format` + `orchestrator.stopRun` approval cancellation.
+- [x] Full `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `pnpm run check:guardrails`, and `pnpm run check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-27T06:20:33.435Z] Integrated at 8e2fc36 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
