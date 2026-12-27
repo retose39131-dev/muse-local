@@ -688,6 +688,119 @@ for (const call of ["sanitizeGmailSummary(", "sanitizeGmailDetail("]) {
   }
 }
 
+// 4d-quater. Untrusted external tool outputs pass through the deterministic
+// prompt-injection guard and Run taint escalation (Ticket 01 /
+// principle-encode-lessons-in-structure).
+const promptInjectionPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/prompt-injection.ts",
+);
+if (!existsSync(promptInjectionPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/sentinel/prompt-injection.ts.",
+  );
+} else {
+  const promptInjectionSource = readFileSync(promptInjectionPath, "utf8");
+  for (const fn of [
+    "detectPromptInjection",
+    "isUntrustedOutputTool",
+    "wrapUntrustedToolOutput",
+  ]) {
+    if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(promptInjectionSource)) {
+      violations.push(
+        `[sentinel-prompt-injection] sentinel/prompt-injection.ts must export ${fn}().`,
+      );
+    }
+  }
+}
+const promptInjectionSharedPath = path.join(
+  REPO_ROOT,
+  "packages/shared/src/sentinel.ts",
+);
+if (!existsSync(promptInjectionSharedPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/shared/src/sentinel.ts.",
+  );
+} else {
+  const sharedSentinelSource = readFileSync(promptInjectionSharedPath, "utf8");
+  const codesStart = sharedSentinelSource.indexOf(
+    "export const SENTINEL_REASON_CODES",
+  );
+  const codesEnd =
+    codesStart === -1
+      ? -1
+      : sharedSentinelSource.indexOf("] as const", codesStart);
+  const codesBlock =
+    codesStart !== -1 && codesEnd !== -1
+      ? sharedSentinelSource.slice(codesStart, codesEnd)
+      : "";
+  if (!codesBlock.includes('"prompt_injection_detected"')) {
+    violations.push(
+      '[sentinel-prompt-injection] SENTINEL_REASON_CODES must include "prompt_injection_detected".',
+    );
+  }
+  const templatesStart = sharedSentinelSource.indexOf(
+    "export const SENTINEL_REASON_TEMPLATES",
+  );
+  const templatesEnd =
+    templatesStart === -1
+      ? -1
+      : sharedSentinelSource.indexOf("};", templatesStart);
+  const templatesBlock =
+    templatesStart !== -1 && templatesEnd !== -1
+      ? sharedSentinelSource.slice(templatesStart, templatesEnd)
+      : "";
+  if (!templatesBlock.includes("prompt_injection_detected:")) {
+    violations.push(
+      "[sentinel-prompt-injection] SENTINEL_REASON_TEMPLATES must define prompt_injection_detected.",
+    );
+  }
+}
+const promptInjectionTaintPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/taint.ts",
+);
+if (!existsSync(promptInjectionTaintPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/sentinel/taint.ts.",
+  );
+} else {
+  const taintSource = readFileSync(promptInjectionTaintPath, "utf8");
+  const taintStart = taintSource.indexOf("export const RUN_TAINT_SOURCES");
+  const taintEnd =
+    taintStart === -1 ? -1 : taintSource.indexOf("] as const", taintStart);
+  const taintBlock =
+    taintStart !== -1 && taintEnd !== -1
+      ? taintSource.slice(taintStart, taintEnd)
+      : "";
+  if (!taintBlock.includes('"prompt_injection_detected"')) {
+    violations.push(
+      '[sentinel-prompt-injection] RUN_TAINT_SOURCES must include "prompt_injection_detected".',
+    );
+  }
+}
+const promptInjectionToolExecutionPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/chat/tool-execution.ts",
+);
+if (!existsSync(promptInjectionToolExecutionPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/chat/tool-execution.ts.",
+  );
+} else {
+  const toolExecutionSource = readFileSync(
+    promptInjectionToolExecutionPath,
+    "utf8",
+  );
+  for (const call of ["detectPromptInjection(", "wrapUntrustedToolOutput("]) {
+    if (!toolExecutionSource.includes(call)) {
+      violations.push(
+        `[sentinel-prompt-injection] packages/control-plane/src/chat/tool-execution.ts must invoke ${call}).`,
+      );
+    }
+  }
+}
+
 // 4e. Sentinel failure-closed boundaries stay explicit in source:
 // run identity comes from validated server-side active runs, never an unvalidated header,
 // and loopback trust never uses an unbounded 127.* prefix match.

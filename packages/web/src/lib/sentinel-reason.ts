@@ -48,10 +48,14 @@ const BROWSER_PERMISSION_PARAM_KEYS: Record<string, string> = {
   credentials: "credentials",
 };
 
-const EMAIL_REDACTION_PARAM_KEYS: Record<string, string> = {
+const CATEGORIES_PARAM_KEYS: Record<string, string> = {
   one_time_code: "one_time_code",
   reset_link: "reset_link",
   magic_link: "magic_link",
+  instruction_override: "instruction_override",
+  system_role_hijack: "system_role_hijack",
+  data_exfiltration: "data_exfiltration",
+  control_token_spoof: "control_token_spoof",
 };
 
 function localizeParam(key: string, value: string, t: TranslateReasonFn): string {
@@ -70,7 +74,7 @@ function localizeParam(key: string, value: string, t: TranslateReasonFn): string
       return value
         .split(",")
         .filter(Boolean)
-        .map((part) => t(EMAIL_REDACTION_PARAM_KEYS[part] ?? part))
+        .map((part) => t(CATEGORIES_PARAM_KEYS[part] ?? part))
         .join("、");
     default:
       return value;

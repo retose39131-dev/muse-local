@@ -35,6 +35,7 @@ export const SENTINEL_REASON_CODES = [
   "sensitive_write_always_requires_approval",
   "sensitive_write_requires_approval",
   "tainted_egress_requires_approval",
+  "prompt_injection_detected",
   "email_sensitive_content_redacted",
   "task_scoped_approval",
   "owner_revoked_policy",
@@ -91,6 +92,8 @@ export const SENTINEL_REASON_TEMPLATES: Record<SentinelReasonCode, string> = {
     "Sensitive Write ({category}) requires Owner approval and cannot use Always allow",
   tainted_egress_requires_approval:
     "Run accessed sensitive data; outbound access to {host} requires Owner approval",
+  prompt_injection_detected:
+    "Potential indirect prompt injection detected in {source} ({categories}); output fenced and Run egress escalated to require approval",
   email_sensitive_content_redacted:
     "Sensitive email content redacted: {categories}",
   task_scoped_approval: "Task-scoped approval for Run {runId}",

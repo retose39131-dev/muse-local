@@ -1,13 +1,21 @@
 import { and, desc, eq } from "drizzle-orm";
-import type {
-  ChatMessageDto,
-  PresentedOptionDto,
-  SandboxProxyAuth,
+import {
+  formatSentinelReason,
+  type ChatMessageDto,
+  type PresentedOptionDto,
+  type SandboxProxyAuth,
 } from "@muse/shared";
 import { ToolExecutionError, type AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import { messages, threads } from "../db/schema.js";
 import type { RealtimeHub } from "../realtime/hub.js";
+import type { AuditService } from "../sentinel/audit-service.js";
+import {
+  detectPromptInjection,
+  isUntrustedOutputTool,
+  wrapUntrustedToolOutput,
+  type PromptInjectionDetection,
+} from "../sentinel/prompt-injection.js";
 import {
   classifyTaintSource,
   type RunTaintService,
@@ -37,6 +45,7 @@ export interface ToolExecutionServiceOptions {
   tools: AgentToolRegistry;
   realtime: RealtimeHub;
   taint?: RunTaintService;
+  audit?: AuditService;
   resolveProxyAuth?: (runId: string) => SandboxProxyAuth | null | undefined;
   getRunRow: (runId: string) => RunRow | undefined;
   serializeMessage: (row: MessageRow) => ChatMessageDto;
@@ -61,6 +70,7 @@ export class ToolExecutionService {
   private readonly tools: AgentToolRegistry;
   private readonly realtime: RealtimeHub;
   private readonly taint?: RunTaintService;
+  private readonly audit?: AuditService;
   private readonly resolveProxyAuth?: ToolExecutionServiceOptions["resolveProxyAuth"];
   private readonly getRunRow: (runId: string) => RunRow | undefined;
   private readonly serializeMessage: (row: MessageRow) => ChatMessageDto;
@@ -75,6 +85,7 @@ export class ToolExecutionService {
     this.tools = options.tools;
     this.realtime = options.realtime;
     this.taint = options.taint;
+    this.audit = options.audit;
     this.resolveProxyAuth = options.resolveProxyAuth;
     this.getRunRow = options.getRunRow;
     this.serializeMessage = options.serializeMessage;
@@ -86,6 +97,63 @@ export class ToolExecutionService {
 
   private nowMs(): number {
     return this.clock().getTime();
+  }
+
+  private recordPromptInjection(
+    input: {
+      runId: string;
+      threadId: string;
+      toolCallId: string;
+      toolName: string;
+      params: Record<string, unknown>;
+    },
+    detection: PromptInjectionDetection,
+  ): void {
+    if (this.taint) {
+      try {
+        this.taint.mark(input.runId, "prompt_injection_detected");
+      } catch {
+        // Taint marking must never break a completed tool result.
+      }
+    }
+    if (!this.audit) return;
+    try {
+      const tool = this.tools.get(input.toolName);
+      const action = tool?.buildAction(input.params) ?? {
+        kind: "tool" as const,
+        target: input.toolName,
+        method: input.toolName,
+        params: input.params,
+        access: "read" as const,
+      };
+      const categories = detection.categories.join(",");
+      const reasonParams = { source: input.toolName, categories };
+      this.audit.append(
+        action,
+        {
+          effect: "ask",
+          source: "security",
+          policyId: null,
+          policyName: null,
+          reason: formatSentinelReason(
+            "prompt_injection_detected",
+            reasonParams,
+          ),
+          reasonCode: "prompt_injection_detected",
+          reasonParams,
+        },
+        {
+          threadId: input.threadId,
+          runId: input.runId,
+          toolCallId: input.toolCallId,
+          toolName: input.toolName,
+          approvalId: null,
+          createdAt: this.nowMs(),
+        },
+      );
+    } catch {
+      // Audit logging must never break a completed tool result.
+    }
   }
 
   insertToolResultMessage(input: {
@@ -275,9 +343,22 @@ export class ToolExecutionService {
           // Taint classification must never break a completed tool result.
         }
       }
+      const serialized = serializeToolResult(result);
+      let output = serialized;
+      if (isUntrustedOutputTool(input.toolName)) {
+        const detection = detectPromptInjection(serialized);
+        if (detection.detected) {
+          output = wrapUntrustedToolOutput({
+            toolName: input.toolName,
+            content: serialized,
+            detection,
+          });
+          this.recordPromptInjection(input, detection);
+        }
+      }
       return {
         ok: true,
-        output: serializeToolResult(result),
+        output,
         rawResult: result,
       };
     } catch (error) {
