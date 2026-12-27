@@ -128,7 +128,7 @@ export function ConnectorDirectory({
                     {renderAction(item)}
                     {item.connected ? (
                       <Badge tone="success">
-                        <Check className="size-3" />
+                        <Check />
                         {t("Connected")}
                       </Badge>
                     ) : null}

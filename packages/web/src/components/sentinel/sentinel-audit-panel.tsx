@@ -2,14 +2,15 @@ import type { FormEvent } from "react";
 import { Filter } from "lucide-react";
 import type { AuditLogListResponse } from "@muse/shared";
 import { localeCode, useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
 import { sentinelReasonText } from "../../lib/sentinel-reason";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import {
-  effectBadge,
+  effectBadgeTone,
   sentinelEffectLabel,
   type SentinelAuditFilters,
 } from "./sentinel-view-model";
@@ -43,7 +44,7 @@ export function SentinelAuditPanel({
           <Filter className="size-3.5 text-text-tertiary" />
           {t("Filters")}
         </div>
-        <FieldGroup className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        <FieldGroup columns={2} className="mt-3 gap-2.5">
           <FormField label={t("Decision")} htmlFor="audit-filter-decision">
             <Select
               id="audit-filter-decision"
@@ -87,7 +88,7 @@ export function SentinelAuditPanel({
               className="h-9 rounded-xl font-mono text-[12px]"
             />
           </FormField>
-          <FieldGroup className="grid grid-cols-2 gap-2">
+          <FieldGroup columns={2} className="gap-2">
             <FormField label={t("From")} htmlFor="audit-filter-from">
               <Input
                 id="audit-filter-from"
@@ -135,9 +136,11 @@ export function SentinelAuditPanel({
 
       <div data-testid="audit-list" className="mt-2 flex flex-col gap-2">
         {audit?.entries.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-[12.5px] text-text-tertiary">
-            {t("No audit entries match these filters.")}
-          </div>
+          <EmptyState
+            testId="sentinel-audit-empty"
+            description={t("No audit entries match these filters.")}
+            className="rounded-2xl border border-dashed border-fill-divider py-5"
+          />
         ) : (
           (audit?.entries ?? []).map((entry) => (
             <article
@@ -149,14 +152,9 @@ export function SentinelAuditPanel({
               className="rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase",
-                    effectBadge(entry.decision),
-                  )}
-                >
+                <Badge tone={effectBadgeTone(entry.decision)} framed>
                   {t(sentinelEffectLabel(entry.decision))}
-                </span>
+                </Badge>
                 <span className="break-all font-mono text-[11.5px] text-text-secondary">
                   {entry.actionKind}:{entry.target} {entry.method}
                   {entry.path ?? ""}

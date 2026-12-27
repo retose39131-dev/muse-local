@@ -7,7 +7,7 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SectionCard } from "../ui/card";
-import { FormField } from "../ui/form-field";
+import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 
@@ -266,7 +266,7 @@ export function GoogleOAuthGuide({
         </div>
 
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <FieldGroup columns={2}>
             <FormField label={t("Google OAuth Client ID")} htmlFor="google-client-id">
               <Input
                 id="google-client-id"
@@ -296,7 +296,7 @@ export function GoogleOAuthGuide({
                 inputSize="lg"
               />
             </FormField>
-          </div>
+          </FieldGroup>
           <FormField
             label={t("Authorized redirect URI")}
             htmlFor="google-redirect-uri"

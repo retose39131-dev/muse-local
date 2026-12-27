@@ -5,7 +5,7 @@ import {
 } from "../../views/sentinel-view";
 import { PermissionDetailPage } from "./permissions-detail-page";
 
-export function PermissionsPolicyEditorModal({
+export function PermissionsPolicyEditorPage({
   title,
   prefill,
   onClose,

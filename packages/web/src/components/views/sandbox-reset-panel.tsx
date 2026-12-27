@@ -3,6 +3,7 @@ import { useSandboxReset } from "../../hooks/use-sandbox-reset";
 import { AlertBanner } from "../ui/alert-banner";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Spinner } from "../ui/spinner";
 
 export function SandboxResetPanel() {
@@ -36,17 +37,22 @@ export function SandboxResetPanel() {
           )}
         </p>
 
-        <label className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-text-secondary">
-          <input
-            type="checkbox"
-            data-testid="sandbox-reset-clear-browser"
+        <div className="mt-4 inline-flex items-center gap-2">
+          <Checkbox
+            id="sandbox-reset-clear-browser"
+            testId="sandbox-reset-clear-browser"
             checked={clearBrowserProfile}
             disabled={busy}
-            onChange={(event) => setClearBrowserProfile(event.target.checked)}
-            className="size-3.5 accent-accent"
+            onCheckedChange={setClearBrowserProfile}
+            ariaLabel={t("Also clear browser login state (persistent browser profile)")}
           />
-          {t("Also clear browser login state (persistent browser profile)")}
-        </label>
+          <label
+            htmlFor="sandbox-reset-clear-browser"
+            className="text-[12.5px] text-text-secondary"
+          >
+            {t("Also clear browser login state (persistent browser profile)")}
+          </label>
+        </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Button

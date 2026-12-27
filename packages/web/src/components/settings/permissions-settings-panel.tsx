@@ -11,7 +11,7 @@ import {
   type PermissionsDetailData,
 } from "./permissions/permissions-detail-pages";
 import { PermissionsOverview } from "./permissions/permissions-overview";
-import { PermissionsPolicyEditorModal } from "./permissions/permissions-policy-editor-modal";
+import { PermissionsPolicyEditorPage } from "./permissions/permissions-policy-editor-page";
 import {
   buildManagementRows,
   type PermissionDetailId,
@@ -114,7 +114,7 @@ export function PermissionsSettingsPanel({
           : t("New tool policy");
     return (
       <PermissionsPanelFrame>
-        <PermissionsPolicyEditorModal
+        <PermissionsPolicyEditorPage
           title={title}
           prefill={editor.prefill}
           onClose={closePolicyEditor}

@@ -24,8 +24,9 @@ const buttonVariants = cva(
         default: "h-9 px-3.5",
         sm: "h-8 px-3 text-footnote-medium",
         lg: "h-11 px-4",
-        icon: "size-9 p-0",
-        "icon-sm": "size-7 p-0",
+        icon: "size-9 p-0 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+        "icon-sm":
+          "size-7 p-0 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
       },
     },
     defaultVariants: {

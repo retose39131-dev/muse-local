@@ -10,13 +10,15 @@ import type { PolicyDto, PolicyEffect } from "@muse/shared";
 import type { PolicyFormState } from "../../hooks/use-sentinel";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import {
-  effectBadge,
+  effectBadgeTone,
   sentinelEffectLabel,
   policyMatchSummary,
 } from "./sentinel-view-model";
@@ -72,7 +74,7 @@ export function SentinelPoliciesPanel({
             {t(editingId ? "Edit policy" : "New policy")}
           </h3>
         </div>
-        <FieldGroup className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        <FieldGroup columns={2} className="mt-3 gap-2.5">
           <FormField label={t("Name")} htmlFor="policy-name-input">
             <Input
               id="policy-name-input"
@@ -144,7 +146,7 @@ export function SentinelPoliciesPanel({
               className="h-9 rounded-xl font-mono text-[12.5px]"
             />
           </FormField>
-          <FieldGroup className="grid grid-cols-2 gap-2.5">
+          <FieldGroup columns={2} className="gap-2.5">
             <FormField label={t("Method")} htmlFor="policy-method-input">
               <Input
                 id="policy-method-input"
@@ -175,15 +177,21 @@ export function SentinelPoliciesPanel({
           )}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-[11.5px] text-text-secondary">
-            <input
-              type="checkbox"
+          <div className="inline-flex items-center gap-1.5">
+            <Checkbox
+              id="policy-enabled-input"
+              testId="policy-enabled-checkbox"
               checked={form.enabled}
-              onChange={(event) => onFormPatch({ enabled: event.target.checked })}
-              className="size-3.5 accent-accent"
+              onCheckedChange={(checked) => onFormPatch({ enabled: checked })}
+              ariaLabel={t("Enabled")}
             />
-            {t("Enabled")}
-          </label>
+            <label
+              htmlFor="policy-enabled-input"
+              className="text-[11.5px] text-text-secondary"
+            >
+              {t("Enabled")}
+            </label>
+          </div>
           <Button
             type="submit"
             size="sm"
@@ -229,14 +237,9 @@ export function SentinelPoliciesPanel({
               )}
             >
               <div className="flex flex-wrap items-start gap-2">
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide",
-                    effectBadge(policy.effect),
-                  )}
-                >
+                <Badge tone={effectBadgeTone(policy.effect)} framed>
                   {t(sentinelEffectLabel(policy.effect))}
-                </span>
+                </Badge>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13.5px] font-semibold text-text-primary">
                     {policy.name}
@@ -249,64 +252,63 @@ export function SentinelPoliciesPanel({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label={t("Move policy up")}
                     data-testid="policy-move-up"
                     disabled={busy || index === 0}
                     onClick={() => onMove(index, -1)}
-                    className="size-7"
                   >
-                    <ArrowUp className="size-3.5" />
+                    <ArrowUp />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label={t("Move policy down")}
                     data-testid="policy-move-down"
                     disabled={busy || index === policies.length - 1}
                     onClick={() => onMove(index, 1)}
-                    className="size-7"
                   >
-                    <ArrowDown className="size-3.5" />
+                    <ArrowDown />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label={t("Edit policy")}
                     data-testid="policy-edit"
                     disabled={busy}
                     onClick={() => onEdit(policy)}
-                    className="size-7"
                   >
-                    <Pencil className="size-3.5" />
+                    <Pencil />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label={t("Delete policy")}
                     data-testid="policy-delete"
                     disabled={busy}
                     onClick={() => onDelete(policy)}
-                    className="size-7 text-text-destructive"
+                    className="text-text-destructive"
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 />
                   </Button>
                 </div>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-text-tertiary">
                 <span>{t("Priority order #{order}", { order: index + 1 })}</span>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   data-testid="policy-toggle-enabled"
                   disabled={busy}
                   onClick={() => onToggleEnabled(policy)}
-                  className="rounded-full border border-fill-divider px-2 py-0.5 text-[10px] font-medium text-text-secondary transition hover:bg-fill-secondary"
+                  className="h-6 rounded-full px-2 text-caption-2"
                 >
                   {t(policy.enabled ? "Enabled" : "Disabled")}
-                </button>
+                </Button>
               </div>
             </div>
           ))
