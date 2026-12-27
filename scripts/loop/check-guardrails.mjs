@@ -548,6 +548,11 @@ if (!existsSync(appSourcePath)) {
       "[sentinel-proxy] packages/control-plane/src/app.ts must call resolveProxyActiveRunId so tainted active runs take priority.",
     );
   }
+  if (/\ballowLegacyHeaderFallback\b|\bLEGACY_RUN_ID_HEADER\b/.test(appSource)) {
+    violations.push(
+      "[sentinel-proxy] packages/control-plane/src/app.ts must never enable legacy x-muse-run-id fallback; proxy run identity fails closed by default.",
+    );
+  }
 }
 
 // 4e-bis. Per-Run proxy attribution stays token-verified and hop-by-hop stripped
@@ -573,6 +578,21 @@ if (!existsSync(proxyRunAuthPath)) {
   if (!/\bisRunActive\b/.test(proxyRunAuthSource)) {
     violations.push(
       "[sentinel-per-run-proxy] proxy-run-auth.ts must validate token Run ids through isRunActive().",
+    );
+  }
+  if (!/\ballowLegacyHeaderFallback\s*===\s*true\b/.test(proxyRunAuthSource)) {
+    violations.push(
+      "[sentinel-per-run-proxy] proxy-run-auth.ts must gate legacy x-muse-run-id fallback behind explicit allowLegacyHeaderFallback === true so proxy identity fails closed by default.",
+    );
+  }
+  const productionSentinelSource = `${
+    existsSync(appSourcePath) ? readFileSync(appSourcePath, "utf8") : ""
+  }\n${
+    existsSync(sentinelProxyPath) ? readFileSync(sentinelProxyPath, "utf8") : ""
+  }`;
+  if (/allowLegacyHeaderFallback\s*:\s*true\b/.test(productionSentinelSource)) {
+    violations.push(
+      "[sentinel-per-run-proxy] production app.ts / proxy.ts must never enable allowLegacyHeaderFallback.",
     );
   }
 }

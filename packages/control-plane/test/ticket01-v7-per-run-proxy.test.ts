@@ -21,6 +21,7 @@ import type {
   SandboxShellOptions,
 } from "../src/sandbox/client.js";
 import { InternalCertificateAuthority } from "../src/sentinel/certificate-authority.js";
+import { SentinelProxy } from "../src/sentinel/proxy.js";
 import {
   SentinelRunProxyAuth,
   parseProxyAuthorizationHeader,
@@ -1106,5 +1107,84 @@ describe("Ticket 01 v7 per-Run Sentinel proxy auth attribution", () => {
     );
     expect(inherited).toBe("run-clean");
   });
+
+  it("fails closed for x-muse-run-id unless legacy header fallback is explicitly opted in", () => {
+    const auth = new SentinelRunProxyAuth();
+    const input = {
+      headers: { "x-muse-run-id": "run-active" },
+      host: "example.com",
+      method: "GET",
+    };
+    expect(
+      resolveProxyRunId(input, {
+        auth,
+        isRunActive: (id) => id === "run-active",
+      }),
+    ).toBeNull();
+    expect(
+      resolveProxyRunId(input, {
+        auth,
+        isRunActive: (id) => id === "run-active",
+        resolveActiveRunId: () => null,
+      }),
+    ).toBeNull();
+    expect(
+      resolveProxyRunId(input, {
+        auth,
+        isRunActive: (id) => id === "run-active",
+        allowLegacyHeaderFallback: true,
+      }),
+    ).toBe("run-active");
+  });
+
+  it("ignores a spoofed x-muse-run-id header on a SentinelProxy constructed without resolveActiveRunId", async () => {
+    const target = await startHttpTarget();
+    targets.push(target);
+    const gateway = new ScriptedLlmGateway();
+    harness = await createHarness(temp, { gateway, configureModel: true });
+    const gate = deferred<void>();
+    const activeRunId = await startRunningRun({
+      harness,
+      gateway,
+      content: "Active tainted Run held open for fail-closed proxy proof",
+      waitBeforeFinish: gate.promise,
+    });
+    harness.cp.sentinel.markRunTainted(activeRunId, "private_memory");
+    const proxy = new SentinelProxy({
+      sentinel: harness.cp.sentinel,
+      vault: harness.cp.vault,
+      ca: harness.cp.ca,
+    });
+    try {
+      const address = await proxy.listen(0, "127.0.0.1");
+      const result = await sendHttpViaProxy({
+        proxyPort: address.port,
+        url: `http://127.0.0.1:${target.port}/untrusted-header`,
+        browser: true,
+        headers: { "x-muse-run-id": activeRunId },
+      });
+      expect(result.status).toBe(200);
+      expect(target.requests).toHaveLength(1);
+      expect(target.requests[0]?.headers["x-muse-run-id"]).toBeUndefined();
+      const pending = await listApprovals(harness);
+      expect(
+        pending.approvals.some(
+          (approval) => approval.path === "/untrusted-header",
+        ),
+      ).toBe(false);
+      const audit = await listAudit(harness);
+      const entries = audit.entries.filter(
+        (entry) => entry.path === "/untrusted-header",
+      );
+      expect(entries).not.toHaveLength(0);
+      for (const entry of entries) {
+        expect(entry.runId).toBeNull();
+        expect(entry.decision).toBe("allow");
+      }
+    } finally {
+      gate.resolve();
+      await proxy.close();
+    }
+  }, 30_000);
 
 });

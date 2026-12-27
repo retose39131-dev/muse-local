@@ -18,7 +18,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -180,7 +180,39 @@ function fakeOpenAiStream(input) {
 function startFixtureSite() {
   let fixtureBaseUrl = "";
   const requests = [];
-  const holds = new Map();
+  const buildSandboxProxyFetchCommand = (pathName) => {
+    const targetUrl = `${fixtureBaseUrl}${pathName}`;
+    const script = [
+      'const http=require("node:http");',
+      "const proxy=new URL(process.env.HTTP_PROXY);",
+      `const target=new URL(${JSON.stringify(targetUrl)});`,
+      'const auth=Buffer.from(decodeURIComponent(proxy.username)+":"+decodeURIComponent(proxy.password)).toString("base64");',
+      "const req=http.request({",
+      "agent:false,",
+      "host:proxy.hostname,",
+      "port:Number(proxy.port),",
+      'method:"GET",',
+      "path:target.href,",
+      "headers:{",
+      "Host:target.host,",
+      '"Proxy-Authorization":"Basic "+auth,',
+      '"X-Muse-Run-Id":"spoofed-live-run",',
+      '"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",',
+      '"Sec-Fetch-Mode":"navigate",',
+      '"Sec-Fetch-Dest":"document",',
+      '"Sec-Fetch-Site":"none",',
+      '"Connection":"close"',
+      "}},(res)=>{",
+      'let body="";',
+      'res.setEncoding("utf8");',
+      'res.on("data",(chunk)=>body+=chunk);',
+      'res.on("end",()=>{console.log("STATUS:"+res.statusCode);console.log(body);});',
+      "});",
+      'req.on("error",(err)=>{console.error("ERR:"+err.message);process.exitCode=2;});',
+      "req.end();",
+    ].join("");
+    return `node -e '${script}'`;
+  };
   const server = http.createServer(async (req, res) => {
     try {
       const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -262,20 +294,20 @@ function startFixtureSite() {
         const lastUserContent = JSON.stringify(
           lastUserMessage?.content ?? "",
         );
-        const hasToolResultsSince = (marker) => {
+        const toolResultsSince = (marker) => {
           const markerIndex = messages.findLastIndex(
             (message) =>
               message &&
               message.role === "user" &&
               JSON.stringify(message.content ?? "").includes(marker),
           );
-          return (
-            markerIndex >= 0 &&
-            messages
-              .slice(markerIndex + 1)
-              .some((message) => message && message.role === "tool")
-          );
+          if (markerIndex < 0) return [];
+          return messages
+            .slice(markerIndex + 1)
+            .filter((message) => message && message.role === "tool");
         };
+        const hasToolResultsSince = (marker) =>
+          toolResultsSince(marker).length > 0;
         let reply;
         if (combined.includes("concise Chinese title")) {
           reply = { text: "系统文件讨论" };
@@ -301,13 +333,55 @@ function startFixtureSite() {
                 ],
               };
         } else if (lastUserContent.includes("VERIFY_PROXY_ISOLATION_A")) {
-          const gate = holds.get("VERIFY_PROXY_ISOLATION_A");
-          if (gate) await gate.promise;
-          reply = { text: "Proxy isolation Run A 完成。" };
+          const results = toolResultsSince("VERIFY_PROXY_ISOLATION_A");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_proxy_iso_memory",
+                  name: "memory_search",
+                  input: { query: "健康" },
+                },
+              ],
+            };
+          } else if (results.length === 1) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_proxy_iso_a",
+                  name: "sandbox_run_command",
+                  input: {
+                    command: buildSandboxProxyFetchCommand(
+                      "/verify-proxy-a",
+                    ),
+                    timeoutMs: 25_000,
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "Proxy isolation Run A 完成。" };
+          }
         } else if (lastUserContent.includes("VERIFY_PROXY_ISOLATION_B")) {
-          const gate = holds.get("VERIFY_PROXY_ISOLATION_B");
-          if (gate) await gate.promise;
-          reply = { text: "Proxy isolation Run B 完成。" };
+          const results = toolResultsSince("VERIFY_PROXY_ISOLATION_B");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_proxy_iso_b",
+                  name: "sandbox_run_command",
+                  input: {
+                    command: buildSandboxProxyFetchCommand(
+                      "/verify-proxy-b",
+                    ),
+                    timeoutMs: 25_000,
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "Proxy isolation Run B 完成。" };
+          }
         } else if (lastUserContent.includes("VERIFY_SHADOW_DOM_A11Y")) {
           reply = hasToolResultsSince("VERIFY_SHADOW_DOM_A11Y")
             ? { text: "Shadow DOM 无障碍快照验证完成。" }
@@ -373,23 +447,8 @@ function startFixtureSite() {
       resolve({
         url: fixtureBaseUrl,
         requests,
-        hold(marker) {
-          let release;
-          const promise = new Promise((resolveHold) => {
-            release = resolveHold;
-          });
-          holds.set(marker, { promise, release });
-        },
-        release(marker) {
-          const gate = holds.get(marker);
-          if (!gate) return;
-          holds.delete(marker);
-          gate.release();
-        },
         close: () =>
           new Promise((done) => {
-            for (const gate of holds.values()) gate.release();
-            holds.clear();
             server.closeAllConnections?.();
             server.close(() => done());
           }),
@@ -444,17 +503,6 @@ function sendHttpViaProxy(proxyPort, targetUrl, extraHeaders = {}) {
   });
 }
 
-const PROXY_BROWSER_HEADERS = {
-  "user-agent":
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  "sec-fetch-mode": "navigate",
-  "sec-fetch-site": "none",
-};
-
-function basicProxyAuth(auth) {
-  return `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString("base64")}`;
-}
-
 async function main() {
   const controlEntry = path.join(REPO_ROOT, "packages/control-plane/dist/index.js");
   const sandboxEntry = path.join(REPO_ROOT, "packages/sandbox/dist/index.js");
@@ -480,6 +528,7 @@ async function main() {
   const executablePath = findChromiumExecutable();
 
   const sandboxLogs = [];
+  const sentinelProxyUrl = `http://127.0.0.1:${sentinelPort}`;
   const sandboxChild = spawn(process.execPath, [sandboxEntry], {
     cwd: REPO_ROOT,
     env: {
@@ -490,6 +539,15 @@ async function main() {
       MUSE_SANDBOX_ARTIFACTS_ROOT: path.join(disposableDataDir, "sandbox-artifacts"),
       MUSE_SANDBOX_BROWSER_PROFILE: path.join(disposableDataDir, "sandbox-browser-profile"),
       MUSE_SANDBOX_BROWSER_HEADLESS: "1",
+      HTTP_PROXY: sentinelProxyUrl,
+      HTTPS_PROXY: sentinelProxyUrl,
+      http_proxy: sentinelProxyUrl,
+      https_proxy: sentinelProxyUrl,
+      NO_PROXY: "",
+      no_proxy: "",
+      ALL_PROXY: "",
+      all_proxy: "",
+      MUSE_BROWSER_PROXY_BYPASS: "<-loopback>",
       ...(executablePath ? { MUSE_CHROMIUM_BIN: executablePath } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -498,19 +556,33 @@ async function main() {
   sandboxChild.stderr.on("data", (chunk) => sandboxLogs.push(String(chunk)));
 
   const serverLogs = [];
+  const controlPlaneEnv = {
+    ...process.env,
+    MUSE_HOST: "127.0.0.1",
+    PORT: String(port),
+    MUSE_DATA_DIR: disposableDataDir,
+    MUSE_DB_PATH: path.join(disposableDataDir, "muse.sqlite3"),
+    MUSE_MASTER_KEY: masterKey,
+    MUSE_WEB_DIST: webDist,
+    MUSE_SENTINEL_PROXY_HOST: "127.0.0.1",
+    MUSE_SENTINEL_PROXY_PORT: String(sentinelPort),
+    MUSE_SANDBOX_URL: sandboxUrl,
+  };
+  for (const key of [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "NO_PROXY",
+    "no_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+  ]) {
+    delete controlPlaneEnv[key];
+  }
   const child = spawn(process.execPath, [controlEntry], {
     cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      MUSE_HOST: "127.0.0.1",
-      PORT: String(port),
-      MUSE_DATA_DIR: disposableDataDir,
-      MUSE_DB_PATH: path.join(disposableDataDir, "muse.sqlite3"),
-      MUSE_MASTER_KEY: masterKey,
-      MUSE_WEB_DIST: webDist,
-      MUSE_SENTINEL_PROXY_PORT: String(sentinelPort),
-      MUSE_SANDBOX_URL: sandboxUrl,
-    },
+    env: controlPlaneEnv,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -519,7 +591,6 @@ async function main() {
 
   let browser;
   let fixtureSite = null;
-  let liveProxyCheck = null;
   const checks = [];
   const pageErrors = [];
   const consoleErrors = [];
@@ -1916,351 +1987,346 @@ async function main() {
       JSON.stringify(evidence.documentEditor),
     );
 
-    // 22. Real SentinelProxy per-Run Proxy-Authorization isolation on live state.
+    // 22. Live Control-Plane SentinelProxy per-Run Proxy-Authorization isolation
+    // through real sandbox_run_command egress for two concurrent Runs.
     {
-      const controlDist = (relative) =>
-        pathToFileURL(
-          path.join(REPO_ROOT, "packages/control-plane/dist", relative),
-        ).href;
-      try {
-        fixtureSite.hold("VERIFY_PROXY_ISOLATION_A");
-        fixtureSite.hold("VERIFY_PROXY_ISOLATION_B");
-        const createIsolatedThread = (title) =>
-          page.evaluate(async (nextTitle) => {
-            const res = await fetch("/api/threads", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ title: nextTitle }),
-            });
+      const createIsolatedThread = (title) =>
+        page.evaluate(async (nextTitle) => {
+          const res = await fetch("/api/threads", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: nextTitle }),
+          });
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        }, title);
+      const startIsolatedRun = (threadId, marker) =>
+        page.evaluate(
+          async ({ nextThreadId, nextMarker }) => {
+            const res = await fetch(
+              `/api/threads/${encodeURIComponent(nextThreadId)}/messages`,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  content: `${nextMarker} 通过沙箱命令验证代理隔离`,
+                }),
+              },
+            );
             return {
               status: res.status,
               body: await res.json().catch(() => null),
             };
-          }, title);
-        const startIsolatedRun = (threadId, marker) =>
-          page.evaluate(
-            async ({ nextThreadId, nextMarker }) => {
-              const res = await fetch(
-                `/api/threads/${encodeURIComponent(nextThreadId)}/messages`,
-                {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({
-                    content: `${nextMarker} 保持活动状态以验证代理隔离`,
-                  }),
-                },
-              );
-              return {
-                status: res.status,
-                body: await res.json().catch(() => null),
-              };
-            },
-            { nextThreadId: threadId, nextMarker: marker },
-          );
-        const waitForRunStatus = async (runId, accepted, timeoutMs = 15_000) => {
-          const deadline = Date.now() + timeoutMs;
-          let lastStatus = null;
-          while (Date.now() < deadline) {
-            const result = await readRun(runId);
-            lastStatus = result.body?.status ?? null;
-            if (result.status === 200 && accepted.includes(lastStatus)) {
-              return result.body;
-            }
-            await new Promise((resolve) => setTimeout(resolve, 150));
+          },
+          { nextThreadId: threadId, nextMarker: marker },
+        );
+      const waitForRunStatus = async (runId, accepted, timeoutMs = 20_000) => {
+        const deadline = Date.now() + timeoutMs;
+        let lastRun = null;
+        while (Date.now() < deadline) {
+          const result = await readRun(runId);
+          lastRun = result.body;
+          const status = result.body?.status ?? null;
+          if (result.status === 200 && accepted.includes(status)) {
+            return result.body;
           }
-          throw new Error(
-            `Timed out waiting for Run ${runId}; last status=${lastStatus}`,
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        throw new Error(
+          `Timed out waiting for Run ${runId}; last status=${lastRun?.status ?? "unknown"}; steps=${JSON.stringify(
+            (lastRun?.steps ?? []).map((step) => ({
+              toolName: step.toolName,
+              status: step.status,
+              error: step.error,
+              output: step.output,
+            })),
+          )}; error=${lastRun?.error ?? ""}`,
+        );
+      };
+      const fetchAudit = (runId) =>
+        page.evaluate(async (id) => {
+          const res = await fetch(
+            `/api/sentinel/audit?runId=${encodeURIComponent(id)}`,
           );
-        };
-        const fetchAudit = (runId) =>
-          page.evaluate(async (id) => {
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        }, runId);
+      const waitForPendingApproval = async (
+        runId,
+        pathName,
+        timeoutMs = 20_000,
+      ) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const lookup = await page.evaluate(async (id) => {
             const res = await fetch(
-              `/api/sentinel/audit?runId=${encodeURIComponent(id)}`,
+              `/api/approvals?status=pending&runId=${encodeURIComponent(id)}`,
             );
             return {
               status: res.status,
               body: await res.json().catch(() => null),
             };
           }, runId);
-
-        const threadA = await createIsolatedThread(
-          "Proxy isolation Run A",
-        );
-        const threadB = await createIsolatedThread(
-          "Proxy isolation Run B",
-        );
-        const threadAId = threadA.body?.thread?.id ?? "";
-        const threadBId = threadB.body?.thread?.id ?? "";
-        const runAStart = await startIsolatedRun(
-          threadAId,
-          "VERIFY_PROXY_ISOLATION_A",
-        );
-        const runBStart = await startIsolatedRun(
-          threadBId,
-          "VERIFY_PROXY_ISOLATION_B",
-        );
-        const runAId = runAStart.body?.run?.id ?? "";
-        const runBId = runBStart.body?.run?.id ?? "";
-        const runAStatus = await waitForRunStatus(runAId, ["running"]);
-        const runBStatus = await waitForRunStatus(runBId, ["running"]);
-
-        const proxyAllowPolicyName = "验证 Proxy Run B 放行策略";
-        const allowPolicy = await page.evaluate(async (name) => {
-          const res = await fetch("/api/sentinel/policies", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              name,
-              effect: "allow",
-              host: "127.0.0.1",
-              method: "GET",
-              path: "/verify-proxy-b",
-            }),
-          });
-          return {
-            status: res.status,
-            body: await res.json().catch(() => null),
-          };
-        }, proxyAllowPolicyName);
-
-        const { openDatabase: openProxyDatabase } = await import(
-          controlDist("db/client.js")
-        );
-        const { SentinelService } = await import(
-          controlDist("sentinel/service.js")
-        );
-        const { SentinelProxy } = await import(
-          controlDist("sentinel/proxy.js")
-        );
-        const { InternalCertificateAuthority } = await import(
-          controlDist("sentinel/certificate-authority.js")
-        );
-        const { Vault } = await import(controlDist("vault/vault.js"));
-        const proxyDb = openProxyDatabase({
-          dbPath: path.join(disposableDataDir, "muse.sqlite3"),
-        });
-        const proxySentinel = new SentinelService(proxyDb.db);
-        const proxyVault = new Vault(
-          proxyDb.db,
-          Buffer.from(masterKey, "base64"),
-        );
-        const proxy = new SentinelProxy({
-          sentinel: proxySentinel,
-          vault: proxyVault,
-          ca: InternalCertificateAuthority.createEphemeral(),
-        });
-        liveProxyCheck = { proxy, db: proxyDb };
-        const proxyAddress = await proxy.listen(0, "127.0.0.1");
-
-        const runAAuth = proxySentinel.issueRunProxyToken(runAId);
-        const runBAuth = proxySentinel.issueRunProxyToken(runBId);
-        const taintMarked = proxySentinel.markRunTainted(
-          runAId,
-          "private_memory",
-        );
-        const runATainted = proxySentinel.isRunTainted(runAId);
-        const runBTainted = proxySentinel.isRunTainted(runBId);
-
-        const taintedPromise = sendHttpViaProxy(
-          proxyAddress.port,
-          `${fixtureSite.url}/verify-proxy-a`,
-          {
-            "proxy-authorization": basicProxyAuth(runAAuth),
-            "x-muse-run-id": runBId,
-            ...PROXY_BROWSER_HEADERS,
-          },
-        );
-
-        const waitForPendingApproval = async (
-          runId,
-          pathName,
-          timeoutMs = 10_000,
-        ) => {
-          const deadline = Date.now() + timeoutMs;
-          while (Date.now() < deadline) {
-            const lookup = await page.evaluate(async (id) => {
-              const res = await fetch(
-                `/api/approvals?status=pending&runId=${encodeURIComponent(id)}`,
-              );
-              return {
-                status: res.status,
-                body: await res.json().catch(() => null),
-              };
-            }, runId);
-            const approval = (lookup.body?.approvals ?? []).find(
-              (item) => item.path === pathName,
-            );
-            if (approval) return approval;
-            await new Promise((resolve) => setTimeout(resolve, 150));
-          }
-          throw new Error(
-            `Timed out waiting for pending proxy approval on ${pathName}`,
-          );
-        };
-        const taintedApproval = await waitForPendingApproval(
-          runAId,
-          "/verify-proxy-a",
-        );
-
-        const cleanResult = await sendHttpViaProxy(
-          proxyAddress.port,
-          `${fixtureSite.url}/verify-proxy-b`,
-          {
-            "proxy-authorization": basicProxyAuth(runBAuth),
-            "x-muse-run-id": runAId,
-            ...PROXY_BROWSER_HEADERS,
-          },
-        );
-        const runAAuditBefore = await fetchAudit(runAId);
-        const runBAudit = await fetchAudit(runBId);
-        const taintedAuditEntry = (runAAuditBefore.body?.entries ?? []).find(
-          (entry) =>
-            entry.runId === runAId && entry.path === "/verify-proxy-a",
-        );
-        const cleanAuditEntry = (runBAudit.body?.entries ?? []).find(
-          (entry) =>
-            entry.runId === runBId && entry.path === "/verify-proxy-b",
-        );
-
-        proxySentinel.approvals.decide(taintedApproval.id, {
-          status: "approved",
-          feedback: null,
-          remember: false,
-          decisionScope: "once",
-          decidedAt: Date.now(),
-        });
-        const taintedResult = await taintedPromise;
-        const approvalAfter = await page.evaluate(async (approvalId) => {
-          const res = await fetch(
-            `/api/approvals/${encodeURIComponent(approvalId)}`,
-          );
-          return {
-            status: res.status,
-            body: await res.json().catch(() => null),
-          };
-        }, taintedApproval.id);
-
-        const upstreamA = fixtureSite.requests.find(
-          (item) => item.path === "/verify-proxy-a",
-        );
-        const upstreamB = fixtureSite.requests.find(
-          (item) => item.path === "/verify-proxy-b",
-        );
-        const headersStripped =
-          Boolean(upstreamA && upstreamB) &&
-          [upstreamA, upstreamB].every(
+          const approval = (lookup.body?.approvals ?? []).find(
             (item) =>
-              item.headers["proxy-authorization"] === undefined &&
-              item.headers["x-muse-run-id"] === undefined,
+              item.runId === runId && item.path === pathName,
           );
-        const serializedEvidence = JSON.stringify({
-          taintedApproval,
-          runAAuditBefore,
-          runBAudit,
-          approvalAfter,
-        });
-        const tokenLeaked =
-          serializedEvidence.includes(runAAuth.password) ||
-          serializedEvidence.includes(runBAuth.password);
-
-        evidence.perRunProxyIsolation = {
-          runAId,
-          runBId,
-          proxyPort: proxyAddress.port,
-          runAStatus: runAStatus?.status ?? null,
-          runBStatus: runBStatus?.status ?? null,
-          allowPolicyStatus: allowPolicy.status,
-          taintMarked,
-          runATainted,
-          runBTainted,
-          taintedApproval: {
-            id: taintedApproval.id,
-            runId: taintedApproval.runId,
-            actionKind: taintedApproval.actionKind,
-            target: taintedApproval.target,
-            method: taintedApproval.method,
-            path: taintedApproval.path,
-          },
-          taintedAudit: taintedAuditEntry
-            ? {
-                runId: taintedAuditEntry.runId,
-                decision: taintedAuditEntry.decision,
-                reasonCode: taintedAuditEntry.reasonCode,
-                path: taintedAuditEntry.path,
-              }
-            : null,
-          cleanAudit: cleanAuditEntry
-            ? {
-                runId: cleanAuditEntry.runId,
-                decision: cleanAuditEntry.decision,
-                reasonCode: cleanAuditEntry.reasonCode,
-                policyName: cleanAuditEntry.policyName,
-                path: cleanAuditEntry.path,
-              }
-            : null,
-          cleanStatus: cleanResult.status,
-          taintedStatus: taintedResult.status,
-          approvalStatusAfterApprove:
-            approvalAfter.body?.approval?.status ?? null,
-          headersStripped,
-          tokenLeaked,
-          runAHasCleanPath: (runAAuditBefore.body?.entries ?? []).some(
-            (entry) => entry.path === "/verify-proxy-b",
-          ),
-          runBHasTaintedPath: (runBAudit.body?.entries ?? []).some(
-            (entry) => entry.path === "/verify-proxy-a",
-          ),
-        };
-        record(
-          "feature.per_run_proxy_taint_isolation",
-          threadA.status === 201 &&
-            threadB.status === 201 &&
-            runAStart.status === 201 &&
-            runBStart.status === 201 &&
-            runAStatus?.status === "running" &&
-            runBStatus?.status === "running" &&
-            allowPolicy.status === 201 &&
-            taintMarked &&
-            runATainted &&
-            !runBTainted &&
-            taintedApproval?.runId === runAId &&
-            taintedApproval?.path === "/verify-proxy-a" &&
-            taintedApproval?.actionKind === "http" &&
-            taintedApproval?.method === "GET" &&
-            taintedAuditEntry?.runId === runAId &&
-            taintedAuditEntry?.decision === "ask" &&
-            taintedAuditEntry?.reasonCode ===
-              "tainted_egress_requires_approval" &&
-            cleanResult.status === 200 &&
-            cleanAuditEntry?.runId === runBId &&
-            cleanAuditEntry?.decision === "allow" &&
-            cleanAuditEntry?.reasonCode === "rule_allow_matched" &&
-            cleanAuditEntry?.policyName === proxyAllowPolicyName &&
-            !evidence.perRunProxyIsolation.runAHasCleanPath &&
-            !evidence.perRunProxyIsolation.runBHasTaintedPath &&
-            approvalAfter.body?.approval?.status === "approved" &&
-            taintedResult.status === 200 &&
-            headersStripped &&
-            !tokenLeaked,
-          JSON.stringify(evidence.perRunProxyIsolation),
-        );
-        fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
-        fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
-        await waitForRunStatus(runAId, ["completed"], 10_000).catch(
-          () => null,
-        );
-        await waitForRunStatus(runBId, ["completed"], 10_000).catch(
-          () => null,
-        );
-      } finally {
-        fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
-        fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
-        if (liveProxyCheck) {
-          await liveProxyCheck.proxy.close().catch(() => {});
-          liveProxyCheck.db.close();
-          liveProxyCheck = null;
+          if (approval) return approval;
+          await new Promise((resolve) => setTimeout(resolve, 150));
         }
-      }
+        throw new Error(
+          `Timed out waiting for pending proxy approval on ${pathName} for ${runId}`,
+        );
+      };
+      const decideApproval = (approvalId, body) =>
+        page.evaluate(
+          async ({ id, decisionBody }) => {
+            const res = await fetch(
+              `/api/approvals/${encodeURIComponent(id)}/decision`,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(decisionBody),
+              },
+            );
+            return {
+              status: res.status,
+              body: await res.json().catch(() => null),
+            };
+          },
+          { id: approvalId, decisionBody: body },
+        );
+      const fetchApproval = (approvalId) =>
+        page.evaluate(async (id) => {
+          const res = await fetch(
+            `/api/approvals/${encodeURIComponent(id)}`,
+          );
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        }, approvalId);
+      const shellOutput = (run) =>
+        (run?.steps ?? []).find(
+          (step) => step.toolName === "sandbox_run_command",
+        )?.output ?? "";
+
+      const proxyAllowPolicyName = "验证 Proxy Run B 放行策略";
+      const allowPolicy = await page.evaluate(async (name) => {
+        const res = await fetch("/api/sentinel/policies", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name,
+            effect: "allow",
+            host: "127.0.0.1",
+            method: "GET",
+            path: "/verify-proxy-b",
+          }),
+        });
+        return {
+          status: res.status,
+          body: await res.json().catch(() => null),
+        };
+      }, proxyAllowPolicyName);
+
+      const threadA = await createIsolatedThread("Proxy isolation Run A");
+      const threadB = await createIsolatedThread("Proxy isolation Run B");
+      const threadAId = threadA.body?.thread?.id ?? "";
+      const threadBId = threadB.body?.thread?.id ?? "";
+      const runAStart = await startIsolatedRun(
+        threadAId,
+        "VERIFY_PROXY_ISOLATION_A",
+      );
+      const runAId = runAStart.body?.run?.id ?? "";
+      const taintedApproval = await waitForPendingApproval(
+        runAId,
+        "/verify-proxy-a",
+        25_000,
+      );
+      const runAWhilePending = await readRun(runAId);
+      const runAStillRunningBeforeB = await readRun(runAId);
+      const runAAuditBefore = await fetchAudit(runAId);
+
+      const runBStart = await startIsolatedRun(
+        threadBId,
+        "VERIFY_PROXY_ISOLATION_B",
+      );
+      const runBId = runBStart.body?.run?.id ?? "";
+      const runBCompleted = await waitForRunStatus(
+        runBId,
+        ["completed"],
+        25_000,
+      );
+      const runAWhileBCompleted = await readRun(runAId);
+      const runBAudit = await fetchAudit(runBId);
+      const cleanAuditEntry = (runBAudit.body?.entries ?? []).find(
+        (entry) =>
+          entry.runId === runBId && entry.path === "/verify-proxy-b",
+      );
+      const taintedAuditEntry = (runAAuditBefore.body?.entries ?? []).find(
+        (entry) =>
+          entry.runId === runAId && entry.path === "/verify-proxy-a",
+      );
+
+      const decide = await decideApproval(taintedApproval.id, {
+        action: "approve",
+        scope: "once",
+      });
+      const runACompleted = await waitForRunStatus(
+        runAId,
+        ["completed"],
+        25_000,
+      );
+      const runACompletedDetail = await readRun(runAId);
+      const approvalAfter = await fetchApproval(taintedApproval.id);
+      const runAAuditAfter = await fetchAudit(runAId);
+
+      const runAStepOutput = shellOutput(runACompletedDetail.body);
+      const runBStepOutput = shellOutput(runBCompleted);
+      const runAMemoryStep = (runACompleted?.steps ?? []).find(
+        (step) => step.toolName === "memory_search",
+      );
+      const upstreamA = fixtureSite.requests.find(
+        (item) => item.path === "/verify-proxy-a",
+      );
+      const upstreamB = fixtureSite.requests.find(
+        (item) => item.path === "/verify-proxy-b",
+      );
+      const headersStripped =
+        Boolean(upstreamA && upstreamB) &&
+        [upstreamA, upstreamB].every(
+          (item) =>
+            item.headers["proxy-authorization"] === undefined &&
+            item.headers["x-muse-run-id"] === undefined,
+        );
+      const serializedEvidence = JSON.stringify({
+        threadA,
+        threadB,
+        runAStart,
+        runBStart,
+        taintedApproval,
+        runAWhilePending: runAWhilePending.body,
+        runAAuditBefore,
+        runBCompleted,
+        runBAudit,
+        decide,
+        approvalAfter,
+        runACompleted: runACompletedDetail.body,
+        runAAuditAfter,
+      });
+      const tokenLeakRe =
+        /http:\/\/muse:[A-Za-z0-9_-]{8,}@|\bmuse:[A-Za-z0-9_-]{16,}\b/i;
+      const tokenLeaked =
+        tokenLeakRe.test(serializedEvidence) ||
+        tokenLeakRe.test(serverLogs.join("")) ||
+        tokenLeakRe.test(sandboxLogs.join(""));
+
+      evidence.perRunProxyIsolation = {
+        runAId,
+        runBId,
+        allowPolicyStatus: allowPolicy.status,
+        runAStatusWhilePending: runAWhilePending.body?.status ?? null,
+        runAStillRunningBeforeB:
+          runAStillRunningBeforeB.body?.status === "running",
+        runAStatusWhileBCompleted:
+          runAWhileBCompleted.body?.status ?? null,
+        runBStatus: runBCompleted?.status ?? null,
+        memoryStepStatus: runAMemoryStep?.status ?? null,
+        taintedApproval: {
+          id: taintedApproval.id,
+          runId: taintedApproval.runId,
+          actionKind: taintedApproval.actionKind,
+          target: taintedApproval.target,
+          method: taintedApproval.method,
+          path: taintedApproval.path,
+          toolName: taintedApproval.toolName,
+        },
+        taintedAudit: taintedAuditEntry
+          ? {
+              runId: taintedAuditEntry.runId,
+              decision: taintedAuditEntry.decision,
+              reasonCode: taintedAuditEntry.reasonCode,
+              path: taintedAuditEntry.path,
+            }
+          : null,
+        cleanAudit: cleanAuditEntry
+          ? {
+              runId: cleanAuditEntry.runId,
+              decision: cleanAuditEntry.decision,
+              reasonCode: cleanAuditEntry.reasonCode,
+              policyName: cleanAuditEntry.policyName,
+              path: cleanAuditEntry.path,
+            }
+          : null,
+        decideStatus: decide.status,
+        approvalStatusAfterApprove:
+          approvalAfter.body?.approval?.status ?? null,
+        runAStatusAfterApprove: runACompletedDetail.body?.status ?? null,
+        runAStepCompleted: runAStepOutput.includes("STATUS:200") &&
+          runAStepOutput.includes('"path":"/verify-proxy-a"'),
+        runBStepCompleted: runBStepOutput.includes("STATUS:200") &&
+          runBStepOutput.includes('"path":"/verify-proxy-b"'),
+        headersStripped,
+        tokenLeaked,
+        runAHasCleanPath: (runAAuditAfter.body?.entries ?? []).some(
+          (entry) => entry.path === "/verify-proxy-b",
+        ),
+        runBHasTaintedPath: (runBAudit.body?.entries ?? []).some(
+          (entry) => entry.path === "/verify-proxy-a",
+        ),
+        upstreamPaths: fixtureSite.requests
+          .map((item) => item.path)
+          .filter(
+            (pathName) =>
+              pathName === "/verify-proxy-a" ||
+              pathName === "/verify-proxy-b",
+          ),
+      };
+      record(
+        "feature.per_run_proxy_taint_isolation",
+        threadA.status === 201 &&
+          threadB.status === 201 &&
+          runAStart.status === 201 &&
+          runBStart.status === 201 &&
+          allowPolicy.status === 201 &&
+          runAWhilePending.body?.status === "running" &&
+          runAStillRunningBeforeB.body?.status === "running" &&
+          runAWhileBCompleted.body?.status === "running" &&
+          runAMemoryStep?.status === "completed" &&
+          taintedApproval?.runId === runAId &&
+          taintedApproval?.path === "/verify-proxy-a" &&
+          taintedApproval?.actionKind === "http" &&
+          taintedApproval?.method === "GET" &&
+          taintedApproval?.toolName === "sentinel_proxy" &&
+          taintedAuditEntry?.runId === runAId &&
+          taintedAuditEntry?.decision === "ask" &&
+          taintedAuditEntry?.reasonCode ===
+            "tainted_egress_requires_approval" &&
+          runBCompleted?.status === "completed" &&
+          cleanAuditEntry?.runId === runBId &&
+          cleanAuditEntry?.decision === "allow" &&
+          cleanAuditEntry?.reasonCode === "rule_allow_matched" &&
+          cleanAuditEntry?.policyName === proxyAllowPolicyName &&
+          runBStepOutput.includes("exitCode: 0") &&
+          runBStepOutput.includes("STATUS:200") &&
+          runBStepOutput.includes('"path":"/verify-proxy-b"') &&
+          decide.status === 200 &&
+          approvalAfter.body?.approval?.status === "approved" &&
+          runACompletedDetail.body?.status === "completed" &&
+          runAStepOutput.includes("exitCode: 0") &&
+          runAStepOutput.includes("STATUS:200") &&
+          runAStepOutput.includes('"path":"/verify-proxy-a"') &&
+          !evidence.perRunProxyIsolation.runAHasCleanPath &&
+          !evidence.perRunProxyIsolation.runBHasTaintedPath &&
+          headersStripped &&
+          !tokenLeaked,
+        JSON.stringify(evidence.perRunProxyIsolation),
+      );
     }
 
     // 23. Shadow DOM + aria-labelledby A11y redaction through the live Control Plane.
@@ -2611,6 +2677,12 @@ async function main() {
               '[data-testid="email-detail-redacted-notice"]',
             ),
           ),
+          redactedNoticeText: (
+            detail?.querySelector('[data-testid="email-detail-redacted-notice"]')
+              ?.textContent ?? ""
+          )
+            .replace(/\s+/g, " ")
+            .trim(),
           discussVisible: Boolean(
             detail?.querySelector('[data-testid="email-detail-discuss"]'),
           ),
@@ -2712,7 +2784,13 @@ async function main() {
           emailDetail.discussVisible &&
           emailDetail.draftVisible &&
           emailDetail.redactedNoticeVisible &&
+          emailDetail.redactedNoticeText.includes(
+            "Sentinel redacted sensitive verification codes from this email.",
+          ) &&
           emailDetail.bodyText.includes("会议议程") &&
+          emailDetail.bodyText.includes("Q1 里程碑复盘") &&
+          emailDetail.bodyText.includes("安全验证基线对齐") &&
+          emailDetail.bodyText.includes("登录验证码：[已由 Sentinel 隐藏]") &&
           emailDetail.text.includes("Alice <alice@example.com>") &&
           emailDetail.text.includes("季度计划确认") &&
           emailDetail.text.includes(
@@ -2722,9 +2800,15 @@ async function main() {
           discussResponse.status() === 201 &&
           discussPrompt.includes("季度计划确认") &&
           discussPrompt.includes("会议议程") &&
+          discussPrompt.includes("Q1 里程碑复盘") &&
+          discussPrompt.includes("安全验证基线对齐") &&
+          discussPrompt.includes("登录验证码：[已由 Sentinel 隐藏]") &&
           draftResponse.status() === 201 &&
           draftPrompt.includes("季度计划确认") &&
           draftPrompt.includes("会议议程") &&
+          draftPrompt.includes("Q1 里程碑复盘") &&
+          draftPrompt.includes("安全验证基线对齐") &&
+          draftPrompt.includes("登录验证码：[已由 Sentinel 隐藏]") &&
           draftPrompt.includes("Alice") &&
           draftPrompt.includes("起草"),
         JSON.stringify(evidence.drawerEmailDetail),
@@ -2759,15 +2843,6 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
-    if (liveProxyCheck) {
-      await liveProxyCheck.proxy.close().catch(() => {});
-      liveProxyCheck.db.close();
-      liveProxyCheck = null;
-    }
-    if (fixtureSite) {
-      fixtureSite.release("VERIFY_PROXY_ISOLATION_A");
-      fixtureSite.release("VERIFY_PROXY_ISOLATION_B");
-    }
     if (browser) await browser.close().catch(() => {});
     if (sandboxChild.exitCode === null) {
       sandboxChild.kill("SIGTERM");
