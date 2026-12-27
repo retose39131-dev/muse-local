@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Circle,
   Clock,
-  Loader2,
   Square,
 } from "lucide-react";
 import type { ActivityDto, RoutineDto } from "@muse/shared";
@@ -22,6 +21,7 @@ import {
 } from "../../lib/schedule";
 import { cn } from "../../lib/utils";
 import { ActivityRow, ScheduledTaskRow } from "../common/activity-row";
+import { Spinner } from "../ui/spinner";
 import type { ScheduledTaskItem } from "../common/scheduled-tasks-dialog";
 
 export interface DrawerActivityGroup {
@@ -216,7 +216,7 @@ export function DrawerActivityTab({
                             onClick={() => setSelectedRunId(activity.runId)}
                             icon={
                               running ? (
-                                <Loader2 className="size-[18px] animate-spin" />
+                                <Spinner size="lg" />
                               ) : activity.status === "completed" ? (
                                 <CheckCircle2 className="size-[18px]" />
                               ) : failed ? (

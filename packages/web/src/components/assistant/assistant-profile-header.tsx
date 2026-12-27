@@ -1,7 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import {
   Check,
-  Loader2,
   Pencil,
   Upload,
   Zap,
@@ -16,6 +15,7 @@ import { cn } from "../../lib/utils";
 import { AssistantAvatar } from "../assistant-avatar";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 
 export interface AssistantProfileHeaderProps {
   profile: AssistantProfileDto | null;
@@ -142,7 +142,7 @@ export function AssistantProfileHeader({
               className="h-8 px-3"
             >
               {profileBusy ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Spinner size="sm" />
               ) : (
                 <Check className="size-3.5" />
               )}

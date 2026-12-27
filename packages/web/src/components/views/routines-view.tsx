@@ -20,6 +20,7 @@ import {
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 
 function pauseReasonLabel(reason: RoutinePauseReason | null): string {
   switch (reason) {
@@ -98,7 +99,7 @@ export function RoutinesView() {
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-5 py-16 text-sm text-text-secondary sm:px-8">
-        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+        <Spinner />
         {t("Loading Routines…")}
       </div>
     );
@@ -171,7 +172,7 @@ export function RoutinesView() {
             onClick={() => void handleRefresh()}
             disabled={busy === "refresh"}
           >
-            <RefreshCw className={cn("size-4", busy === "refresh" && "animate-spin")} />
+            {busy === "refresh" ? <Spinner /> : <RefreshCw className="size-4" />}
             {t("Refresh")}
           </Button>
         </div>

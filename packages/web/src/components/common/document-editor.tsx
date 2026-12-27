@@ -5,6 +5,7 @@ import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
+import { IconButton } from "../ui/icon-button";
 import { Textarea } from "../ui/textarea";
 import { EditorToolbar } from "./editor-toolbar";
 
@@ -169,9 +170,6 @@ export function DocumentEditor({
 
   const statusLabel = saving ? t("正在保存…") : dirty ? t("未保存") : t("已保存");
 
-  const headerButton =
-    "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors duration-150 hover:bg-fill-secondary";
-
   return (
     <div
       data-testid="document-editor"
@@ -184,31 +182,21 @@ export function DocumentEditor({
         className="sticky top-0 z-20 grid h-[60px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-fill-divider bg-bg-primary px-2.5"
       >
         <div className="flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            data-testid="document-back"
-            aria-label={t("返回系统文件")}
-            title={t("返回系统文件")}
+          <IconButton
+            icon={ArrowLeft}
+            label={t("返回系统文件")}
+            size={36}
+            testId="document-back"
             onClick={onBack}
-            className={headerButton}
-          >
-            <ArrowLeft className="size-[21px]" strokeWidth={1.7} />
-          </button>
-          <button
-            type="button"
-            data-testid="document-toggle-side-chat"
-            aria-label={t("打开并排聊天")}
-            title={t("打开并排聊天")}
+          />
+          <IconButton
+            icon={sideChatOpen ? PanelLeftClose : PanelLeftOpen}
+            label={t("打开并排聊天")}
+            size={36}
+            testId="document-toggle-side-chat"
             aria-pressed={sideChatOpen}
             onClick={() => onToggleSideChat?.()}
-            className={headerButton}
-          >
-            {sideChatOpen ? (
-              <PanelLeftClose className="size-[21px]" strokeWidth={1.7} />
-            ) : (
-              <PanelLeftOpen className="size-[21px]" strokeWidth={1.7} />
-            )}
-          </button>
+          />
           <h1
             data-testid="document-title"
             className="min-w-0 max-w-72 truncate text-body-emphasized text-text-primary"
@@ -235,40 +223,34 @@ export function DocumentEditor({
           >
             {statusLabel}
           </span>
-          <button
-            type="button"
-            data-testid="document-save-button"
-            aria-label={t("保存")}
+          <IconButton
+            icon={Save}
+            label={t("保存")}
             title={`${t("保存")} (⌘S)`}
+            size={36}
+            testId="document-save-button"
             disabled={saving || readOnly}
             onClick={onSave}
-            className={headerButton}
-          >
-            <Save className="size-[18px]" strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
+          />
+          <IconButton
             ref={moreButtonRef}
-            data-testid="document-more-menu"
-            aria-label={t("更多操作")}
+            icon={MoreHorizontal}
+            label={t("更多操作")}
+            size={36}
+            testId="document-more-menu"
             onClick={() => {
               const rect = moreButtonRef.current?.getBoundingClientRect();
               if (!rect) return;
               setMenuPosition({ x: rect.right - 224, y: rect.bottom + 6 });
             }}
-            className={headerButton}
-          >
-            <MoreHorizontal className="size-[21px]" strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
-            data-testid="document-close"
-            aria-label={t("关闭")}
+          />
+          <IconButton
+            icon={X}
+            label={t("关闭")}
+            size={36}
+            testId="document-close"
             onClick={onBack}
-            className={headerButton}
-          >
-            <X className="size-[21px]" strokeWidth={1.8} />
-          </button>
+          />
         </div>
         <FloatingMenu
           position={menuPosition}

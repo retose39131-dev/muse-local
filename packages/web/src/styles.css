@@ -46,6 +46,7 @@
   --color-fill-blur-thin: rgba(255, 255, 255, 0.54);
   --color-fill-divider: rgba(0, 0, 0, 0.1);
   --color-fill-dialog-overlay: rgba(0, 0, 0, 0.1);
+  --color-bg-scrim: rgba(0, 0, 0, 0.16);
   --color-fill-code-block: #f3f4f5;
   --color-fill-inverted: #111112;
   --color-fill-task-banner: #eeeff0;
@@ -131,6 +132,7 @@
   --fill-blur-thin: rgba(255, 255, 255, 0.54);
   --fill-divider: rgba(0, 0, 0, 0.1);
   --fill-dialog-overlay: rgba(0, 0, 0, 0.1);
+  --bg-scrim: rgba(0, 0, 0, 0.16);
   --fill-code-block: #f3f4f5;
   --fill-inverted: #111112;
   --fill-task-banner: #eeeff0;
@@ -186,6 +188,7 @@ html.dark {
   --fill-blur-thin: rgba(28, 28, 30, 0.54);
   --fill-divider: rgba(255, 255, 255, 0.1);
   --fill-dialog-overlay: rgba(0, 0, 0, 0.45);
+  --bg-scrim: rgba(0, 0, 0, 0.45);
   --fill-code-block: rgba(255, 255, 255, 0.06);
   --fill-inverted: #fafafa;
   --fill-task-banner: rgba(255, 255, 255, 0.06);
@@ -219,6 +222,7 @@ html.dark {
   --color-fill-blur-thin: rgba(28, 28, 30, 0.54);
   --color-fill-divider: rgba(255, 255, 255, 0.1);
   --color-fill-dialog-overlay: rgba(0, 0, 0, 0.45);
+  --color-bg-scrim: rgba(0, 0, 0, 0.45);
   --color-fill-code-block: rgba(255, 255, 255, 0.06);
   --color-fill-inverted: #fafafa;
   --color-fill-task-banner: rgba(255, 255, 255, 0.06);

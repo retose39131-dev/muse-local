@@ -6,6 +6,7 @@ import { Skeleton } from "../ui/skeleton";
 import { translateError, useI18n, localeCode } from "../../lib/i18n";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 
 function formatTimestamp(value: string | null): string {
   if (!value) return translateError("Never used");
@@ -135,7 +136,7 @@ export function PasskeySettingsPanel() {
             className="h-10 rounded-xl px-3.5"
           >
             {registering ? (
-              <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              <Spinner size="sm" />
             ) : (
               <Fingerprint className="size-3.5" />
             )}
@@ -276,7 +277,7 @@ export function PasskeySettingsPanel() {
                         className="size-8 rounded-lg text-text-secondary hover:text-text-destructive"
                       >
                         {deleting ? (
-                          <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                          <Spinner size="sm" />
                         ) : (
                           <Trash2 className="size-3.5" />
                         )}

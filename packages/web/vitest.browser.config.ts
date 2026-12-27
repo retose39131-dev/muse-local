@@ -60,6 +60,7 @@ export default defineConfig({
   },
   test: {
     include: [
+      "test/*.browser.test.{ts,tsx}",
       "test/browser/**/*.test.{ts,tsx}",
       "src/test/**/*.browser.test.{ts,tsx}",
     ],

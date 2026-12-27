@@ -4,7 +4,9 @@ import type { ModelProvidersController } from "../../hooks/use-model-providers";
 import { useI18n } from "../../lib/i18n";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
 import { cn } from "../../lib/utils";
 
 export type BuiltinProviderKeysPanelProps = Pick<
@@ -68,9 +70,12 @@ export function BuiltinProviderKeysPanel({
                     {provider.keyMasked ?? t("No key stored")}
                   </p>
                   <div className="mt-3 flex flex-col gap-2">
-                    <label htmlFor={`provider-key-${provider.id}`} className="sr-only">
+                    <FieldLabel
+                      htmlFor={`provider-key-${provider.id}`}
+                      className="sr-only"
+                    >
                       {t("{provider} API key", { provider: provider.label })}
-                    </label>
+                    </FieldLabel>
                     <Input
                       id={`provider-key-${provider.id}`}
                       aria-label={t("{provider} API key", {
@@ -105,7 +110,7 @@ export function BuiltinProviderKeysPanel({
                         className="h-8 rounded-lg"
                       >
                         {busy ? (
-                          <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                          <Spinner size="sm" />
                         ) : (
                           <KeyRound className="size-3.5" />
                         )}

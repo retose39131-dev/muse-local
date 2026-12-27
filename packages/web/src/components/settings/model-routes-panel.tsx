@@ -12,8 +12,10 @@ import type {
 import { useI18n } from "../../lib/i18n";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 
 const ROLE_ICONS: Record<ModelRole, typeof Brain> = {
   reasoning: Route,
@@ -102,9 +104,12 @@ export function ModelRoutesPanel({
 
                   <div className="mt-3 grid gap-2 lg:grid-cols-[1fr_1fr_150px_auto]">
                     <div>
-                      <label htmlFor={`route-provider-${role}`} className="sr-only">
+                      <FieldLabel
+                        htmlFor={`route-provider-${role}`}
+                        className="sr-only"
+                      >
                         {t("{role} provider", { role: t(MODEL_ROLE_LABELS[role]) })}
-                      </label>
+                      </FieldLabel>
                       <Select
                         id={`route-provider-${role}`}
                         aria-label={t("{role} provider", {
@@ -141,9 +146,12 @@ export function ModelRoutesPanel({
                       </Select>
                     </div>
                     <div>
-                      <label htmlFor={`route-model-${role}`} className="sr-only">
+                      <FieldLabel
+                        htmlFor={`route-model-${role}`}
+                        className="sr-only"
+                      >
                         {t("{role} model", { role: t(MODEL_ROLE_LABELS[role]) })}
-                      </label>
+                      </FieldLabel>
                       <Select
                         id={`route-model-${role}`}
                         aria-label={t("{role} model", {
@@ -176,11 +184,14 @@ export function ModelRoutesPanel({
                       </Select>
                     </div>
                     <div>
-                      <label htmlFor={`route-custom-model-${role}`} className="sr-only">
+                      <FieldLabel
+                        htmlFor={`route-custom-model-${role}`}
+                        className="sr-only"
+                      >
                         {t("{role} custom model ID", {
                           role: t(MODEL_ROLE_LABELS[role]),
                         })}
-                      </label>
+                      </FieldLabel>
                       <Input
                         id={`route-custom-model-${role}`}
                         data-testid={`route-custom-model-${role}`}
@@ -207,7 +218,7 @@ export function ModelRoutesPanel({
                       className="h-10 rounded-xl px-3.5"
                     >
                       {busy ? (
-                        <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        <Spinner size="sm" />
                       ) : (
                         <Check className="size-3.5" />
                       )}

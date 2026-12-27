@@ -7,6 +7,7 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Progress } from "../ui/progress";
+import { Spinner } from "../ui/spinner";
 
 function formatUsd(value: number): string {
   if (value === 0) return "$0.00";
@@ -111,7 +112,7 @@ export function UsageView() {
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-16 text-sm text-text-secondary sm:px-8">
-        <span className="size-4 animate-spin rounded-full border-2 border-fill-divider border-t-text-primary" />
+        <Spinner />
         {t("Loading usage and budgets…")}
       </div>
     );
@@ -304,7 +305,7 @@ export function UsageView() {
                 className="h-9 rounded-xl px-3.5"
               >
                 {saving ? (
-                  <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <Spinner size="sm" />
                 ) : (
                   <Save className="size-3.5" />
                 )}

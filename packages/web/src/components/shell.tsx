@@ -396,7 +396,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           data-print-hidden
           aria-label={t("Close navigation")}
           onClick={() => setMobileSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-bg-scrim backdrop-blur-[1px] md:hidden"
         />
       ) : null}
 

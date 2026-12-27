@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   ArrowUpRight,
-  Loader2,
   X,
 } from "lucide-react";
 import { useTaskDetail } from "../hooks/use-task-detail";
@@ -16,6 +15,7 @@ import { TaskDetailTimeline } from "./task-detail/task-detail-timeline";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ModalDialog } from "./ui/modal-dialog";
+import { Spinner } from "./ui/spinner";
 
 interface TaskDetailModalProps {
   runId: string;
@@ -106,7 +106,7 @@ export function TaskDetailModal({
 
         {loading ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-text-secondary">
-            <Loader2 className="size-4 animate-spin" />
+            <Spinner />
             {t("Loading task details…")}
           </div>
         ) : error || !detail ? (

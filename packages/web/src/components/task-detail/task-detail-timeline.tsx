@@ -1,10 +1,9 @@
-import { Check, CheckCircle2 } from "lucide-react";
+import { Check, CheckCircle2, FileText } from "lucide-react";
 import type { RunDetailResponse, RunStepDetailDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { stepDisplayTitle } from "../../lib/activity-status";
 import { iconForStep, statusPill, stepStatusLabel } from "../../lib/task-detail";
 import { cn } from "../../lib/utils";
-import { FileText } from "lucide-react";
 import { Switch } from "../ui/switch";
 
 export function TaskDetailTimeline({
