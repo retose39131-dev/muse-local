@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-27T12:00:11Z	architect-plan	merge-v8-and-plan-v9-spec	Merged verified feat/bootstrap-v8 (015e699) into main via fast-forward and authored 3-wave 6-ticket v9 architecture per .agents/skills/to-spec/SKILL.md and .agents/skills/to-tickets/SKILL.md	.scratch/muse-bootstrap-v9/spec.md	dry-run-pass
