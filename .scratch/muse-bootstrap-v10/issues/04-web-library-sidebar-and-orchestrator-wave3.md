@@ -1,6 +1,6 @@
 # Ticket #04: Web Library & Sidebar Decomposition + Control Plane `orchestrator.ts` Wave 3 Slimming
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ Two remaining Web v10 ratchet targets (`packages/web/src/components/views/librar
 
 ## Acceptance Criteria
 
-- [ ] `library-view.tsx` <= 280 lines, `sidebar.tsx` <= 280 lines, `orchestrator.ts` <= 1,150 lines.
-- [ ] Zero `[isolation]`, `[shadcn-*]`, or `[sentinel-prompt-injection]` guardrail violations; all extracted Web components follow `shadcn/ui` icon/button/empty-state/alert conventions.
-- [ ] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 3 files.
-- [ ] New unit & Playwright browser tests cover extracted Control Plane and Web modules cleanly.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `library-view.tsx` <= 280 lines, `sidebar.tsx` <= 280 lines, `orchestrator.ts` <= 1,150 lines.
+- [x] Zero `[isolation]`, `[shadcn-*]`, or `[sentinel-prompt-injection]` guardrail violations; all extracted Web components follow `shadcn/ui` icon/button/empty-state/alert conventions.
+- [x] `scripts/loop/ratchet-limits.json` is tightened to exact post-split line counts for all 3 files.
+- [x] New unit & Playwright browser tests cover extracted Control Plane and Web modules cleanly.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-27T17:44:48.483Z] Integrated at af561e4 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
