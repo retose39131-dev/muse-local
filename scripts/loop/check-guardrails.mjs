@@ -350,6 +350,45 @@ for (const file of webFiles) {
   }
 }
 
+// 4a. Web translation keys stay canonical English so English locale never leaks
+// Chinese; Chinese copy lives in the i18n dictionaries. Legacy files still
+// carrying Chinese literal keys are tracked here and must not grow new ones.
+const legacyCjkTranslationKeyAllowlist = new Set([
+  "packages/web/src/components/common/approval-history-item.tsx",
+  "packages/web/src/components/common/docked-discussion-pane.tsx",
+  "packages/web/src/components/common/system-file-row.tsx",
+  "packages/web/src/components/common/system-file-table.tsx",
+  "packages/web/src/components/settings/data-controls-panel.tsx",
+  "packages/web/src/components/settings/secure-credential-storage.tsx",
+  "packages/web/src/components/sidebar/sidebar-menus.tsx",
+  "packages/web/src/components/task-detail/task-detail-step-detail.tsx",
+  "packages/web/src/components/task-detail/task-detail-timeline.tsx",
+  "packages/web/src/components/views/feed-view.tsx",
+  "packages/web/src/components/views/goals-view.tsx",
+  "packages/web/src/components/views/ideas-view.tsx",
+  "packages/web/src/components/views/live-browser-panel.tsx",
+  "packages/web/src/components/views/main-chat/chat-browser-dock.tsx",
+  "packages/web/src/components/views/system-files-workspace.tsx",
+  "packages/web/src/hooks/use-data-controls.ts",
+]);
+const cjkTranslationKeyRe = /\b(?:t|tr)\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g;
+for (const file of webFiles) {
+  const fileRel = rel(file);
+  if (legacyCjkTranslationKeyAllowlist.has(fileRel)) continue;
+  const content = readFileSync(file, "utf8");
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+    cjkTranslationKeyRe.lastIndex = 0;
+    if (cjkTranslationKeyRe.test(line)) {
+      violations.push(
+        `[i18n-keys] ${fileRel}:${i + 1} uses a Chinese literal as a t()/tr() key; use a canonical English key and keep Chinese copy in packages/web/src/lib/i18n*.ts.`,
+      );
+    }
+  }
+}
+
 // 4a-bis. Shared shadcn/ui primitives replace hand-rolled spinners and raw backdrops
 // (Ticket 02 / principle-encode-lessons-in-structure).
 const componentDir = path.join(REPO_ROOT, "packages/web/src/components");
