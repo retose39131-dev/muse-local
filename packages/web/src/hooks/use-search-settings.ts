@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   SearchKeyStatus,
   SearchProvider,
   SearchSettingsResponse,
-  SearchSettingsUpdateRequest,
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import {
+  buildSearchSettingsUpdateRequest,
+  isSearchSettingsDraftDirty,
+} from "../lib/search-settings-draft";
 
 export interface SearchSettingsNotice {
   kind: "ok" | "error";
@@ -23,6 +26,8 @@ export interface SearchSettingsController {
   setSearxngUrl: (value: string) => void;
   apiKeyDraft: string;
   setApiKeyDraft: (value: string) => void;
+  clearApiKey: boolean;
+  setClearApiKey: (value: boolean) => void;
   loading: boolean;
   saving: boolean;
   testing: boolean;
@@ -36,33 +41,48 @@ export function useSearchSettings(): SearchSettingsController {
   const [settings, setSettings] = useState<SearchSettingsResponse | null>(null);
   const [provider, setProviderState] = useState<SearchProvider>("duckduckgo");
   const [searxngUrl, setSearxngUrlState] = useState("");
-  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [apiKeyDraft, setApiKeyDraftState] = useState("");
+  const [clearApiKey, setClearApiKeyState] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState<SearchSettingsNotice | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef<"save" | "test" | null>(null);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const result = await api.searchSettings();
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setSettings(result);
       setProviderState(result.provider);
       setSearxngUrlState(result.searxngUrl ?? "");
       setNotice(null);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const setProvider = useCallback((next: SearchProvider) => {
     setProviderState(next);
-    setApiKeyDraft("");
+    setApiKeyDraftState("");
+    setClearApiKeyState(false);
     setNotice(null);
   }, []);
 
@@ -70,57 +90,65 @@ export function useSearchSettings(): SearchSettingsController {
     setSearxngUrlState(value);
   }, []);
 
-  const buildUpdateBody = useCallback((): SearchSettingsUpdateRequest => {
-    const trimmedUrl = searxngUrl.trim();
-    const body: SearchSettingsUpdateRequest = {
-      provider,
-      searxngUrl: trimmedUrl.length > 0 ? trimmedUrl : null,
-    };
-    const trimmedKey = apiKeyDraft.trim();
-    if (provider === "tavily" && trimmedKey.length > 0) {
-      body.tavilyApiKey = trimmedKey;
-    }
-    if (provider === "brave" && trimmedKey.length > 0) {
-      body.braveApiKey = trimmedKey;
-    }
-    return body;
-  }, [apiKeyDraft, provider, searxngUrl]);
+  const setApiKeyDraft = useCallback((value: string) => {
+    setApiKeyDraftState(value);
+    if (value.trim().length > 0) setClearApiKeyState(false);
+  }, []);
+
+  const setClearApiKey = useCallback((value: boolean) => {
+    setClearApiKeyState(value);
+  }, []);
 
   const save = useCallback(async () => {
-    if (saving) return;
+    if (busyRef.current !== null) return;
+    busyRef.current = "save";
     setSaving(true);
     setNotice(null);
     try {
-      const result = await api.updateSearchSettings(buildUpdateBody());
+      const draft = { provider, searxngUrl, apiKeyDraft, clearApiKey };
+      const result = await api.updateSearchSettings(
+        buildSearchSettingsUpdateRequest(draft),
+      );
+      if (!mountedRef.current) return;
+      loadSeqRef.current += 1;
       setSettings(result);
       setProviderState(result.provider);
       setSearxngUrlState(result.searxngUrl ?? "");
-      setApiKeyDraft("");
+      setApiKeyDraftState("");
+      setClearApiKeyState(false);
       setNotice({ kind: "ok", text: t("Search settings saved.") });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setSaving(false);
+      busyRef.current = null;
+      if (mountedRef.current) setSaving(false);
     }
-  }, [buildUpdateBody, saving, t]);
+  }, [apiKeyDraft, clearApiKey, provider, searxngUrl, t]);
 
   const testConnection = useCallback(async () => {
-    if (testing) return;
+    if (busyRef.current !== null) return;
+    busyRef.current = "test";
     setTesting(true);
     setNotice(null);
     try {
-      const dirty =
-        provider !== settings?.provider ||
-        searxngUrl.trim() !== (settings?.searxngUrl ?? "") ||
-        apiKeyDraft.trim().length > 0;
-      if (dirty) {
-        const saved = await api.updateSearchSettings(buildUpdateBody());
+      const draft = { provider, searxngUrl, apiKeyDraft, clearApiKey };
+      if (isSearchSettingsDraftDirty(draft, settings)) {
+        const saved = await api.updateSearchSettings(
+          buildSearchSettingsUpdateRequest(draft),
+        );
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setSettings(saved);
         setProviderState(saved.provider);
         setSearxngUrlState(saved.searxngUrl ?? "");
-        setApiKeyDraft("");
+        setApiKeyDraftState("");
+        setClearApiKeyState(false);
       }
       const result = await api.testSearchSettings({ provider });
+      if (!mountedRef.current) return;
+      setClearApiKeyState(false);
       if (result.ok) {
         setNotice({
           kind: "ok",
@@ -136,19 +164,14 @@ export function useSearchSettings(): SearchSettingsController {
         });
       }
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setTesting(false);
+      busyRef.current = null;
+      if (mountedRef.current) setTesting(false);
     }
-  }, [
-    apiKeyDraft,
-    buildUpdateBody,
-    provider,
-    searxngUrl,
-    settings,
-    t,
-    testing,
-  ]);
+  }, [apiKeyDraft, clearApiKey, provider, searxngUrl, settings, t]);
 
   return {
     settings,
@@ -159,6 +182,8 @@ export function useSearchSettings(): SearchSettingsController {
     setSearxngUrl,
     apiKeyDraft,
     setApiKeyDraft,
+    clearApiKey,
+    setClearApiKey,
     loading,
     saving,
     testing,

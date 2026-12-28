@@ -66,12 +66,16 @@ export class SearchSettingsService {
     return (input, init) => globalThis.fetch(input, init);
   }
 
-  private getRow(): SearchSettingsRow {
-    const existing = this.db
+  private readRow(): SearchSettingsRow | undefined {
+    return this.db
       .select()
       .from(searchSettings)
       .where(eq(searchSettings.id, 1))
       .get();
+  }
+
+  private getRow(): SearchSettingsRow {
+    const existing = this.readRow();
     if (existing) return existing;
     const now = this.nowMs();
     this.db
@@ -84,11 +88,7 @@ export class SearchSettingsService {
       })
       .onConflictDoNothing()
       .run();
-    const created = this.db
-      .select()
-      .from(searchSettings)
-      .where(eq(searchSettings.id, 1))
-      .get();
+    const created = this.readRow();
     if (!created) throw new Error("Unable to initialize search settings");
     return created;
   }
@@ -139,8 +139,15 @@ export class SearchSettingsService {
   }
 
   update(request: SearchSettingsUpdateRequest): SearchSettingsResponse {
-    const current = this.getRow();
-    const provider = request.provider ?? (isSearchProvider(current.provider) ? current.provider : "duckduckgo");
+    if (request.provider !== undefined && !isSearchProvider(request.provider)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Unsupported search provider");
+    }
+    const existing = this.readRow();
+    const provider =
+      request.provider ??
+      (existing && isSearchProvider(existing.provider)
+        ? existing.provider
+        : "duckduckgo");
     const urlInput =
       request.searxngUrl !== undefined
         ? request.searxngUrl
@@ -150,7 +157,7 @@ export class SearchSettingsService {
     const searxngUrl =
       urlInput !== undefined
         ? normalizeUrl(urlInput)
-        : current.searxngUrl;
+        : (existing?.searxngUrl ?? null);
     if (searxngUrl) {
       let parsed: URL;
       try {
@@ -177,13 +184,13 @@ export class SearchSettingsService {
         "SearXNG endpoint is required when selecting searxng",
       );
     }
-    const keyWrites: Array<[SearchProvider, string | undefined]> = [
+    const rawKeyUpdates: Array<["tavily" | "brave", string | null | undefined]> = [
       ["tavily", request.tavilyApiKey],
       ["brave", request.braveApiKey],
     ];
     if (request.apiKey !== undefined) {
       if (provider === "tavily" || provider === "brave") {
-        keyWrites.push([provider, request.apiKey]);
+        rawKeyUpdates.push([provider, request.apiKey]);
       } else {
         throw new AppError(
           400,
@@ -192,28 +199,43 @@ export class SearchSettingsService {
         );
       }
     }
-    for (const [keyProvider, value] of keyWrites) {
+    const keyMutations: Array<["tavily" | "brave", string | null]> = [];
+    for (const [keyProvider, value] of rawKeyUpdates) {
       if (value === undefined) continue;
+      if (value === null) {
+        keyMutations.push([keyProvider, null]);
+        continue;
+      }
       const trimmed = value.trim();
       if (!trimmed) {
         throw new AppError(400, "VALIDATION_ERROR", "Search API key is required");
       }
-      this.vault.putSecret(SEARCH_SECRET_SCOPE, keyProvider, trimmed);
+      keyMutations.push([keyProvider, trimmed]);
     }
-    this.db
-      .insert(searchSettings)
-      .values({
-        id: 1,
-        provider,
-        searxngUrl,
-        updatedAt: this.nowMs(),
-      })
-      .onConflictDoUpdate({
-        target: searchSettings.id,
-        set: { provider, searxngUrl, updatedAt: this.nowMs() },
-      })
-      .run();
-    return this.getSettings();
+    const now = this.nowMs();
+    return this.db.transaction(() => {
+      for (const [keyProvider, value] of keyMutations) {
+        if (value === null) {
+          this.vault.deleteSecret(SEARCH_SECRET_SCOPE, keyProvider);
+        } else {
+          this.vault.putSecret(SEARCH_SECRET_SCOPE, keyProvider, value);
+        }
+      }
+      this.db
+        .insert(searchSettings)
+        .values({
+          id: 1,
+          provider,
+          searxngUrl,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: searchSettings.id,
+          set: { provider, searxngUrl, updatedAt: now },
+        })
+        .run();
+      return this.getSettings();
+    });
   }
 
   private async executeSearch(

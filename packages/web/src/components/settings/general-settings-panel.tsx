@@ -41,9 +41,7 @@ export function GeneralSettingsPanel({
     useGeneralSettings();
   const search = useSearchSettings();
   const owner = useOwnerSettings();
-  const timezoneOptions = buildOwnerTimezoneOptions(
-    owner.settings?.timezone ?? owner.timezoneDraft,
-  );
+  const timezoneOptions = buildOwnerTimezoneOptions(owner.settings?.timezone ?? owner.timezoneDraft);
 
   useEffect(() => {
     if (!focusUsageSignal) return;
@@ -399,6 +397,7 @@ export function GeneralSettingsPanel({
         provider={search.provider}
         searxngUrl={search.searxngUrl}
         apiKeyDraft={search.apiKeyDraft}
+        clearApiKey={search.clearApiKey}
         loading={search.loading}
         saving={search.saving}
         testing={search.testing}
@@ -406,6 +405,7 @@ export function GeneralSettingsPanel({
         onProviderChange={search.setProvider}
         onSearxngUrlChange={search.setSearxngUrl}
         onApiKeyDraftChange={search.setApiKeyDraft}
+        onClearApiKeyChange={search.setClearApiKey}
         onSave={() => void search.save()}
         onTest={() => void search.testConnection()}
       />
