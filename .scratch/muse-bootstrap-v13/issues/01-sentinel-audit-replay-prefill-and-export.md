@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Audit Replay Prefill & Formula-Safe JSON/CSV Export
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -45,7 +45,10 @@ Sentinel now provides a Policies panel, a zero-side-effect Dry-Run Simulator, an
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/sentinel/audit/export` validates filters & `format` (`json` | `csv`), rejects invalid values with HTTP 400 `VALIDATION_ERROR`, returns `Content-Disposition: attachment` + `Cache-Control: no-store`, and neutralizes CSV formula-injection prefixes.
-- [ ] `SentinelAuditPanel` renders `audit-export-json`, `audit-export-csv`, `audit-entry-simulate`, and `audit-entry-create-policy` with zero direct API calls; `SentinelView` wires prefill+simulate and prefill+focus while staying `<= 166` lines.
-- [ ] `[sentinel-audit-export]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] New unit/browser tests and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `GET /api/sentinel/audit/export` validates filters & `format` (`json` | `csv`), rejects invalid values with HTTP 400 `VALIDATION_ERROR`, returns `Content-Disposition: attachment` + `Cache-Control: no-store`, and neutralizes CSV formula-injection prefixes.
+- [x] `SentinelAuditPanel` renders `audit-export-json`, `audit-export-csv`, `audit-entry-simulate`, and `audit-entry-create-policy` with zero direct API calls; `SentinelView` wires prefill+simulate and prefill+focus while staying `<= 166` lines.
+- [x] `[sentinel-audit-export]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] New unit/browser tests and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T10:47:50.434Z] Integrated at 9f9aab1 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
