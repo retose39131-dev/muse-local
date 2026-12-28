@@ -724,6 +724,19 @@ describe("Ticket 03 v14 memory distill parser deep module", () => {
         category: "fact",
       }),
     ).toBeUndefined();
+
+    expect(
+      findMergeTarget(
+        [
+          { id: 99, content: "...", category: "fact" as const },
+          ...existing,
+        ],
+        {
+          content: "Lives in Shanghai and works remotely",
+          category: "fact",
+        },
+      )?.id,
+    ).toBe(2);
   });
 
   it("parses fenced distilled candidates and builds distillation messages", () => {

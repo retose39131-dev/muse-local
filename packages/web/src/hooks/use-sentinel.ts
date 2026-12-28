@@ -42,14 +42,13 @@ function sortApprovalHistory(approvals: ApprovalDto[]): ApprovalDto[] {
 export function useSentinel() {
   const { t } = useI18n();
   const mountedRef = useRef(true);
+  const approvalSeqRef = useRef(0);
+  const approvalPendingRef = useRef<string | null>(null);
+  const revokingApprovalRef = useRef<string | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState<ApprovalDto[]>([]);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalDto[]>([]);
-  const [revokingApprovalId, setRevokingApprovalId] = useState<string | null>(
-    null,
-  );
-  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(
-    null,
-  );
+  const [revokingApprovalId, setRevokingApprovalId] = useState<string | null>(null);
+  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<SentinelNotice | null>(null);
 
@@ -57,25 +56,26 @@ export function useSentinel() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      approvalSeqRef.current += 1;
     };
   }, []);
 
   const policyState = useSentinelPolicies({ mountedRef, setNotice, t });
   const auditState = useSentinelAudit({ mountedRef, setNotice, t });
-  const { setPolicies } = policyState;
+  const { beginPolicyRequest, applyInitialPolicies } = policyState;
   const { beginAuditRequest, applyInitialAudit, loadAudit } = auditState;
 
   const loadApprovals = useCallback(async () => {
+    const requestId = ++approvalSeqRef.current;
     try {
       const result = await api.approvals({ status: "all" });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== approvalSeqRef.current) return;
       const { pending, history } = splitApprovals(result.approvals);
       setPendingApprovals(pending);
       setApprovalHistory(history);
     } catch (error) {
-      if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      }
+      if (!mountedRef.current || requestId !== approvalSeqRef.current) return;
+      setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
 
@@ -85,7 +85,9 @@ export function useSentinel() {
 
   useEffect(() => {
     let cancelled = false;
+    const initialPolicySeq = beginPolicyRequest();
     const initialAuditSeq = beginAuditRequest();
+    const initialApprovalSeq = ++approvalSeqRef.current;
     const load = async () => {
       try {
         const [policyResult, auditResult, approvalResult] = await Promise.all([
@@ -94,11 +96,13 @@ export function useSentinel() {
           api.approvals({ status: "all" }),
         ]);
         if (cancelled || !mountedRef.current) return;
-        setPolicies(policyResult.policies);
+        applyInitialPolicies(initialPolicySeq, policyResult.policies);
         applyInitialAudit(initialAuditSeq, auditResult);
-        const { pending, history } = splitApprovals(approvalResult.approvals);
-        setPendingApprovals(pending);
-        setApprovalHistory(history);
+        if (initialApprovalSeq === approvalSeqRef.current) {
+          const { pending, history } = splitApprovals(approvalResult.approvals);
+          setPendingApprovals(pending);
+          setApprovalHistory(history);
+        }
       } catch (error) {
         if (cancelled || !mountedRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -110,28 +114,22 @@ export function useSentinel() {
     return () => {
       cancelled = true;
     };
-  }, [applyInitialAudit, beginAuditRequest, setPolicies]);
+  }, [applyInitialAudit, applyInitialPolicies, beginAuditRequest, beginPolicyRequest]);
 
   const handleDecideApproval = useCallback(
-    async (
-      approvalId: string,
-      request: ApprovalDecisionRequest,
-    ): Promise<boolean> => {
-      if (approvalPendingId) return false;
+    async (approvalId: string, request: ApprovalDecisionRequest): Promise<boolean> => {
+      if (approvalPendingRef.current) return false;
+      approvalPendingRef.current = approvalId;
       setApprovalPendingId(approvalId);
       setNotice(null);
       try {
         const result = await api.decideApproval(approvalId, request);
         if (!mountedRef.current) return false;
-        setPendingApprovals((current) =>
-          current.filter((a) => a.id !== approvalId),
-        );
+        approvalSeqRef.current += 1;
+        setPendingApprovals((current) => current.filter((a) => a.id !== approvalId));
         if (result.approval.status !== "pending") {
           setApprovalHistory((current) =>
-            sortApprovalHistory([
-              result.approval,
-              ...current.filter((approval) => approval.id !== approvalId),
-            ]),
+            sortApprovalHistory([result.approval, ...current.filter((a) => a.id !== approvalId)]),
           );
         }
         setNotice({
@@ -144,29 +142,28 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
         return false;
       } finally {
+        approvalPendingRef.current = null;
         if (mountedRef.current) setApprovalPendingId(null);
       }
     },
-    [approvalPendingId, loadAudit, t],
+    [loadAudit, t],
   );
 
   const handleRevokeApproval = useCallback(
     async (approvalId: string): Promise<boolean> => {
-      if (revokingApprovalId) return false;
+      if (revokingApprovalRef.current) return false;
+      revokingApprovalRef.current = approvalId;
       setRevokingApprovalId(approvalId);
       setNotice(null);
       try {
         const result = await api.revokeApproval(approvalId);
         if (!mountedRef.current) return false;
+        approvalSeqRef.current += 1;
         setApprovalHistory((current) =>
-          current.map((approval) =>
-            approval.id === approvalId ? result.approval : approval,
-          ),
+          current.map((approval) => (approval.id === approvalId ? result.approval : approval)),
         );
         setNotice({
           kind: "ok",
@@ -177,15 +174,14 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
         return false;
       } finally {
+        revokingApprovalRef.current = null;
         if (mountedRef.current) setRevokingApprovalId(null);
       }
     },
-    [loadAudit, revokingApprovalId, t],
+    [loadAudit, t],
   );
 
   return {

@@ -117,7 +117,7 @@
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
-      "maxLines": 448,
+      "maxLines": 437,
       "targetLines": 600,
       "ownerTicket": "08"
     },
@@ -257,8 +257,8 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/tool-execution.ts": {
-      "maxLines": 317,
-      "targetLines": 317,
+      "maxLines": 307,
+      "targetLines": 307,
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
@@ -362,18 +362,18 @@
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-sentinel.ts": {
-      "maxLines": 227,
-      "targetLines": 227,
+      "maxLines": 223,
+      "targetLines": 223,
       "ownerTicket": "14"
     },
     "packages/web/src/components/views/system-files-workspace.tsx": {
-      "maxLines": 246,
-      "targetLines": 246,
+      "maxLines": 242,
+      "targetLines": 242,
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-mcp-connectors.ts": {
-      "maxLines": 270,
-      "targetLines": 270,
+      "maxLines": 262,
+      "targetLines": 262,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {

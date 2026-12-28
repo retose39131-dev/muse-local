@@ -9,10 +9,10 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
+import { isRevocableApproval } from "../../lib/approval-history";
 import { useI18n } from "../../lib/i18n";
 import { formatRelativeTime } from "../../lib/time";
 import { cn } from "../../lib/utils";
-import { isRevocableApproval } from "../sentinel/sentinel-view-model";
 import { Button } from "../ui/button";
 import { CodeBlock } from "../ui/code-block";
 import { Spinner } from "../ui/spinner";
@@ -148,7 +148,7 @@ export function ApprovalHistoryItem({
                 {t("View Run audit")}
               </Button>
             ) : null}
-            {canRevoke ? (
+            {canRevoke && onRevoke ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -158,7 +158,7 @@ export function ApprovalHistoryItem({
                 disabled={revoking}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onRevoke?.(approval.id);
+                  onRevoke(approval.id);
                 }}
               >
                 {revoking ? <Spinner data-icon="inline-start" /> : null}

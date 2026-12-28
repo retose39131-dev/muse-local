@@ -204,30 +204,20 @@ export class McpConnectorService {
     const env =
       config.transport === "stdio" ? sanitizeSecretRecord(input.env) : {};
     const enabled = input.enabled ?? true;
-    this.db
-      .insert(connectorMcpServers)
-      .values({
-        id,
-        name: input.name.trim(),
-        transport: config.transport,
-        url: config.url,
-        command: config.command,
+    this.db.transaction(() => {
+      this.db.insert(connectorMcpServers).values({
+        id, name: input.name.trim(), transport: config.transport,
+        url: config.url, command: config.command,
         args: JSON.stringify(config.args),
         headerNames: JSON.stringify(Object.keys(headers)),
         envNames: JSON.stringify(Object.keys(env)),
-        enabled,
-        status: "disconnected",
-        lastError: null,
-        serverName: null,
-        serverVersion: null,
-        protocolVersion: null,
-        restartCount: 0,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    writeMcpSecretRecord(this.vault, id, "headers", headers);
-    writeMcpSecretRecord(this.vault, id, "env", env);
+        enabled, status: "disconnected", lastError: null,
+        serverName: null, serverVersion: null, protocolVersion: null,
+        restartCount: 0, createdAt: now, updatedAt: now,
+      }).run();
+      writeMcpSecretRecord(this.vault, id, "headers", headers);
+      writeMcpSecretRecord(this.vault, id, "env", env);
+    });
     if (enabled) {
       try {
         await this.connections.connect(id);
@@ -252,37 +242,37 @@ export class McpConnectorService {
       args: input.args ?? parseStringArray(existing.args),
     });
 
-    let headerNames = parseStringArray(existing.headerNames);
-    if (config.transport === "stdio" || input.headers === null) {
-      writeMcpSecretRecord(this.vault, id, "headers", {});
-      headerNames = [];
-    } else if (input.headers !== undefined) {
-      const headers = sanitizeSecretRecord(input.headers);
-      writeMcpSecretRecord(this.vault, id, "headers", headers);
-      headerNames = Object.keys(headers);
-    }
-
-    let envNames = parseStringArray(existing.envNames);
-    if (config.transport !== "stdio" || input.env === null) {
-      writeMcpSecretRecord(this.vault, id, "env", {});
-      envNames = [];
-    } else if (input.env !== undefined) {
-      const env = sanitizeSecretRecord(input.env);
-      writeMcpSecretRecord(this.vault, id, "env", env);
-      envNames = Object.keys(env);
-    }
-
     const enabled = input.enabled ?? existing.enabled;
     this.connections.clearRestartState(id);
-    this.updateServerRow(id, {
-      name: input.name?.trim() ?? existing.name,
-      transport: config.transport,
-      url: config.url,
-      command: config.command,
-      args: JSON.stringify(config.args),
-      headerNames: JSON.stringify(headerNames),
-      envNames: JSON.stringify(envNames),
-      enabled,
+    this.db.transaction(() => {
+      let headerNames = parseStringArray(existing.headerNames);
+      if (config.transport === "stdio" || input.headers === null) {
+        writeMcpSecretRecord(this.vault, id, "headers", {});
+        headerNames = [];
+      } else if (input.headers !== undefined) {
+        const headers = sanitizeSecretRecord(input.headers);
+        writeMcpSecretRecord(this.vault, id, "headers", headers);
+        headerNames = Object.keys(headers);
+      }
+
+      let envNames = parseStringArray(existing.envNames);
+      if (config.transport !== "stdio" || input.env === null) {
+        writeMcpSecretRecord(this.vault, id, "env", {});
+        envNames = [];
+      } else if (input.env !== undefined) {
+        const env = sanitizeSecretRecord(input.env);
+        writeMcpSecretRecord(this.vault, id, "env", env);
+        envNames = Object.keys(env);
+      }
+
+      this.updateServerRow(id, {
+        name: input.name?.trim() ?? existing.name,
+        transport: config.transport, url: config.url, command: config.command,
+        args: JSON.stringify(config.args),
+        headerNames: JSON.stringify(headerNames),
+        envNames: JSON.stringify(envNames),
+        enabled,
+      });
     });
 
     if (!enabled) {
@@ -338,12 +328,11 @@ export class McpConnectorService {
         }
       }
     }
-    writeMcpSecretRecord(this.vault, id, "headers", {});
-    writeMcpSecretRecord(this.vault, id, "env", {});
-    this.db
-      .delete(connectorMcpServers)
-      .where(eq(connectorMcpServers.id, id))
-      .run();
+    this.db.transaction(() => {
+      writeMcpSecretRecord(this.vault, id, "headers", {});
+      writeMcpSecretRecord(this.vault, id, "env", {});
+      this.db.delete(connectorMcpServers).where(eq(connectorMcpServers.id, id)).run();
+    });
   }
 
   async refreshServer(id: string): Promise<McpServerDto> {

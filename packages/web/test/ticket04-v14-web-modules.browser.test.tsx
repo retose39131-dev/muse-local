@@ -170,7 +170,7 @@ describe("Ticket 04 v14 useMcpConnectors lifecycle hygiene", () => {
           return Promise.resolve(jsonResponse({ servers: [server] }));
         }
         if (url === "/api/connectors/mcp" && method === "POST") return pendingCreate.promise;
-        if (url === `/api/connectors/mcp/${server.id}` && method === "PATCH") return pendingUpdate.promise;
+        if (url === `/api/connectors/mcp/${server.id}` && method === "PUT") return pendingUpdate.promise;
         if (url === `/api/connectors/mcp/${server.id}/test`) return pendingTest.promise;
         if (url === `/api/connectors/mcp/${server.id}/disable`) return pendingToggle.promise;
         if (url === `/api/connectors/mcp/${server.id}/refresh`) return pendingRefresh.promise;
@@ -218,6 +218,7 @@ describe("Ticket 04 v14 useMcpConnectors lifecycle hygiene", () => {
           preventDefault() {},
         } as unknown as React.FormEvent<HTMLFormElement>);
       });
+      expect(result.current.busy).toBe("update");
       unmount();
       await act(async () => {
         pendingUpdate.resolve(jsonResponse({ server }));
@@ -246,6 +247,62 @@ describe("Ticket 04 v14 useMcpConnectors lifecycle hygiene", () => {
     );
 
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it("resets edit form when deleting the active server and discards stale in-flight loads", async () => {
+    const server = makeServer({
+      id: "mcp-edit",
+      name: "Editing Server",
+      headerNames: ["X-Secret"],
+    });
+    const slowLoad = deferred<Response>();
+    let loadCount = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/connectors/mcp" && method === "GET") {
+          loadCount += 1;
+          if (loadCount === 1) return Promise.resolve(jsonResponse({ servers: [server] }));
+          return slowLoad.promise;
+        }
+        if (url === `/api/connectors/mcp/${server.id}` && method === "DELETE") {
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        return Promise.resolve(jsonResponse({ error: { message: "not found" } }, 404));
+      }),
+    );
+
+    const { result } = renderHook(() => useMcpConnectors(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.beginEdit(server);
+      result.current.setClearHeaders(true);
+    });
+    expect(result.current.editingId).toBe(server.id);
+    expect(result.current.editingHeaderNames).toEqual(["X-Secret"]);
+
+    let staleLoad!: Promise<void>;
+    act(() => {
+      staleLoad = result.current.load();
+    });
+    await act(async () => {
+      await result.current.handleDelete(server);
+    });
+    expect(result.current.editingId).toBeNull();
+    expect(result.current.name).toBe("");
+    expect(result.current.editingHeaderNames).toEqual([]);
+    expect(result.current.clearHeaders).toBe(false);
+    expect(result.current.servers).toEqual([]);
+
+    await act(async () => {
+      slowLoad.resolve(jsonResponse({ servers: [server] }));
+      await staleLoad;
+    });
+    expect(result.current.servers).toEqual([]);
   });
 });
 
@@ -661,5 +718,45 @@ describe("Ticket 04 v14 System Files presentational components", () => {
     ).toContain("animate-spin");
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("useSentinel.loadAudit() refreshes using appliedFilters rather than unsubmitted draft filters", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/sentinel/policies")) {
+          return Promise.resolve(jsonResponse({ policies: [] }));
+        }
+        if (url.startsWith("/api/approvals")) {
+          return Promise.resolve(jsonResponse({ approvals: [] }));
+        }
+        if (url.startsWith("/api/sentinel/audit")) {
+          requestedUrls.push(url);
+          return Promise.resolve(jsonResponse(makeAuditResponse(1)));
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    const { result } = renderHook(() => useSentinel(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      result.current.setFilters((current) => ({
+        ...current,
+        target: "unsubmitted-draft.example",
+      }));
+    });
+
+    await act(async () => {
+      await result.current.loadAudit();
+    });
+
+    const lastAuditUrl = requestedUrls[requestedUrls.length - 1] ?? "";
+    expect(lastAuditUrl).not.toContain("unsubmitted-draft.example");
+    expect(result.current.appliedFilters.target).toBe("");
+    expect(result.current.filters.target).toBe("unsubmitted-draft.example");
   });
 });

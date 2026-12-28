@@ -169,13 +169,17 @@ export function validateMcpServerDraft(
     };
   }
 
-  let headers: Record<string, string>;
-  let env: Record<string, string>;
-  let args: string[];
+  const isStdio = input.transport === "stdio";
+  let headers: Record<string, string> = {};
+  let env: Record<string, string> = {};
+  let args: string[] = [];
   try {
-    headers = parseMcpHeadersInput(input.headersText, t);
-    env = parseMcpEnvInput(input.envText, t);
-    args = parseMcpArgsInput(input.argsText, t);
+    if (isStdio) {
+      env = parseMcpEnvInput(input.envText, t);
+      args = parseMcpArgsInput(input.argsText, t);
+    } else {
+      headers = parseMcpHeadersInput(input.headersText, t);
+    }
   } catch (error) {
     return {
       ok: false,
@@ -184,8 +188,8 @@ export function validateMcpServerDraft(
     };
   }
 
-  const hasHeaders = Object.keys(headers).length > 0;
-  if (input.headersText.trim().length > 0 && !hasHeaders) {
+  const hasHeaders = !isStdio && Object.keys(headers).length > 0;
+  if (!isStdio && input.headersText.trim().length > 0 && !hasHeaders) {
     return {
       ok: false,
       errorText: t(
@@ -193,8 +197,8 @@ export function validateMcpServerDraft(
       ),
     };
   }
-  const hasEnv = Object.keys(env).length > 0;
-  if (input.envText.trim().length > 0 && !hasEnv) {
+  const hasEnv = isStdio && Object.keys(env).length > 0;
+  if (isStdio && input.envText.trim().length > 0 && !hasEnv) {
     return {
       ok: false,
       errorText: t(

@@ -3,9 +3,9 @@ import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { ApprovalCard } from "../approval-card";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
-import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
+import { SegmentedControl } from "../ui/segmented-control";
 import {
   APPROVAL_HISTORY_FILTER_TABS,
   countApprovalHistory,
@@ -86,24 +86,18 @@ export function SentinelApprovalsPanel({
         >
           {t("Approval history")}
         </h2>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {APPROVAL_HISTORY_FILTER_TABS.map((tab) => {
-            const active = tab === activeFilter;
-            return (
-              <Button
-                key={tab}
-                type="button"
-                variant={active ? "default" : "outline"}
-                size="sm"
-                data-testid={`approval-history-filter-${tab}`}
-                aria-pressed={active}
-                onClick={() => setActiveFilter(tab)}
-              >
-                {t(APPROVAL_HISTORY_FILTER_LABELS[tab])} {counts[tab]}
-              </Button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          size="sm"
+          ariaLabel={t("Approval history")}
+          value={activeFilter}
+          onChange={setActiveFilter}
+          className="mt-2 inline-flex w-fit max-w-full"
+          options={APPROVAL_HISTORY_FILTER_TABS.map((tab) => ({
+            id: tab,
+            testId: `approval-history-filter-${tab}`,
+            label: `${t(APPROVAL_HISTORY_FILTER_LABELS[tab])} ${counts[tab]}`,
+          }))}
+        />
         {approvalHistory.length === 0 ? (
           <EmptyState
             testId="sentinel-approval-history-empty"

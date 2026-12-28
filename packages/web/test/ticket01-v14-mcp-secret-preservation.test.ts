@@ -458,4 +458,29 @@ describe("Ticket 01 v14 MCP request builders preserve Vault secrets", () => {
       env: { MCP_TOKEN: "secret" },
     });
   });
+
+  it("ignores hidden opposite-transport fields when validating drafts after switching transport", () => {
+    const stdioWithBadHeaders = validateMcpServerDraft(
+      { ...STDIO_DRAFT, headersText: "not-a-valid-header", envText: "API_KEY=ok" },
+      en,
+    );
+    expect(stdioWithBadHeaders.ok).toBe(true);
+    if (stdioWithBadHeaders.ok) {
+      expect(stdioWithBadHeaders.hasHeaders).toBe(false);
+      expect(stdioWithBadHeaders.headers).toEqual({});
+      expect(stdioWithBadHeaders.env).toEqual({ API_KEY: "ok" });
+    }
+
+    const httpWithBadEnv = validateMcpServerDraft(
+      { ...HTTP_DRAFT, envText: "{}", argsText: "[bad json", headersText: "Authorization: Bearer x" },
+      en,
+    );
+    expect(httpWithBadEnv.ok).toBe(true);
+    if (httpWithBadEnv.ok) {
+      expect(httpWithBadEnv.hasEnv).toBe(false);
+      expect(httpWithBadEnv.env).toEqual({});
+      expect(httpWithBadEnv.args).toEqual([]);
+      expect(httpWithBadEnv.headers).toEqual({ Authorization: "Bearer x" });
+    }
+  });
 });

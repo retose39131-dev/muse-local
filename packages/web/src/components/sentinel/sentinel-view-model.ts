@@ -6,18 +6,13 @@ import type {
   PolicyEffect,
 } from "@muse/shared";
 import type { PolicyFormState } from "../../hooks/use-sentinel";
+import type { SentinelAuditFilters } from "../../hooks/use-sentinel-audit";
 import type { SentinelSimulatorDraft } from "../../hooks/use-sentinel-simulator";
+import { isRevocableApproval } from "../../lib/approval-history";
 import type { BadgeTone } from "../ui/badge";
 
-export interface SentinelAuditFilters {
-  decision: string;
-  source: string;
-  reasonCode: string;
-  target: string;
-  runId: string;
-  from: string;
-  to: string;
-}
+export type { SentinelAuditFilters };
+export { isRevocableApproval };
 
 export const APPROVAL_HISTORY_FILTER_TABS = [
   "all",
@@ -28,15 +23,6 @@ export const APPROVAL_HISTORY_FILTER_TABS = [
 
 export type ApprovalHistoryFilterTab =
   (typeof APPROVAL_HISTORY_FILTER_TABS)[number];
-
-export function isRevocableApproval(approval: ApprovalDto): boolean {
-  return (
-    (approval.decisionKind === "approved_always" ||
-      approval.decisionKind === "approved_site") &&
-    Boolean(approval.policyId) &&
-    !approval.policyRevoked
-  );
-}
 
 export function filterApprovalHistory(
   approvals: readonly ApprovalDto[],

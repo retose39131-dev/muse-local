@@ -1,5 +1,6 @@
 import { Download, Eye, Plus, Trash2 } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
+import type { DeleteSystemFileTarget } from "../../hooks/use-system-files";
 import { useI18n, type Translate } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
@@ -9,12 +10,7 @@ import { Input } from "../ui/input";
 import { ModalDialog } from "../ui/modal-dialog";
 import { Spinner } from "../ui/spinner";
 
-export interface DeleteTarget {
-  name: string;
-  path: string;
-  kind: "file" | "directory";
-  isCore: boolean;
-}
+export type DeleteTarget = DeleteSystemFileTarget;
 
 export function buildSystemFileMenuItems(
   entry: SystemFileEntryDto | null | undefined,

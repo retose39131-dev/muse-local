@@ -41,14 +41,14 @@ export function SystemFilesWorkspace({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const mountedRef = useRef(true);
+  const createBusyRef = useRef(false);
+  const deleteBusyRef = useRef(false);
   const previousDocumentPath = useRef<string | null>(null);
   const discussionDocumentPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
   useEffect(() => {
@@ -59,9 +59,7 @@ export function SystemFilesWorkspace({
       if (!opened) onDocumentChange?.(null);
       onOpenFileHandled?.();
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [openFilePath, files.openPath, onDocumentChange, onOpenFileHandled]);
 
   const documentPath = files.document?.path ?? null;
@@ -87,21 +85,29 @@ export function SystemFilesWorkspace({
   };
 
   const submitCreate = async () => {
-    if (!newFileName.trim() || createBusy) return;
+    if (!newFileName.trim() || createBusyRef.current) return;
+    createBusyRef.current = true;
     setCreateBusy(true);
-    const created = await files.createFile(newFileName);
-    if (!mountedRef.current) return;
-    setCreateBusy(false);
-    if (created) closeCreateDialog();
+    try {
+      const created = await files.createFile(newFileName);
+      if (mountedRef.current && created) closeCreateDialog();
+    } finally {
+      createBusyRef.current = false;
+      if (mountedRef.current) setCreateBusy(false);
+    }
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || deleteTarget.isCore || deleteBusy) return;
+    if (!deleteTarget || deleteTarget.isCore || deleteBusyRef.current) return;
+    deleteBusyRef.current = true;
     setDeleteBusy(true);
-    await files.removeEntry(deleteTarget);
-    if (!mountedRef.current) return;
-    setDeleteBusy(false);
-    setDeleteTarget(null);
+    try {
+      await files.removeEntry(deleteTarget);
+      if (mountedRef.current) setDeleteTarget(null);
+    } finally {
+      deleteBusyRef.current = false;
+      if (mountedRef.current) setDeleteBusy(false);
+    }
   };
 
   const deleteDialog = (
@@ -169,12 +175,7 @@ export function SystemFilesWorkspace({
               onRevert={files.revert}
               onDownload={files.download}
               onDelete={() =>
-                setDeleteTarget({
-                  name: document.name,
-                  path: document.path,
-                  kind: "file",
-                  isCore: document.isCore,
-                })
+                setDeleteTarget({ name: document.name, path: document.path, kind: "file", isCore: document.isCore })
               }
               onBack={files.closeDocument}
               onToggleSideChat={toggleSideChat}
@@ -221,12 +222,7 @@ export function SystemFilesWorkspace({
           } else if (id === "download") {
             triggerDownload(sandboxFileRawUrl(entry.path, true), entry.name);
           } else if (id === "delete" && !entry.isCore) {
-            setDeleteTarget({
-              name: entry.name,
-              path: entry.path,
-              kind: entry.kind,
-              isCore: entry.isCore,
-            });
+            setDeleteTarget({ name: entry.name, path: entry.path, kind: entry.kind, isCore: entry.isCore });
           }
         }}
       />

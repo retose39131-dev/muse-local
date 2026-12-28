@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type Dispatch,
@@ -105,15 +106,33 @@ export function useSentinelPolicies({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const policySeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      policySeqRef.current += 1;
+    };
+  }, []);
+
+  const beginPolicyRequest = useCallback(() => ++policySeqRef.current, []);
+
+  const applyInitialPolicies = useCallback(
+    (seq: number, nextPolicies: PolicyDto[]) => {
+      if (seq !== policySeqRef.current) return;
+      setPolicies(nextPolicies);
+    },
+    [],
+  );
 
   const loadPolicies = useCallback(async () => {
+    const requestId = ++policySeqRef.current;
     try {
       const result = await api.sentinelPolicies();
-      if (mountedRef.current) setPolicies(result.policies);
+      if (!mountedRef.current || requestId !== policySeqRef.current) return;
+      setPolicies(result.policies);
     } catch (error) {
-      if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      }
+      if (!mountedRef.current || requestId !== policySeqRef.current) return;
+      setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, [mountedRef, setNotice]);
 
@@ -150,6 +169,7 @@ export function useSentinelPolicies({
         if (editingId) {
           const result = await api.updatePolicy(editingId, payload);
           if (!mountedRef.current) return;
+          policySeqRef.current += 1;
           setPolicies((current) =>
             current.map((policy) =>
               policy.id === editingId ? result.policy : policy,
@@ -162,6 +182,7 @@ export function useSentinelPolicies({
         } else {
           const result = await api.createPolicy(payload);
           if (!mountedRef.current) return;
+          policySeqRef.current += 1;
           setPolicies((current) => [...current, result.policy]);
           setNotice({
             kind: "ok",
@@ -180,6 +201,7 @@ export function useSentinelPolicies({
       await runBusy(async () => {
         await api.deletePolicy(policy.id);
         if (!mountedRef.current) return;
+        policySeqRef.current += 1;
         setPolicies((current) => current.filter((item) => item.id !== policy.id));
         if (editingId === policy.id) resetForm();
         setNotice({
@@ -198,6 +220,7 @@ export function useSentinelPolicies({
       await runBusy(async () => {
         const result = await api.reorderPolicies(next.map((policy) => policy.id));
         if (!mountedRef.current) return;
+        policySeqRef.current += 1;
         setPolicies(result.policies);
         setNotice({ kind: "ok", text: t("Policy order updated.") });
       });
@@ -212,6 +235,7 @@ export function useSentinelPolicies({
           enabled: !policy.enabled,
         });
         if (!mountedRef.current) return;
+        policySeqRef.current += 1;
         setPolicies((current) =>
           current.map((item) => (item.id === policy.id ? result.policy : item)),
         );
@@ -223,6 +247,8 @@ export function useSentinelPolicies({
   return {
     policies,
     setPolicies,
+    beginPolicyRequest,
+    applyInitialPolicies,
     form,
     setForm,
     editingId,

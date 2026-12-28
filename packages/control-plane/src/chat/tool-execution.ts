@@ -139,28 +139,26 @@ export class ToolExecutionService {
     input: ToolExecutionContext,
     content: string,
     preScannedDetection?: PromptInjectionDetection | null,
+    preFenced = false,
   ): { content: string; detection: PromptInjectionDetection | null } {
     if (preScannedDetection) {
-      if (preScannedDetection.detected) {
-        this.recordPromptInjection(input, preScannedDetection);
-        return { content, detection: preScannedDetection };
-      }
-      return { content, detection: null };
+      if (!preScannedDetection.detected) return { content, detection: null };
+      this.recordPromptInjection(input, preScannedDetection);
+      return {
+        content: preFenced
+          ? content
+          : wrapUntrustedToolOutput({ toolName: input.toolName, content, detection: preScannedDetection }),
+        detection: preScannedDetection,
+      };
     }
     if (!isUntrustedOutputTool(input.toolName)) {
       return { content, detection: null };
     }
     const detection = detectPromptInjection(content);
-    if (!detection.detected) {
-      return { content, detection: null };
-    }
+    if (!detection.detected) return { content, detection: null };
     this.recordPromptInjection(input, detection);
     return {
-      content: wrapUntrustedToolOutput({
-        toolName: input.toolName,
-        content,
-        detection,
-      }),
+      content: wrapUntrustedToolOutput({ toolName: input.toolName, content, detection }),
       detection,
     };
   }
@@ -174,27 +172,19 @@ export class ToolExecutionService {
     now: number;
     skipInjectionScan?: boolean;
     injectionDetection?: PromptInjectionDetection | null;
+    preFenced?: boolean;
   }): MessageRow {
     const guardedContent = input.skipInjectionScan
       ? input.content
       : this.guardUntrustedContent(
-          {
-            runId: input.runId,
-            threadId: input.threadId,
-            toolCallId: input.toolCallId,
-            toolName: input.toolName,
-            params: {},
-          },
+          { runId: input.runId, threadId: input.threadId, toolCallId: input.toolCallId, toolName: input.toolName, params: {} },
           input.content,
           input.injectionDetection,
+          input.preFenced === true,
         ).content;
     return this.messages.insertToolResultMessage({
-      threadId: input.threadId,
-      runId: input.runId,
-      toolCallId: input.toolCallId,
-      toolName: input.toolName,
-      content: guardedContent,
-      now: input.now,
+      threadId: input.threadId, runId: input.runId, toolCallId: input.toolCallId,
+      toolName: input.toolName, content: guardedContent, now: input.now,
     });
   }
 

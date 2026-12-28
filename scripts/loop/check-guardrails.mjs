@@ -282,7 +282,7 @@ if (!existsSync(loopScriptPath)) {
   }
   const piInvocationLines = loopScriptNoComments
     .split(/\r?\n/)
-    .filter((line) => /^\s*pi\s+--model\b/.test(line));
+    .filter((line) => /^\s*pi\s+(?:.*\s)?--model(?:\s|=)/.test(line));
   if (
     piInvocationLines.length < 2 ||
     piInvocationLines.some((line) => !line.includes("< /dev/null"))
@@ -639,17 +639,20 @@ if (!existsSync(mcpServerFormPath)) {
     "[mcp-secret-preservation] Missing packages/web/src/components/connectors/mcp-server-form.tsx.",
   );
 } else {
-  const mcpServerFormSource = readFileSync(mcpServerFormPath, "utf8");
+  const mcpServerFormSource = stripSourceComments(
+    readFileSync(mcpServerFormPath, "utf8"),
+  );
   for (const token of [
     "<Card",
     "mcp-clear-headers",
     "mcp-clear-env",
     "<Checkbox",
     "editingHeaderNames.join",
+    "editingEnvNames.join",
   ]) {
     if (!mcpServerFormSource.includes(token)) {
       violations.push(
-        `[mcp-secret-preservation] mcp-server-form.tsx must render the glass Card wrapper plus mcp-clear-headers / mcp-clear-env <Checkbox> controls and saved header note (${token}).`,
+        `[mcp-secret-preservation] mcp-server-form.tsx must render the glass Card wrapper plus mcp-clear-headers / mcp-clear-env <Checkbox> controls and saved header/env notes (${token}).`,
       );
     }
   }

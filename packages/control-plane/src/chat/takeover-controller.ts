@@ -45,7 +45,7 @@ export interface TakeoverControllerOptions {
     toolName: string;
     content: string;
     now: number;
-    injectionDetection?: TakeoverSyncPayload["injectionDetection"];
+    injectionDetection?: TakeoverSyncPayload["injectionDetection"]; preFenced?: boolean;
   }) => MessageRow;
   emitRunUpdated: (runId: string) => void;
   scheduleRun: (runId: string) => void;
@@ -207,7 +207,7 @@ export class TakeoverController {
       toolName: "browser_takeover_sync",
       content: sync.content,
       now,
-      injectionDetection: sync.injectionDetection,
+      injectionDetection: sync.injectionDetection, preFenced: true,
     });
     const step = this.runSteps.insert({
       runId,

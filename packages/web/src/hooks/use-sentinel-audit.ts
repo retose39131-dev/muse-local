@@ -101,7 +101,7 @@ export function useSentinelAudit({
   );
 
   const loadAudit = useCallback(
-    async (nextFilters: SentinelAuditFilters = filtersRef.current) => {
+    async (nextFilters: SentinelAuditFilters = appliedFiltersRef.current) => {
       const requestId = ++auditRequestSeqRef.current;
       const snapshot = { ...nextFilters };
       try {

@@ -101,14 +101,17 @@ export function findMergeTarget<T extends ExistingMemorySummary>(
   existing: readonly T[],
   candidate: { content: string; category: MemoryCategory },
 ): T | undefined {
-  return existing.find(
-    (entry) =>
+  const normalizedCandidate = normalizeMemoryContent(candidate.content);
+  if (!normalizedCandidate) return undefined;
+  return existing.find((entry) => {
+    const normalizedExisting = normalizeMemoryContent(entry.content);
+    if (!normalizedExisting) return false;
+    return (
       candidate.content.trim().length > entry.content.trim().length &&
-      (normalizeMemoryContent(candidate.content).includes(
-        normalizeMemoryContent(entry.content),
-      ) ||
-        memoryTextSimilarity(entry.content, candidate.content) >= 0.8),
-  );
+      (normalizedCandidate.includes(normalizedExisting) ||
+        memoryTextSimilarity(entry.content, candidate.content) >= 0.8)
+    );
+  });
 }
 
 export function stripCodeFence(raw: string): string {

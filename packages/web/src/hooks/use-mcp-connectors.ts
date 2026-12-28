@@ -51,6 +51,8 @@ export function useMcpConnectors() {
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
   const busyRef = useRef<string | null>(null);
+  const editingIdRef = useRef<string | null>(null);
+  editingIdRef.current = editingId;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -64,12 +66,10 @@ export function useMcpConnectors() {
     setHeadersTextState(value);
     if (value.trim().length > 0) setClearHeaders(false);
   }, []);
-
   const setEnvText = useCallback((value: string) => {
     setEnvTextState(value);
     if (value.trim().length > 0) setClearEnv(false);
   }, []);
-
   const load = useCallback(async () => {
     const requestId = ++loadSeqRef.current;
     try {
@@ -80,32 +80,20 @@ export function useMcpConnectors() {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      if (mountedRef.current && requestId === loadSeqRef.current) {
-        setLoading(false);
-      }
+      if (mountedRef.current && requestId === loadSeqRef.current) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+  useEffect(() => { void load(); }, [load]);
   const upsertServer = useCallback((server: McpServerDto) => {
+    loadSeqRef.current += 1;
     setServers((current) => upsertMcpServerList(current, server));
   }, []);
-
   const resetForm = useCallback(() => {
-    setName("");
-    setTransport("http");
-    setUrl("");
-    setHeadersTextState("");
-    setCommand("");
-    setArgsText("");
-    setEnvTextState("");
-    setEditingHeaderNames([]);
-    setEditingEnvNames([]);
-    setClearHeaders(false);
-    setClearEnv(false);
+    setName(""); setTransport("http"); setUrl(""); setHeadersTextState("");
+    setCommand(""); setArgsText(""); setEnvTextState("");
+    setEditingHeaderNames([]); setEditingEnvNames([]);
+    setClearHeaders(false); setClearEnv(false);
   }, []);
 
   const beginEdit = useCallback((server: McpServerDto) => {
@@ -237,11 +225,15 @@ export function useMcpConnectors() {
       runMutation(`delete:${server.id}`, async () => {
         await api.deleteMcpServer(server.id);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setServers((current) => removeMcpServerFromList(current, server.id));
-        setEditingId((current) => (current === server.id ? null : current));
+        if (editingIdRef.current === server.id) {
+          setEditingId(null);
+          resetForm();
+        }
         setNotice(formatMcpDeleteNotice(server.name, t));
       }),
-    [runMutation, t],
+    [resetForm, runMutation, t],
   );
 
   const handlePolicyChange = useCallback(
