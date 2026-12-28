@@ -1,6 +1,6 @@
 # Ticket #04: Web Three-Module Deep Decomposition & i18n Catalog Split (v13 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -31,7 +31,10 @@ Extracting pure step/timeline parsers, Gmail drawer state management, and the in
 
 ## Acceptance Criteria
 
-- [ ] All 3 target Web modules are decomposed with zero breaking export removals and meet exact targets: `use-task-detail.ts <= 340`, `use-assistant-drawer.ts <= 340`, `i18n.tsx <= 340`.
-- [ ] `i18n-coverage.test.ts` and `[i18n-keys]` cover `i18n-zh-base.ts` cleanly with zero weakened checks.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` entries for all 3 files are tightened and `pnpm run check:guardrails` passes cleanly.
-- [ ] New unit tests and `@vitest/browser-playwright` browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+- [x] All 3 target Web modules are decomposed with zero breaking export removals and meet exact targets: `use-task-detail.ts <= 340`, `use-assistant-drawer.ts <= 340`, `i18n.tsx <= 340`.
+- [x] `i18n-coverage.test.ts` and `[i18n-keys]` cover `i18n-zh-base.ts` cleanly with zero weakened checks.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` entries for all 3 files are tightened and `pnpm run check:guardrails` passes cleanly.
+- [x] New unit tests and `@vitest/browser-playwright` browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+
+## Resolution
+- [2026-12-28T12:09:13.247Z] Integrated at 45d4cd6 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
