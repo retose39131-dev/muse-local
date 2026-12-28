@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   RunDetailResponse,
   RunDto,
@@ -10,6 +10,7 @@ import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 import {
+  applyRunUpdatedToDetail,
   enrichStep,
   mergeSteps,
   upsertSubagent,
@@ -28,15 +29,34 @@ export function useTaskDetail(runId: string) {
   const [showModelTurns, setShowModelTurns] = useState(false);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [browserError, setBrowserError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const activeRunIdRef = useRef(runId);
+  activeRunIdRef.current = runId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(() => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     api
       .runDetail(runId)
-      .then((response) => setDetail(response))
-      .catch((caught) => setError(errorMessage(caught)))
-      .finally(() => setLoading(false));
+      .then((response) => {
+        if (mountedRef.current && seq === loadSeqRef.current) setDetail(response);
+      })
+      .catch((caught) => {
+        if (mountedRef.current && seq === loadSeqRef.current) setError(errorMessage(caught));
+      })
+      .finally(() => {
+        if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
+      });
   }, [runId]);
 
   useEffect(() => {
@@ -73,7 +93,7 @@ export function useTaskDetail(runId: string) {
             const stub: SubagentDetailDto = {
               index: subagentIndex,
               number,
-              label: step.subagentLabel ?? `子智能体 ${number}`,
+              label: step.subagentLabel ?? `${t("Sub-agent")} ${number}`,
               task: "",
               status: "running",
               statusPhrase: null,
@@ -118,40 +138,9 @@ export function useTaskDetail(runId: string) {
       if (event.type === "run.updated" && event.run) {
         const run = event.run as RunDto;
         if (run.id !== runId) return;
-        setDetail((current) => {
-          if (!current) return current;
-          const mainIncoming = run.steps.filter(
-            (step) => step.subagentIndex === null,
-          );
-          const grouped = new Map<number, RunStepDto[]>();
-          for (const step of run.steps) {
-            if (step.subagentIndex === null) continue;
-            const bucket = grouped.get(step.subagentIndex);
-            if (bucket) bucket.push(step);
-            else grouped.set(step.subagentIndex, [step]);
-          }
-          const subagents = current.subagents.map((agent) => {
-            const incomingSteps = grouped.get(agent.index);
-            return incomingSteps
-              ? { ...agent, steps: mergeSteps(agent.steps, incomingSteps) }
-              : agent;
-          });
-          return {
-            ...current,
-            run,
-            title: run.title,
-            summary: run.summary ?? current.summary,
-            activitySummary: run.activitySummary,
-            statusPhrase: run.statusPhrase,
-            status: run.status,
-            inputTokens: run.inputTokens,
-            outputTokens: run.outputTokens,
-            completedAt: run.completedAt,
-            startedAt: run.startedAt,
-            mainSteps: mergeSteps(current.mainSteps, mainIncoming),
-            subagents,
-          };
-        });
+        setDetail((current) =>
+          current ? applyRunUpdatedToDetail(current, run) : current,
+        );
         return;
       }
       if (event.type === "browser.updated" && event.browser) {
@@ -211,43 +200,34 @@ export function useTaskDetail(runId: string) {
     }
   }, [showModelTurns, selectedStep]);
 
-  const handleTakeover = async () => {
+  const runBrowserControl = async (action: "takeover" | "release") => {
     if (browserBusy || !detail) return;
+    const targetRunId = detail.runId;
+    const request = { runId: targetRunId, threadId: detail.threadId };
     setBrowserBusy(true);
     setBrowserError(null);
     try {
-      const response = await api.takeoverBrowser({
-        runId: detail.runId,
-        threadId: detail.threadId,
-      });
+      const response =
+        action === "takeover"
+          ? await api.takeoverBrowser(request)
+          : await api.releaseBrowser(request);
+      if (!mountedRef.current || activeRunIdRef.current !== targetRunId) return;
       setDetail((current) =>
-        current ? { ...current, browser: response.browser } : current,
+        current && current.runId === targetRunId
+          ? { ...current, browser: response.browser }
+          : current,
       );
     } catch (caught) {
-      setBrowserError(errorMessage(caught));
+      if (mountedRef.current && activeRunIdRef.current === targetRunId) {
+        setBrowserError(errorMessage(caught));
+      }
     } finally {
-      setBrowserBusy(false);
+      if (mountedRef.current) setBrowserBusy(false);
     }
   };
 
-  const handleRelease = async () => {
-    if (browserBusy || !detail) return;
-    setBrowserBusy(true);
-    setBrowserError(null);
-    try {
-      const response = await api.releaseBrowser({
-        runId: detail.runId,
-        threadId: detail.threadId,
-      });
-      setDetail((current) =>
-        current ? { ...current, browser: response.browser } : current,
-      );
-    } catch (caught) {
-      setBrowserError(errorMessage(caught));
-    } finally {
-      setBrowserBusy(false);
-    }
-  };
+  const handleTakeover = () => runBrowserControl("takeover");
+  const handleRelease = () => runBrowserControl("release");
 
   return {
     detail,

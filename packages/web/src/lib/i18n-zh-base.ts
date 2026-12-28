@@ -44,7 +44,7 @@ export const zhBaseTranslations: Record<string, string> = {
   "Connectors": "连接器",
   "Usage": "用量",
   "Settings": "设置",
-  "Scheduled tasks": "预定任务",
+  "Scheduled tasks": "定时任务",
   "Scheduled": "预定任务",
   "Assistant": "助理",
   "Assistant profile": "助理资料",

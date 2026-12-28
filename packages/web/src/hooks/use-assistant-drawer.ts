@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_OWNER_TIMEZONE,
   type ActivityDto,
@@ -59,6 +59,20 @@ export function useAssistantDrawer({
   const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [stopBusyRunId, setStopBusyRunId] = useState<string | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const mountedRef = useRef(true);
+  const hasLoadedRef = useRef(false);
+  const coreSeqRef = useRef(0);
+  const sentinelSeqRef = useRef(0);
+  const systemSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const {
     emailInbox,
@@ -90,15 +104,17 @@ export function useAssistantDrawer({
   } = useDrawerProfile({ status, setStatus });
 
   const loadCore = useCallback(async () => {
+    const seq = ++coreSeqRef.current;
     try {
       const [statusResult, routineResult, activityResult, systemFilesResult, ownerResult] =
         await Promise.all([
           api.assistantStatus(),
           api.routines(),
           api.activities({ limit: 30 }),
-          open ? api.systemFiles().catch(() => null) : Promise.resolve(null),
+          openRef.current ? api.systemFiles().catch(() => null) : Promise.resolve(null),
           api.ownerSettings().catch(() => null),
         ]);
+      if (!mountedRef.current || seq !== coreSeqRef.current) return;
       setStatus(statusResult);
       onStatusChange?.(statusResult);
       setRoutines(routineResult.routines);
@@ -113,35 +129,41 @@ export function useAssistantDrawer({
       syncNameDraft(statusResult.profile.name);
       setDrawerError(null);
     } catch (error) {
+      if (!mountedRef.current || seq !== coreSeqRef.current) return;
       if (error instanceof ApiError && error.status === 401) return;
       setDrawerError(errorMessage(error));
     }
-  }, [onStatusChange, open, setActivities, syncNameDraft]);
+  }, [onStatusChange, setActivities, syncNameDraft]);
 
   const loadSentinel = useCallback(async () => {
+    const seq = ++sentinelSeqRef.current;
     try {
       const policyResult = await api.sentinelPolicies();
-      setPolicies(policyResult.policies);
+      if (mountedRef.current && seq === sentinelSeqRef.current) setPolicies(policyResult.policies);
     } catch {
       // optional summary
     }
   }, []);
 
   const loadSystem = useCallback(async () => {
+    const seq = ++systemSeqRef.current;
     try {
-      setOverview(await api.systemOverview());
+      const next = await api.systemOverview();
+      if (mountedRef.current && seq === systemSeqRef.current) setOverview(next);
     } catch {
       // optional summary
     }
   }, []);
 
   useEffect(() => {
+    if (hasLoadedRef.current && !open) return;
+    hasLoadedRef.current = true;
     void loadCore();
     void loadSentinel();
     void loadSystem();
     void approvalHistory.refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadCore, loadSentinel, loadSystem]);
+  }, [open, loadCore, loadSentinel, loadSystem]);
 
   useDrawerRealtime({
     onApprovalChanged: () => {
@@ -175,15 +197,6 @@ export function useAssistantDrawer({
     },
   });
 
-  useEffect(() => {
-    if (!open) return;
-    void loadCore();
-    void loadSentinel();
-    void loadSystem();
-    void approvalHistory.refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, loadCore, loadSentinel, loadSystem]);
-
   const statusKind = status?.status ?? "connected";
   const statusLabel =
     statusKind === "connected"
@@ -213,11 +226,11 @@ export function useAssistantDrawer({
     setStopBusyRunId(activity.runId);
     try {
       await api.cancelRun(activity.runId);
-      await loadCore();
+      if (mountedRef.current) await loadCore();
     } catch (error) {
-      setDrawerError(errorMessage(error));
+      if (mountedRef.current) setDrawerError(errorMessage(error));
     } finally {
-      setStopBusyRunId(null);
+      if (mountedRef.current) setStopBusyRunId(null);
     }
   };
 
@@ -231,13 +244,13 @@ export function useAssistantDrawer({
           ? { action: "approve", remember: false }
           : { action: "deny", feedback: t("Denied by Owner") },
       );
+      if (!mountedRef.current) return;
       if (!ok) setDrawerError(t("Unable to record approval decision"));
-      await loadCore();
-      await loadSentinel();
+      await Promise.all([loadCore(), loadSentinel()]);
     } catch (error) {
-      setDrawerError(errorMessage(error));
+      if (mountedRef.current) setDrawerError(errorMessage(error));
     } finally {
-      setApprovalBusyId(null);
+      if (mountedRef.current) setApprovalBusyId(null);
     }
   };
 
@@ -246,10 +259,13 @@ export function useAssistantDrawer({
     setRevokingId(approvalId);
     try {
       const ok = await approvalHistory.revoke(approvalId);
+      if (!mountedRef.current) return;
       if (!ok) setDrawerError(t("Unable to revoke approval"));
       await loadSentinel();
+    } catch (error) {
+      if (mountedRef.current) setDrawerError(errorMessage(error));
     } finally {
-      setRevokingId(null);
+      if (mountedRef.current) setRevokingId(null);
     }
   };
 
@@ -262,47 +278,14 @@ export function useAssistantDrawer({
   );
 
   return {
-    tab,
-    setTab,
-    status,
-    profile,
-    routines,
-    ownerTimezone,
-    approvalHistory,
-    policies,
-    soulUpdatedAt,
-    memoryUpdatedAt,
-    emailInbox,
-    calendarAgenda,
-    discussEmail,
-    draftReplyEmail,
-    routinesOpen,
-    setRoutinesOpen,
-    selectedRunId,
-    setSelectedRunId,
-    editingProfile,
-    setEditingProfile,
-    nameDraft,
-    setNameDraft,
-    profileBusy,
-    profileNotice,
-    drawerError,
-    approvalBusyId,
-    revokingId,
-    stopBusyRunId,
-    avatarInputRef,
-    activityGroups,
-    handleNameSubmit,
-    handleAvatarFile,
-    saveProfile,
-    statusKind,
-    statusLabel,
-    statusDot,
-    sandboxOnline,
-    handleStopActivity,
-    requestRoutineEdit,
-    decideApproval,
-    revokeApproval,
-    runningActivity,
+    tab, setTab, status, profile, routines, ownerTimezone, approvalHistory,
+    policies, soulUpdatedAt, memoryUpdatedAt, emailInbox, calendarAgenda,
+    discussEmail, draftReplyEmail, routinesOpen, setRoutinesOpen,
+    selectedRunId, setSelectedRunId, editingProfile, setEditingProfile,
+    nameDraft, setNameDraft, profileBusy, profileNotice, drawerError,
+    approvalBusyId, revokingId, stopBusyRunId, avatarInputRef, activityGroups,
+    handleNameSubmit, handleAvatarFile, saveProfile, statusKind, statusLabel,
+    statusDot, sandboxOnline, handleStopActivity, requestRoutineEdit,
+    decideApproval, revokeApproval, runningActivity,
   };
 }

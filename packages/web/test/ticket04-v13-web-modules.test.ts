@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type {
+  RunDetailResponse,
+  RunDto,
   RunStepDetailDto,
   RunStepDto,
   SubagentDetailDto,
@@ -7,6 +9,7 @@ import type {
 } from "@muse/shared";
 import type { TimelineItem } from "../src/hooks/use-task-detail";
 import {
+  applyRunUpdatedToDetail,
   enrichStep,
   mergeStepDetail,
   mergeSteps,
@@ -272,6 +275,59 @@ describe("Ticket 04 v13 task-detail-parser", () => {
     const item: TimelineItem = { id: "main-1", step: inserted[0]!.steps[0] ?? enrichStep(makeStep()) };
     expect(item.id).toBe("main-1");
   });
+
+  it("applies run.updated events to main and subagent step timelines cleanly", () => {
+    const baseRun: RunDto = {
+      id: "run-1",
+      threadId: "main",
+      trigger: "user",
+      routineId: null,
+      status: "running",
+      title: "Initial",
+      summary: "Keep summary",
+      activitySummary: null,
+      statusPhrase: "Working",
+      inputTokens: 10,
+      outputTokens: 5,
+      startedAt: "2026-12-28T10:00:00.000Z",
+      completedAt: null,
+      steps: [],
+    };
+    const detail: RunDetailResponse = {
+      runId: "run-1",
+      threadId: "main",
+      title: "Initial",
+      summary: "Keep summary",
+      activitySummary: null,
+      statusPhrase: "Working",
+      status: "running",
+      inputTokens: 10,
+      outputTokens: 5,
+      startedAt: "2026-12-28T10:00:00.000Z",
+      completedAt: null,
+      run: baseRun,
+      mainSteps: [enrichStep(makeStep({ id: 1, stepIndex: 0 }))],
+      subagents: [{ ...makeSubagent({ index: 1, number: "01" }), steps: [] }],
+      browser: null,
+    };
+    const updated = applyRunUpdatedToDetail(detail, {
+      ...baseRun,
+      status: "completed",
+      title: "Finished",
+      summary: null,
+      inputTokens: 40,
+      outputTokens: 20,
+      completedAt: "2026-12-28T10:01:00.000Z",
+      steps: [
+        makeStep({ id: 2, stepIndex: 1, subagentIndex: null }),
+        makeStep({ id: 3, stepIndex: 0, subagentIndex: 1 }),
+      ],
+    });
+    expect(updated.title).toBe("Finished");
+    expect(updated.summary).toBe("Keep summary");
+    expect(updated.mainSteps.map((step) => step.id)).toEqual([1, 2]);
+    expect(updated.subagents[0]?.steps.map((step) => step.id)).toEqual([3]);
+  });
 });
 
 describe("Ticket 04 v13 i18n dictionary split", () => {
@@ -280,6 +336,8 @@ describe("Ticket 04 v13 i18n dictionary split", () => {
     expect(zhBaseTranslations["{count} steps"]).toBe("{count} 步");
     expect(zhTranslations["Main Chat"]).toBe(zhBaseTranslations["Main Chat"]);
     expect(zhTranslations["Inbox"]).toBeTruthy();
+    expect(zhBaseTranslations["Scheduled tasks"]).toBe("定时任务");
+    expect(zhExtra["Scheduled tasks"]).toBeUndefined();
 
     const extraKeys = new Set(Object.keys(zhExtra));
     for (const [key, value] of Object.entries(zhBaseTranslations)) {

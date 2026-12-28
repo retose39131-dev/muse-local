@@ -350,11 +350,13 @@ describe("Ticket 02 v13 Sentinel and Approval shadcn/ui cleanup", () => {
       '"random": true',
     );
 
-    const hideButton = screen.getByText("Hide approval details");
+    const hideButton = screen.getByRole("button", {
+      name: "Hide approval details",
+    });
     expect(hideButton.tagName).toBe("BUTTON");
     expect(hideButton.className).toContain("rounded-full");
     expect(hideButton.className).toContain("focus-visible:ring-2");
-    expect(hideButton.getAttribute("aria-label")).toBe("Collapse details");
+    expect(hideButton.getAttribute("aria-label")).toBeNull();
     fireEvent.click(hideButton);
     expect(screen.queryByTestId("approval-history-details")).toBeNull();
 

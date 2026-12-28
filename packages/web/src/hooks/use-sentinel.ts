@@ -115,11 +115,15 @@ export function useSentinel() {
     useState<SentinelAuditExportFormat | null>(null);
   const auditRequestSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const exportingRef = useRef(false);
+  const appliedFiltersRef = useRef(appliedFilters);
+  appliedFiltersRef.current = appliedFilters;
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      auditRequestSeqRef.current += 1;
     };
   }, []);
 
@@ -137,11 +141,11 @@ export function useSentinel() {
           from: snapshot.from.trim(),
           to: snapshot.to.trim(),
         });
-        if (requestId !== auditRequestSeqRef.current) return;
+        if (!mountedRef.current || requestId !== auditRequestSeqRef.current) return;
         setAudit(result);
         setAppliedFilters(snapshot);
       } catch (error) {
-        if (requestId !== auditRequestSeqRef.current) return;
+        if (!mountedRef.current || requestId !== auditRequestSeqRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
@@ -151,20 +155,21 @@ export function useSentinel() {
   const loadPolicies = useCallback(async () => {
     try {
       const result = await api.sentinelPolicies();
-      setPolicies(result.policies);
+      if (mountedRef.current) setPolicies(result.policies);
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
 
   const loadApprovals = useCallback(async () => {
     try {
       const result = await api.approvals({ status: "all" });
+      if (!mountedRef.current) return;
       const { pending, history } = splitApprovals(result.approvals);
       setPendingApprovals(pending);
       setApprovalHistory(history);
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
 
@@ -230,10 +235,9 @@ export function useSentinel() {
       try {
         if (editingId) {
           const result = await api.updatePolicy(editingId, payload);
+          if (!mountedRef.current) return;
           setPolicies((current) =>
-            current.map((policy) =>
-              policy.id === editingId ? result.policy : policy,
-            ),
+            current.map((policy) => (policy.id === editingId ? result.policy : policy)),
           );
           setNotice({
             kind: "ok",
@@ -241,6 +245,7 @@ export function useSentinel() {
           });
         } else {
           const result = await api.createPolicy(payload);
+          if (!mountedRef.current) return;
           setPolicies((current) => [...current, result.policy]);
           setNotice({
             kind: "ok",
@@ -250,9 +255,9 @@ export function useSentinel() {
         resetForm();
         await loadPolicies();
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusy(false);
+        if (mountedRef.current) setBusy(false);
       }
     },
     [busy, editingId, form, loadPolicies, resetForm, t],
@@ -265,18 +270,14 @@ export function useSentinel() {
       setNotice(null);
       try {
         await api.deletePolicy(policy.id);
-        setPolicies((current) =>
-          current.filter((item) => item.id !== policy.id),
-        );
+        if (!mountedRef.current) return;
+        setPolicies((current) => current.filter((item) => item.id !== policy.id));
         if (editingId === policy.id) resetForm();
-        setNotice({
-          kind: "ok",
-          text: t('Policy "{name}" deleted.', { name: policy.name }),
-        });
+        setNotice({ kind: "ok", text: t('Policy "{name}" deleted.', { name: policy.name }) });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusy(false);
+        if (mountedRef.current) setBusy(false);
       }
     },
     [busy, editingId, resetForm, t],
@@ -296,12 +297,13 @@ export function useSentinel() {
       setNotice(null);
       try {
         const result = await api.reorderPolicies(next.map((policy) => policy.id));
+        if (!mountedRef.current) return;
         setPolicies(result.policies);
         setNotice({ kind: "ok", text: t("Policy order updated.") });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusy(false);
+        if (mountedRef.current) setBusy(false);
       }
     },
     [busy, policies, t],
@@ -313,18 +315,15 @@ export function useSentinel() {
       setBusy(true);
       setNotice(null);
       try {
-        const result = await api.updatePolicy(policy.id, {
-          enabled: !policy.enabled,
-        });
+        const result = await api.updatePolicy(policy.id, { enabled: !policy.enabled });
+        if (!mountedRef.current) return;
         setPolicies((current) =>
-          current.map((item) =>
-            item.id === policy.id ? result.policy : item,
-          ),
+          current.map((item) => (item.id === policy.id ? result.policy : item)),
         );
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusy(false);
+        if (mountedRef.current) setBusy(false);
       }
     },
     [busy],
@@ -340,24 +339,23 @@ export function useSentinel() {
 
   const handleQuickFilterSource = useCallback(
     (source: string) => {
-      const nextFilters = { ...filters, source };
+      const nextFilters = { ...appliedFiltersRef.current, source };
       setFilters(nextFilters);
-      setAppliedFilters(nextFilters);
       void loadAudit(nextFilters);
     },
-    [filters, loadAudit],
+    [loadAudit],
   );
 
   const handleResetFilters = useCallback(() => {
     const nextFilters = { ...EMPTY_AUDIT_FILTERS };
     setFilters(nextFilters);
-    setAppliedFilters(nextFilters);
     void loadAudit(nextFilters);
   }, [loadAudit]);
 
   const handleExportAudit = useCallback(
     async (format: SentinelAuditExportFormat) => {
-      if (exportingFormat) return;
+      if (exportingRef.current) return;
+      exportingRef.current = true;
       setExportingFormat(format);
       setNotice(null);
       try {
@@ -383,38 +381,31 @@ export function useSentinel() {
         );
         setNotice({
           kind: "ok",
-          text: t("Audit log exported as {format}.", {
-            format: format.toUpperCase(),
-          }),
+          text: t("Audit log exported as {format}.", { format: format.toUpperCase() }),
         });
       } catch (error) {
         if (!mountedRef.current) return;
         setNotice({
           kind: "error",
-          text: t("Failed to export audit log: {error}", {
-            error: errorMessage(error),
-          }),
+          text: t("Failed to export audit log: {error}", { error: errorMessage(error) }),
         });
       } finally {
+        exportingRef.current = false;
         if (mountedRef.current) setExportingFormat(null);
       }
     },
-    [appliedFilters, exportingFormat, t],
+    [appliedFilters, t],
   );
 
   const handleDecideApproval = useCallback(
-    async (
-      approvalId: string,
-      request: ApprovalDecisionRequest,
-    ): Promise<boolean> => {
+    async (approvalId: string, request: ApprovalDecisionRequest): Promise<boolean> => {
       if (approvalPendingId) return false;
       setApprovalPendingId(approvalId);
       setNotice(null);
       try {
         const result = await api.decideApproval(approvalId, request);
-        setPendingApprovals((current) =>
-          current.filter((approval) => approval.id !== approvalId),
-        );
+        if (!mountedRef.current) return false;
+        setPendingApprovals((current) => current.filter((a) => a.id !== approvalId));
         if (result.approval.status !== "pending") {
           setApprovalHistory((current) =>
             sortApprovalHistory([
@@ -433,10 +424,10 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
         return false;
       } finally {
-        setApprovalPendingId(null);
+        if (mountedRef.current) setApprovalPendingId(null);
       }
     },
     [approvalPendingId, loadAudit, t],
@@ -449,6 +440,7 @@ export function useSentinel() {
       setNotice(null);
       try {
         const result = await api.revokeApproval(approvalId);
+        if (!mountedRef.current) return false;
         setApprovalHistory((current) =>
           current.map((approval) =>
             approval.id === approvalId ? result.approval : approval,
@@ -463,10 +455,10 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
         return false;
       } finally {
-        setRevokingApprovalId(null);
+        if (mountedRef.current) setRevokingApprovalId(null);
       }
     },
     [loadAudit, revokingApprovalId, t],

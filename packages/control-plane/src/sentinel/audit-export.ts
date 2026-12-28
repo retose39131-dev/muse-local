@@ -23,7 +23,7 @@ const CSV_HEADER = [
   "approvalStatus",
 ] as const;
 
-const CSV_FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+const CSV_FORMULA_TRIGGER = /^(?:[\t\r\n]|[\s\u0000-\u001f]*[=+\-@])/;
 
 export function sanitizeCsvCell(value: unknown): string {
   const raw =

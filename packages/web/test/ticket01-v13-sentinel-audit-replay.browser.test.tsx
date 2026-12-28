@@ -7,10 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  AuditLogEntryDto,
-  SentinelSimulateRequest,
-  SentinelSimulateResponse,
+import {
+  policyCreateRequestSchema,
+  sentinelSimulateRequestSchema,
+  type AuditLogEntryDto,
+  type SentinelSimulateRequest,
+  type SentinelSimulateResponse,
 } from "@muse/shared";
 import {
   auditEntryToPolicyDraft,
@@ -376,6 +378,53 @@ describe("Ticket 01 v13 Sentinel audit replay projections", () => {
     expect(tool.target).toBe("system_file");
     expect(tool.action).toBe("write");
     expect(tool.path).toBe("SOUL.md");
+
+    const hugeUrl = `https://evil.example/${"segment/".repeat(40)}page?token=${"x".repeat(1600)}`;
+    const longBrowserEntry: AuditLogEntryDto = {
+      ...BASE_ENTRY,
+      actionKind: "tool",
+      target: "browser",
+      method: "browser_navigate",
+      path: hugeUrl,
+      decision: "ask",
+      reasonCode: "prompt_injection_egress_requires_approval",
+    };
+    const clampedSim = auditEntryToSimulatorDraft(longBrowserEntry);
+    expect(clampedSim.path.length).toBeLessThanOrEqual(500);
+    expect(
+      sentinelSimulateRequestSchema.safeParse({
+        ...clampedSim,
+        path: clampedSim.path || null,
+      }).success,
+    ).toBe(true);
+
+    const clampedPolicy = auditEntryToPolicyDraft({
+      ...longBrowserEntry,
+      method: "x".repeat(150),
+      target: "y".repeat(150),
+    });
+    expect(
+      policyCreateRequestSchema.safeParse({
+        name: clampedPolicy.name,
+        effect: clampedPolicy.effect,
+        target: clampedPolicy.target || null,
+        connector: clampedPolicy.connector || null,
+        action: clampedPolicy.action || null,
+        host: clampedPolicy.host || null,
+        method: clampedPolicy.method || null,
+        path: clampedPolicy.path || null,
+      }).success,
+    ).toBe(true);
+
+    const wildcardTool = auditEntryToPolicyDraft({
+      ...BASE_ENTRY,
+      actionKind: "tool",
+      target: "workspace",
+      method: "read_file",
+      path: "notes/*.md",
+      decision: "ask",
+    });
+    expect(wildcardTool.path).toBe("");
   });
 });
 
@@ -538,7 +587,7 @@ describe("Ticket 01 v13 Sentinel audit export actions", () => {
       expect(
         within(firstEntry!).getByTestId("audit-entry-create-policy")
           .textContent,
-      ).toBe("创建规则");
+      ).toBe("创建策略");
 
       fireEvent.click(screen.getByTestId("audit-export-csv"));
       await waitFor(() => expect(exportCalls).toHaveLength(1));

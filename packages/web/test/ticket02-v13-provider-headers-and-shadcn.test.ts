@@ -95,4 +95,44 @@ describe("Ticket 02 v13 custom provider header preservation", () => {
       errorText: "请填写名称和 Base URL。",
     });
   });
+
+  it("rejects malformed header lines or empty JSON objects so edits never silently wipe Vault headers", () => {
+    expect(
+      validateCustomProviderDraft(
+        { ...EDIT_BASE, headersInput: "MissingColonHeader" },
+        en,
+      ),
+    ).toEqual({
+      ok: false,
+      errorText: "Each header line must use Name: Value format",
+    });
+    expect(
+      validateCustomProviderDraft(
+        { ...EDIT_BASE, headersInput: ": empty-key" },
+        zh,
+      ),
+    ).toEqual({
+      ok: false,
+      errorText: "每行请求头必须使用 名称: 值 格式",
+    });
+    expect(
+      validateCustomProviderDraft(
+        { ...EDIT_BASE, headersInput: "{}" },
+        en,
+      ),
+    ).toEqual({
+      ok: false,
+      errorText:
+        "Enter at least one header or use Clear saved custom headers.",
+    });
+    expect(
+      validateCustomProviderDraft(
+        { ...EDIT_BASE, headersInput: "{}" },
+        zh,
+      ),
+    ).toEqual({
+      ok: false,
+      errorText: "请至少填写一个请求头，或勾选清除已保存的自定义请求头。",
+    });
+  });
 });

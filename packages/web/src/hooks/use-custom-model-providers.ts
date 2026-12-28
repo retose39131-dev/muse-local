@@ -104,6 +104,7 @@ export function useCustomModelProviders({
           );
           if (!mountedRef.current) return;
           const loaded = await load();
+          if (!mountedRef.current) return;
           resetCustomForm();
           if (loaded) {
             setNotice({
@@ -119,6 +120,7 @@ export function useCustomModelProviders({
           );
           if (!mountedRef.current) return;
           const loaded = await load();
+          if (!mountedRef.current) return;
           resetCustomForm();
           if (loaded) {
             setNotice({
@@ -160,6 +162,7 @@ export function useCustomModelProviders({
       setNotice(null);
       try {
         const result = await api.testProvider(provider.id);
+        if (!mountedRef.current) return;
         setNotice({
           kind: result.ok ? "ok" : "error",
           text: result.ok
@@ -175,9 +178,11 @@ export function useCustomModelProviders({
               }),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [customBusy, setNotice, t],
@@ -194,7 +199,8 @@ export function useCustomModelProviders({
           await api.addProviderModel(provider.id, model);
         }
         if (!mountedRef.current) return;
-        if (await load()) {
+        const loaded = await load();
+        if (mountedRef.current && loaded) {
           setNotice({
             kind: "ok",
             text: t("Fetched {count} models for {provider}.", {
@@ -223,7 +229,8 @@ export function useCustomModelProviders({
         await api.deleteProvider(provider.id);
         if (!mountedRef.current) return;
         if (editingProviderId === provider.id) resetCustomForm();
-        if (await load()) {
+        const loaded = await load();
+        if (mountedRef.current && loaded) {
           setNotice({
             kind: "ok",
             text: t('Custom provider "{name}" deleted.', {
@@ -260,7 +267,8 @@ export function useCustomModelProviders({
         await api.addProviderModel(provider.id, model);
         if (!mountedRef.current) return;
         setModelDrafts((current) => ({ ...current, [provider.id]: "" }));
-        if (await load()) {
+        const loaded = await load();
+        if (mountedRef.current && loaded) {
           setNotice({
             kind: "ok",
             text: t('Model "{model}" added to {provider}.', {
@@ -288,7 +296,8 @@ export function useCustomModelProviders({
       try {
         await api.removeProviderModel(provider.id, model);
         if (!mountedRef.current) return;
-        if (await load()) {
+        const loaded = await load();
+        if (mountedRef.current && loaded) {
           setNotice({
             kind: "ok",
             text: t('Model "{model}" removed from {provider}.', {

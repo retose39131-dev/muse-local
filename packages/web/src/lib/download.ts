@@ -6,8 +6,11 @@ export function triggerDownload(href: string, fileName?: string): void {
   anchor.rel = "noopener";
   anchor.style.display = "none";
   document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+  }
 }
 
 export function downloadTextFile(
@@ -18,6 +21,9 @@ export function downloadTextFile(
   if (typeof document === "undefined" || typeof URL.createObjectURL !== "function") return;
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
-  triggerDownload(url, fileName);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  try {
+    triggerDownload(url, fileName);
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }
 }

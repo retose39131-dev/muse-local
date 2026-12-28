@@ -14,6 +14,7 @@ import { formatRelativeTime } from "../../lib/time";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { CodeBlock } from "../ui/code-block";
+import { Spinner } from "../ui/spinner";
 
 function iconForApproval(
   kind: ApprovalIconKind,
@@ -128,7 +129,7 @@ export function ApprovalHistoryItem({
               type="button"
               variant="link"
               size="sm"
-              aria-label={expanded ? t("Collapse details") : t("Expand details")}
+              className="px-0"
               onClick={() => setExpanded((value) => !value)}
             >
               {t("Hide approval details")}
@@ -139,12 +140,14 @@ export function ApprovalHistoryItem({
                 variant="secondary"
                 size="sm"
                 data-testid="approval-history-revoke"
+                aria-busy={revoking}
                 disabled={revoking}
                 onClick={(event) => {
                   event.stopPropagation();
                   onRevoke?.(approval.id);
                 }}
               >
+                {revoking ? <Spinner data-icon="inline-start" /> : null}
                 {t("Revoke")}
               </Button>
             ) : null}

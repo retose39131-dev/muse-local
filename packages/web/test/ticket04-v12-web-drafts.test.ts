@@ -151,7 +151,7 @@ describe("Ticket 04 v12 model provider draft helpers", () => {
     ).toEqual({ Authorization: "Bearer token", "X-Trace": "1" });
     expect(
       parseHeadersInput(
-        "Authorization: Bearer token\nX-Empty-Key:\nIgnored line\nX-Url: https://a:b/c",
+        "Authorization: Bearer token\nX-Empty-Key:\n\nX-Url: https://a:b/c",
         en,
       ),
     ).toEqual({
@@ -161,7 +161,16 @@ describe("Ticket 04 v12 model provider draft helpers", () => {
     });
   });
 
-  it("rejects malformed JSON and non-string header values", () => {
+  it("rejects malformed header lines, JSON and non-string header values", () => {
+    expect(() => parseHeadersInput("Ignored line", en)).toThrow(
+      "Each header line must use Name: Value format",
+    );
+    expect(() => parseHeadersInput("Ignored line", zh)).toThrow(
+      "每行请求头必须使用 名称: 值 格式",
+    );
+    expect(() => parseHeadersInput(": missing-name", en)).toThrow(
+      "Each header line must use Name: Value format",
+    );
     expect(() => parseHeadersInput('["not", "an", "object"]', en)).toThrow(
       "Headers JSON must be an object",
     );

@@ -14,6 +14,7 @@ import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 import {
   effectBadgeTone,
   sentinelEffectLabel,
@@ -106,9 +107,13 @@ export function SentinelAuditPanel({
             variant="outline"
             size="sm"
             data-testid="audit-export-json"
+            aria-busy={exportingFormat === "json"}
             disabled={exportingFormat !== null}
             onClick={() => onExportAudit?.("json")}
           >
+            {exportingFormat === "json" ? (
+              <Spinner data-icon="inline-start" />
+            ) : null}
             {t("Export JSON")}
           </Button>
           <Button
@@ -116,9 +121,13 @@ export function SentinelAuditPanel({
             variant="outline"
             size="sm"
             data-testid="audit-export-csv"
+            aria-busy={exportingFormat === "csv"}
             disabled={exportingFormat !== null}
             onClick={() => onExportAudit?.("csv")}
           >
+            {exportingFormat === "csv" ? (
+              <Spinner data-icon="inline-start" />
+            ) : null}
             {t("Export CSV")}
           </Button>
         </div>
@@ -330,7 +339,6 @@ export function SentinelAuditPanel({
                   variant="ghost"
                   size="sm"
                   data-testid="audit-entry-simulate"
-                  className="h-7 px-2"
                   onClick={() => onSimulateEntry?.(entry)}
                 >
                   {t("Simulate action")}
@@ -340,10 +348,9 @@ export function SentinelAuditPanel({
                   variant="ghost"
                   size="sm"
                   data-testid="audit-entry-create-policy"
-                  className="h-7 px-2"
                   onClick={() => onCreatePolicyFromEntry?.(entry)}
                 >
-                  {t("Create rule")}
+                  {t("Create policy")}
                 </Button>
               </div>
               <pre className="muse-scrollbar mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-secondary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary">

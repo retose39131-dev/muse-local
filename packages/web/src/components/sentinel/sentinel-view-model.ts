@@ -93,14 +93,32 @@ function simulatorTaintForReasonCode(
   return "none";
 }
 
+function clampField(value: string | null | undefined, max: number): string {
+  return (value ?? "").trim().slice(0, max);
+}
+
+function clampPath(value: string | null | undefined, max = 500): string {
+  const trimmed = (value ?? "").trim();
+  if (trimmed.length <= max) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const withoutQuery = `${parsed.origin}${parsed.pathname}`;
+    return withoutQuery.slice(0, max);
+  } catch {
+    const queryIndex = trimmed.indexOf("?");
+    const candidate = queryIndex > 0 ? trimmed.slice(0, queryIndex) : trimmed;
+    return candidate.slice(0, max);
+  }
+}
+
 export function auditEntryToSimulatorDraft(
   entry: AuditLogEntryDto,
 ): SentinelSimulatorDraft {
   return {
     actionKind: entry.actionKind,
-    target: entry.target,
-    method: entry.method,
-    path: entry.path ?? "",
+    target: clampField(entry.target, 255),
+    method: clampField(entry.method, 64),
+    path: clampPath(entry.path, 500),
     taintMode: simulatorTaintForReasonCode(entry.reasonCode),
   };
 }
@@ -137,16 +155,17 @@ export function auditEntryToPolicyDraft(
     effect,
   };
   if (entry.actionKind === "http") {
-    draft.host = entry.target;
-    draft.method = entry.method;
-    draft.path = entry.path ?? "";
+    draft.host = clampField(entry.target, 255);
+    draft.method = clampField(entry.method, 32);
+    draft.path = clampPath(entry.path, 500);
   } else if (entry.actionKind === "connector") {
-    draft.connector = entry.target;
-    draft.action = entry.method;
+    draft.connector = clampField(entry.target, 120);
+    draft.action = clampField(entry.method, 120);
   } else {
-    draft.target = entry.target;
-    draft.action = entry.method;
-    draft.path = entry.path ?? "";
+    draft.target = clampField(entry.target, 120);
+    draft.action = clampField(entry.method, 120);
+    const clampedToolPath = clampPath(entry.path, 500);
+    draft.path = clampedToolPath.includes("*") ? "" : clampedToolPath;
   }
   return draft;
 }

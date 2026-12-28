@@ -13,7 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
@@ -767,6 +767,7 @@ async function main() {
       viewport: { width: 1440, height: 710 },
       colorScheme: "light",
       locale: "zh-CN",
+      acceptDownloads: true,
     });
     const page = await context.newPage();
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -5768,9 +5769,54 @@ async function main() {
             count: Array.isArray(body?.policies) ? body.policies.length : null,
           };
         });
+      const parseCsvRows = (raw) => {
+        const rows = [];
+        let row = [];
+        let field = "";
+        let inQuotes = false;
+        for (let i = 0; i < raw.length; i += 1) {
+          const ch = raw[i];
+          if (inQuotes) {
+            if (ch === '"') {
+              if (raw[i + 1] === '"') {
+                field += '"';
+                i += 1;
+              } else {
+                inQuotes = false;
+              }
+            } else {
+              field += ch;
+            }
+          } else if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(field);
+            field = "";
+          } else if (ch === "\r") {
+            if (raw[i + 1] === "\n") i += 1;
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else if (ch === "\n") {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else {
+            field += ch;
+          }
+        }
+        if (field.length > 0 || row.length > 0) {
+          row.push(field);
+          rows.push(row);
+        }
+        return rows;
+      };
       const auditBeforeReplay = await readSentinelAuditTotal();
       const auditTotalBefore = auditBeforeReplay.total;
       await openSentinelPermissionsView();
+      try {
       await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
         timeout: 8_000,
       });
@@ -5946,32 +5992,102 @@ async function main() {
           csv: read("audit-export-csv"),
         };
       });
-      const exportBodies = await page.evaluate(async () => {
-        const readExport = async (query) => {
-          const res = await fetch(`/api/sentinel/audit/export${query}`);
-          const text = await res.text();
-          let json = null;
-          try {
-            json = JSON.parse(text);
-          } catch {
-            json = null;
-          }
-          return {
-            status: res.status,
-            contentType: res.headers.get("content-type"),
-            contentDisposition: res.headers.get("content-disposition"),
-            cacheControl: res.headers.get("cache-control"),
-            text,
-            json,
-          };
-        };
-        return {
-          json: await readExport("?format=json"),
-          csv: await readExport("?format=csv"),
-        };
-      });
-      const jsonExport = exportBodies.json;
-      const csvExport = exportBodies.csv;
+      const jsonExportBtn = page.locator('[data-testid="audit-export-json"]');
+      await jsonExportBtn.scrollIntoViewIfNeeded();
+      const [jsonDownload, jsonExportResp] = await Promise.all([
+        page.waitForEvent("download", { timeout: 8_000 }),
+        page.waitForResponse(
+          (res) =>
+            res.url().includes("/api/sentinel/audit/export") &&
+            res.url().includes("format=json") &&
+            res.request().method() === "GET",
+          { timeout: 8_000 },
+        ),
+        jsonExportBtn.click(),
+      ]);
+      const jsonDownloadPath = await jsonDownload.path();
+      const jsonText = jsonDownloadPath
+        ? readFileSync(jsonDownloadPath, "utf8")
+        : "";
+      let jsonParsed = null;
+      try {
+        jsonParsed = JSON.parse(jsonText);
+      } catch {
+        jsonParsed = null;
+      }
+      await page.waitForFunction(
+        () =>
+          (
+            document.querySelector('[data-testid="sentinel-notice"]')
+              ?.textContent ?? ""
+          ).includes("JSON"),
+        null,
+        { timeout: 5_000 },
+      );
+      const jsonNoticeText = (
+        (await page
+          .locator('[data-testid="sentinel-notice"]')
+          .textContent()) ?? ""
+      ).trim();
+      const jsonExport = {
+        status: jsonExportResp.status(),
+        contentType: jsonExportResp.headers()["content-type"] ?? null,
+        contentDisposition:
+          jsonExportResp.headers()["content-disposition"] ?? null,
+        cacheControl: jsonExportResp.headers()["cache-control"] ?? null,
+        auditTotalHeader: jsonExportResp.headers()["x-audit-total"] ?? null,
+        auditTruncatedHeader:
+          jsonExportResp.headers()["x-audit-truncated"] ?? null,
+        suggestedFilename: jsonDownload.suggestedFilename(),
+        noticeText: jsonNoticeText,
+        text: jsonText,
+        json: jsonParsed,
+      };
+
+      const csvExportBtn = page.locator('[data-testid="audit-export-csv"]');
+      await csvExportBtn.scrollIntoViewIfNeeded();
+      const [csvDownload, csvExportResp] = await Promise.all([
+        page.waitForEvent("download", { timeout: 8_000 }),
+        page.waitForResponse(
+          (res) =>
+            res.url().includes("/api/sentinel/audit/export") &&
+            res.url().includes("format=csv") &&
+            res.request().method() === "GET",
+          { timeout: 8_000 },
+        ),
+        csvExportBtn.click(),
+      ]);
+      const csvDownloadPath = await csvDownload.path();
+      const csvText = csvDownloadPath
+        ? readFileSync(csvDownloadPath, "utf8")
+        : "";
+      await page.waitForFunction(
+        () =>
+          (
+            document.querySelector('[data-testid="sentinel-notice"]')
+              ?.textContent ?? ""
+          ).includes("CSV"),
+        null,
+        { timeout: 5_000 },
+      );
+      const csvNoticeText = (
+        (await page
+          .locator('[data-testid="sentinel-notice"]')
+          .textContent()) ?? ""
+      ).trim();
+      const csvExport = {
+        status: csvExportResp.status(),
+        contentType: csvExportResp.headers()["content-type"] ?? null,
+        contentDisposition:
+          csvExportResp.headers()["content-disposition"] ?? null,
+        cacheControl: csvExportResp.headers()["cache-control"] ?? null,
+        auditTotalHeader: csvExportResp.headers()["x-audit-total"] ?? null,
+        auditTruncatedHeader:
+          csvExportResp.headers()["x-audit-truncated"] ?? null,
+        suggestedFilename: csvDownload.suggestedFilename(),
+        noticeText: csvNoticeText,
+        text: csvText,
+      };
       const invalidExportResponse = await context.request.get(
         `${baseUrl}/api/sentinel/audit/export?format=xml`,
       );
@@ -5979,9 +6095,23 @@ async function main() {
         status: invalidExportResponse.status(),
         json: await invalidExportResponse.json().catch(() => null),
       };
-      const csvLines = csvExport.text.split("\n");
-      const expectedCsvHeader =
-        "id,createdAt,decision,source,actionKind,target,method,path,reasonCode,reason,policyName,runId,approvalId,approvalStatus";
+      const csvRows = parseCsvRows(csvExport.text);
+      const expectedCsvHeader = [
+        "id",
+        "createdAt",
+        "decision",
+        "source",
+        "actionKind",
+        "target",
+        "method",
+        "path",
+        "reasonCode",
+        "reason",
+        "policyName",
+        "runId",
+        "approvalId",
+        "approvalStatus",
+      ];
       const exportedEntries = Array.isArray(jsonExport.json?.entries)
         ? jsonExport.json.entries
         : [];
@@ -5993,7 +6123,7 @@ async function main() {
             entry.reasonCode === replayEntryAttributes.reasonCode,
         ) ?? null;
       const matchedCsvRow = matchedExportEntry
-        ? csvLines.find((line) => line.startsWith(`${matchedExportEntry.id},`)) ??
+        ? csvRows.slice(1).find((row) => row[0] === String(matchedExportEntry.id)) ??
           null
         : null;
       const auditAfterExport = await readSentinelAuditTotal();
@@ -6006,7 +6136,6 @@ async function main() {
           "31-sentinel-audit-replay-export.png",
         ),
       });
-      await closeSettingsModal();
       evidence.sentinelAuditReplayAndExport = {
         locale: replayLocale,
         auditTotalBefore,
@@ -6031,6 +6160,10 @@ async function main() {
             contentType: jsonExport.contentType,
             contentDisposition: jsonExport.contentDisposition,
             cacheControl: jsonExport.cacheControl,
+            auditTotalHeader: jsonExport.auditTotalHeader,
+            auditTruncatedHeader: jsonExport.auditTruncatedHeader,
+            suggestedFilename: jsonExport.suggestedFilename,
+            noticeText: jsonExport.noticeText,
             total: jsonExport.json?.total ?? null,
             entryCount: exportedEntries.length,
           },
@@ -6039,8 +6172,12 @@ async function main() {
             contentType: csvExport.contentType,
             contentDisposition: csvExport.contentDisposition,
             cacheControl: csvExport.cacheControl,
-            headerLine: csvLines[0] ?? "",
-            rowCount: Math.max(csvLines.length - 1, 0),
+            auditTotalHeader: csvExport.auditTotalHeader,
+            auditTruncatedHeader: csvExport.auditTruncatedHeader,
+            suggestedFilename: csvExport.suggestedFilename,
+            noticeText: csvExport.noticeText,
+            header: csvRows[0] ?? [],
+            rowCount: Math.max(csvRows.length - 1, 0),
             matchedEntryId: matchedExportEntry?.id ?? null,
             matchedRow: matchedCsvRow,
           },
@@ -6086,26 +6223,35 @@ async function main() {
           exportButtons.csv.visible &&
           exportButtons.csv.text.length > 0 &&
           jsonExport.status === 200 &&
+          jsonExport.suggestedFilename === "sentinel-audit-export.json" &&
+          jsonExport.noticeText.includes("JSON") &&
           String(jsonExport.contentDisposition ?? "").includes("attachment") &&
           String(jsonExport.contentDisposition ?? "").includes(
             "sentinel-audit-export.json",
           ) &&
           jsonExport.cacheControl === "no-store" &&
+          jsonExport.auditTotalHeader === String(auditTotalBefore) &&
+          jsonExport.auditTruncatedHeader === "false" &&
           jsonExport.json?.total === auditTotalBefore &&
           exportedEntries.length > 0 &&
           matchedExportEntry !== null &&
           csvExport.status === 200 &&
+          csvExport.suggestedFilename === "sentinel-audit-export.csv" &&
+          csvExport.noticeText.includes("CSV") &&
           String(csvExport.contentType ?? "").includes("text/csv") &&
           String(csvExport.contentDisposition ?? "").includes("attachment") &&
           String(csvExport.contentDisposition ?? "").includes(
             "sentinel-audit-export.csv",
           ) &&
           csvExport.cacheControl === "no-store" &&
-          csvLines[0] === expectedCsvHeader &&
-          csvLines.length === exportedEntries.length + 1 &&
+          csvExport.auditTotalHeader === String(auditTotalBefore) &&
+          csvExport.auditTruncatedHeader === "false" &&
+          JSON.stringify(csvRows[0] ?? []) ===
+            JSON.stringify(expectedCsvHeader) &&
+          csvRows.length === exportedEntries.length + 1 &&
           matchedCsvRow !== null &&
-          matchedCsvRow.includes(replayEntryAttributes.target) &&
-          matchedCsvRow.includes(replayEntryAttributes.reasonCode) &&
+          matchedCsvRow[5] === replayEntryAttributes.target &&
+          matchedCsvRow[8] === replayEntryAttributes.reasonCode &&
           invalidExport.status === 400 &&
           invalidExport.json?.error?.code === "VALIDATION_ERROR" &&
           auditAfterExport.status === 200 &&
@@ -6114,6 +6260,9 @@ async function main() {
           consoleErrors.length === 0,
         JSON.stringify(evidence.sentinelAuditReplayAndExport),
       );
+      } finally {
+        await closeSettingsModal().catch(() => {});
+      }
     }
 
     // 35. Custom Provider Vault header preservation on edit: create a

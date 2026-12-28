@@ -85,20 +85,31 @@ export function parseHeadersInput(
     }
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed)) {
+      const trimmedKey = key.trim();
+      if (!trimmedKey) {
+        throw new Error(t("Each header line must use Name: Value format"));
+      }
       if (typeof value !== "string") {
         throw new Error(t("Header {key} must be a string", { key }));
       }
-      result[key] = value;
+      result[trimmedKey] = value;
     }
     return result;
   }
   const result: Record<string, string> = {};
-  for (const line of trimmed.split("\n")) {
+  for (const rawLine of trimmed.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
     const separator = line.indexOf(":");
-    if (separator === -1) continue;
+    if (separator === -1) {
+      throw new Error(t("Each header line must use Name: Value format"));
+    }
     const key = line.slice(0, separator).trim();
     const value = line.slice(separator + 1).trim();
-    if (key) result[key] = value;
+    if (!key) {
+      throw new Error(t("Each header line must use Name: Value format"));
+    }
+    result[key] = value;
   }
   return result;
 }
@@ -133,13 +144,22 @@ export function validateCustomProviderDraft(
         error instanceof Error ? error.message : t("Something went wrong"),
     };
   }
+  const hasHeaders = Object.keys(headers).length > 0;
+  if (input.headersInput.trim().length > 0 && !hasHeaders) {
+    return {
+      ok: false,
+      errorText: t(
+        "Enter at least one header or use Clear saved custom headers.",
+      ),
+    };
+  }
   return {
     ok: true,
     name,
     baseUrl,
     apiKey,
     headers,
-    hasHeaders: input.headersInput.trim().length > 0,
+    hasHeaders,
     clearHeaders: input.clearHeaders === true,
   };
 }

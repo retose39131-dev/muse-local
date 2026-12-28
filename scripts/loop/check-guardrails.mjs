@@ -62,6 +62,20 @@ for (const doc of requiredDocs) {
 }
 
 // 1b. Sentinel reason templates stay locale-neutral English; Chinese belongs in Web i18n.
+const sentinelIndexPath = path.join(
+  REPO_ROOT,
+  "packages/shared/src/sentinel.ts",
+);
+if (
+  !existsSync(sentinelIndexPath) ||
+  !/export\s+\*\s+from\s+["']\.\/sentinel-reasons\.js["']/.test(
+    readFileSync(sentinelIndexPath, "utf8"),
+  )
+) {
+  violations.push(
+    '[i18n-sentinel] packages/shared/src/sentinel.ts must re-export "./sentinel-reasons.js" so shared reason catalogs stay intact.',
+  );
+}
 const sentinelSharedPath = path.join(
   REPO_ROOT,
   "packages/shared/src/sentinel-reasons.ts",
@@ -984,25 +998,50 @@ if (!existsSync(connectorsRoutesPath) || !existsSync(googleConnectorRoutesPath))
     "[gmail-sanitize] Missing packages/control-plane/src/http/routes/connectors-routes.ts or google-connector-routes.ts.",
   );
 } else {
-  const connectorsRoutes = [connectorsRoutesPath, googleConnectorRoutesPath]
-    .map((file) => readFileSync(file, "utf8"))
-    .join("\n");
+  const connectorsFacade = stripSourceComments(
+    readFileSync(connectorsRoutesPath, "utf8"),
+  );
+  for (const call of [
+    "registerGoogleConnectorRoutes(",
+    "registerMcpConnectorRoutes(",
+  ]) {
+    if (!connectorsFacade.includes(call)) {
+      violations.push(
+        `[gmail-sanitize] connectors-routes.ts must wire ${call}) so connector sub-routers remain mounted.`,
+      );
+    }
+  }
+  const googleConnectorRoutes = readFileSync(googleConnectorRoutesPath, "utf8");
   for (const route of [
     "/api/connectors/gmail/inbox",
     "/api/connectors/gmail/messages/:messageId",
   ]) {
-    if (!connectorsRoutes.includes(route)) {
+    if (!googleConnectorRoutes.includes(route)) {
       violations.push(
-        `[gmail-sanitize] connectors-routes.ts or google-connector-routes.ts must define ${route}.`,
+        `[gmail-sanitize] google-connector-routes.ts must define ${route}.`,
       );
     }
   }
+  const detailStart = googleConnectorRoutes.indexOf(
+    '"/api/connectors/gmail/messages/:messageId"',
+  );
+  const detailEnd =
+    detailStart === -1
+      ? -1
+      : googleConnectorRoutes.indexOf("app.", detailStart + 1);
+  const gmailDetailBlock =
+    detailStart !== -1
+      ? googleConnectorRoutes.slice(
+          detailStart,
+          detailEnd === -1 ? undefined : detailEnd,
+        )
+      : "";
   if (
-    !connectorsRoutes.includes("redacted") ||
-    !connectorsRoutes.includes("redactionNotice")
+    !gmailDetailBlock.includes("redacted") ||
+    !gmailDetailBlock.includes("redactionNotice")
   ) {
     violations.push(
-      "[gmail-sanitize] Gmail message detail responses must expose redacted and redactionNotice fields.",
+      "[gmail-sanitize] Gmail message detail route handler must expose redacted and redactionNotice fields.",
     );
   }
 }
@@ -1037,17 +1076,37 @@ if (!existsSync(calendarAgendaRoutesPath) || !existsSync(calendarGoogleRoutesPat
     "[calendar-agenda] Missing packages/control-plane/src/http/routes/connectors-routes.ts or google-connector-routes.ts.",
   );
 } else {
-  const calendarRoutesSource = [calendarAgendaRoutesPath, calendarGoogleRoutesPath]
-    .map((file) => readFileSync(file, "utf8"))
-    .join("\n");
-  if (!calendarRoutesSource.includes("/api/connectors/calendar/events")) {
+  const calendarFacade = stripSourceComments(
+    readFileSync(calendarAgendaRoutesPath, "utf8"),
+  );
+  if (!calendarFacade.includes("registerGoogleConnectorRoutes(")) {
     violations.push(
-      "[calendar-agenda] connectors-routes.ts or google-connector-routes.ts must define GET /api/connectors/calendar/events.",
+      "[calendar-agenda] connectors-routes.ts must invoke registerGoogleConnectorRoutes() so calendar routes remain mounted.",
     );
   }
-  if (!calendarRoutesSource.includes("sanitizeCalendarEvent(")) {
+  const calendarGoogleSource = readFileSync(calendarGoogleRoutesPath, "utf8");
+  const calendarStart = calendarGoogleSource.indexOf(
+    '"/api/connectors/calendar/events"',
+  );
+  const calendarEnd =
+    calendarStart === -1
+      ? -1
+      : calendarGoogleSource.indexOf("app.", calendarStart + 1);
+  const calendarRouteBlock =
+    calendarStart !== -1
+      ? calendarGoogleSource.slice(
+          calendarStart,
+          calendarEnd === -1 ? undefined : calendarEnd,
+        )
+      : "";
+  if (calendarStart === -1) {
     violations.push(
-      "[calendar-agenda] connectors-routes.ts or google-connector-routes.ts calendar agenda route must invoke sanitizeCalendarEvent().",
+      "[calendar-agenda] google-connector-routes.ts must define GET /api/connectors/calendar/events.",
+    );
+  }
+  if (!calendarRouteBlock.includes("sanitizeCalendarEvent(")) {
+    violations.push(
+      "[calendar-agenda] google-connector-routes.ts calendar agenda route must invoke sanitizeCalendarEvent().",
     );
   }
 }
@@ -1328,12 +1387,21 @@ if (!existsSync(sentinelAuditExportPath)) {
       );
     }
   }
+  const formulaRegexMatch = auditExportSource.match(
+    /CSV_FORMULA_TRIGGER\s*=\s*(\/[^;\n]+\/)/,
+  );
+  const formulaPattern = formulaRegexMatch?.[1] ?? "";
   if (
-    !auditExportSource.includes("/^[=+\\-@\\t\\r]/") ||
+    !formulaPattern.includes("\\s") ||
+    !formulaPattern.includes("\\t") ||
+    !formulaPattern.includes("\\r") ||
+    !formulaPattern.includes("\\n") ||
+    !formulaPattern.includes("=+\\-@") ||
+    !auditExportSource.includes("CSV_FORMULA_TRIGGER.test(raw)") ||
     !auditExportSource.includes("'${raw}")
   ) {
     violations.push(
-      "[sentinel-audit-export] sanitizeCsvCell() must neutralize OWASP CSV formula prefixes (=, +, -, @, tab, CR) with a leading apostrophe before RFC 4180 quoting.",
+      "[sentinel-audit-export] sanitizeCsvCell() must neutralize OWASP CSV formula prefixes (=, +, -, @, leading whitespace/control chars, tab, CR, LF) with a leading apostrophe before RFC 4180 quoting.",
     );
   }
 }
@@ -1375,9 +1443,16 @@ if (!existsSync(sentinelAuditServicePath)) {
   const auditExportServiceSource = stripSourceComments(
     readFileSync(sentinelAuditServicePath, "utf8"),
   );
-  if (!/\bexportEntries\s*\(/.test(auditExportServiceSource)) {
+  const exportEntriesBody = extractMethodBody(
+    auditExportServiceSource,
+    /\bexportEntries\s*\([^)]*\)[^{]*\{/,
+  );
+  if (
+    !exportEntriesBody ||
+    !/maxLimit\s*:\s*1000\b/.test(exportEntriesBody)
+  ) {
     violations.push(
-      "[sentinel-audit-export] AuditService must expose exportEntries() with a bounded 1000-row export window.",
+      "[sentinel-audit-export] AuditService must expose exportEntries() with a bounded 1000-row export window (maxLimit: 1000).",
     );
   }
 }

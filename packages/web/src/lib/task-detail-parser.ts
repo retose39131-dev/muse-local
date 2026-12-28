@@ -1,5 +1,7 @@
 import type {
   BrowserSnapshotDto,
+  RunDetailResponse,
+  RunDto,
   RunStepDetailDto,
   RunStepDto,
   SubagentDetailDto,
@@ -202,4 +204,39 @@ export function upsertSubagent(
     : { ...incoming, steps: [] };
   const others = existing.filter((agent) => agent.index !== incoming.index);
   return [...others, next].sort((a, b) => a.index - b.index);
+}
+
+export function applyRunUpdatedToDetail(
+  current: RunDetailResponse,
+  run: RunDto,
+): RunDetailResponse {
+  const mainIncoming = run.steps.filter((step) => step.subagentIndex === null);
+  const grouped = new Map<number, RunStepDto[]>();
+  for (const step of run.steps) {
+    if (step.subagentIndex === null) continue;
+    const bucket = grouped.get(step.subagentIndex);
+    if (bucket) bucket.push(step);
+    else grouped.set(step.subagentIndex, [step]);
+  }
+  const subagents = current.subagents.map((agent) => {
+    const incomingSteps = grouped.get(agent.index);
+    return incomingSteps
+      ? { ...agent, steps: mergeSteps(agent.steps, incomingSteps) }
+      : agent;
+  });
+  return {
+    ...current,
+    run,
+    title: run.title,
+    summary: run.summary ?? current.summary,
+    activitySummary: run.activitySummary,
+    statusPhrase: run.statusPhrase,
+    status: run.status,
+    inputTokens: run.inputTokens,
+    outputTokens: run.outputTokens,
+    completedAt: run.completedAt,
+    startedAt: run.startedAt,
+    mainSteps: mergeSteps(current.mainSteps, mainIncoming),
+    subagents,
+  };
 }

@@ -261,12 +261,31 @@ export class SentinelService {
       request.actionKind === "http"
         ? normalizeSimulatedHttpAction(request.target, cleanedPath)
         : { target: request.target.trim(), path: cleanedPath };
+    const baseParams = request.params ?? {};
+    const existingUrl =
+      typeof baseParams.url === "string" && baseParams.url.trim().length > 0;
+    let params = baseParams;
+    if (
+      request.actionKind === "tool" &&
+      httpResolved.target.toLowerCase() === "browser" &&
+      !existingUrl &&
+      httpResolved.path
+    ) {
+      try {
+        const parsed = new URL(httpResolved.path);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          params = { ...baseParams, url: httpResolved.path };
+        }
+      } catch {
+        // Non-URL tool paths stay untouched.
+      }
+    }
     const action: SentinelAction = {
       kind: request.actionKind,
       target: httpResolved.target,
       method: request.method.trim(),
       path: httpResolved.path,
-      params: request.params ?? {},
+      params,
     };
     const normalized = normalizeAction(action);
     const decision = this.evaluateWithResolvedTaint(action, {

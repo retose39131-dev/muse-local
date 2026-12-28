@@ -245,7 +245,7 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
     expect(AUDIT_EXPORT_FORMATS).toEqual(["json", "csv"]);
   });
 
-  it("neutralizes OWASP CSV formula triggers and RFC 4180 quotes", () => {
+  it("neutralizes OWASP CSV formula triggers including leading whitespace/control bypasses and RFC 4180 quotes", () => {
     expect(sanitizeCsvCell("=HYPERLINK(\"http://evil\")")).toBe(
       "\"'=HYPERLINK(\"\"http://evil\"\")\"",
     );
@@ -254,6 +254,13 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
     expect(sanitizeCsvCell("@SUM(A1)")).toBe("'@SUM(A1)");
     expect(sanitizeCsvCell("\t=1")).toBe("'\t=1");
     expect(sanitizeCsvCell("\r=1")).toBe("\"'\r=1\"");
+    expect(sanitizeCsvCell("\n=1+1")).toBe("\"'\n=1+1\"");
+    expect(sanitizeCsvCell(" =cmd|'/C calc'!A0")).toBe("' =cmd|'/C calc'!A0");
+    expect(sanitizeCsvCell("  +cmd")).toBe("'  +cmd");
+    expect(sanitizeCsvCell(" \t=1")).toBe("' \t=1");
+    expect(sanitizeCsvCell("\u00A0+1")).toBe("'\u00A0+1");
+    expect(sanitizeCsvCell("\v=1+1")).toBe("'\v=1+1");
+    expect(sanitizeCsvCell("   ")).toBe("   ");
     expect(sanitizeCsvCell('plain,"quoted"')).toBe('"plain,""quoted"""');
     expect(sanitizeCsvCell(null)).toBe("");
     expect(sanitizeCsvCell(42)).toBe("42");
@@ -272,6 +279,8 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
       'attachment; filename="sentinel-audit-export.json"',
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-audit-total")).toBe("5");
+    expect(response.headers.get("x-audit-truncated")).toBe("false");
     const payload = await readJson<AuditLogListResponse>(response);
     expect(payload.total).toBe(5);
     expect(payload.summary).toEqual(ALL_SUMMARY);
@@ -388,8 +397,10 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
       "?decision=maybe",
       "?limit=0",
       "?limit=1001",
+      "?limit=1e2",
       "?limit=abc",
       "?offset=-1",
+      "?offset=1e1",
       "?from=not-a-timestamp",
     ];
     for (const query of queries) {
@@ -398,6 +409,16 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
       const payload = await readJson<{ error: { code: string } }>(response);
       expect(payload.error.code, query).toBe("VALIDATION_ERROR");
     }
+
+    const overListLimit = await fetch(
+      `${harness.server.url}/api/sentinel/audit?limit=201`,
+      { headers: { cookie: harness.cookie } },
+    );
+    expect(overListLimit.status).toBe(400);
+    const overListPayload = await readJson<{ error: { code: string } }>(
+      overListLimit,
+    );
+    expect(overListPayload.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("bounds exportEntries to 1000 rows while keeping the SQL summary aggregate", async () => {
@@ -454,6 +475,11 @@ describe("Ticket 01 v13 Sentinel audit replay export", () => {
     expect(page.entries).toHaveLength(2);
     expect(page.entries[0]?.runId).toBe("run-bounded-1003");
     expect(page.entries[1]?.runId).toBe("run-bounded-1002");
+
+    const truncatedRoute = await getExportResponse(harness, "?format=json");
+    expect(truncatedRoute.status).toBe(200);
+    expect(truncatedRoute.headers.get("x-audit-total")).toBe(String(total));
+    expect(truncatedRoute.headers.get("x-audit-truncated")).toBe("true");
 
     const route = await getExportResponse(
       harness,

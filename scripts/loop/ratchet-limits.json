@@ -332,13 +332,13 @@
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-task-detail.ts": {
-      "maxLines": 270,
-      "targetLines": 270,
+      "maxLines": 250,
+      "targetLines": 250,
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-assistant-drawer.ts": {
-      "maxLines": 309,
-      "targetLines": 309,
+      "maxLines": 292,
+      "targetLines": 292,
       "ownerTicket": "13"
     },
     "packages/web/src/lib/i18n.tsx": {
@@ -362,7 +362,7 @@
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-sentinel.ts": {
-      "maxLines": 510,
+      "maxLines": 502,
       "targetLines": 380,
       "ownerTicket": "14"
     },
