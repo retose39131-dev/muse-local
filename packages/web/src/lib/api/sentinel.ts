@@ -95,6 +95,8 @@ export const sentinelApi = {
     runId?: string;
     target?: string;
     decision?: string;
+    source?: string;
+    reasonCode?: string;
     limit?: number;
     offset?: number;
   } = {}) => {

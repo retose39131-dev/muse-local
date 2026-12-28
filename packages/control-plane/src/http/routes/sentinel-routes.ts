@@ -2,7 +2,9 @@ import type { Hono } from "hono";
 import {
   APPROVAL_HISTORY_FILTERS,
   APPROVAL_STATUSES,
+  AUDIT_SOURCES,
   POLICY_EFFECTS,
+  SENTINEL_REASON_CODES,
   approvalDecisionRequestSchema,
   browserPermissionsUpdateRequestSchema,
   passthroughDomainCreateRequestSchema,
@@ -20,6 +22,7 @@ import {
   type ApprovalRevokeResponse,
   type ApprovalStatus,
   type AuditLogListResponse,
+  type AuditSource,
   type BrowserPermissionsResponse,
   type PassthroughDomainListResponse,
   type PassthroughDomainResponse,
@@ -29,6 +32,7 @@ import {
   type PolicyEffect,
   type PolicyListResponse,
   type PolicyResponse,
+  type SentinelReasonCode,
   type StandInTokenListResponse,
   type StandInTokenResponse,
   type WebsiteCredentialListResponse,
@@ -241,6 +245,32 @@ export function registerSentinelRoutes(
       }
       decision = decisionRaw as PolicyEffect;
     }
+    const sourceRaw = c.req.query("source");
+    let source: AuditSource | undefined;
+    if (sourceRaw) {
+      if (!(AUDIT_SOURCES as readonly string[]).includes(sourceRaw)) {
+        return apiError(
+          c,
+          400,
+          "VALIDATION_ERROR",
+          `Unsupported audit source: ${sourceRaw}`,
+        );
+      }
+      source = sourceRaw as AuditSource;
+    }
+    const reasonCodeRaw = c.req.query("reasonCode");
+    let reasonCode: SentinelReasonCode | undefined;
+    if (reasonCodeRaw) {
+      if (!(SENTINEL_REASON_CODES as readonly string[]).includes(reasonCodeRaw)) {
+        return apiError(
+          c,
+          400,
+          "VALIDATION_ERROR",
+          `Unsupported audit reasonCode: ${reasonCodeRaw}`,
+        );
+      }
+      reasonCode = reasonCodeRaw as SentinelReasonCode;
+    }
     const limitRaw = c.req.query("limit");
     const offsetRaw = c.req.query("offset");
     const limit = limitRaw ? Number(limitRaw) : undefined;
@@ -262,6 +292,8 @@ export function registerSentinelRoutes(
       runId: c.req.query("runId") || undefined,
       target: c.req.query("target") || undefined,
       decision,
+      source,
+      reasonCode,
       threadId: c.req.query("threadId") || undefined,
       limit,
       offset,

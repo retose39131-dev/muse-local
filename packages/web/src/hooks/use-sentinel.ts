@@ -11,6 +11,16 @@ import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 
+const EMPTY_AUDIT_FILTERS = {
+  decision: "",
+  source: "",
+  reasonCode: "",
+  target: "",
+  runId: "",
+  from: "",
+  to: "",
+};
+
 export interface PolicyFormState {
   name: string;
   effect: PolicyEffect;
@@ -95,19 +105,15 @@ export function useSentinel() {
   const [form, setForm] = useState<PolicyFormState>(EMPTY_POLICY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [filters, setFilters] = useState({
-    decision: "",
-    target: "",
-    runId: "",
-    from: "",
-    to: "",
-  });
+  const [filters, setFilters] = useState({ ...EMPTY_AUDIT_FILTERS });
 
   const loadAudit = useCallback(
     async (nextFilters = filters) => {
       try {
         const result = await api.sentinelAudit({
           decision: nextFilters.decision,
+          source: nextFilters.source,
+          reasonCode: nextFilters.reasonCode,
           target: nextFilters.target.trim(),
           runId: nextFilters.runId.trim(),
           from: nextFilters.from.trim(),
@@ -307,6 +313,21 @@ export function useSentinel() {
     [filters, loadAudit],
   );
 
+  const handleQuickFilterSource = useCallback(
+    (source: string) => {
+      const nextFilters = { ...filters, source };
+      setFilters(nextFilters);
+      void loadAudit(nextFilters);
+    },
+    [filters, loadAudit],
+  );
+
+  const handleResetFilters = useCallback(() => {
+    const nextFilters = { ...EMPTY_AUDIT_FILTERS };
+    setFilters(nextFilters);
+    void loadAudit(nextFilters);
+  }, [loadAudit]);
+
   const handleDecideApproval = useCallback(
     async (
       approvalId: string,
@@ -403,6 +424,8 @@ export function useSentinel() {
     handleMove,
     handleToggleEnabled,
     handleApplyFilters,
+    handleQuickFilterSource,
+    handleResetFilters,
     handleDecideApproval,
     handleRevokeApproval,
   };

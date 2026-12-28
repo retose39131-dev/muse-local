@@ -351,7 +351,8 @@ export interface ApprovalRevokeResponse {
   revoked: boolean;
 }
 
-export type AuditSource = "rule" | "default" | "security";
+export const AUDIT_SOURCES = ["rule", "default", "security"] as const;
+export type AuditSource = (typeof AUDIT_SOURCES)[number];
 
 export interface AuditLogEntryDto {
   id: number;
@@ -377,9 +378,19 @@ export interface AuditLogEntryDto {
   approvalFeedback: string | null;
 }
 
+export interface AuditLogSummaryDto {
+  total: number;
+  allow: number;
+  ask: number;
+  deny: number;
+  security: number;
+  promptInjection: number;
+}
+
 export interface AuditLogListResponse {
   entries: AuditLogEntryDto[];
   total: number;
+  summary?: AuditLogSummaryDto;
 }
 
 export interface PassthroughDomainDto {

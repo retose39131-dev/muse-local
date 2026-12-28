@@ -1,8 +1,9 @@
-import { and, desc, eq, gte, like, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, like, lte, sql, type SQL } from "drizzle-orm";
 import {
   SENTINEL_REASON_CODES,
   type AuditLogEntryDto,
   type AuditLogListResponse,
+  type AuditLogSummaryDto,
   type AuditSource,
   type ApprovalStatus,
   type PolicyEffect,
@@ -29,6 +30,8 @@ export interface AuditQuery {
   runId?: string;
   target?: string;
   decision?: PolicyEffect;
+  source?: AuditSource;
+  reasonCode?: SentinelReasonCode;
   threadId?: string;
   limit?: number;
   offset?: number;
@@ -152,6 +155,12 @@ export class AuditService {
     if (query.decision) {
       conditions.push(eq(sentinelAuditLogs.decision, query.decision));
     }
+    if (query.source) {
+      conditions.push(eq(sentinelAuditLogs.source, query.source));
+    }
+    if (query.reasonCode) {
+      conditions.push(eq(sentinelAuditLogs.reasonCode, query.reasonCode));
+    }
     if (query.threadId) {
       conditions.push(eq(sentinelAuditLogs.threadId, query.threadId));
     }
@@ -176,14 +185,30 @@ export class AuditService {
       .offset(offset)
       .all();
 
-    const totalRow = this.db
-      .select({ count: sentinelAuditLogs.id })
+    const summaryRow = this.db
+      .select({
+        total: sql<number>`count(*)`,
+        allow: sql<number>`sum(case when ${sentinelAuditLogs.decision} = 'allow' then 1 else 0 end)`,
+        ask: sql<number>`sum(case when ${sentinelAuditLogs.decision} = 'ask' then 1 else 0 end)`,
+        deny: sql<number>`sum(case when ${sentinelAuditLogs.decision} = 'deny' then 1 else 0 end)`,
+        security: sql<number>`sum(case when ${sentinelAuditLogs.source} = 'security' then 1 else 0 end)`,
+        promptInjection: sql<number>`sum(case when ${sentinelAuditLogs.reasonCode} in ('prompt_injection_detected', 'prompt_injection_egress_requires_approval') then 1 else 0 end)`,
+      })
       .from(sentinelAuditLogs)
       .where(where)
-      .all();
+      .get();
+    const summary: AuditLogSummaryDto = {
+      total: Number(summaryRow?.total ?? 0),
+      allow: Number(summaryRow?.allow ?? 0),
+      ask: Number(summaryRow?.ask ?? 0),
+      deny: Number(summaryRow?.deny ?? 0),
+      security: Number(summaryRow?.security ?? 0),
+      promptInjection: Number(summaryRow?.promptInjection ?? 0),
+    };
 
     return {
-      total: totalRow.length,
+      total: summary.total,
+      summary,
       entries: rows.map(({ log, approvalStatus, approvalFeedback }) => ({
         id: log.id,
         createdAt: new Date(log.createdAt).toISOString(),

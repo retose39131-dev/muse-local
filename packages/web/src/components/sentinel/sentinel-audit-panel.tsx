@@ -15,18 +15,35 @@ import {
   type SentinelAuditFilters,
 } from "./sentinel-view-model";
 
+const AUDIT_FILTER_SELECT_CLASS =
+  "flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent";
+
 export function SentinelAuditPanel({
   audit,
   filters,
   onFiltersChange,
   onApplyFilters,
+  onQuickFilterSource,
+  onResetFilters,
 }: {
   audit: AuditLogListResponse | null;
   filters: SentinelAuditFilters;
   onFiltersChange: (next: SentinelAuditFilters) => void;
   onApplyFilters: (event: FormEvent<HTMLFormElement>) => void;
+  onQuickFilterSource: (source: string) => void;
+  onResetFilters: () => void;
 }) {
   const { t } = useI18n();
+  const summary = audit?.summary;
+  const hasActiveFilters = Boolean(
+    filters.decision ||
+      filters.source ||
+      filters.reasonCode ||
+      filters.target ||
+      filters.runId ||
+      filters.from ||
+      filters.to,
+  );
   return (
     <section aria-labelledby="audit-heading">
       <h2
@@ -35,6 +52,36 @@ export function SentinelAuditPanel({
       >
         {t("Audit log")}
       </h2>
+
+      <div
+        data-testid="sentinel-audit-summary"
+        className="mt-3 flex flex-wrap items-center gap-1.5"
+      >
+        <Badge tone="success" framed>
+          {t("Allow")} {summary?.allow ?? 0}
+        </Badge>
+        <Badge tone="warning" framed>
+          {t("Ask")} {summary?.ask ?? 0}
+        </Badge>
+        <Badge tone="danger" framed>
+          {t("Deny")} {summary?.deny ?? 0}
+        </Badge>
+        <Button
+          type="button"
+          variant={filters.source === "security" ? "default" : "outline"}
+          size="sm"
+          data-testid="audit-summary-security"
+          aria-pressed={filters.source === "security"}
+          onClick={() =>
+            onQuickFilterSource(filters.source === "security" ? "" : "security")
+          }
+        >
+          {t("Security")} {summary?.security ?? 0}
+        </Button>
+        <Badge tone="warning" framed>
+          {t("Prompt injection")} {summary?.promptInjection ?? 0}
+        </Badge>
+      </div>
 
       <form
         onSubmit={onApplyFilters}
@@ -54,12 +101,58 @@ export function SentinelAuditPanel({
               onChange={(event) =>
                 onFiltersChange({ ...filters, decision: event.target.value })
               }
-              className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent"
+              className={AUDIT_FILTER_SELECT_CLASS}
             >
               <option value="">{t("All decisions")}</option>
               <option value="allow">{t("Allow")}</option>
               <option value="ask">{t("Ask")}</option>
               <option value="deny">{t("Deny")}</option>
+            </Select>
+          </FormField>
+          <FormField label={t("Source")} htmlFor="audit-filter-source">
+            <Select
+              id="audit-filter-source"
+              data-testid="audit-filter-source"
+              aria-label={t("Audit source filter")}
+              value={filters.source}
+              onChange={(event) =>
+                onFiltersChange({ ...filters, source: event.target.value })
+              }
+              className={AUDIT_FILTER_SELECT_CLASS}
+            >
+              <option value="">{t("All sources")}</option>
+              <option value="security">{t("Security")}</option>
+              <option value="rule">{t("Policy rule")}</option>
+              <option value="default">{t("Default")}</option>
+            </Select>
+          </FormField>
+          <FormField label={t("Reason")} htmlFor="audit-filter-reason">
+            <Select
+              id="audit-filter-reason"
+              data-testid="audit-filter-reason"
+              aria-label={t("Audit reason filter")}
+              value={filters.reasonCode}
+              onChange={(event) =>
+                onFiltersChange({ ...filters, reasonCode: event.target.value })
+              }
+              className={AUDIT_FILTER_SELECT_CLASS}
+            >
+              <option value="">{t("All reasons")}</option>
+              <option value="prompt_injection_detected">
+                prompt_injection_detected
+              </option>
+              <option value="prompt_injection_egress_requires_approval">
+                prompt_injection_egress_requires_approval
+              </option>
+              <option value="tainted_egress_requires_approval">
+                tainted_egress_requires_approval
+              </option>
+              <option value="sensitive_write_always_requires_approval">
+                sensitive_write_always_requires_approval
+              </option>
+              <option value="security_standin_token_cross_domain">
+                security_standin_token_cross_domain
+              </option>
             </Select>
           </FormField>
           <FormField label={t("Target")} htmlFor="audit-filter-target">
@@ -117,14 +210,28 @@ export function SentinelAuditPanel({
             </FormField>
           </FieldGroup>
         </FieldGroup>
-        <Button
-          type="submit"
-          size="sm"
-          data-testid="audit-apply-filters"
-          className="mt-3 h-8 rounded-lg"
-        >
-          {t("Apply filters")}
-        </Button>
+        <div className="mt-3 flex items-center gap-2">
+          <Button
+            type="submit"
+            size="sm"
+            data-testid="audit-apply-filters"
+            className="h-8 rounded-lg"
+          >
+            {t("Apply filters")}
+          </Button>
+          {hasActiveFilters ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="audit-reset-filters"
+              className="h-8 rounded-lg"
+              onClick={onResetFilters}
+            >
+              {t("Reset filters")}
+            </Button>
+          ) : null}
+        </div>
       </form>
 
       <div className="mt-3 flex items-center justify-between text-[11px] text-text-tertiary">
@@ -147,6 +254,8 @@ export function SentinelAuditPanel({
               key={entry.id}
               data-testid="audit-entry"
               data-decision={entry.decision}
+              data-source={entry.source}
+              data-reason-code={entry.reasonCode ?? ""}
               data-target={entry.target}
               data-run-id={entry.runId ?? ""}
               className="rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur"
@@ -155,6 +264,15 @@ export function SentinelAuditPanel({
                 <Badge tone={effectBadgeTone(entry.decision)} framed>
                   {t(sentinelEffectLabel(entry.decision))}
                 </Badge>
+                {entry.source === "security" ? (
+                  <Badge
+                    tone="warning"
+                    framed
+                    data-testid="audit-source-security-badge"
+                  >
+                    {t("Security")}
+                  </Badge>
+                ) : null}
                 <span className="break-all font-mono text-[11.5px] text-text-secondary">
                   {entry.actionKind}:{entry.target} {entry.method}
                   {entry.path ?? ""}
