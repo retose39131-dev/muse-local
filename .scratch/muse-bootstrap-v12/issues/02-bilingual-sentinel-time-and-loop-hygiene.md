@@ -1,6 +1,6 @@
 # Ticket #02: Full Bilingual Sentinel Reasons, Relative Timestamps & Loop Runner Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,7 +39,10 @@ Even with zero Chinese translation keys across `packages/web/src`, three real bi
 
 ## Acceptance Criteria
 
-- [ ] `sentinelReasonText` formats multi-category parameters with `", "` in `en` and `"、"` in `zh-CN`; `SentinelAuditPanel` displays localized human-readable reason labels in `audit-filter-reason` while preserving exact reason code option values.
-- [ ] `formatRelativeTime` / `ApprovalHistoryItem` render natural English relative timestamps in `en` locale and preserve Chinese relative timestamps in `zh-CN` locale; `goals-view.tsx` stays `<= 477` lines.
-- [ ] `scripts/loop/bootstrap-loop.sh` explicitly runs `cd "$REPO_ROOT"` before escalation commits and deduplicates merge commit `Skills:` trailers; `bash -n scripts/loop/bootstrap-loop.sh` passes cleanly.
-- [ ] New unit and browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+- [x] `sentinelReasonText` formats multi-category parameters with `", "` in `en` and `"、"` in `zh-CN`; `SentinelAuditPanel` displays localized human-readable reason labels in `audit-filter-reason` while preserving exact reason code option values.
+- [x] `formatRelativeTime` / `ApprovalHistoryItem` render natural English relative timestamps in `en` locale and preserve Chinese relative timestamps in `zh-CN` locale; `goals-view.tsx` stays `<= 477` lines.
+- [x] `scripts/loop/bootstrap-loop.sh` explicitly runs `cd "$REPO_ROOT"` before escalation commits and deduplicates merge commit `Skills:` trailers; `bash -n scripts/loop/bootstrap-loop.sh` passes cleanly.
+- [x] New unit and browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+
+## Resolution
+- [2026-12-28T07:43:05.497Z] Integrated at 7486401 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
