@@ -280,6 +280,17 @@ if (!existsSync(loopScriptPath)) {
       "[loop-hygiene] scripts/loop/bootstrap-loop.sh must dedupe merge commit Skills: trailers through dedupe_skills_csv so implement-spec/code-review paths are never listed twice.",
     );
   }
+  const piInvocationLines = loopScriptNoComments
+    .split(/\r?\n/)
+    .filter((line) => /^\s*pi\s+--model\b/.test(line));
+  if (
+    piInvocationLines.length < 2 ||
+    piInvocationLines.some((line) => !line.includes("< /dev/null"))
+  ) {
+    violations.push(
+      "[loop-hygiene] scripts/loop/bootstrap-loop.sh must redirect stdin from /dev/null on every pi --model invocation so headless loop runs cannot hang waiting on stdin.",
+    );
+  }
 }
 
 // 4. Web presentation guards: shared event contracts, Radix overlay stacking, shadcn styling.
@@ -1276,6 +1287,41 @@ if (!existsSync(promptInjectionPath)) {
       );
     }
   }
+  const wrapBody = extractMethodBody(
+    stripSourceComments(promptInjectionSource),
+    /export\s+function\s+wrapUntrustedToolOutput\s*\([^)]*\)\s*(?::[^{]+)?\{/,
+  );
+  if (!wrapBody) {
+    violations.push(
+      "[sentinel-prompt-injection] Could not parse wrapUntrustedToolOutput() body in sentinel/prompt-injection.ts.",
+    );
+  } else {
+    const hasBoundaryEscape =
+      /\.replace\(\s*\/(?:\\\/|[^/\n])*untrusted_tool_output\\b(?:\\\/|[^/\n])*\/[a-z]*\s*,[\s\S]*?&lt;/.test(
+        wrapBody,
+      );
+    if (!hasBoundaryEscape) {
+      violations.push(
+        "[sentinel-prompt-injection] wrapUntrustedToolOutput() must escape <untrusted_tool_output> boundary tags to &lt;.",
+      );
+    }
+    const inputContentReturns = wrapBody.match(/\breturn\s+input\.content\b/g) ?? [];
+    if (
+      !/if\s*\(\s*!input\.detection\.detected\s*\)\s*return\s+input\.content\s*;/.test(
+        wrapBody,
+      ) ||
+      inputContentReturns.length !== 1
+    ) {
+      violations.push(
+        "[sentinel-prompt-injection] wrapUntrustedToolOutput() must return input.content only when !input.detection.detected (no secondary early-return bypass).",
+      );
+    }
+    if (/\binput\.content\.(?:startsWith|endsWith)\s*\(/.test(wrapBody)) {
+      violations.push(
+        "[sentinel-prompt-injection] wrapUntrustedToolOutput() must never short-circuit on input.content.startsWith()/endsWith() because untrusted content can spoof wrapper prefix/suffix tags.",
+      );
+    }
+  }
 }
 const promptInjectionSharedPath = path.join(
   REPO_ROOT,
@@ -1368,6 +1414,70 @@ if (!existsSync(promptInjectionToolExecutionPath)) {
         `[sentinel-prompt-injection] packages/control-plane/src/chat/tool-execution.ts must wire ${call} for untrusted tool scanning, taint escalation, and security audit logging.`,
       );
     }
+  }
+  const guardUntrustedBody = extractMethodBody(
+    stripSourceComments(toolExecutionSource),
+    /\bprivate\s+guardUntrustedContent\s*\([^)]*\)\s*(?::\s*(?:\{[^}]*\}|[^{]+)\s*)?\{/,
+  );
+  if (
+    !guardUntrustedBody ||
+    !toolExecutionSource.includes("preScannedDetection") ||
+    !/this\.recordPromptInjection\s*\(\s*input\s*,\s*preScannedDetection\s*\)/.test(
+      guardUntrustedBody,
+    )
+  ) {
+    violations.push(
+      "[sentinel-prompt-injection] tool-execution.ts guardUntrustedContent() must accept preScannedDetection and record taint/audit via this.recordPromptInjection(input, preScannedDetection) for pre-fenced takeover sync payloads.",
+    );
+  }
+}
+const takeoverBrowserOpsPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/chat/takeover-browser-ops.ts",
+);
+if (!existsSync(takeoverBrowserOpsPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/chat/takeover-browser-ops.ts.",
+  );
+} else {
+  const takeoverOpsSource = stripSourceComments(
+    readFileSync(takeoverBrowserOpsPath, "utf8"),
+  );
+  const buildSyncBody = extractMethodBody(
+    takeoverOpsSource,
+    /export\s+function\s+buildTakeoverSyncPayload\s*\([^)]*\)\s*(?::[^{]+)?\{/,
+  );
+  if (
+    !buildSyncBody ||
+    !buildSyncBody.includes("detectPromptInjection(") ||
+    !buildSyncBody.includes("wrapUntrustedToolOutput(") ||
+    !buildSyncBody.includes("injectionDetection")
+  ) {
+    violations.push(
+      "[sentinel-prompt-injection] takeover-browser-ops.ts buildTakeoverSyncPayload() must scan with detectPromptInjection(), fence with wrapUntrustedToolOutput(), and return injectionDetection.",
+    );
+  }
+}
+const takeoverControllerPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/chat/takeover-controller.ts",
+);
+if (!existsSync(takeoverControllerPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/chat/takeover-controller.ts.",
+  );
+} else {
+  const takeoverControllerSource = stripSourceComments(
+    readFileSync(takeoverControllerPath, "utf8"),
+  );
+  if (
+    !/injectionDetection\s*:\s*sync\.injectionDetection\b/.test(
+      takeoverControllerSource,
+    )
+  ) {
+    violations.push(
+      "[sentinel-prompt-injection] takeover-controller.ts must forward injectionDetection: sync.injectionDetection into insertToolResultMessage() so takeover sync taint/audit runs once.",
+    );
   }
 }
 const orchestratorSourceForPi = readFileSync(
