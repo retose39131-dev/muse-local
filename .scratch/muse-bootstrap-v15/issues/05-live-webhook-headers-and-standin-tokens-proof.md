@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 39 Checks (Webhook Vault Header Preservation & Stand-in Token Lifecycle)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/create-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,7 +34,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes all **39/39** checks with `pageErrors === 0`, `consoleErrors === 0`, and 36 screenshots (`01`–`36`).
-- [ ] `[verify-webhook-headers]` and `[verify-standin-tokens]` pass in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs stay current-state accurate and pass `[docs-current-state]`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `pnpm build && pnpm run verify:muse` passes all **39/39** checks with `pageErrors === 0`, `consoleErrors === 0`, and 36 screenshots (`01`–`36`).
+- [x] `[verify-webhook-headers]` and `[verify-standin-tokens]` pass in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs stay current-state accurate and pass `[docs-current-state]`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T20:49:18.780Z] Integrated at d4ed8d4 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
