@@ -362,17 +362,17 @@
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-sentinel.ts": {
-      "maxLines": 502,
+      "maxLines": 227,
       "targetLines": 380,
       "ownerTicket": "14"
     },
     "packages/web/src/components/views/system-files-workspace.tsx": {
-      "maxLines": 447,
+      "maxLines": 246,
       "targetLines": 340,
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-mcp-connectors.ts": {
-      "maxLines": 444,
+      "maxLines": 270,
       "targetLines": 340,
       "ownerTicket": "14"
     },
