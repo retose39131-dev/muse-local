@@ -1,4 +1,3 @@
-import { and, desc, eq } from "drizzle-orm";
 import {
   formatSentinelReason,
   type ChatMessageDto,
@@ -7,33 +6,13 @@ import {
 } from "@muse/shared";
 import { ToolExecutionError, type AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
-import { messages, threads } from "../db/schema.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { AuditService } from "../sentinel/audit-service.js";
-import {
-  detectPromptInjection,
-  isUntrustedOutputTool,
-  wrapUntrustedToolOutput,
-  type PromptInjectionDetection,
-} from "../sentinel/prompt-injection.js";
-import {
-  classifyTaintSource,
-  type RunTaintService,
-} from "../sentinel/taint.js";
-import { serializePresentedOptions } from "./presentation.js";
-import {
-  clampStoredOutput,
-  serializeToolResult,
-  toolStepDetail,
-  type MessageRow,
-  type RunRow,
-  type RunStepRow,
-  type UpdateRunStepPatch,
-} from "./run-model.js";
-import type {
-  SubagentExecutionResult,
-  SubagentRuntime,
-} from "./subagent-executor.js";
+import { detectPromptInjection, isUntrustedOutputTool, wrapUntrustedToolOutput, type PromptInjectionDetection } from "../sentinel/prompt-injection.js";
+import { classifyTaintSource, type RunTaintService } from "../sentinel/taint.js";
+import { serializeToolResult, type MessageRow, type RunRow, type RunStepRow, type UpdateRunStepPatch } from "./run-model.js";
+import type { SubagentExecutionResult, SubagentRuntime } from "./subagent-executor.js";
+import { ToolMessageStore } from "./tool-message-store.js";
 
 export type ToolExecutionOutcome =
   | { ok: true; output: string; rawResult: unknown }
@@ -65,34 +44,32 @@ export interface ToolExecutionServiceOptions {
 }
 
 export class ToolExecutionService {
-  private readonly db: MuseDatabase;
   private readonly clock: () => Date;
   private readonly tools: AgentToolRegistry;
-  private readonly realtime: RealtimeHub;
   private readonly taint?: RunTaintService;
   private readonly audit?: AuditService;
   private readonly resolveProxyAuth?: ToolExecutionServiceOptions["resolveProxyAuth"];
-  private readonly getRunRow: (runId: string) => RunRow | undefined;
-  private readonly serializeMessage: (row: MessageRow) => ChatMessageDto;
   private readonly executeSubagentCallback: ToolExecutionServiceOptions["executeSubagent"];
-  private readonly updateRunStepCallback: ToolExecutionServiceOptions["updateRunStep"];
-  private readonly emitRunStep: (step: RunStepRow) => void;
-  private readonly emitRunUpdated: (runId: string) => void;
+  private readonly messages: ToolMessageStore;
 
   constructor(options: ToolExecutionServiceOptions) {
-    this.db = options.db;
     this.clock = options.clock;
     this.tools = options.tools;
-    this.realtime = options.realtime;
     this.taint = options.taint;
     this.audit = options.audit;
     this.resolveProxyAuth = options.resolveProxyAuth;
-    this.getRunRow = options.getRunRow;
-    this.serializeMessage = options.serializeMessage;
     this.executeSubagentCallback = options.executeSubagent;
-    this.updateRunStepCallback = options.updateRunStep;
-    this.emitRunStep = options.emitRunStep;
-    this.emitRunUpdated = options.emitRunUpdated;
+    this.messages = new ToolMessageStore({
+      db: options.db,
+      clock: options.clock,
+      realtime: options.realtime,
+      tools: options.tools,
+      getRunRow: options.getRunRow,
+      serializeMessage: options.serializeMessage,
+      updateRunStep: options.updateRunStep,
+      emitRunStep: options.emitRunStep,
+      emitRunUpdated: options.emitRunUpdated,
+    });
   }
 
   private nowMs(): number {
@@ -205,28 +182,14 @@ export class ToolExecutionService {
           },
           input.content,
         ).content;
-    const row = this.db
-      .insert(messages)
-      .values({
-        threadId: input.threadId,
-        role: "tool",
-        content: guardedContent,
-        status: "complete",
-        runId: input.runId,
-        toolCallId: input.toolCallId,
-        toolName: input.toolName,
-        toolCalls: null,
-        createdAt: input.now,
-        updatedAt: input.now,
-      })
-      .returning()
-      .get();
-    this.db
-      .update(threads)
-      .set({ updatedAt: input.now })
-      .where(eq(threads.id, input.threadId))
-      .run();
-    return row;
+    return this.messages.insertToolResultMessage({
+      threadId: input.threadId,
+      runId: input.runId,
+      toolCallId: input.toolCallId,
+      toolName: input.toolName,
+      content: guardedContent,
+      now: input.now,
+    });
   }
 
   recordToolResultMessage(input: {
@@ -238,94 +201,7 @@ export class ToolExecutionService {
     now: number;
     subagent?: SubagentRuntime;
   }): void {
-    if (input.subagent) {
-      input.subagent.messages.push({
-        role: "tool",
-        content: input.content,
-        toolCallId: input.toolCallId,
-        toolName: input.toolName,
-      });
-      return;
-    }
-    this.insertToolResultMessage({
-      threadId: input.threadId,
-      runId: input.runId,
-      toolCallId: input.toolCallId,
-      toolName: input.toolName,
-      content: input.content,
-      now: input.now,
-      skipInjectionScan: true,
-    });
-  }
-
-  private async persistPresentedOptions(input: {
-    runId: string;
-    threadId: string;
-    options: PresentedOptionDto[];
-  }): Promise<void> {
-    if (input.options.length === 0) return;
-    const now = this.nowMs();
-    let row = this.db
-      .select()
-      .from(messages)
-      .where(
-        and(eq(messages.runId, input.runId), eq(messages.role, "assistant")),
-      )
-      .orderBy(desc(messages.id))
-      .get();
-    const serialized = serializePresentedOptions(input.options);
-    if (!row) {
-      const run = this.getRunRow(input.runId);
-      row = this.db
-        .insert(messages)
-        .values({
-          threadId: input.threadId,
-          role: "assistant",
-          content: "",
-          status: "complete",
-          runId: input.runId,
-          toolCallId: null,
-          toolName: null,
-          toolCalls: null,
-          inputTokens: run?.inputTokens ?? 0,
-          outputTokens: run?.outputTokens ?? 0,
-          options: serialized,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-    } else {
-      const run = this.getRunRow(input.runId);
-      const patch: {
-        options: string;
-        updatedAt: number;
-        inputTokens?: number;
-        outputTokens?: number;
-      } = { options: serialized, updatedAt: now };
-      if (
-        row.inputTokens === 0 &&
-        row.outputTokens === 0 &&
-        run &&
-        (run.inputTokens > 0 || run.outputTokens > 0)
-      ) {
-        patch.inputTokens = run.inputTokens;
-        patch.outputTokens = run.outputTokens;
-      }
-      this.db
-        .update(messages)
-        .set(patch)
-        .where(eq(messages.id, row.id))
-        .run();
-      row =
-        this.db.select().from(messages).where(eq(messages.id, row.id)).get() ??
-        row;
-    }
-    this.realtime.broadcast({
-      type: "thread.message.updated",
-      threadId: input.threadId,
-      message: this.serializeMessage(row),
-    });
+    this.messages.recordToolResultMessage(input);
   }
 
   async executeSafely(input: {
@@ -356,10 +232,7 @@ export class ToolExecutionService {
         ...(input.subagent
           ? {}
           : {
-              runSubagent: async (spawnInput: {
-                task: string;
-                label?: string;
-              }) =>
+              runSubagent: async (spawnInput: { task: string; label?: string }) =>
                 this.executeSubagentCallback({
                   runId: input.runId,
                   threadId: input.threadId,
@@ -370,7 +243,7 @@ export class ToolExecutionService {
                     : {}),
                 }),
               presentOptions: async (options: PresentedOptionDto[]) =>
-                this.persistPresentedOptions({
+                this.messages.persistPresentedOptions({
                   runId: input.runId,
                   threadId: input.threadId,
                   options,
@@ -387,11 +260,7 @@ export class ToolExecutionService {
       }
       const serialized = serializeToolResult(result);
       const { content: output } = this.guardUntrustedContent(input, serialized);
-      return {
-        ok: true,
-        output,
-        rawResult: result,
-      };
+      return { ok: true, output, rawResult: result };
     } catch (error) {
       if (input.controller.signal.aborted) {
         return { ok: false, error: "Tool execution aborted", output: "" };
@@ -428,11 +297,7 @@ export class ToolExecutionService {
           };
         }
       }
-      return {
-        ok: false,
-        error: rawError,
-        output: rawOutput,
-      };
+      return { ok: false, error: rawError, output: rawOutput };
     }
   }
 
@@ -446,71 +311,6 @@ export class ToolExecutionService {
     outcome: ToolExecutionOutcome;
     subagent?: SubagentRuntime;
   }): { stopped: boolean } {
-    const { runId, threadId, toolCallId, toolName, params, outcome } = input;
-    const currentRun = this.getRunRow(runId);
-    const stoppedStatus =
-      currentRun?.status === "paused" || currentRun?.status === "cancelled"
-        ? currentRun.status
-        : null;
-    const storedOutput = clampStoredOutput(outcome.output);
-
-    if (stoppedStatus) {
-      const stoppedAt = this.nowMs();
-      const stopped = this.updateRunStepCallback(input.toolStep.id, {
-        status: stoppedStatus,
-        output: storedOutput,
-        completedAt: stoppedAt,
-      });
-      if (stopped) this.emitRunStep(stopped);
-      this.emitRunUpdated(runId);
-      return { stopped: true };
-    }
-
-    if (outcome.ok) {
-      this.recordToolResultMessage({
-        threadId,
-        runId,
-        toolCallId,
-        toolName,
-        content: outcome.output,
-        now: this.nowMs(),
-        ...(input.subagent ? { subagent: input.subagent } : {}),
-      });
-      const updated = this.updateRunStepCallback(input.toolStep.id, {
-        status: "completed",
-        detail: toolStepDetail(
-          toolName,
-          params,
-          this.tools.get(toolName),
-          outcome.rawResult,
-        ),
-        output: storedOutput,
-        error: null,
-        completedAt: this.nowMs(),
-      });
-      if (updated) this.emitRunStep(updated);
-      return { stopped: false };
-    }
-
-    const payload: Record<string, unknown> = { error: outcome.error };
-    if (outcome.output) payload.output = outcome.output;
-    this.recordToolResultMessage({
-      threadId,
-      runId,
-      toolCallId,
-      toolName,
-      content: JSON.stringify(payload),
-      now: this.nowMs(),
-      ...(input.subagent ? { subagent: input.subagent } : {}),
-    });
-    const updated = this.updateRunStepCallback(input.toolStep.id, {
-      status: "failed",
-      detail: toolStepDetail(toolName, params),
-      output: storedOutput,
-      error: outcome.error,
-      completedAt: this.nowMs(),
-    });
-    if (updated) this.emitRunStep(updated);
-    return { stopped: false };
+    return this.messages.finalizeOutcome(input);
   }
 }

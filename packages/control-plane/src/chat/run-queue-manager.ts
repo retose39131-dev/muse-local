@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
   isActiveRunStatus,
@@ -9,7 +8,7 @@ import {
   type SendMessageResponse,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { messages, runs, runSteering } from "../db/schema.js";
+import { runs, runSteering } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { NotificationService } from "../notifications/service.js";
@@ -20,6 +19,7 @@ import type { ActivitySummarizer } from "./activity-summarizer.js";
 import type { ApprovalCoordinator } from "./approval-coordinator.js";
 import type { AttachmentService } from "./attachment-service.js";
 import { deriveRunTitle } from "./presentation.js";
+import { createRunEnqueuer, type RunEnqueuer } from "./run-enqueue.js";
 import {
   resolveRunKind,
   type RunRow,
@@ -104,7 +104,7 @@ export class RunQueueManager {
   private readonly getActiveRunRow: (threadId: string) => RunRow | undefined;
   private readonly getRunDto: (runId: string) => RunDto;
   private readonly emitRunUpdated: (runId: string) => void;
-  private readonly scheduleRun: (runId: string) => void;
+  private readonly enqueuer: RunEnqueuer;
   private readonly activeControllers = new Map<string, AbortController>();
   private readonly runTerminalListeners: RunTerminalListener[] = [];
 
@@ -125,7 +125,16 @@ export class RunQueueManager {
     this.getActiveRunRow = options.getActiveRunRow;
     this.getRunDto = options.getRunDto;
     this.emitRunUpdated = options.emitRunUpdated;
-    this.scheduleRun = options.scheduleRun;
+    this.enqueuer = createRunEnqueuer({
+      db: options.db,
+      clock: options.clock,
+      realtime: options.realtime,
+      threadStore: options.threadStore,
+      attachments: options.attachments,
+      activitySummarizer: options.activitySummarizer,
+      getRunDto: options.getRunDto,
+      scheduleRun: options.scheduleRun,
+    });
   }
 
   private nowMs(): number {
@@ -246,129 +255,28 @@ export class RunQueueManager {
 
     const activeRun = this.getActiveRunRow(threadId);
     if (activeRun) {
-      const now = this.nowMs();
-      const inserted = this.db
-        .insert(messages)
-        .values({
-          threadId,
-          role: "owner",
-          content,
-          status: "complete",
-          runId: activeRun.id,
-          toolCallId: null,
-          toolName: null,
-          toolCalls: null,
-          replyToMessageId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-      if (linkIds.length > 0) {
-        this.attachments?.linkToMessage(linkIds, inserted.id);
-      }
-      this.db
-        .insert(runSteering)
-        .values({
-          runId: activeRun.id,
-          messageId: inserted.id,
-          content,
-          status: "pending",
-          createdAt: now,
-          consumedAt: null,
-        })
-        .run();
-      this.threadStore.broadcastThreadUpdated(threadId, now);
-      const message = this.threadStore.serializeMessage(
-        inserted,
-        this.attachments?.listForMessage(inserted.id) ?? [],
-      );
-      this.realtime.broadcast({
-        type: "thread.message.created",
+      const message = this.enqueuer.recordSteeringMessage({
         threadId,
-        runId: activeRun.id,
-        message,
+        content,
+        activeRunId: activeRun.id,
+        replyToMessageId,
+        attachmentIds: linkIds,
       });
-      return {
-        message,
-        run: this.getRunDto(activeRun.id),
-        steering: true,
-      };
+      return { message, run: this.getRunDto(activeRun.id), steering: true };
     }
 
     this.models.resolveRoute("reasoning");
-
-    const now = this.nowMs();
-    const runId = randomUUID();
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        replyToMessageId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    if (linkIds.length > 0) {
-      this.attachments?.linkToMessage(linkIds, inserted.id);
-    }
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId,
-        status: "queued",
-        title: deriveRunTitle(content),
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        runKind: "chat",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(threadId, now);
-
-    const message = this.threadStore.serializeMessage(
-      inserted,
-      this.attachments?.listForMessage(inserted.id) ?? [],
-    );
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
+    const { message, run } = this.enqueuer.enqueueRun({
       threadId,
-      runId,
-      message,
+      content,
+      title: deriveRunTitle(content),
+      runKind: "chat",
+      routineId: null,
+      replyToMessageId,
+      attachmentIds: linkIds,
+      includeAttachments: true,
+      provisionalSideTitle,
     });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId,
-      run,
-    });
-
-    if (provisionalSideTitle) {
-      this.activitySummarizer.scheduleSideTitleRefinement({
-        threadId,
-        content,
-        provisionalTitle: provisionalSideTitle,
-        runId,
-      });
-    }
-
-    this.scheduleRun(runId);
     return { message, run, steering: false };
   }
 
@@ -381,63 +289,16 @@ export class RunQueueManager {
     this.threadStore.ensureMainThread();
     this.threadStore.requireThreadRow(input.threadId);
     this.models.resolveRoute("reasoning");
-    const now = this.nowMs();
-    const runId = randomUUID();
     const content = `[Routine: ${input.routineName.trim()}]\n${input.instruction.trim()}`;
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId: input.threadId,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId: input.threadId,
-        status: "queued",
-        title: deriveRunTitle(input.routineName.trim() || input.instruction, {
-          preserveExact: true,
-        }),
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        routineId: input.routineId,
-        runKind: "routine",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(input.threadId, now);
-    const message = this.threadStore.serializeMessage(inserted);
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
+    const { run } = this.enqueuer.enqueueRun({
       threadId: input.threadId,
-      runId,
-      message,
+      content,
+      title: deriveRunTitle(input.routineName.trim() || input.instruction, {
+        preserveExact: true,
+      }),
+      runKind: "routine",
+      routineId: input.routineId,
     });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: input.threadId,
-      run,
-    });
-    this.scheduleRun(runId);
     return run;
   }
 
@@ -447,61 +308,14 @@ export class RunQueueManager {
   }): RunDto {
     this.threadStore.ensureMainThread();
     this.models.resolveRoute("reasoning");
-    const now = this.nowMs();
-    const runId = randomUUID();
     const content = `[Heartbeat]\n${input.instruction.trim()}\n\n${input.content.trim()}`;
-    const inserted = this.db
-      .insert(messages)
-      .values({
-        threadId: MAIN_THREAD_ID,
-        role: "owner",
-        content,
-        status: "complete",
-        runId,
-        toolCallId: null,
-        toolName: null,
-        toolCalls: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    this.db
-      .insert(runs)
-      .values({
-        id: runId,
-        threadId: MAIN_THREAD_ID,
-        status: "queued",
-        title: "Heartbeat",
-        activitySummary: null,
-        statusPhrase: "排队中…",
-        summary: null,
-        triggerMessageId: inserted.id,
-        routineId: null,
-        runKind: "heartbeat",
-        error: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        createdAt: now,
-        startedAt: null,
-        completedAt: null,
-      })
-      .run();
-    this.threadStore.broadcastThreadUpdated(MAIN_THREAD_ID, now);
-    const message = this.threadStore.serializeMessage(inserted);
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "thread.message.created",
+    const { run } = this.enqueuer.enqueueRun({
       threadId: MAIN_THREAD_ID,
-      runId,
-      message,
+      content,
+      title: "Heartbeat",
+      runKind: "heartbeat",
+      routineId: null,
     });
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: MAIN_THREAD_ID,
-      run,
-    });
-    this.scheduleRun(runId);
     return run;
   }
 

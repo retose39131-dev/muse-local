@@ -1,30 +1,19 @@
-import { randomBytes } from "node:crypto";
-import { and, eq, lte } from "drizzle-orm";
-import {
-  GOOGLE_WORKSPACE_CONNECTOR_ID,
-  type GoogleCredentialsRequest,
-} from "@muse/shared";
+import type { GoogleCredentialsRequest } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { connectorConnections, connectorOAuthStates } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { Vault } from "../vault/vault.js";
 import {
-  GOOGLE_WORKSPACE_SCOPES,
   GoogleApiError,
+  GOOGLE_WORKSPACE_SCOPES,
   type GoogleTokenResponse,
   type GoogleWorkspaceEndpoints,
 } from "./google-transport.js";
+import { GoogleOAuthStore, type ConnectionRow } from "./google-oauth-store.js";
 
-const PROVIDER = GOOGLE_WORKSPACE_CONNECTOR_ID;
-const VAULT_SCOPE = "connector_google";
-const SECRET_CLIENT_ID = "client_id";
-const SECRET_CLIENT_SECRET = "client_secret";
-const SECRET_REFRESH_TOKEN = "refresh_token";
-const SECRET_ACCESS_TOKEN = "access_token";
+export type { ConnectionRow } from "./google-oauth-store.js";
+
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_REFRESH_SKEW_MS = 60 * 1000;
-
-export type ConnectionRow = typeof connectorConnections.$inferSelect;
 
 export class ConnectorError extends Error {
   readonly code: string;
@@ -76,8 +65,7 @@ function errorMessage(error: unknown): string {
 }
 
 export class GoogleOAuthSession {
-  private readonly db: MuseDatabase;
-  private readonly vault: Vault;
+  private readonly store: GoogleOAuthStore;
   private readonly clock: () => Date;
   private readonly api: GoogleOAuthApi;
   private readonly endpoints: GoogleWorkspaceEndpoints;
@@ -85,8 +73,11 @@ export class GoogleOAuthSession {
   private refreshInFlight: Promise<string> | null = null;
 
   constructor(options: GoogleOAuthSessionOptions) {
-    this.db = options.db;
-    this.vault = options.vault;
+    this.store = new GoogleOAuthStore({
+      db: options.db,
+      vault: options.vault,
+      clock: options.clock,
+    });
     this.clock = options.clock;
     this.api = options.api;
     this.endpoints = options.endpoints;
@@ -98,105 +89,36 @@ export class GoogleOAuthSession {
   }
 
   getConnectionRow(): ConnectionRow | undefined {
-    return this.db
-      .select()
-      .from(connectorConnections)
-      .where(eq(connectorConnections.provider, PROVIDER))
-      .get();
+    return this.store.getConnectionRow();
   }
 
   getCredentials(): { clientId: string; clientSecret: string } | null {
-    const clientId = this.vault.getSecret(VAULT_SCOPE, SECRET_CLIENT_ID);
-    const clientSecret = this.vault.getSecret(VAULT_SCOPE, SECRET_CLIENT_SECRET);
-    if (!clientId || !clientSecret) return null;
-    return { clientId, clientSecret };
-  }
-
-  private upsertConnection(
-    values: Omit<ConnectionRow, "provider" | "createdAt" | "updatedAt"> & {
-      createdAt?: number;
-    },
-  ): void {
-    const existing = this.getConnectionRow();
-    const now = this.nowMs();
-    if (existing) {
-      this.db
-        .update(connectorConnections)
-        .set({ ...values, updatedAt: now })
-        .where(eq(connectorConnections.provider, PROVIDER))
-        .run();
-      return;
-    }
-    this.db
-      .insert(connectorConnections)
-      .values({
-        provider: PROVIDER,
-        ...values,
-        createdAt: values.createdAt ?? now,
-        updatedAt: now,
-      })
-      .run();
+    return this.store.getCredentials();
   }
 
   saveCredentials(input: GoogleCredentialsRequest): void {
     const trimmedId = input.clientId.trim();
     const trimmedSecret = input.clientSecret.trim();
     if (!trimmedId || !trimmedSecret) {
-      throw new AppError(
-        400,
-        "GOOGLE_CREDENTIALS_INVALID",
-        "Google OAuth Client ID and Client Secret are required",
-      );
+      throw new AppError(400, "GOOGLE_CREDENTIALS_INVALID", "Google OAuth Client ID and Client Secret are required");
     }
-    const existing = this.getConnectionRow();
+    const existing = this.store.getConnectionRow();
     const requestedRedirect =
       input.redirectUri === undefined
         ? existing?.redirectUri ?? null
         : input.redirectUri.trim()
           ? input.redirectUri.trim()
           : null;
-    this.vault.putSecret(VAULT_SCOPE, SECRET_CLIENT_ID, trimmedId);
-    this.vault.putSecret(VAULT_SCOPE, SECRET_CLIENT_SECRET, trimmedSecret);
-    this.upsertConnection({
-      status: existing?.status ?? "disconnected",
-      redirectUri: requestedRedirect,
-      clientIdLast4: trimmedId.slice(-4),
-      accountEmail: existing?.accountEmail ?? null,
-      scopes: existing?.scopes ?? null,
-      accessTokenExpiresAt: existing?.accessTokenExpiresAt ?? null,
-      connectedAt: existing?.connectedAt ?? null,
-      lastRefreshAt: existing?.lastRefreshAt ?? null,
-      lastError: existing?.lastError ?? null,
-    });
+    this.store.saveCredentials({ clientId: trimmedId, clientSecret: trimmedSecret, redirectUri: requestedRedirect });
   }
 
   beginAuthorization(defaultRedirectUri: string): string {
     const credentials = this.getCredentials();
     if (!credentials) {
-      throw new AppError(
-        400,
-        "GOOGLE_NOT_CONFIGURED",
-        "Save your Google OAuth Client ID and Client Secret before connecting",
-      );
+      throw new AppError(400, "GOOGLE_NOT_CONFIGURED", "Save your Google OAuth Client ID and Client Secret before connecting");
     }
-    const now = this.nowMs();
-    this.db
-      .delete(connectorOAuthStates)
-      .where(lte(connectorOAuthStates.expiresAt, now))
-      .run();
-    const row = this.getConnectionRow();
-    const redirectUri = row?.redirectUri ?? defaultRedirectUri;
-    const state = randomBytes(24).toString("hex");
-    this.db
-      .insert(connectorOAuthStates)
-      .values({
-        state,
-        provider: PROVIDER,
-        redirectUri,
-        createdAt: now,
-        expiresAt: now + OAUTH_STATE_TTL_MS,
-      })
-      .run();
+    const redirectUri = this.store.getConnectionRow()?.redirectUri ?? defaultRedirectUri;
+    const state = this.store.createOAuthState({ redirectUri, ttlMs: OAUTH_STATE_TTL_MS });
     const url = new URL(this.endpoints.authorizeUrl);
     url.searchParams.set("client_id", credentials.clientId);
     url.searchParams.set("redirect_uri", redirectUri);
@@ -216,63 +138,26 @@ export class GoogleOAuthSession {
   }): Promise<void> {
     const state = input.state?.trim();
     if (!state) {
-      throw new AppError(
-        400,
-        "OAUTH_STATE_INVALID",
-        "Missing OAuth state parameter",
-      );
+      throw new AppError(400, "OAUTH_STATE_INVALID", "Missing OAuth state parameter");
     }
-    const stateRow = this.db
-      .select()
-      .from(connectorOAuthStates)
-      .where(
-        and(
-          eq(connectorOAuthStates.state, state),
-          eq(connectorOAuthStates.provider, PROVIDER),
-        ),
-      )
-      .get();
+    const stateRow = this.store.consumeOAuthState(state);
     if (!stateRow) {
-      throw new AppError(
-        400,
-        "OAUTH_STATE_INVALID",
-        "OAuth state is invalid or has already been used",
-      );
+      throw new AppError(400, "OAUTH_STATE_INVALID", "OAuth state is invalid or has already been used");
     }
-    this.db
-      .delete(connectorOAuthStates)
-      .where(eq(connectorOAuthStates.state, state))
-      .run();
     const now = this.nowMs();
     if (stateRow.expiresAt <= now) {
-      throw new AppError(
-        400,
-        "OAUTH_STATE_EXPIRED",
-        "OAuth authorization request expired; start the connection again",
-      );
+      throw new AppError(400, "OAUTH_STATE_EXPIRED", "OAuth authorization request expired; start the connection again");
     }
     if (input.error) {
-      throw new AppError(
-        400,
-        "GOOGLE_OAUTH_DENIED",
-        `Google authorization was denied: ${input.error}`,
-      );
+      throw new AppError(400, "GOOGLE_OAUTH_DENIED", `Google authorization was denied: ${input.error}`);
     }
     const code = input.code?.trim();
     if (!code) {
-      throw new AppError(
-        400,
-        "GOOGLE_OAUTH_CODE_MISSING",
-        "Google authorization callback did not include a code",
-      );
+      throw new AppError(400, "GOOGLE_OAUTH_CODE_MISSING", "Google authorization callback did not include a code");
     }
     const credentials = this.getCredentials();
     if (!credentials) {
-      throw new AppError(
-        400,
-        "GOOGLE_NOT_CONFIGURED",
-        "Google OAuth credentials are missing from the Vault",
-      );
+      throw new AppError(400, "GOOGLE_NOT_CONFIGURED", "Google OAuth credentials are missing from the Vault");
     }
 
     let token;
@@ -284,64 +169,33 @@ export class GoogleOAuthSession {
         redirectUri: stateRow.redirectUri,
       });
     } catch (error) {
-      throw new AppError(
-        400,
-        "GOOGLE_TOKEN_EXCHANGE_FAILED",
-        `Google OAuth token exchange failed: ${errorMessage(error)}`,
-      );
+      throw new AppError(400, "GOOGLE_TOKEN_EXCHANGE_FAILED", `Google OAuth token exchange failed: ${errorMessage(error)}`);
     }
     if (!token.access_token) {
-      throw new AppError(
-        400,
-        "GOOGLE_TOKEN_EXCHANGE_FAILED",
-        "Google OAuth token response did not include an access token",
-      );
-    }
-    const existingRefresh = this.vault.getSecret(
-      VAULT_SCOPE,
-      SECRET_REFRESH_TOKEN,
-    );
-    const refreshToken = token.refresh_token?.trim()
-      ? token.refresh_token
-      : existingRefresh;
-    this.vault.putSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN, token.access_token);
-    if (refreshToken) {
-      this.vault.putSecret(VAULT_SCOPE, SECRET_REFRESH_TOKEN, refreshToken);
+      throw new AppError(400, "GOOGLE_TOKEN_EXCHANGE_FAILED", "Google OAuth token response did not include an access token");
     }
     let accountEmail: string | null = null;
     try {
-      const userInfo = await this.api.fetchUserInfo(token.access_token);
-      accountEmail = userInfo.email;
+      accountEmail = (await this.api.fetchUserInfo(token.access_token)).email;
     } catch {
       accountEmail = null;
     }
-    const expiresInSeconds =
-      typeof token.expires_in === "number" &&
-      Number.isFinite(token.expires_in) &&
-      token.expires_in > 0
-        ? token.expires_in
-        : 3_600;
-    const scopes = token.scope?.trim()
-      ? token.scope.split(/\s+/).filter(Boolean)
-      : [...GOOGLE_WORKSPACE_SCOPES];
-    this.upsertConnection({
-      status: "connected",
+    const scopes = token.scope?.trim() ? token.scope.split(/\s+/).filter(Boolean) : [...GOOGLE_WORKSPACE_SCOPES];
+    this.store.persistConnectedSession({
       redirectUri: stateRow.redirectUri,
-      clientIdLast4: credentials.clientId.slice(-4),
+      clientId: credentials.clientId,
+      accessToken: token.access_token,
+      refreshToken: token.refresh_token,
       accountEmail,
-      scopes: JSON.stringify(scopes),
-      accessTokenExpiresAt: now + expiresInSeconds * 1_000,
+      scopes,
+      expiresInSeconds: token.expires_in,
       connectedAt: now,
-      lastRefreshAt: null,
-      lastError: null,
     });
   }
 
   async disconnect(signal?: AbortSignal): Promise<void> {
     this.refreshInFlight = null;
-    const token =
-      this.vault.getSecret(VAULT_SCOPE, SECRET_REFRESH_TOKEN) ??
-      this.vault.getSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN);
+    const token = this.store.getRefreshToken() ?? this.store.getAccessToken();
     if (token) {
       try {
         await this.api.revokeToken(token, signal);
@@ -349,55 +203,12 @@ export class GoogleOAuthSession {
         // Revocation is best-effort; local disconnect must still complete.
       }
     }
-    this.vault.deleteSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN);
-    this.vault.deleteSecret(VAULT_SCOPE, SECRET_REFRESH_TOKEN);
-    const row = this.getConnectionRow();
-    if (row) {
-      this.db
-        .update(connectorConnections)
-        .set({
-          status: "disconnected",
-          accountEmail: null,
-          scopes: null,
-          accessTokenExpiresAt: null,
-          connectedAt: null,
-          lastRefreshAt: null,
-          lastError: null,
-          updatedAt: this.nowMs(),
-        })
-        .where(eq(connectorConnections.provider, PROVIDER))
-        .run();
-    }
+    this.store.clearTokens();
+    this.store.markDisconnected();
   }
 
   private markNeedsReauth(message: string): void {
-    const row = this.getConnectionRow();
-    const now = this.nowMs();
-    if (row) {
-      this.db
-        .update(connectorConnections)
-        .set({ status: "needs_reauth", lastError: message, updatedAt: now })
-        .where(eq(connectorConnections.provider, PROVIDER))
-        .run();
-    } else {
-      this.db
-        .insert(connectorConnections)
-        .values({
-          provider: PROVIDER,
-          status: "needs_reauth",
-          redirectUri: null,
-          clientIdLast4: null,
-          accountEmail: null,
-          scopes: null,
-          accessTokenExpiresAt: null,
-          connectedAt: null,
-          lastRefreshAt: null,
-          lastError: message,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-    }
+    this.store.markNeedsReauth(message);
     try {
       this.onNeedsReauth?.(message);
     } catch {
@@ -425,7 +236,7 @@ export class GoogleOAuthSession {
       );
     }
     const now = this.nowMs();
-    const existingAccess = this.vault.getSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN);
+    const existingAccess = this.store.getAccessToken();
     if (
       !forceRefresh &&
       existingAccess &&
@@ -446,7 +257,7 @@ export class GoogleOAuthSession {
       this.markNeedsReauth(message);
       throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
     }
-    const refreshToken = this.vault.getSecret(VAULT_SCOPE, SECRET_REFRESH_TOKEN);
+    const refreshToken = this.store.getRefreshToken();
     if (!refreshToken) {
       const message =
         "No Google refresh token is stored; reconnect Google Workspace";
@@ -476,31 +287,12 @@ export class GoogleOAuthSession {
         throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
       }
       const refreshedAt = this.nowMs();
-      const expiresInSeconds =
-        typeof token.expires_in === "number" &&
-        Number.isFinite(token.expires_in) &&
-        token.expires_in > 0
-          ? token.expires_in
-          : 3_600;
-      this.vault.putSecret(VAULT_SCOPE, SECRET_ACCESS_TOKEN, token.access_token);
-      if (token.refresh_token?.trim()) {
-        this.vault.putSecret(
-          VAULT_SCOPE,
-          SECRET_REFRESH_TOKEN,
-          token.refresh_token,
-        );
-      }
-      this.db
-        .update(connectorConnections)
-        .set({
-          status: "connected",
-          accessTokenExpiresAt: refreshedAt + expiresInSeconds * 1_000,
-          lastRefreshAt: refreshedAt,
-          lastError: null,
-          updatedAt: refreshedAt,
-        })
-        .where(eq(connectorConnections.provider, PROVIDER))
-        .run();
+      this.store.persistRefreshedToken({
+        accessToken: token.access_token,
+        refreshToken: token.refresh_token,
+        expiresInSeconds: token.expires_in,
+        refreshedAt,
+      });
       return token.access_token;
     })();
     this.refreshInFlight = runRefresh;
