@@ -227,7 +227,9 @@ describe("Ticket 04 v12 decomposed PermissionsDetailView", () => {
     );
     const directPanel = screen.getByTestId("permissions-detail-direct-network");
     expect(directPanel.textContent).toContain("direct.example.com");
-    expect(directPanel.className).toContain("rounded-2xl");
+    expect(
+      screen.getByTestId("permissions-detail-direct-network-controls"),
+    ).toBeTruthy();
     const input = screen.getByTestId(
       "passthrough-domain-input",
     ) as HTMLInputElement;

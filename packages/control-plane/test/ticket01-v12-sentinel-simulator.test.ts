@@ -308,4 +308,61 @@ describe("Ticket 01 v12 Sentinel policy dry-run simulator", () => {
     expect(audit.total).toBe(0);
     expect(harness.cp.sentinel.listApprovals({ status: "all" })).toEqual([]);
   });
+
+  it("normalizes full HTTP URL targets to host/path so Deny rules match just like live SentinelProxy", async () => {
+    harness = await createHarness(temp);
+    const deny = await createPolicy(harness, {
+      name: "Deny example host",
+      effect: "deny",
+      host: "example.com",
+    });
+
+    const urlResult = await simulateViaHttp(harness, {
+      actionKind: "http",
+      target: "https://example.com:8443/admin",
+      method: "GET",
+      path: "/",
+    });
+
+    expect(urlResult.normalizedAction).toEqual({
+      kind: "http",
+      target: "example.com",
+      method: "GET",
+      path: "/admin",
+      host: "example.com",
+    });
+    expect(urlResult.decision).toMatchObject({
+      effect: "deny",
+      source: "rule",
+      policyId: deny.policy.id,
+      reasonCode: "rule_deny_matched",
+    });
+  });
+
+  it("coerces whitespace-only path to null so tool path falls back to params.path", async () => {
+    harness = await createHarness(temp);
+    const deny = await createPolicy(harness, {
+      name: "Deny SOUL write",
+      effect: "deny",
+      target: "system_file",
+      action: "write",
+      path: "SOUL.md",
+    });
+
+    const result = await simulateViaHttp(harness, {
+      actionKind: "tool",
+      target: "system_file",
+      method: "write",
+      path: "   ",
+      params: { path: "SOUL.md" },
+    });
+
+    expect(result.normalizedAction.path).toBe("SOUL.md");
+    expect(result.decision).toMatchObject({
+      effect: "deny",
+      source: "rule",
+      policyId: deny.policy.id,
+      reasonCode: "rule_deny_matched",
+    });
+  });
 });

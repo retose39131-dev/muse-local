@@ -1,7 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useI18n } from "../../../lib/i18n";
 import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
 import { EmptyState } from "../../ui/empty-state";
 import { Input } from "../../ui/input";
 import { Spinner } from "../../ui/spinner";
@@ -29,10 +28,9 @@ export function DirectNetworkDetail({
       notice={data.notice}
       onBack={callbacks.onBack}
     >
-      <Card
-        variant="glass"
+      <div
         data-testid="permissions-detail-direct-network"
-        className="flex flex-col gap-2 p-2"
+        className="flex flex-col gap-2"
       >
         <PermissionDetailSection
           label={t("Passthrough exceptions")}
@@ -63,7 +61,8 @@ export function DirectNetworkDetail({
               data-testid="passthrough-domain-add"
               disabled={data.busy || !data.domainDraft.trim()}
             >
-              {data.busy ? <Spinner size="sm" /> : t("Add")}
+              {data.busy ? <Spinner data-icon="inline-start" /> : null}
+              {t("Add")}
             </Button>
           </form>
           {data.domains.length === 0 ? (
@@ -115,7 +114,7 @@ export function DirectNetworkDetail({
             </DetailRows>
           )}
         </PermissionDetailSection>
-      </Card>
+      </div>
     </PermissionDetailPage>
   );
 }

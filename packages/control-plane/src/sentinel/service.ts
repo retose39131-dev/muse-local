@@ -65,6 +65,33 @@ const SIMULATED_TAINT_SOURCES: Record<
   prompt_injection: ["prompt_injection_detected"],
 };
 
+function normalizeSimulatedHttpAction(
+  rawTarget: string,
+  rawPath: string | null,
+): { target: string; path: string | null } {
+  const trimmed = rawTarget.trim();
+  const explicitPath = rawPath?.trim() || null;
+  if (!trimmed.includes("://") && !trimmed.includes("/") && !trimmed.includes(":")) {
+    return { target: trimmed, path: explicitPath };
+  }
+  const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (!host) return { target: trimmed, path: explicitPath };
+    const urlPath = parsed.pathname || "/";
+    const derivedPath =
+      explicitPath && explicitPath !== "/"
+        ? explicitPath
+        : urlPath !== "/"
+          ? urlPath
+          : (explicitPath ?? "/");
+    return { target: host, path: derivedPath };
+  } catch {
+    return { target: trimmed, path: explicitPath };
+  }
+}
+
 export interface EvaluateAndAuditContext extends AuditContext {
   approvalId?: string | null;
 }
@@ -152,29 +179,15 @@ export class SentinelService {
     return this.clock().getTime();
   }
 
-  evaluate(
+  private evaluateWithResolvedTaint(
     action: SentinelAction,
     options: {
       runId?: string | null;
-      runTainted?: boolean;
-      runTaintSources?: readonly RunTaintSource[];
-    } = {},
+      runTainted: boolean;
+      runTaintSources: readonly RunTaintSource[];
+    },
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
-    const taintRecord = options.runId
-      ? this.taint.record(options.runId)
-      : null;
-    const runTaintSources = [
-      ...new Set<RunTaintSource>([
-        ...(taintRecord?.sources ?? []),
-        ...(options.runTaintSources ?? []),
-      ]),
-    ];
-    const runTainted = Boolean(
-      options.runTainted ||
-        taintRecord !== null ||
-        runTaintSources.length > 0,
-    );
     const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect
         ? { connectorDefaultEffect: this.connectorDefaultEffect }
@@ -182,8 +195,8 @@ export class SentinelService {
       connectorPreset: presets.connectorDefault,
       networkPreset: presets.networkDefault,
       browserPermission: (key) => this.securitySettings.browserPermissionFor(key),
-      runTainted,
-      runTaintSources,
+      runTainted: options.runTainted,
+      runTaintSources: options.runTaintSources,
     });
     if (decision.effect === "deny") return decision;
     if (options.runId && this.hasTaskGrant(options.runId, action)) {
@@ -202,10 +215,40 @@ export class SentinelService {
     return decision;
   }
 
+  evaluate(
+    action: SentinelAction,
+    options: {
+      runId?: string | null;
+      runTainted?: boolean;
+      runTaintSources?: readonly RunTaintSource[];
+    } = {},
+  ): PolicyDecision {
+    const taintRecord = options.runId
+      ? this.taint.record(options.runId)
+      : null;
+    const runTaintSources = [
+      ...new Set<RunTaintSource>([
+        ...(taintRecord?.sources ?? []),
+        ...(options.runTaintSources ?? []),
+      ]),
+    ];
+    const runTainted = Boolean(
+      options.runTainted ||
+        taintRecord !== null ||
+        runTaintSources.length > 0,
+    );
+    return this.evaluateWithResolvedTaint(action, {
+      runId: options.runId,
+      runTainted,
+      runTaintSources,
+    });
+  }
+
   simulate(request: SentinelSimulateRequest): SentinelSimulateResponse {
     const taintMode = request.taintMode ?? "none";
     const simulatedSources = SIMULATED_TAINT_SOURCES[taintMode];
-    const persisted = request.runId ? this.taint.record(request.runId) : null;
+    const runId = request.runId?.trim() || null;
+    const persisted = runId ? this.taint.record(runId) : null;
     const runTaintSources = [
       ...new Set<RunTaintSource>([
         ...(persisted?.sources ?? []),
@@ -213,16 +256,21 @@ export class SentinelService {
       ]),
     ];
     const runTainted = Boolean(persisted !== null || runTaintSources.length > 0);
+    const cleanedPath = request.path?.trim() || null;
+    const httpResolved =
+      request.actionKind === "http"
+        ? normalizeSimulatedHttpAction(request.target, cleanedPath)
+        : { target: request.target.trim(), path: cleanedPath };
     const action: SentinelAction = {
       kind: request.actionKind,
-      target: request.target,
-      method: request.method,
-      path: request.path ?? null,
+      target: httpResolved.target,
+      method: request.method.trim(),
+      path: httpResolved.path,
       params: request.params ?? {},
     };
     const normalized = normalizeAction(action);
-    const decision = this.evaluate(action, {
-      runId: request.runId ?? undefined,
+    const decision = this.evaluateWithResolvedTaint(action, {
+      runId,
       runTainted,
       runTaintSources,
     });

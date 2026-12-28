@@ -131,8 +131,9 @@ describe("Ticket 02 v12 bilingual Sentinel audit and approval timestamps", () =>
 
     const entry = screen.getByTestId("audit-entry");
     expect(entry.textContent ?? "").toContain(
-      "instruction_override, data_exfiltration",
+      "instruction override, data exfiltration",
     );
+    expect(entry.textContent ?? "").not.toContain("instruction_override");
     expect(entry.textContent ?? "").not.toContain("、");
     expect(entry.textContent ?? "").not.toMatch(CJK_RE);
     expect(

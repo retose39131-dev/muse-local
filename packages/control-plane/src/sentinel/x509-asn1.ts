@@ -148,17 +148,30 @@ export function parseIpv6Bytes(address: string): Buffer | null {
   if (!withoutZone.includes(":")) return null;
   const halves = withoutZone.split("::");
   if (halves.length > 2) return null;
-  const parseGroups = (part: string): number[] | null => {
+  const parseGroups = (part: string, allowTrailingIpv4: boolean): number[] | null => {
     if (!part) return [];
+    const pieces = part.split(":");
     const groups: number[] = [];
-    for (const piece of part.split(":")) {
+    for (let index = 0; index < pieces.length; index += 1) {
+      const piece = pieces[index]!;
+      const isLast = index === pieces.length - 1;
+      if (allowTrailingIpv4 && isLast && piece.includes(".")) {
+        if (!net.isIPv4(piece)) return null;
+        const octets = piece.split(".").map((octet) => Number(octet));
+        if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) {
+          return null;
+        }
+        groups.push((octets[0]! << 8) | octets[1]!);
+        groups.push((octets[2]! << 8) | octets[3]!);
+        continue;
+      }
       if (!/^[0-9a-fA-F]{1,4}$/.test(piece)) return null;
       groups.push(Number.parseInt(piece, 16));
     }
     return groups;
   };
-  const head = parseGroups(halves[0] ?? "");
-  const tail = halves.length === 2 ? parseGroups(halves[1] ?? "") : [];
+  const head = parseGroups(halves[0] ?? "", halves.length === 1);
+  const tail = halves.length === 2 ? parseGroups(halves[1] ?? "", true) : [];
   if (!head || !tail) return null;
   const missing = 8 - (head.length + tail.length);
   if (halves.length === 1 && missing !== 0) return null;
@@ -171,7 +184,7 @@ export function parseIpv6Bytes(address: string): Buffer | null {
   return bytes;
 }
 
-export function subjectAltName(host: string): Buffer | null {
+export function subjectAltName(host: string): Buffer {
   const normalized = host.trim().toLowerCase();
   const ipVersion = net.isIP(normalized);
   if (ipVersion === 4) {
@@ -180,7 +193,10 @@ export function subjectAltName(host: string): Buffer | null {
   }
   if (ipVersion === 6) {
     const bytes = parseIpv6Bytes(normalized);
-    if (bytes) return sequence(tlv(0x87, bytes));
+    if (!bytes) {
+      throw new Error(`Invalid IPv6 SubjectAltName literal: ${normalized}`);
+    }
+    return sequence(tlv(0x87, bytes));
   }
   return sequence(tlv(0x82, Buffer.from(normalized, "ascii")));
 }

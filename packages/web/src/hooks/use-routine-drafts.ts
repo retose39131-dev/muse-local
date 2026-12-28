@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type {
   RoutineDto,
   RoutineScheduleType,
@@ -50,48 +50,60 @@ export function useRoutineDrafts() {
   );
   const cancelEdit = useCallback(() => setEdit(initialEditState()), []);
 
+  const createSetters = useMemo(
+    () => ({
+      setName: (value: string) => updateCreate("name", value),
+      setScheduleType: (value: RoutineScheduleType) =>
+        updateCreate("scheduleType", value),
+      setCronExpression: (value: string) => updateCreate("cronExpression", value),
+      setRunAt: (value: string) => updateCreate("runAt", value),
+      setTimezone: (value: string) => updateCreate("timezone", value),
+      setInstruction: (value: string) => updateCreate("instruction", value),
+      setThreadId: (value: string) => updateCreate("threadId", value),
+      setFailureThreshold: (value: string) =>
+        updateCreate("failureThreshold", value),
+    }),
+    [updateCreate],
+  );
+
+  const editSetters = useMemo(
+    () => ({
+      setEditName: (value: string) => updateEdit("name", value),
+      setEditScheduleType: (value: RoutineScheduleType) =>
+        updateEdit("scheduleType", value),
+      setEditCron: (value: string) => updateEdit("cronExpression", value),
+      setEditRunAt: (value: string) => updateEdit("runAt", value),
+      setEditTimezone: (value: string) => updateEdit("timezone", value),
+      setEditInstruction: (value: string) => updateEdit("instruction", value),
+      setEditThreadId: (value: string) => updateEdit("threadId", value),
+      setEditThreshold: (value: string) => updateEdit("failureThreshold", value),
+    }),
+    [updateEdit],
+  );
+
   const createBindings = {
     name: create.name,
-    setName: (value: string) => updateCreate("name", value),
     scheduleType: create.scheduleType,
-    setScheduleType: (value: RoutineScheduleType) =>
-      updateCreate("scheduleType", value),
     cronExpression: create.cronExpression,
-    setCronExpression: (value: string) =>
-      updateCreate("cronExpression", value),
     runAt: create.runAt,
-    setRunAt: (value: string) => updateCreate("runAt", value),
     timezone: create.timezone,
-    setTimezone: (value: string) => updateCreate("timezone", value),
     instruction: create.instruction,
-    setInstruction: (value: string) => updateCreate("instruction", value),
     threadId: create.threadId,
-    setThreadId: (value: string) => updateCreate("threadId", value),
     failureThreshold: create.failureThreshold,
-    setFailureThreshold: (value: string) =>
-      updateCreate("failureThreshold", value),
+    ...createSetters,
   };
 
   const editBindings = {
     editingId: edit.editingId,
     editName: edit.name,
-    setEditName: (value: string) => updateEdit("name", value),
     editScheduleType: edit.scheduleType,
-    setEditScheduleType: (value: RoutineScheduleType) =>
-      updateEdit("scheduleType", value),
     editCron: edit.cronExpression,
-    setEditCron: (value: string) => updateEdit("cronExpression", value),
     editRunAt: edit.runAt,
-    setEditRunAt: (value: string) => updateEdit("runAt", value),
     editTimezone: edit.timezone,
-    setEditTimezone: (value: string) => updateEdit("timezone", value),
     editInstruction: edit.instruction,
-    setEditInstruction: (value: string) => updateEdit("instruction", value),
     editThreadId: edit.threadId,
-    setEditThreadId: (value: string) => updateEdit("threadId", value),
     editThreshold: edit.failureThreshold,
-    setEditThreshold: (value: string) =>
-      updateEdit("failureThreshold", value),
+    ...editSetters,
   };
 
   return {

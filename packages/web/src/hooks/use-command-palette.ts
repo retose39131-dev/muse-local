@@ -59,8 +59,6 @@ export function useCommandPalette({
 }: CommandPaletteOptions) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
-  const relativeTime = (iso: string) =>
-    formatRelativeTime(iso, new Date(), locale);
   const [artifacts, setArtifacts] = useState<ArtifactDto[]>([]);
   const [goals, setGoals] = useState<GoalDto[]>([]);
   const [systemFiles, setSystemFiles] = useState<SystemFileEntryDto[]>([]);
@@ -72,6 +70,7 @@ export function useCommandPalette({
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setQuery("");
     setError(null);
     setActiveIndex(0);
@@ -83,6 +82,7 @@ export function useCommandPalette({
       api.memories(),
       api.routines(),
     ]).then((outcomes) => {
+      if (cancelled) return;
       const [artifactOutcome, goalOutcome, filesOutcome, memoryOutcome, routineOutcome] = outcomes;
       if (artifactOutcome?.status === "fulfilled") {
         setArtifacts(artifactOutcome.value.artifacts);
@@ -102,11 +102,16 @@ export function useCommandPalette({
         setRoutines(routineOutcome.value.routines);
       }
     });
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [open]);
 
   const results = useMemo<PaletteResult[]>(() => {
     if (!open) return [];
+    const now = new Date();
+    const relativeTime = (iso: string) => formatRelativeTime(iso, now, locale);
     const needle = query.trim().toLowerCase();
     const items: PaletteResult[] = [];
     const matches = (text: string | null | undefined) =>

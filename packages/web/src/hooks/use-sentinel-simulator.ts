@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   SentinelActionKind,
   SentinelSimulateResponse,
@@ -31,6 +31,13 @@ export function useSentinelSimulator() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SentinelSimulateResponse | null>(null);
   const requestSeqRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      requestSeqRef.current += 1;
+    },
+    [],
+  );
 
   const patchDraft = useCallback((patch: Partial<SentinelSimulatorDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));

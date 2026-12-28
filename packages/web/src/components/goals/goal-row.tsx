@@ -46,12 +46,12 @@ export function GoalRow({
       meta={
         <>
           <span className="inline-flex items-center gap-1">
-            <Icon className="size-3" />
+            <Icon aria-hidden="true" className="size-3" />
             {t(meta.label)}
           </span>
           {linkedRoutine ? (
             <span className="inline-flex items-center gap-1 text-text-success">
-              <span className="size-1.5 rounded-full bg-text-success" />
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-text-success" />
               {linkedRoutine.name}
             </span>
           ) : null}

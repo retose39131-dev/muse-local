@@ -52,7 +52,10 @@ export function GoalSections({
         data-testid="goals-tracking-section"
       >
         <div className="mb-2 flex items-center gap-2 px-2">
-          <span className="inline-flex size-6 items-center justify-center rounded-full bg-status-success-tint">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-6 items-center justify-center rounded-full bg-status-success-tint"
+          >
             <span className="size-2 rounded-full bg-text-success" />
           </span>
           <h2 className="text-title-3-emphasized text-text-success">
@@ -70,7 +73,10 @@ export function GoalSections({
 
       <section aria-label={t("Goals")} data-testid="goals-long-section">
         <div className="mb-2 flex items-center gap-2 px-2">
-          <span className="inline-flex size-6 items-center justify-center rounded-full bg-accent-soft">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-6 items-center justify-center rounded-full bg-accent-soft"
+          >
             <span className="size-2 rounded-full bg-accent" />
           </span>
           <h2 className="text-title-3-emphasized text-text-primary">

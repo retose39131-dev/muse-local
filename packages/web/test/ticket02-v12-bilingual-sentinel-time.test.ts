@@ -26,22 +26,53 @@ const INJECTION_ENTRY = {
 };
 
 describe("Ticket 02 v12 bilingual Sentinel reasons", () => {
-  it("joins multi-category parameters with Chinese or English delimiters", () => {
+  it("joins multi-category parameters with human-readable labels and locale delimiters", () => {
     expect(sentinelReasonText(INJECTION_ENTRY, zh, "zh-CN")).toContain(
       "指令覆盖、数据外泄",
     );
     expect(sentinelReasonText(INJECTION_ENTRY, en, "en")).toContain(
-      "instruction_override, data_exfiltration",
+      "instruction override, data exfiltration",
     );
     expect(sentinelReasonText(INJECTION_ENTRY, en, "en")).not.toContain("、");
+    expect(sentinelReasonText(INJECTION_ENTRY, en, "en")).not.toContain(
+      "instruction_override",
+    );
 
     expect(sentinelReasonText(INJECTION_ENTRY, zh)).toContain(
       "指令覆盖、数据外泄",
     );
     expect(sentinelReasonText(INJECTION_ENTRY, en)).toContain(
-      "instruction_override, data_exfiltration",
+      "instruction override, data exfiltration",
     );
     expect(sentinelReasonText(INJECTION_ENTRY, en)).not.toContain("、");
+
+    // Legacy spaced CSV and ideographic comma delimiters still normalize cleanly
+    const spacedLegacy = {
+      ...INJECTION_ENTRY,
+      reasonParams: {
+        source: "browser_read",
+        categories: "instruction_override, data_exfiltration",
+      },
+    };
+    expect(sentinelReasonText(spacedLegacy, zh, "zh-CN")).toContain(
+      "指令覆盖、数据外泄",
+    );
+    expect(sentinelReasonText(spacedLegacy, en, "en")).toContain(
+      "instruction override, data exfiltration",
+    );
+
+    const sensitiveWrite = {
+      reason:
+        "Sensitive Write ({category}) always requires Owner approval and cannot use Always allow",
+      reasonCode: "sensitive_write_always_requires_approval" as const,
+      reasonParams: { category: "credential_fill" },
+    };
+    expect(sentinelReasonText(sensitiveWrite, en, "en")).toContain(
+      "Sensitive Write (credential fill)",
+    );
+    expect(sentinelReasonText(sensitiveWrite, zh, "zh-CN")).toContain(
+      "敏感写入（凭据填充）",
+    );
   });
 
   it("renders readable non-snake-case labels for every curated audit filter reason", () => {

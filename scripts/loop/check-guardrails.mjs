@@ -241,17 +241,21 @@ if (!existsSync(loopScriptPath)) {
   // Escalation commits must run from the integration repo root, and merge
   // trailers must deduplicate Skills entries (Ticket 02 /
   // principle-encode-lessons-in-structure).
-  const escalationBlock = loopScript.match(
+  const loopScriptNoComments = loopScript
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  const escalationBlock = loopScriptNoComments.match(
     /if \[ "\$SUCCESS" -ne 1 \]; then([\s\S]*?)git commit/,
   );
-  if (!escalationBlock || !/cd "\$REPO_ROOT"/.test(escalationBlock[1])) {
+  if (!escalationBlock || !/^\s*cd "\$REPO_ROOT"\s*$/m.test(escalationBlock[1])) {
     violations.push(
       '[loop-hygiene] scripts/loop/bootstrap-loop.sh must cd "$REPO_ROOT" before committing ready-for-human escalations so the commit lands on the integration branch rather than inside the ticket worktree or caller cwd.',
     );
   }
   if (
-    !/MERGE_SKILLS="\$\(dedupe_skills_csv "\$PICKED_SKILLS"/.test(loopScript) ||
-    !/Skills:\s*\$\{MERGE_SKILLS\}/.test(loopScript)
+    !/MERGE_SKILLS="\$\(dedupe_skills_csv "\$PICKED_SKILLS"/.test(loopScriptNoComments) ||
+    !/Skills:\s*\$\{MERGE_SKILLS\}/.test(loopScriptNoComments)
   ) {
     violations.push(
       "[loop-hygiene] scripts/loop/bootstrap-loop.sh must dedupe merge commit Skills: trailers through dedupe_skills_csv so implement-spec/code-review paths are never listed twice.",
@@ -1159,15 +1163,28 @@ if (!existsSync(sentinelRoutesPath)) {
 
 // 4d-sexies. Sentinel policy dry-run simulation stays validated at the HTTP seam
 // and strictly zero-side-effect in the service (Ticket 01 / principle-encode-lessons-in-structure).
-function extractBraceBody(source, marker) {
-  const start = source.indexOf(marker);
-  if (start === -1) return "";
-  const open = source.indexOf("{", start);
-  if (open === -1) return "";
+function extractMethodBody(source, signatureRe) {
+  const match = signatureRe.exec(source);
+  if (!match) return "";
+  const open = match.index + match[0].length - 1;
   let depth = 0;
+  let quote = null;
   for (let i = open; i < source.length; i += 1) {
-    if (source[i] === "{") depth += 1;
-    else if (source[i] === "}") {
+    const ch = source[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
       depth -= 1;
       if (depth === 0) return source.slice(open, i + 1);
     }
@@ -1203,15 +1220,21 @@ if (!existsSync(sentinelSimulateServicePath)) {
   const simulateServiceSource = stripSourceComments(
     readFileSync(sentinelSimulateServicePath, "utf8"),
   );
-  if (!/^\s*simulate\s*\(/m.test(simulateServiceSource)) {
+  const simulateBody = extractMethodBody(
+    simulateServiceSource,
+    /^\s*simulate\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  if (!simulateBody) {
     violations.push(
       "[sentinel-simulator] sentinel/service.ts must implement SentinelService.simulate().",
     );
   } else {
-    const simulateBody = extractBraceBody(simulateServiceSource, "simulate(");
-    if (/\baudit\.append\s*\(/.test(simulateBody)) {
+    const forbiddenMutationRe =
+      /\b(?:audit\.append|evaluateAndAudit|approvals\.(?:create|decide|expireDue|cancelPendingForRun)|taint\.(?:mark|clear)|markRunTainted|policies\.(?:create|update|delete|reorder|rememberAllowRule|rememberSiteAllowRule)|db\.(?:insert|update|delete))\s*\(/;
+    const forbiddenMatch = forbiddenMutationRe.exec(simulateBody);
+    if (forbiddenMatch) {
       violations.push(
-        "[sentinel-simulator] SentinelService.simulate() must stay read-only and never call audit.append().",
+        `[sentinel-simulator] SentinelService.simulate() must stay read-only and never invoke mutating call ${forbiddenMatch[0].trim()}.`,
       );
     }
   }

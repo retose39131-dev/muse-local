@@ -1,16 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
-import {
-  DEFAULT_OWNER_TIMEZONE,
-  type RoutineDto,
-  type ThreadDto,
-} from "@muse/shared";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { DEFAULT_OWNER_TIMEZONE, type RoutineDto, type ThreadDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
@@ -20,10 +9,7 @@ import {
   onRoutineEditDraft,
   peekRoutineEditDraft,
 } from "../lib/routine-edit-draft";
-import {
-  buildRoutineCreateRequest,
-  buildRoutineUpdateRequest,
-} from "../lib/routine-draft";
+import { buildRoutineCreateRequest, buildRoutineUpdateRequest } from "../lib/routine-draft";
 import { useRoutineDrafts } from "./use-routine-drafts";
 
 export function useRoutines() {
@@ -33,12 +19,19 @@ export function useRoutines() {
   const [threads, setThreads] = useState<ThreadDto[]>([]);
   const [ownerTimezone, setOwnerTimezone] = useState(DEFAULT_OWNER_TIMEZONE);
   const ownerTimezoneRef = useRef(DEFAULT_OWNER_TIMEZONE);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   const beginEdit = useCallback(
     (routine: RoutineDto) => {
@@ -48,13 +41,15 @@ export function useRoutines() {
     [drafts.beginEdit],
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
+    const seq = ++loadSeqRef.current;
     try {
       const [routineResult, threadResult, ownerResult] = await Promise.all([
         api.routines(),
         api.threads({ archived: "all" }),
         api.ownerSettings().catch(() => null),
       ]);
+      if (!mountedRef.current || seq !== loadSeqRef.current) return false;
       setRoutines(routineResult.routines);
       setThreads(threadResult.threads);
       if (ownerResult?.timezone) {
@@ -63,15 +58,17 @@ export function useRoutines() {
       }
       const queuedEditId = consumeRoutineEditDraft();
       if (queuedEditId) {
-        const target = routineResult.routines.find(
-          (routine) => routine.id === queuedEditId,
-        );
+        const target = routineResult.routines.find((routine) => routine.id === queuedEditId);
         if (target) beginEdit(target);
       }
+      return true;
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
   }, [beginEdit]);
 
@@ -248,12 +245,12 @@ export function useRoutines() {
     setBusy("refresh");
     setNotice(null);
     try {
-      await load();
-      setNotice({ kind: "ok", text: t("Routines refreshed.") });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      const loaded = await load();
+      if (loaded && mountedRef.current) {
+        setNotice({ kind: "ok", text: t("Routines refreshed.") });
+      }
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   }, [busy, load, t]);
 

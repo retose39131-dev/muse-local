@@ -188,15 +188,14 @@ export class ApprovalCoordinator {
         `Approval ${approvalId} has expired`,
       );
     }
-    const patch = resolveApprovalDecision({
-      sentinel: this.sentinel,
-      tools: this.tools,
-      approval: existing,
-      request,
-    });
-    const updated = this.sentinel.approvals.decide(approvalId, {
-      ...patch,
-      decidedAt: now,
+    const updated = this.db.transaction(() => {
+      const patch = resolveApprovalDecision({
+        sentinel: this.sentinel,
+        tools: this.tools,
+        approval: existing,
+        request,
+      });
+      return this.sentinel.approvals.decide(approvalId, { ...patch, decidedAt: now });
     });
     this.publishApprovalDecision(updated);
     return updated;

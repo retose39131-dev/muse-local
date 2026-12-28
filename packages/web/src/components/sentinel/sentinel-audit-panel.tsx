@@ -16,6 +16,7 @@ import { Select } from "../ui/select";
 import {
   effectBadgeTone,
   sentinelEffectLabel,
+  translateAuditSource,
   type SentinelAuditFilters,
 } from "./sentinel-view-model";
 
@@ -130,9 +131,9 @@ export function SentinelAuditPanel({
               }
             >
               <option value="">{t("All sources")}</option>
-              <option value="security">{t("Security")}</option>
-              <option value="rule">{t("Policy rule")}</option>
-              <option value="default">{t("Default")}</option>
+              <option value="security">{translateAuditSource("security", t)}</option>
+              <option value="rule">{translateAuditSource("rule", t)}</option>
+              <option value="default">{translateAuditSource("default", t)}</option>
             </Select>
           </FormField>
           <FormField label={t("Reason")} htmlFor="audit-filter-reason">

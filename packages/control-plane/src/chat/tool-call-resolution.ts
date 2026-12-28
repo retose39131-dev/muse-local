@@ -12,9 +12,7 @@ import type {
 } from "../sentinel/policy.js";
 import type { SentinelService } from "../sentinel/service.js";
 import {
-  normalizeArguments,
   toolStepDetail,
-  type RunRow,
   type RunStepRow,
   type UpdateRunStepPatch,
 } from "./run-model.js";
@@ -37,7 +35,6 @@ export interface ToolCallRuntimeDeps {
     RunStepLedger,
     "update" | "emit" | "peekNextStepIndex"
   >;
-  getRunRow: (runId: string) => RunRow | undefined;
   emitRunUpdated: (runId: string) => void;
   isClosed: () => boolean;
 }
@@ -56,12 +53,6 @@ export type ResolvedToolCall =
       action: SentinelAction;
       decision: PolicyDecision;
     };
-
-export function parseToolCallArguments(
-  call: LlmToolCall,
-): Record<string, unknown> {
-  return normalizeArguments(call.arguments);
-}
 
 export function resolveToolCall(
   deps: Pick<ToolCallRuntimeDeps, "tools" | "sentinel" | "clock">,

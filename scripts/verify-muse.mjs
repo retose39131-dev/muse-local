@@ -5455,16 +5455,20 @@ async function main() {
           allowUi.panelVisible &&
           allowUi.resultVisible &&
           allowUi.effectText === expectedAllowBadge &&
+          allowUi.sourceText === "默认" &&
           allowUi.reasonText.includes("默认：允许公开网页 GET 浏览") &&
+          allowUi.resultText.includes("仅演练") &&
           allowSimResponse.status() === 200 &&
           allowBody?.decision?.effect === "allow" &&
           typeof allowBody?.decision?.reason === "string" &&
           allowBody.decision.reason.length > 0 &&
           askUi.resultVisible &&
           askUi.effectText === expectedAskBadge &&
+          askUi.sourceText === "默认" &&
           askUi.reasonText.includes(
             "外部输入包含疑似间接提示词注入，向 example.com 发出的出站请求需要主人审批",
           ) &&
+          askUi.resultText.includes("仅演练") &&
           !askUi.reasonText.includes("任务已读取私密数据") &&
           askSimResponse.status() === 200 &&
           askBody?.decision?.effect === "ask" &&
@@ -5574,7 +5578,11 @@ async function main() {
               injectionReasonText.includes(", "),
             injectionReasonCategoriesCommaJoined:
               injectionReasonText.includes(
-                "instruction_override, data_exfiltration",
+                "instruction override, data exfiltration",
+              ),
+            injectionReasonHasSnakeCaseCategories:
+              /instruction_override|data_exfiltration|system_role_hijack|control_token_spoof/.test(
+                injectionReasonText,
               ),
             injectionReasonCjkLeaks:
               injectionReasonText.match(CJK_RE) ?? [],
@@ -5588,6 +5596,21 @@ async function main() {
             ),
           };
         }, targetLocale);
+      let restoredLocale = false;
+      const waitForVisibleApprovalHistory = () =>
+        page.waitForFunction(
+          () => {
+            const items = Array.from(
+              document.querySelectorAll('[data-testid="approval-history-item"]'),
+            );
+            return items.some((item) => {
+              const rect = item.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0;
+            });
+          },
+          null,
+          { timeout: 8_000 },
+        );
       try {
         await page.evaluate(() =>
           window.localStorage.setItem("muse.locale", "en"),
@@ -5615,19 +5638,7 @@ async function main() {
         await page.waitForSelector('[data-testid="approval-history-item"]', {
           timeout: 8_000,
         });
-        await page.waitForFunction(
-          () => {
-            const items = Array.from(
-              document.querySelectorAll('[data-testid="approval-history-item"]'),
-            );
-            return items.some((item) => {
-              const rect = item.getBoundingClientRect();
-              return rect.width > 0 && rect.height > 0;
-            });
-          },
-          null,
-          { timeout: 8_000 },
-        );
+        await waitForVisibleApprovalHistory();
         englishState = await readBilingualSentinelState("en");
         await page
           .locator('[data-testid="audit-filter-reason"]')
@@ -5639,7 +5650,7 @@ async function main() {
           ),
         });
         screenshotCaptured = true;
-      } finally {
+
         await page.evaluate(() =>
           window.localStorage.setItem("muse.locale", "zh-CN"),
         );
@@ -5652,6 +5663,7 @@ async function main() {
           null,
           { timeout: 8_000 },
         );
+        restoredLocale = true;
         await openSentinelPermissionsView();
         await page.waitForSelector('[data-testid="audit-filter-reason"]', {
           timeout: 8_000,
@@ -5659,11 +5671,27 @@ async function main() {
         await page.waitForSelector('[data-testid="audit-entry"]', {
           timeout: 8_000,
         });
+        await page.waitForSelector(
+          '[data-testid="audit-entry"][data-reason-code="prompt_injection_detected"]',
+          { timeout: 8_000 },
+        );
         await page.waitForSelector('[data-testid="approval-history-item"]', {
           timeout: 8_000,
         });
+        await waitForVisibleApprovalHistory();
         chineseRestored = await readBilingualSentinelState("zh-CN");
         await closeSettingsModal();
+      } finally {
+        if (!restoredLocale) {
+          try {
+            await page.evaluate(() =>
+              window.localStorage.setItem("muse.locale", "zh-CN"),
+            );
+            await page.reload({ waitUntil: "networkidle" });
+          } catch {
+            // Preserve the original failure from try.
+          }
+        }
       }
       evidence.bilingualSentinelAndTime = {
         english: englishState,
@@ -5681,6 +5709,7 @@ async function main() {
           !englishState.injectionReasonHasIdeographicComma &&
           englishState.injectionReasonUsesCommaSpace &&
           englishState.injectionReasonCategoriesCommaJoined &&
+          !englishState.injectionReasonHasSnakeCaseCategories &&
           englishState.injectionReasonCjkLeaks.length === 0 &&
           englishState.approvalHistoryItemCount > 0 &&
           englishState.approvalRelativeMatchesLocale &&
@@ -5689,6 +5718,7 @@ async function main() {
           chineseRestored?.lang === "zh-CN" &&
           chineseRestored.stored === "zh-CN" &&
           chineseRestored.optionLabelsChinese &&
+          chineseRestored.injectionReasonHasIdeographicComma &&
           chineseRestored.approvalHistoryItemCount > 0 &&
           chineseRestored.approvalRelativeMatchesLocale &&
           chineseRestored.approvalRelativeLeaks.length === 0 &&

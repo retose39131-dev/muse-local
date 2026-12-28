@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { CustomProviderProtocol, ProviderStatus } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
@@ -18,10 +18,17 @@ export function useCustomModelProviders({
   load,
   setNotice,
 }: {
-  load: () => Promise<void>;
+  load: () => Promise<boolean>;
   setNotice: (notice: ModelSettingsNotice) => void;
 }) {
   const { t } = useI18n();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [editingProviderId, setEditingProviderId] = useState<string | null>(
     null,
   );
@@ -83,31 +90,39 @@ export function useCustomModelProviders({
             editingProviderId,
             buildCustomProviderUpdateRequest(validation, customProtocol),
           );
-          await load();
+          if (!mountedRef.current) return;
+          const loaded = await load();
           resetCustomForm();
-          setNotice({
-            kind: "ok",
-            text: t('Custom provider "{name}" updated.', {
-              name: result.provider.label,
-            }),
-          });
+          if (loaded) {
+            setNotice({
+              kind: "ok",
+              text: t('Custom provider "{name}" updated.', {
+                name: result.provider.label,
+              }),
+            });
+          }
         } else {
           const result = await api.createCustomProvider(
             buildCustomProviderCreateRequest(validation, customProtocol),
           );
-          await load();
+          if (!mountedRef.current) return;
+          const loaded = await load();
           resetCustomForm();
-          setNotice({
-            kind: "ok",
-            text: t('Custom provider "{name}" added.', {
-              name: result.provider.label,
-            }),
-          });
+          if (loaded) {
+            setNotice({
+              kind: "ok",
+              text: t('Custom provider "{name}" added.', {
+                name: result.provider.label,
+              }),
+            });
+          }
         }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [
@@ -165,18 +180,22 @@ export function useCustomModelProviders({
         for (const model of result.models) {
           await api.addProviderModel(provider.id, model);
         }
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t("Fetched {count} models for {provider}.", {
-            count: result.models.length,
-            provider: provider.label,
-          }),
-        });
+        if (!mountedRef.current) return;
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t("Fetched {count} models for {provider}.", {
+              count: result.models.length,
+              provider: provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [customBusy, load, setNotice, t],
@@ -189,18 +208,22 @@ export function useCustomModelProviders({
       setNotice(null);
       try {
         await api.deleteProvider(provider.id);
+        if (!mountedRef.current) return;
         if (editingProviderId === provider.id) resetCustomForm();
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t('Custom provider "{name}" deleted.', {
-            name: provider.label,
-          }),
-        });
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t('Custom provider "{name}" deleted.', {
+              name: provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [
@@ -222,19 +245,23 @@ export function useCustomModelProviders({
       setNotice(null);
       try {
         await api.addProviderModel(provider.id, model);
+        if (!mountedRef.current) return;
         setModelDrafts((current) => ({ ...current, [provider.id]: "" }));
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t('Model "{model}" added to {provider}.', {
-            model,
-            provider: provider.label,
-          }),
-        });
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t('Model "{model}" added to {provider}.', {
+              model,
+              provider: provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [customBusy, load, modelDrafts, setNotice, t],
@@ -247,18 +274,22 @@ export function useCustomModelProviders({
       setNotice(null);
       try {
         await api.removeProviderModel(provider.id, model);
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t('Model "{model}" removed from {provider}.', {
-            model,
-            provider: provider.label,
-          }),
-        });
+        if (!mountedRef.current) return;
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t('Model "{model}" removed from {provider}.', {
+              model,
+              provider: provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setCustomBusy(null);
+        if (mountedRef.current) setCustomBusy(null);
       }
     },
     [customBusy, load, setNotice, t],

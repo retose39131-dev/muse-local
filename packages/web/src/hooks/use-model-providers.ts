@@ -1,48 +1,53 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  MODEL_ROLE_LABELS,
-  type ModelRole,
-  type ModelSettingsResponse,
-} from "@muse/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MODEL_ROLE_LABELS, type ModelRole, type ModelSettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
-import {
-  defaultRouteDrafts,
-  resolveRouteSelection,
-  type RouteDraft,
-} from "../lib/model-providers-draft";
-import {
-  useCustomModelProviders,
-  type ModelSettingsNotice,
-} from "./use-custom-model-providers";
+import { defaultRouteDrafts, resolveRouteSelection, type RouteDraft } from "../lib/model-providers-draft";
+import { useCustomModelProviders, type ModelSettingsNotice } from "./use-custom-model-providers";
 
 export type { RouteDraft };
 
 export function useModelProviders() {
   const { t, setLocale } = useI18n();
   const [settings, setSettings] = useState<ModelSettingsResponse | null>(null);
-  const [routeDrafts, setRouteDrafts] = useState<
-    Record<ModelRole, RouteDraft> | null
-  >(null);
-  const [customModelDrafts, setCustomModelDrafts] = useState<
-    Record<ModelRole, string>
-  >({ reasoning: "", vision: "", memory: "" });
+  const [routeDrafts, setRouteDrafts] = useState<Record<ModelRole, RouteDraft> | null>(null);
+  const [customModelDrafts, setCustomModelDrafts] = useState<Record<ModelRole, string>>({
+    reasoning: "",
+    vision: "",
+    memory: "",
+  });
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [busyRoute, setBusyRoute] = useState<ModelRole | null>(null);
   const [notice, setNotice] = useState<ModelSettingsNotice>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
+
+  const load = useCallback(async (): Promise<boolean> => {
+    const seq = ++loadSeqRef.current;
     try {
       const next = await api.modelSettings();
+      if (!mountedRef.current || seq !== loadSeqRef.current) return false;
       setSettings(next);
       setRouteDrafts(defaultRouteDrafts(next));
+      return true;
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -76,18 +81,20 @@ export function useModelProviders() {
       setNotice(null);
       try {
         const result = await api.saveProviderKey(providerId, apiKey);
+        if (!mountedRef.current) return;
         setKeyDrafts((current) => ({ ...current, [providerId]: "" }));
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t("{provider} key encrypted into the Vault.", {
-            provider: result.provider.label,
-          }),
-        });
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t("{provider} key encrypted into the Vault.", {
+              provider: result.provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyProvider(null);
+        if (mountedRef.current) setBusyProvider(null);
       }
     },
     [keyDrafts, load, t],
@@ -99,17 +106,18 @@ export function useModelProviders() {
       setNotice(null);
       try {
         const result = await api.deleteProviderKey(providerId);
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t("{provider} key removed from the Vault.", {
-            provider: result.provider.label,
-          }),
-        });
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t("{provider} key removed from the Vault.", {
+              provider: result.provider.label,
+            }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyProvider(null);
+        if (mountedRef.current) setBusyProvider(null);
       }
     },
     [load, t],
@@ -119,11 +127,7 @@ export function useModelProviders() {
     async (role: ModelRole) => {
       const draft = routeDrafts?.[role];
       if (!draft) return;
-      const selection = resolveRouteSelection(
-        role,
-        draft,
-        customModelDrafts[role],
-      );
+      const selection = resolveRouteSelection(role, draft, customModelDrafts[role]);
       if (!selection) {
         setNotice({ kind: "error", text: t("Enter or choose a model ID.") });
         return;
@@ -131,23 +135,19 @@ export function useModelProviders() {
       setBusyRoute(role);
       setNotice(null);
       try {
-        await api.saveModelRoute(
-          selection.role,
-          selection.provider,
-          selection.model,
-        );
+        await api.saveModelRoute(selection.role, selection.provider, selection.model);
+        if (!mountedRef.current) return;
         setCustomModelDrafts((current) => ({ ...current, [role]: "" }));
-        await load();
-        setNotice({
-          kind: "ok",
-          text: t("{role} model route saved.", {
-            role: t(MODEL_ROLE_LABELS[role]),
-          }),
-        });
+        if (await load()) {
+          setNotice({
+            kind: "ok",
+            text: t("{role} model route saved.", { role: t(MODEL_ROLE_LABELS[role]) }),
+          });
+        }
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyRoute(null);
+        if (mountedRef.current) setBusyRoute(null);
       }
     },
     [customModelDrafts, load, routeDrafts, t],

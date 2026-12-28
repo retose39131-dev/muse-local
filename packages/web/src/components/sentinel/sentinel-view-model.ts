@@ -1,4 +1,4 @@
-import type { PolicyDto, PolicyEffect } from "@muse/shared";
+import type { AuditSource, PolicyDto, PolicyEffect } from "@muse/shared";
 import type { BadgeTone } from "../ui/badge";
 
 export interface SentinelAuditFilters {
@@ -9,6 +9,33 @@ export interface SentinelAuditFilters {
   runId: string;
   from: string;
   to: string;
+}
+
+export const AUDIT_SOURCE_META: Record<
+  AuditSource,
+  { label: string; tone: BadgeTone }
+> = {
+  rule: { label: "Policy rule", tone: "accent" },
+  security: { label: "Security", tone: "warning" },
+  default: { label: "Default", tone: "neutral" },
+};
+
+export function translateAuditSource(
+  source: AuditSource,
+  t: (key: string) => string,
+): string {
+  switch (source) {
+    case "rule":
+      return t("Policy rule");
+    case "security":
+      return t("Security");
+    case "default":
+      return t("Default");
+  }
+}
+
+export function auditSourceTone(source: AuditSource): BadgeTone {
+  return AUDIT_SOURCE_META[source].tone;
 }
 
 export function effectBadgeTone(effect: PolicyEffect): BadgeTone {

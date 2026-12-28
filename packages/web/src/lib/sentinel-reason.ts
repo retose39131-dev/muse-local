@@ -34,11 +34,11 @@ const TARGET_PARAM_KEYS: Record<string, string> = {
 };
 
 const CATEGORY_PARAM_KEYS: Record<string, string> = {
-  credential_fill: "credential_fill",
-  protected_system_file: "protected_system_file",
-  email_send: "email_send",
-  destructive_delete: "destructive_delete",
-  payment_submit: "payment_submit",
+  credential_fill: "credential fill",
+  protected_system_file: "protected system file",
+  email_send: "email send",
+  destructive_delete: "destructive delete",
+  payment_submit: "payment submit",
 };
 
 const BROWSER_PERMISSION_PARAM_KEYS: Record<string, string> = {
@@ -50,13 +50,13 @@ const BROWSER_PERMISSION_PARAM_KEYS: Record<string, string> = {
 };
 
 const CATEGORIES_PARAM_KEYS: Record<string, string> = {
-  one_time_code: "one_time_code",
-  reset_link: "reset_link",
-  magic_link: "magic_link",
-  instruction_override: "instruction_override",
-  system_role_hijack: "system_role_hijack",
-  data_exfiltration: "data_exfiltration",
-  control_token_spoof: "control_token_spoof",
+  one_time_code: "one-time code",
+  reset_link: "reset link",
+  magic_link: "magic link",
+  instruction_override: "instruction override",
+  system_role_hijack: "system role hijack",
+  data_exfiltration: "data exfiltration",
+  control_token_spoof: "control token spoof",
 };
 
 export const AUDIT_FILTER_REASON_CODES = [
@@ -122,7 +122,8 @@ function localizeParam(
       return t(BROWSER_PERMISSION_PARAM_KEYS[value] ?? value);
     case "categories":
       return value
-        .split(",")
+        .split(/[,、]/)
+        .map((part) => part.trim())
         .filter(Boolean)
         .map((part) => t(CATEGORIES_PARAM_KEYS[part] ?? part))
         .join(locale === "zh-CN" ? "、" : ", ");

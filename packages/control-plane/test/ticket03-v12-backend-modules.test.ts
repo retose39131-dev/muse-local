@@ -356,6 +356,50 @@ describe("Ticket 03 v12 ApprovalCoordinator deep module", () => {
     }
   });
 
+  it("rolls back persistent allow policy creation if approvals.decide() throws", () => {
+    const fixture = createApprovalFixture();
+    try {
+      const pending = fixture.sentinel.approvals.create({
+        runId: null,
+        threadId: MAIN_THREAD_ID,
+        toolCallId: "call-rollback",
+        toolName: "probe_tool",
+        action: {
+          kind: "tool",
+          target: "sandbox",
+          method: "probe_tool",
+          params: { target: "notes" },
+        },
+        createdAt: fixture.nowMs(),
+        expiresAt: fixture.nowMs() + 60_000,
+      });
+      const policiesBefore = fixture.sentinel.policies.list().length;
+      const originalDecide = fixture.sentinel.approvals.decide.bind(
+        fixture.sentinel.approvals,
+      );
+      fixture.sentinel.approvals.decide = () => {
+        throw new Error("simulated decide failure");
+      };
+      try {
+        expect(() =>
+          fixture.coordinator.decideApproval(pending.id, {
+            action: "approve",
+            scope: "always",
+          }),
+        ).toThrowError(/simulated decide failure/);
+      } finally {
+        fixture.sentinel.approvals.decide = originalDecide;
+      }
+      expect(fixture.sentinel.policies.list().length).toBe(policiesBefore);
+      expect(fixture.sentinel.approvals.get(pending.id)?.status).toBe(
+        "pending",
+      );
+    } finally {
+      fixture.coordinator.close();
+      fixture.handle.close();
+    }
+  });
+
   it("expires due approvals, cancels suspended Runs and relaxes exhausted budgets", async () => {
     const fixture = createApprovalFixture();
     try {
@@ -1131,16 +1175,23 @@ describe("Ticket 03 v12 InternalCertificateAuthority and X.509 ASN.1 primitives"
     expect(parseIpv6Bytes("2001:db8::1")?.toString("hex")).toBe(
       "20010db8000000000000000000000001",
     );
+    expect(parseIpv6Bytes("::ffff:127.0.0.1")?.toString("hex")).toBe(
+      "00000000000000000000ffff7f000001",
+    );
     expect(parseIpv6Bytes("2001:db8:::1")).toBeNull();
     expect(parseIpv6Bytes("example.com")).toBeNull();
 
-    const ipv6San = subjectAltName("2001:db8::1")!;
+    const ipv6San = subjectAltName("2001:db8::1");
     expect(ipv6San.toString("hex")).toBe(
       "3012871020010db8000000000000000000000001",
     );
-    const ipv4San = subjectAltName("127.0.0.1")!;
+    const ipv4MappedSan = subjectAltName("::ffff:127.0.0.1");
+    expect(ipv4MappedSan.toString("hex")).toBe(
+      "3012871000000000000000000000ffff7f000001",
+    );
+    const ipv4San = subjectAltName("127.0.0.1");
     expect(ipv4San.toString("hex")).toContain("87047f000001");
-    const dnsSan = subjectAltName("LocalHost")!;
+    const dnsSan = subjectAltName("LocalHost");
     expect(dnsSan.toString("hex")).toContain(
       Buffer.from("localhost", "ascii").toString("hex"),
     );
@@ -1181,6 +1232,12 @@ describe("Ticket 03 v12 InternalCertificateAuthority and X.509 ASN.1 primitives"
     );
     expect(ipv6Cert.checkIP("2001:db8::1")).toBe("2001:db8::1");
     expect(ipv6Cert.verify(ca.certificate.publicKey)).toBe(true);
+
+    const ipv4Mapped = ca.issueCertificate("[::ffff:127.0.0.1]");
+    const ipv4MappedCert = new X509Certificate(ipv4Mapped.certPem);
+    expect(ipv4MappedCert.subjectAltName).toMatch(/^IP Address:/);
+    expect(ipv4MappedCert.subjectAltName).not.toContain("DNS:");
+    expect(ipv4MappedCert.verify(ca.certificate.publicKey)).toBe(true);
 
     const repeated = ca.issueCertificate("example.local");
     expect(repeated).toEqual(dns);

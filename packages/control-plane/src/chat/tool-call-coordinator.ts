@@ -5,7 +5,7 @@ import type { LlmToolCall } from "../llm/gateway.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
 import { deriveToolStatusPhrase } from "./presentation.js";
-import { toolStepDetail, type RunRow } from "./run-model.js";
+import { normalizeArguments, toolStepDetail, type RunRow } from "./run-model.js";
 import type { ApprovalCoordinator } from "./approval-coordinator.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
 import type { SubagentExecutor, SubagentRuntime } from "./subagent-executor.js";
@@ -15,7 +15,6 @@ import {
   beginApprovalWait,
   executeToolCall,
   ownerDeniedFailure,
-  parseToolCallArguments,
   recordToolFailure,
   reopenToolStep,
   resolveToolCall,
@@ -83,7 +82,6 @@ export class ToolCallCoordinator {
       approvalTimeoutMs: options.approvals.approvalTimeoutMs,
       toolExecution: options.toolExecution,
       runSteps: options.runSteps,
-      getRunRow: options.getRunRow,
       emitRunUpdated: options.emitRunUpdated,
       isClosed: options.isClosed,
     };
@@ -160,7 +158,7 @@ export class ToolCallCoordinator {
       // Nested Sub-agent steps may have been inserted since the previous call.
       nextStepIndex = Math.max(nextStepIndex, this.runSteps.peekNextStepIndex(runId));
 
-      const rawParams = parseToolCallArguments(call);
+      const rawParams = normalizeArguments(call.arguments);
       let toolStep = this.runSteps.insert({
         runId,
         kind: "tool",

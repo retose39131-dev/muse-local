@@ -1,5 +1,4 @@
 import type {
-  AuditSource,
   SentinelActionKind,
   SentinelSimulateResponse,
   SentinelSimulateTaintMode,
@@ -8,7 +7,7 @@ import type { SentinelSimulatorDraft } from "../../hooks/use-sentinel-simulator"
 import { useI18n } from "../../lib/i18n";
 import { sentinelReasonText } from "../../lib/sentinel-reason";
 import { AlertBanner } from "../ui/alert-banner";
-import { Badge, type BadgeTone } from "../ui/badge";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Card,
@@ -22,31 +21,11 @@ import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import {
+  auditSourceTone,
   effectBadgeTone,
   sentinelEffectLabel,
+  translateAuditSource,
 } from "./sentinel-view-model";
-
-function sourceLabel(source: AuditSource): string {
-  switch (source) {
-    case "rule":
-      return "Policy rule";
-    case "security":
-      return "Security";
-    case "default":
-      return "Default";
-  }
-}
-
-function sourceBadgeTone(source: AuditSource): BadgeTone {
-  switch (source) {
-    case "rule":
-      return "accent";
-    case "security":
-      return "warning";
-    case "default":
-      return "neutral";
-  }
-}
 
 export interface SentinelSimulatorPanelProps {
   draft: SentinelSimulatorDraft;
@@ -173,7 +152,6 @@ export function SentinelSimulatorPanel({
               size="sm"
               data-testid="sentinel-simulate-submit"
               disabled={busy}
-              className="h-8 rounded-lg"
             >
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {t("Simulate")}
@@ -183,8 +161,6 @@ export function SentinelSimulatorPanel({
               variant="ghost"
               size="sm"
               data-testid="sentinel-simulate-reset"
-              disabled={busy}
-              className="h-8 rounded-lg"
               onClick={onReset}
             >
               {t("Reset")}
@@ -202,6 +178,8 @@ export function SentinelSimulatorPanel({
         ) : null}
         {result ? (
           <div
+            role="status"
+            aria-live="polite"
             data-testid="sentinel-simulate-result"
             className="mt-3 rounded-xl border border-fill-divider bg-fill-secondary-elevated p-3"
           >
@@ -214,11 +192,11 @@ export function SentinelSimulatorPanel({
                 {t(sentinelEffectLabel(result.decision.effect))}
               </Badge>
               <Badge
-                tone={sourceBadgeTone(result.decision.source)}
+                tone={auditSourceTone(result.decision.source)}
                 framed
                 data-testid="sentinel-simulate-source"
               >
-                {t(sourceLabel(result.decision.source))}
+                {translateAuditSource(result.decision.source, t)}
               </Badge>
               {result.decision.policyName ? (
                 <span className="text-[11.5px] text-text-secondary">
