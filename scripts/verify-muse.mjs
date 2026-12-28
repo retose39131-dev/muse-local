@@ -7540,6 +7540,1043 @@ async function main() {
       );
     }
 
+    // 38. Notification Webhook Vault header preservation, live delivery, and
+    // explicit clearing: stand up an ephemeral local HTTP webhook receiver,
+    // create a webhook with an encrypted Vault auth header, verify zero
+    // plaintext leak and live delivery on Test, rename leaving headers blank
+    // to prove header preservation and repeated delivery (screenshot 35),
+    // explicitly clear via webhook-clear-headers to prove header removal on
+    // Test, and delete the temporary webhook cleanly.
+    {
+      const webhookInitialName = "Verify Webhook Vault";
+      const webhookRenamedName = "Verify Webhook Vault Preserved";
+      const webhookHeaderName = "X-Verify-Webhook-Token";
+      const webhookHeaderValue = "secret-webhook-value-42";
+      const webhookHeaderKey = webhookHeaderName.toLowerCase();
+      const receivedRequests = [];
+      const receiverServer = http.createServer(async (req, res) => {
+        try {
+          const bodyText = await readRequestText(req);
+          let bodyJson = null;
+          try {
+            bodyJson = bodyText ? JSON.parse(bodyText) : null;
+          } catch {
+            bodyJson = null;
+          }
+          receivedRequests.push({
+            method: req.method ?? "",
+            path: req.url ?? "",
+            headers: { ...req.headers },
+            bodyJson,
+          });
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        } catch (err) {
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        }
+      });
+
+      const readWebhookState = (targetId) =>
+        page.evaluate(
+          async ({ webhookId, secretValue }) => {
+            const res = await fetch("/api/notifications/webhooks");
+            const rawText = await res.text();
+            let body = null;
+            try {
+              body = rawText ? JSON.parse(rawText) : null;
+            } catch {
+              body = null;
+            }
+            const webhooks = Array.isArray(body?.webhooks) ? body.webhooks : [];
+            const sanitizeWebhook = (item) => ({
+              id: item.id,
+              name: item.name,
+              url: item.url,
+              enabled: Boolean(item.enabled),
+              headerNames: Array.isArray(item.headerNames)
+                ? item.headerNames
+                : [],
+            });
+            const target = webhooks.find((item) => item.id === webhookId);
+            return {
+              status: res.status,
+              plaintextLeaked: rawText.includes(secretValue),
+              webhookCount: webhooks.length,
+              target: target ? sanitizeWebhook(target) : null,
+            };
+          },
+          { webhookId: targetId, secretValue: webhookHeaderValue },
+        );
+
+      const checkDomPlaintextLeak = () =>
+        page.evaluate((secretValue) => {
+          const panel = document.querySelector(
+            '[data-testid="settings-notifications-panel"]',
+          );
+          const panelText = panel?.textContent ?? "";
+          const panelHtml = panel?.innerHTML ?? "";
+          const bodyText = document.body.textContent ?? "";
+          return (
+            panelText.includes(secretValue) ||
+            panelHtml.includes(secretValue) ||
+            bodyText.includes(secretValue)
+          );
+        }, webhookHeaderValue);
+
+      const waitForTestNotice = (expectedName) =>
+        page.waitForFunction(
+          (name) => {
+            const notice = document.querySelector(
+              '[data-testid="notifications-notice"]',
+            );
+            const testBtn = document.querySelector(
+              '[data-testid="webhook-test"]',
+            );
+            const text = (notice?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim();
+            return (
+              Boolean(notice) &&
+              text.includes(name) &&
+              text.includes("200") &&
+              testBtn instanceof HTMLButtonElement &&
+              !testBtn.disabled
+            );
+          },
+          expectedName,
+          { timeout: 10_000 },
+        );
+
+      let receiverUrl = null;
+      let webhookId = null;
+      let webhookCleanup = null;
+      let webhookCapture = null;
+      try {
+        await new Promise((resolve, reject) => {
+          receiverServer.once("error", reject);
+          receiverServer.listen(0, "127.0.0.1", () => resolve());
+        });
+        const addr = receiverServer.address();
+        if (!addr || typeof addr === "string") {
+          throw new Error("Failed to bind ephemeral webhook receiver");
+        }
+        receiverUrl = `http://127.0.0.1:${addr.port}/webhook`;
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const webhooksBefore = await readWebhookState(null);
+        const webhooksBeforeCount = webhooksBefore.webhookCount;
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-notifications"]').click();
+        await page.waitForSelector(
+          '[data-testid="settings-notifications-panel"]',
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="notifications-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="webhook-form"]', {
+          timeout: 8_000,
+        });
+
+        await page
+          .locator('[data-testid="webhook-name-input"]')
+          .fill(webhookInitialName);
+        await page.locator('[data-testid="webhook-url-input"]').fill(receiverUrl);
+        await page
+          .locator('[data-testid="webhook-headers-input"]')
+          .fill(`${webhookHeaderName}: ${webhookHeaderValue}`);
+
+        const [createWebhookResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/notifications/webhooks") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="webhook-submit"]').click(),
+        ]);
+        const createWebhookBody = await createWebhookResponse
+          .json()
+          .catch(() => null);
+        webhookId = createWebhookBody?.webhook?.id ?? null;
+        if (!webhookId) {
+          throw new Error(
+            "POST /api/notifications/webhooks did not return a webhook id",
+          );
+        }
+
+        const webhookCard = page.locator(
+          `[data-testid="webhook-card"][data-webhook-id="${webhookId}"]`,
+        );
+        await webhookCard.waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForFunction(
+          () => {
+            const nameInput = document.querySelector(
+              '[data-testid="webhook-name-input"]',
+            );
+            const submitBtn = document.querySelector(
+              '[data-testid="webhook-submit"]',
+            );
+            return (
+              nameInput instanceof HTMLInputElement &&
+              nameInput.value === "" &&
+              submitBtn instanceof HTMLButtonElement &&
+              !submitBtn.disabled
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        const stateAfterCreate = await readWebhookState(webhookId);
+        const domLeakAfterCreate = await checkDomPlaintextLeak();
+        const cardTextAfterCreate = ((await webhookCard.textContent()) ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        // First live test delivery: verify encrypted Vault header arrives.
+        const reqCountBeforeFirstTest = receivedRequests.length;
+        const [firstTestResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}/test`,
+                ) && response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          webhookCard.locator('[data-testid="webhook-test"]').click(),
+        ]);
+        const firstTestBody = await firstTestResponse.json().catch(() => null);
+        await waitForTestNotice(webhookInitialName);
+        const firstNoticeText = (
+          (await page
+            .locator('[data-testid="notifications-notice"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        const firstTestBatch = receivedRequests.slice(reqCountBeforeFirstTest);
+        const firstTestReq = firstTestBatch[0] ?? null;
+
+        // Enter edit mode and verify saved header notice + unchecked clear box.
+        await webhookCard.locator('[data-testid="webhook-edit"]').click();
+        await page.waitForFunction(
+          () => {
+            const form = document.querySelector('[data-testid="webhook-form"]');
+            const checkbox = document.querySelector(
+              '[data-testid="webhook-clear-headers"]',
+            );
+            return (
+              form?.getAttribute("data-editing") === "true" &&
+              Boolean(checkbox)
+            );
+          },
+          null,
+          { timeout: 5_000 },
+        );
+        const editDom = await page.evaluate(
+          ({ headerName, secretValue }) => {
+            const form = document.querySelector('[data-testid="webhook-form"]');
+            const isVisible = (el) => {
+              if (!el) return false;
+              const rect = el.getBoundingClientRect();
+              const style = getComputedStyle(el);
+              return (
+                rect.width > 0 &&
+                rect.height > 0 &&
+                style.display !== "none" &&
+                style.visibility !== "hidden"
+              );
+            };
+            const note = Array.from(form?.querySelectorAll("p") ?? []).find(
+              (el) => (el.textContent ?? "").includes(headerName),
+            );
+            const noteText = (note?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim();
+            const checkbox = document.querySelector(
+              '[data-testid="webhook-clear-headers"]',
+            );
+            const cancelBtn = document.querySelector(
+              '[data-testid="webhook-edit-cancel"]',
+            );
+            const nameInput = document.querySelector(
+              '[data-testid="webhook-name-input"]',
+            );
+            const headersInput = document.querySelector(
+              '[data-testid="webhook-headers-input"]',
+            );
+            return {
+              formEditing: form?.getAttribute("data-editing") ?? null,
+              cancelVisible: isVisible(cancelBtn),
+              savedHeaderNoteVisible: isVisible(note),
+              savedHeaderNoteIncludesName: noteText.includes(headerName),
+              savedHeaderNoteLeaksSecret: noteText.includes(secretValue),
+              clearCheckboxVisible: isVisible(checkbox),
+              clearCheckboxChecked:
+                checkbox?.getAttribute("aria-checked") ?? null,
+              clearCheckboxDisabled: checkbox?.hasAttribute("disabled") ?? null,
+              nameValue:
+                nameInput instanceof HTMLInputElement ? nameInput.value : null,
+              headersValue:
+                headersInput instanceof HTMLTextAreaElement
+                  ? headersInput.value
+                  : null,
+            };
+          },
+          { headerName: webhookHeaderName, secretValue: webhookHeaderValue },
+        );
+
+        // Rename leaving webhook-headers-input blank to preserve Vault header.
+        await page
+          .locator('[data-testid="webhook-name-input"]')
+          .fill(webhookRenamedName);
+        const [preserveResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="webhook-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          ({ id, expectedName }) => {
+            const form = document.querySelector('[data-testid="webhook-form"]');
+            const card = document.querySelector(
+              `[data-testid="webhook-card"][data-webhook-id="${id}"]`,
+            );
+            const submitBtn = document.querySelector(
+              '[data-testid="webhook-submit"]',
+            );
+            return (
+              form?.getAttribute("data-editing") === "false" &&
+              !document.querySelector('[data-testid="webhook-clear-headers"]') &&
+              (card?.textContent ?? "").includes(expectedName) &&
+              submitBtn instanceof HTMLButtonElement &&
+              !submitBtn.disabled
+            );
+          },
+          { id: webhookId, expectedName: webhookRenamedName },
+          { timeout: 8_000 },
+        );
+        const stateAfterPreserve = await readWebhookState(webhookId);
+        const domLeakAfterPreserve = await checkDomPlaintextLeak();
+
+        // Second live test delivery: prove secret header survived rename.
+        const reqCountBeforePreserveTest = receivedRequests.length;
+        const [preserveTestResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}/test`,
+                ) && response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          webhookCard.locator('[data-testid="webhook-test"]').click(),
+        ]);
+        const preserveTestBody = await preserveTestResponse
+          .json()
+          .catch(() => null);
+        await waitForTestNotice(webhookRenamedName);
+        const preserveNoticeText = (
+          (await page
+            .locator('[data-testid="notifications-notice"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        const preserveTestBatch = receivedRequests.slice(
+          reqCountBeforePreserveTest,
+        );
+        const preserveTestReq = preserveTestBatch[0] ?? null;
+
+        await webhookCard.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "35-webhook-header-preservation.png",
+          ),
+        });
+
+        // Explicitly clear Vault headers via webhook-clear-headers.
+        await webhookCard.locator('[data-testid="webhook-edit"]').click();
+        const clearCheckbox = page.locator(
+          '[data-testid="webhook-clear-headers"]',
+        );
+        await clearCheckbox.waitFor({ state: "visible", timeout: 5_000 });
+        const preClearChecked = await clearCheckbox.getAttribute("aria-checked");
+        await clearCheckbox.click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="webhook-clear-headers"]')
+              ?.getAttribute("aria-checked") === "true",
+          null,
+          { timeout: 5_000 },
+        );
+        const [clearResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="webhook-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          ({ id, headerName }) => {
+            const form = document.querySelector('[data-testid="webhook-form"]');
+            const card = document.querySelector(
+              `[data-testid="webhook-card"][data-webhook-id="${id}"]`,
+            );
+            const submitBtn = document.querySelector(
+              '[data-testid="webhook-submit"]',
+            );
+            return (
+              form?.getAttribute("data-editing") === "false" &&
+              !document.querySelector('[data-testid="webhook-clear-headers"]') &&
+              !(card?.textContent ?? "").includes(headerName) &&
+              submitBtn instanceof HTMLButtonElement &&
+              !submitBtn.disabled
+            );
+          },
+          { id: webhookId, headerName: webhookHeaderName },
+          { timeout: 8_000 },
+        );
+        const stateAfterClear = await readWebhookState(webhookId);
+        const domLeakAfterClear = await checkDomPlaintextLeak();
+
+        // Third live test delivery: prove secret header is no longer sent.
+        const reqCountBeforeClearTest = receivedRequests.length;
+        const [clearTestResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}/test`,
+                ) && response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          webhookCard.locator('[data-testid="webhook-test"]').click(),
+        ]);
+        const clearTestBody = await clearTestResponse.json().catch(() => null);
+        await waitForTestNotice(webhookRenamedName);
+        const clearTestBatch = receivedRequests.slice(reqCountBeforeClearTest);
+        const clearTestReq = clearTestBatch[0] ?? null;
+
+        webhookCapture = {
+          initialName: webhookInitialName,
+          renamedName: webhookRenamedName,
+          receiverUrl,
+          headerName: webhookHeaderName,
+          webhooksBeforeCount,
+          create: {
+            responseStatus: createWebhookResponse.status(),
+            webhookId,
+            webhook: stateAfterCreate.target,
+            apiPlaintextLeaked: stateAfterCreate.plaintextLeaked,
+            domPlaintextLeaked: domLeakAfterCreate,
+            cardShowsHeaderName: cardTextAfterCreate.includes(webhookHeaderName),
+            cardLeaksSecret: cardTextAfterCreate.includes(webhookHeaderValue),
+          },
+          firstTest: {
+            responseStatus: firstTestResponse.status(),
+            ok: firstTestBody?.ok === true,
+            statusCode: firstTestBody?.statusCode ?? null,
+            noticeIncludesNameAndStatus:
+              firstNoticeText.includes(webhookInitialName) &&
+              firstNoticeText.includes("200"),
+            requestCount: firstTestBatch.length,
+            method: firstTestReq?.method ?? null,
+            path: firstTestReq?.path ?? null,
+            secretHeaderCaptured:
+              firstTestReq?.headers?.[webhookHeaderKey] === webhookHeaderValue,
+            payloadEvent: firstTestReq?.bodyJson?.event ?? null,
+            payloadHasTitleAndBody:
+              typeof firstTestReq?.bodyJson?.title === "string" &&
+              firstTestReq.bodyJson.title.length > 0 &&
+              typeof firstTestReq?.bodyJson?.body === "string" &&
+              firstTestReq.bodyJson.body.length > 0,
+            payloadDeepLink: firstTestReq?.bodyJson?.deepLink ?? null,
+          },
+          edit: editDom,
+          preserve: {
+            responseStatus: preserveResponse.status(),
+            webhook: stateAfterPreserve.target,
+            apiPlaintextLeaked: stateAfterPreserve.plaintextLeaked,
+            domPlaintextLeaked: domLeakAfterPreserve,
+          },
+          preserveTest: {
+            responseStatus: preserveTestResponse.status(),
+            ok: preserveTestBody?.ok === true,
+            statusCode: preserveTestBody?.statusCode ?? null,
+            noticeIncludesNameAndStatus:
+              preserveNoticeText.includes(webhookRenamedName) &&
+              preserveNoticeText.includes("200"),
+            requestCount: preserveTestBatch.length,
+            method: preserveTestReq?.method ?? null,
+            path: preserveTestReq?.path ?? null,
+            secretHeaderCaptured:
+              preserveTestReq?.headers?.[webhookHeaderKey] ===
+              webhookHeaderValue,
+            payloadEvent: preserveTestReq?.bodyJson?.event ?? null,
+          },
+          clear: {
+            preClearChecked,
+            responseStatus: clearResponse.status(),
+            webhook: stateAfterClear.target,
+            apiPlaintextLeaked: stateAfterClear.plaintextLeaked,
+            domPlaintextLeaked: domLeakAfterClear,
+          },
+          clearTest: {
+            responseStatus: clearTestResponse.status(),
+            ok: clearTestBody?.ok === true,
+            statusCode: clearTestBody?.statusCode ?? null,
+            requestCount: clearTestBatch.length,
+            method: clearTestReq?.method ?? null,
+            path: clearTestReq?.path ?? null,
+            secretHeaderAbsent:
+              clearTestReq !== null &&
+              clearTestReq.headers?.[webhookHeaderKey] === undefined,
+            payloadEvent: clearTestReq?.bodyJson?.event ?? null,
+          },
+        };
+      } finally {
+        let uiDeleteSucceeded = false;
+        try {
+          if (
+            webhookId &&
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            const card = page.locator(
+              `[data-testid="webhook-card"][data-webhook-id="${webhookId}"]`,
+            );
+            if ((await card.count()) > 0) {
+              const [deleteRes] = await Promise.all([
+                page.waitForResponse(
+                  (response) =>
+                    response
+                      .url()
+                      .endsWith(
+                        `/api/notifications/webhooks/${encodeURIComponent(webhookId)}`,
+                      ) && response.request().method() === "DELETE",
+                  { timeout: 8_000 },
+                ),
+                card.locator('[data-testid="webhook-delete"]').click(),
+              ]);
+              await card.waitFor({ state: "detached", timeout: 5_000 });
+              uiDeleteSucceeded = deleteRes.status() === 204;
+            }
+          }
+        } catch {
+          // Always fall through to API fallback cleanup below.
+        }
+        try {
+          const fallback = await page.evaluate(
+            async ({ targetId, tempNames }) => {
+              const readAll = async () => {
+                const res = await fetch("/api/notifications/webhooks");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  webhooks: Array.isArray(body?.webhooks) ? body.webhooks : [],
+                };
+              };
+              const before = await readAll();
+              const targets = before.webhooks.filter(
+                (item) =>
+                  item.id === targetId || tempNames.includes(item.name),
+              );
+              const deletedIds = [];
+              for (const item of targets) {
+                const res = await fetch(
+                  `/api/notifications/webhooks/${encodeURIComponent(item.id)}`,
+                  { method: "DELETE" },
+                );
+                deletedIds.push({ id: item.id, status: res.status });
+              }
+              const after = await readAll();
+              const remainingTemp = after.webhooks.filter(
+                (item) =>
+                  item.id === targetId || tempNames.includes(item.name),
+              );
+              return {
+                status: after.status,
+                fallbackDeleted: deletedIds,
+                remainingWebhookCount: after.webhooks.length,
+                remainingTempCount: remainingTemp.length,
+              };
+            },
+            {
+              targetId: webhookId,
+              tempNames: [webhookInitialName, webhookRenamedName],
+            },
+          );
+          webhookCleanup = { uiDeleteSucceeded, ...fallback };
+        } catch (cleanupError) {
+          webhookCleanup = {
+            uiDeleteSucceeded,
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+        if (receiverServer.listening) {
+          receiverServer.closeAllConnections?.();
+          await new Promise((resolve) => receiverServer.close(() => resolve()));
+        }
+      }
+
+      evidence.webhookVaultHeaderPreservation = {
+        ...webhookCapture,
+        cleanup: webhookCleanup,
+        screenshot: "screenshots/35-webhook-header-preservation.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.webhook_vault_header_preservation_and_test",
+        webhookCapture !== null &&
+          webhookCapture.create.responseStatus === 201 &&
+          Boolean(webhookCapture.create.webhookId) &&
+          JSON.stringify(webhookCapture.create.webhook?.headerNames) ===
+            JSON.stringify([webhookHeaderName]) &&
+          !webhookCapture.create.apiPlaintextLeaked &&
+          !webhookCapture.create.domPlaintextLeaked &&
+          webhookCapture.create.cardShowsHeaderName &&
+          !webhookCapture.create.cardLeaksSecret &&
+          webhookCapture.firstTest.responseStatus === 200 &&
+          webhookCapture.firstTest.ok &&
+          webhookCapture.firstTest.statusCode === 200 &&
+          webhookCapture.firstTest.noticeIncludesNameAndStatus &&
+          webhookCapture.firstTest.requestCount === 1 &&
+          webhookCapture.firstTest.method === "POST" &&
+          webhookCapture.firstTest.path === "/webhook" &&
+          webhookCapture.firstTest.secretHeaderCaptured &&
+          webhookCapture.firstTest.payloadEvent === "test" &&
+          webhookCapture.firstTest.payloadHasTitleAndBody &&
+          webhookCapture.firstTest.payloadDeepLink === "/threads/main" &&
+          webhookCapture.edit.formEditing === "true" &&
+          webhookCapture.edit.cancelVisible &&
+          webhookCapture.edit.savedHeaderNoteVisible &&
+          webhookCapture.edit.savedHeaderNoteIncludesName &&
+          !webhookCapture.edit.savedHeaderNoteLeaksSecret &&
+          webhookCapture.edit.clearCheckboxVisible &&
+          webhookCapture.edit.clearCheckboxChecked === "false" &&
+          webhookCapture.edit.clearCheckboxDisabled === false &&
+          webhookCapture.edit.nameValue === webhookInitialName &&
+          webhookCapture.edit.headersValue === "" &&
+          webhookCapture.preserve.responseStatus === 200 &&
+          webhookCapture.preserve.webhook?.name === webhookRenamedName &&
+          JSON.stringify(webhookCapture.preserve.webhook?.headerNames) ===
+            JSON.stringify([webhookHeaderName]) &&
+          !webhookCapture.preserve.apiPlaintextLeaked &&
+          !webhookCapture.preserve.domPlaintextLeaked &&
+          webhookCapture.preserveTest.responseStatus === 200 &&
+          webhookCapture.preserveTest.ok &&
+          webhookCapture.preserveTest.statusCode === 200 &&
+          webhookCapture.preserveTest.noticeIncludesNameAndStatus &&
+          webhookCapture.preserveTest.requestCount === 1 &&
+          webhookCapture.preserveTest.method === "POST" &&
+          webhookCapture.preserveTest.path === "/webhook" &&
+          webhookCapture.preserveTest.secretHeaderCaptured &&
+          webhookCapture.preserveTest.payloadEvent === "test" &&
+          webhookCapture.clear.preClearChecked === "false" &&
+          webhookCapture.clear.responseStatus === 200 &&
+          JSON.stringify(webhookCapture.clear.webhook?.headerNames) === "[]" &&
+          !webhookCapture.clear.apiPlaintextLeaked &&
+          !webhookCapture.clear.domPlaintextLeaked &&
+          webhookCapture.clearTest.responseStatus === 200 &&
+          webhookCapture.clearTest.ok &&
+          webhookCapture.clearTest.statusCode === 200 &&
+          webhookCapture.clearTest.requestCount === 1 &&
+          webhookCapture.clearTest.method === "POST" &&
+          webhookCapture.clearTest.path === "/webhook" &&
+          webhookCapture.clearTest.secretHeaderAbsent &&
+          webhookCapture.clearTest.payloadEvent === "test" &&
+          webhookCleanup?.status === 200 &&
+          webhookCleanup?.error === undefined &&
+          webhookCleanup?.remainingTempCount === 0 &&
+          webhookCleanup?.remainingWebhookCount ===
+            webhookCapture.webhooksBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.webhookVaultHeaderPreservation),
+      );
+    }
+
+    // 39. Vault Stand-in Token lifecycle: open Settings -> Vault, create a
+    // Stand-in Token via the shadcn/ui form, verify masked metadata via API
+    // and standin-token-row (zero full-token leak, screenshot 36), and delete
+    // cleanly with API fallback cleanup.
+    {
+      const standInLabel = "Verify Stand-in Token";
+      const standInHostsInput = "api.verify.example, hooks.verify.example";
+      const standInExpectedHosts = [
+        "api.verify.example",
+        "hooks.verify.example",
+      ];
+      const standInScope = "verify_scope";
+      const standInVaultName = "verify_api_key";
+
+      const readStandInState = (targetId, fullTokenSecret) =>
+        page.evaluate(
+          async ({ tokenId, secret }) => {
+            const res = await fetch("/api/sentinel/standin-tokens");
+            const rawText = await res.text();
+            let body = null;
+            try {
+              body = rawText ? JSON.parse(rawText) : null;
+            } catch {
+              body = null;
+            }
+            const tokens = Array.isArray(body?.standInTokens)
+              ? body.standInTokens
+              : [];
+            const sanitizeToken = (item) => ({
+              id: item.id,
+              label: item.label,
+              tokenPrefix: item.tokenPrefix,
+              allowedHosts: Array.isArray(item.allowedHosts)
+                ? item.allowedHosts
+                : [],
+              vaultScope: item.vaultScope,
+              vaultName: item.vaultName,
+            });
+            const target = tokens.find((item) => item.id === tokenId);
+            return {
+              status: res.status,
+              tokenCount: tokens.length,
+              fullSecretLeaked: secret ? rawText.includes(secret) : false,
+              target: target ? sanitizeToken(target) : null,
+            };
+          },
+          { tokenId: targetId, secret: fullTokenSecret },
+        );
+
+      let createdTokenId = null;
+      let standInCleanup = null;
+      let standInCapture = null;
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const tokensBefore = await readStandInState(null, null);
+        const tokensBeforeCount = tokensBefore.tokenCount;
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/sentinel/standin-tokens") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-vault"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="vault-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="standin-token-form"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="vault-credential-row"]', {
+          timeout: 8_000,
+        });
+
+        await page
+          .locator('[data-testid="standin-label-input"]')
+          .fill(standInLabel);
+        await page
+          .locator('[data-testid="standin-hosts-input"]')
+          .fill(standInHostsInput);
+        await page
+          .locator('[data-testid="standin-scope-input"]')
+          .fill(standInScope);
+        await page
+          .locator('[data-testid="standin-name-input"]')
+          .fill(standInVaultName);
+
+        const [createTokenResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/sentinel/standin-tokens") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="standin-submit"]').click(),
+        ]);
+        const createTokenBody = await createTokenResponse
+          .json()
+          .catch(() => null);
+        const createdDto = createTokenBody?.standInToken ?? null;
+        createdTokenId = createdDto?.id ?? null;
+        const createdTokenPrefix = createdDto?.tokenPrefix ?? null;
+        const createdTokenSecret =
+          typeof createdDto?.token === "string" ? createdDto.token : null;
+        if (!createdTokenId || !createdTokenPrefix || !createdTokenSecret) {
+          throw new Error(
+            "POST /api/sentinel/standin-tokens did not return expected id/tokenPrefix/token",
+          );
+        }
+
+        const tokenRow = page.locator('[data-testid="standin-token-row"]', {
+          hasText: standInLabel,
+        });
+        await tokenRow.waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForFunction(
+          (prefix) => {
+            const notice = document.querySelector(
+              '[data-testid="vault-notice"]',
+            );
+            const submitBtn = document.querySelector(
+              '[data-testid="standin-submit"]',
+            );
+            return (
+              Boolean(notice) &&
+              (notice?.textContent ?? "").includes(prefix) &&
+              submitBtn instanceof HTMLButtonElement &&
+              !submitBtn.disabled
+            );
+          },
+          createdTokenPrefix,
+          { timeout: 8_000 },
+        );
+
+        const stateAfterCreate = await readStandInState(
+          createdTokenId,
+          createdTokenSecret,
+        );
+        const rowText = ((await tokenRow.textContent()) ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const noticeText = (
+          (await page.locator('[data-testid="vault-notice"]').textContent()) ??
+          ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+
+        await tokenRow.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(screenshotsDir, "36-vault-standin-token.png"),
+        });
+
+        const [deleteTokenResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/sentinel/standin-tokens/${encodeURIComponent(createdTokenId)}`,
+                ) && response.request().method() === "DELETE",
+            { timeout: 10_000 },
+          ),
+          tokenRow.locator('[data-testid="standin-delete"]').click(),
+        ]);
+        await tokenRow.waitFor({ state: "detached", timeout: 8_000 });
+        await page.waitForFunction(
+          () => {
+            const submitBtn = document.querySelector(
+              '[data-testid="standin-submit"]',
+            );
+            return submitBtn instanceof HTMLButtonElement && !submitBtn.disabled;
+          },
+          null,
+          { timeout: 5_000 },
+        );
+
+        const stateAfterDelete = await readStandInState(
+          createdTokenId,
+          createdTokenSecret,
+        );
+
+        standInCapture = {
+          label: standInLabel,
+          expectedHosts: standInExpectedHosts,
+          scope: standInScope,
+          vaultName: standInVaultName,
+          tokensBeforeCount,
+          create: {
+            responseStatus: createTokenResponse.status(),
+            tokenId: createdTokenId,
+            tokenPrefix: createdTokenPrefix,
+            apiTarget: stateAfterCreate.target,
+            apiStatus: stateAfterCreate.status,
+            apiTokenCount: stateAfterCreate.tokenCount,
+            apiFullSecretLeaked: stateAfterCreate.fullSecretLeaked,
+            rowShowsLabel: rowText.includes(standInLabel),
+            rowShowsMaskedPrefix: rowText.includes(`${createdTokenPrefix}…`),
+            rowShowsHosts: rowText.includes(
+              standInExpectedHosts.join(", "),
+            ),
+            rowShowsScopeAndName: rowText.includes(
+              `${standInScope}/${standInVaultName}`,
+            ),
+            rowLeaksFullSecret: rowText.includes(createdTokenSecret),
+            noticeShowsPrefix: noticeText.includes(createdTokenPrefix),
+            noticeLeaksFullSecret: noticeText.includes(createdTokenSecret),
+          },
+          remove: {
+            responseStatus: deleteTokenResponse.status(),
+            apiStatus: stateAfterDelete.status,
+            apiTargetStillExists: stateAfterDelete.target !== null,
+            apiTokenCount: stateAfterDelete.tokenCount,
+          },
+        };
+      } finally {
+        try {
+          standInCleanup = await page.evaluate(
+            async ({ targetId, tempLabel }) => {
+              const readAll = async () => {
+                const res = await fetch("/api/sentinel/standin-tokens");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  tokens: Array.isArray(body?.standInTokens)
+                    ? body.standInTokens
+                    : [],
+                };
+              };
+              const before = await readAll();
+              const targets = before.tokens.filter(
+                (item) => item.id === targetId || item.label === tempLabel,
+              );
+              const fallbackDeleted = [];
+              for (const item of targets) {
+                const res = await fetch(
+                  `/api/sentinel/standin-tokens/${encodeURIComponent(item.id)}`,
+                  { method: "DELETE" },
+                );
+                fallbackDeleted.push({ id: item.id, status: res.status });
+              }
+              const after = await readAll();
+              const remainingTemp = after.tokens.filter(
+                (item) => item.id === targetId || item.label === tempLabel,
+              );
+              return {
+                status: after.status,
+                fallbackDeleted,
+                remainingTokenCount: after.tokens.length,
+                remainingTempCount: remainingTemp.length,
+              };
+            },
+            { targetId: createdTokenId, tempLabel: standInLabel },
+          );
+        } catch (cleanupError) {
+          standInCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.vaultStandInTokenLifecycle = {
+        ...standInCapture,
+        cleanup: standInCleanup,
+        screenshot: "screenshots/36-vault-standin-token.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.vault_standin_token_lifecycle",
+        standInCapture !== null &&
+          standInCapture.create.responseStatus === 201 &&
+          Boolean(standInCapture.create.tokenId) &&
+          standInCapture.create.apiStatus === 200 &&
+          standInCapture.create.apiTarget?.label === standInLabel &&
+          standInCapture.create.apiTarget?.tokenPrefix ===
+            standInCapture.create.tokenPrefix &&
+          JSON.stringify(standInCapture.create.apiTarget?.allowedHosts) ===
+            JSON.stringify(standInExpectedHosts) &&
+          standInCapture.create.apiTarget?.vaultScope === standInScope &&
+          standInCapture.create.apiTarget?.vaultName === standInVaultName &&
+          standInCapture.create.apiTokenCount ===
+            standInCapture.tokensBeforeCount + 1 &&
+          !standInCapture.create.apiFullSecretLeaked &&
+          standInCapture.create.rowShowsLabel &&
+          standInCapture.create.rowShowsMaskedPrefix &&
+          standInCapture.create.rowShowsHosts &&
+          standInCapture.create.rowShowsScopeAndName &&
+          !standInCapture.create.rowLeaksFullSecret &&
+          standInCapture.create.noticeShowsPrefix &&
+          !standInCapture.create.noticeLeaksFullSecret &&
+          standInCapture.remove.responseStatus === 204 &&
+          standInCapture.remove.apiStatus === 200 &&
+          !standInCapture.remove.apiTargetStillExists &&
+          standInCapture.remove.apiTokenCount ===
+            standInCapture.tokensBeforeCount &&
+          standInCleanup?.status === 200 &&
+          standInCleanup?.error === undefined &&
+          standInCleanup?.remainingTempCount === 0 &&
+          standInCleanup?.remainingTokenCount ===
+            standInCapture.tokensBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.vaultStandInTokenLifecycle),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
