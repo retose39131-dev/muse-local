@@ -37,9 +37,16 @@ export function useCustomModelProviders({
     useState<CustomProviderProtocol>("openai-compatible");
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [customApiKey, setCustomApiKey] = useState("");
-  const [customHeaders, setCustomHeaders] = useState("");
+  const [customHeaders, setCustomHeadersState] = useState("");
+  const [editingHeaderNames, setEditingHeaderNames] = useState<string[]>([]);
+  const [clearCustomHeaders, setClearCustomHeaders] = useState(false);
   const [customBusy, setCustomBusy] = useState<string | null>(null);
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
+
+  const setCustomHeaders = useCallback((value: string) => {
+    setCustomHeadersState(value);
+    if (value.trim().length > 0) setClearCustomHeaders(false);
+  }, []);
 
   const resetCustomForm = useCallback(() => {
     setEditingProviderId(null);
@@ -47,7 +54,9 @@ export function useCustomModelProviders({
     setCustomProtocol("openai-compatible");
     setCustomBaseUrl("");
     setCustomApiKey("");
-    setCustomHeaders("");
+    setCustomHeadersState("");
+    setEditingHeaderNames([]);
+    setClearCustomHeaders(false);
   }, []);
 
   const beginEditCustom = useCallback((provider: ProviderStatus) => {
@@ -60,7 +69,9 @@ export function useCustomModelProviders({
     );
     setCustomBaseUrl(provider.baseUrl ?? "");
     setCustomApiKey("");
-    setCustomHeaders("");
+    setCustomHeadersState("");
+    setEditingHeaderNames(provider.headerNames);
+    setClearCustomHeaders(false);
     setNotice(null);
   }, [setNotice]);
 
@@ -75,6 +86,7 @@ export function useCustomModelProviders({
           baseUrl: customBaseUrl,
           apiKey: customApiKey,
           headersInput: customHeaders,
+          clearHeaders: clearCustomHeaders,
         },
         t,
       );
@@ -126,6 +138,7 @@ export function useCustomModelProviders({
       }
     },
     [
+      clearCustomHeaders,
       customApiKey,
       customBaseUrl,
       customBusy,
@@ -307,6 +320,9 @@ export function useCustomModelProviders({
     setCustomApiKey,
     customHeaders,
     setCustomHeaders,
+    editingHeaderNames,
+    clearCustomHeaders,
+    setClearCustomHeaders,
     customBusy,
     modelDrafts,
     setModelDrafts,

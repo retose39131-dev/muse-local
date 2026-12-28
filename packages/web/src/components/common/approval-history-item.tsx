@@ -12,6 +12,7 @@ import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { formatRelativeTime } from "../../lib/time";
 import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
 import { CodeBlock } from "../ui/code-block";
 
 function iconForApproval(
@@ -123,27 +124,29 @@ export function ApprovalHistoryItem({
       {expanded ? (
         <div className="flex flex-col gap-1.5 px-2 pb-2">
           <div className="flex items-center gap-3">
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               aria-label={expanded ? t("Collapse details") : t("Expand details")}
               onClick={() => setExpanded((value) => !value)}
-              className="text-footnote-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
             >
               {t("Hide approval details")}
-            </button>
+            </Button>
             {canRevoke ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="approval-history-revoke"
                 disabled={revoking}
                 onClick={(event) => {
                   event.stopPropagation();
                   onRevoke?.(approval.id);
                 }}
-                className="inline-flex h-6 items-center rounded-full bg-fill-secondary-elevated px-2.5 text-caption-1 font-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated-hover disabled:opacity-50"
               >
                 {t("Revoke")}
-              </button>
+              </Button>
             ) : null}
           </div>
           <CodeBlock

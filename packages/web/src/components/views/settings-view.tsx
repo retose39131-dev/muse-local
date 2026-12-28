@@ -50,11 +50,9 @@ export function SettingsView({
     setCustomBaseUrl,
     customApiKey,
     setCustomApiKey,
-    customHeaders,
-    setCustomHeaders,
+    customHeaders, setCustomHeaders, editingHeaderNames, clearCustomHeaders, setClearCustomHeaders,
     customBusy,
-    modelDrafts,
-    setModelDrafts,
+    modelDrafts, setModelDrafts,
     handleLocale,
     handleSaveKey,
     handleDeleteKey,
@@ -165,6 +163,8 @@ export function SettingsView({
           setCustomApiKey={setCustomApiKey}
           customHeaders={customHeaders}
           setCustomHeaders={setCustomHeaders}
+          editingHeaderNames={editingHeaderNames} clearCustomHeaders={clearCustomHeaders}
+          setClearCustomHeaders={setClearCustomHeaders}
           customBusy={customBusy}
           modelDrafts={modelDrafts}
           setModelDrafts={setModelDrafts}
