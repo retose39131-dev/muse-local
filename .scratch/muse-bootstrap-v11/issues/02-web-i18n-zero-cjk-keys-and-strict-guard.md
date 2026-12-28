@@ -1,6 +1,6 @@
 # Ticket #02: Zero CJK Translation Keys Across Web UI & Strict `[i18n-keys]` Lock-In
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -40,7 +40,10 @@ Eliminating all 65 remaining Chinese keys and removing the legacy allowlist perm
 
 ## Acceptance Criteria
 
-- [ ] Zero Chinese literal `t()`/`tr()` keys remain anywhere in `packages/web/src` (all 15 legacy files normalized and `legacyCjkTranslationKeyCaps` removed from `scripts/loop/check-guardrails.mjs`).
-- [ ] Every normalized English key has a complete, `GLOSSARY.md`-compliant Simplified Chinese entry in `packages/web/src/lib/i18n-zh-extra.ts` and `packages/web/test/i18n-coverage.test.ts` passes cleanly.
-- [ ] `.agents/skills/muse-bootstrap-loop/SKILL.md` reflects strict zero-tolerance `[i18n-keys]` and passes `[docs-current-state]` and `[guard-doc-sync]`.
-- [ ] No ratcheted file grows beyond its `scripts/loop/ratchet-limits.json` ceiling; all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] Zero Chinese literal `t()`/`tr()` keys remain anywhere in `packages/web/src` (all 15 legacy files normalized and `legacyCjkTranslationKeyCaps` removed from `scripts/loop/check-guardrails.mjs`).
+- [x] Every normalized English key has a complete, `GLOSSARY.md`-compliant Simplified Chinese entry in `packages/web/src/lib/i18n-zh-extra.ts` and `packages/web/test/i18n-coverage.test.ts` passes cleanly.
+- [x] `.agents/skills/muse-bootstrap-loop/SKILL.md` reflects strict zero-tolerance `[i18n-keys]` and passes `[docs-current-state]` and `[guard-doc-sync]`.
+- [x] No ratcheted file grows beyond its `scripts/loop/ratchet-limits.json` ceiling; all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T02:32:11.040Z] Integrated at b471e65 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
