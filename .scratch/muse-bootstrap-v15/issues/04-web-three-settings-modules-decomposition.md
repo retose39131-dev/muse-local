@@ -1,6 +1,6 @@
 # Ticket #04: Web Three-Module Settings Deep Decomposition & shadcn/ui Alignment (v15 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -37,8 +37,11 @@ Three Web settings modules onboarded in v14 Retro exceed 425 lines and combine u
 
 ## Acceptance Criteria
 
-- [ ] All 3 targets meet their line budgets (`custom-providers-panel.tsx <= 250`, `info-panels.tsx <= 200`, `settings-panels.tsx <= 180`) with exact tightened `scripts/loop/ratchet-limits.json` ceilings.
-- [ ] Zero removed public exports, zero circular imports, zero `[isolation]` violations, and zero `[i18n-keys]` violations.
-- [ ] `[provider-header-preservation]` remains strictly enforced against `custom-provider-form.tsx` + `custom-providers-panel.tsx`.
-- [ ] Unit + `@vitest/browser-playwright` tests in `ticket04-v15-web-settings-modules*.test.*` pass cleanly.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 3 targets meet their line budgets (`custom-providers-panel.tsx <= 250`, `info-panels.tsx <= 200`, `settings-panels.tsx <= 180`) with exact tightened `scripts/loop/ratchet-limits.json` ceilings.
+- [x] Zero removed public exports, zero circular imports, zero `[isolation]` violations, and zero `[i18n-keys]` violations.
+- [x] `[provider-header-preservation]` remains strictly enforced against `custom-provider-form.tsx` + `custom-providers-panel.tsx`.
+- [x] Unit + `@vitest/browser-playwright` tests in `ticket04-v15-web-settings-modules*.test.*` pass cleanly.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T20:21:17.893Z] Integrated at df6af6b via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
