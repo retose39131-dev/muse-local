@@ -1,6 +1,6 @@
 # Ticket #06: v15 Retrospective, Regex-Aware Guardrail Hardening, Strict Ratchet Lock-In & v16 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ After completing Tickets #01–#05, v15 needs a rigorous retrospective audit, ha
 
 ## Acceptance Criteria
 
-- [ ] `extractMethodBody()` in `scripts/loop/check-guardrails.mjs` safely handles JS regex literals without brace/quote miscounting.
-- [ ] `scripts/loop/ratchet-limits.json` locks all 94 controlled files (86 existing + 8 v16 targets) with exact `countLines()` ceilings and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 shrink notices.
-- [ ] `.scratch/muse-bootstrap-v15/retro.md` is complete, factually accurate, uses portable repo-relative paths, and `.agents/skills/muse-bootstrap-loop/SKILL.md` stays synchronized (`[guard-doc-sync]`, `[docs-current-state]`).
-- [ ] Fresh `pnpm run verify:muse` passes 39/39 with 0 pageErrors & 0 consoleErrors and its `.cache/verify-muse/<runId>/report.json` path is logged in `.scratch/muse-bootstrap-v15/decisions.tsv`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v15 --base main` all pass.
+- [x] `extractMethodBody()` in `scripts/loop/check-guardrails.mjs` safely handles JS regex literals without brace/quote miscounting.
+- [x] `scripts/loop/ratchet-limits.json` locks all 94 controlled files (86 existing + 8 v16 targets) with exact `countLines()` ceilings and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 shrink notices.
+- [x] `.scratch/muse-bootstrap-v15/retro.md` is complete, factually accurate, uses portable repo-relative paths, and `.agents/skills/muse-bootstrap-loop/SKILL.md` stays synchronized (`[guard-doc-sync]`, `[docs-current-state]`).
+- [x] Fresh `pnpm run verify:muse` passes 39/39 with 0 pageErrors & 0 consoleErrors and its `.cache/verify-muse/<runId>/report.json` path is logged in `.scratch/muse-bootstrap-v15/decisions.tsv`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v15 --base main` all pass.
+
+## Resolution
+- [2026-12-28T21:17:14.964Z] Integrated at 8b1ce76 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
