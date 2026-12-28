@@ -1,0 +1,82 @@
+import type { GoalDto, RoutineDto } from "@muse/shared";
+import { MoreHorizontal } from "lucide-react";
+import { useI18n } from "../../lib/i18n";
+import { GoalTrackingRow } from "../common/goal-tracking-row";
+import { menuPositionFromTrigger } from "../ui/floating-menu";
+import { IconButton } from "../ui/icon-button";
+import { formatGoalCheckIn, GOAL_CATEGORY_META } from "./goal-view-meta";
+
+export interface GoalRowProps {
+  goal: GoalDto;
+  linkedRoutine?: RoutineDto;
+  busy: boolean;
+  onToggle: () => void;
+  onDiscuss: () => void;
+  onOpen: () => void;
+  onMore: (position: { x: number; y: number }) => void;
+}
+
+export function GoalRow({
+  goal,
+  linkedRoutine,
+  busy,
+  onToggle,
+  onDiscuss,
+  onOpen,
+  onMore,
+}: GoalRowProps) {
+  const { t, locale } = useI18n();
+  const meta = GOAL_CATEGORY_META[goal.category] ?? GOAL_CATEGORY_META.other;
+  const Icon = meta.icon;
+  const done = goal.status === "completed";
+  return (
+    <GoalTrackingRow
+      id={goal.id}
+      kind={goal.kind}
+      status={goal.status}
+      title={goal.title}
+      description={goal.description}
+      checked={done}
+      toggleLabel={t(done ? "Mark as active" : "Mark as completed")}
+      busy={busy}
+      discussLabel={t("Discuss")}
+      onDiscuss={onDiscuss}
+      onToggle={onToggle}
+      onOpen={onOpen}
+      meta={
+        <>
+          <span className="inline-flex items-center gap-1">
+            <Icon className="size-3" />
+            {t(meta.label)}
+          </span>
+          {linkedRoutine ? (
+            <span className="inline-flex items-center gap-1 text-text-success">
+              <span className="size-1.5 rounded-full bg-text-success" />
+              {linkedRoutine.name}
+            </span>
+          ) : null}
+          {goal.checkInCron ? <span>{goal.checkInCron}</span> : null}
+          {goal.progress > 0 ? (
+            <span>{t("Progress {progress}%", { progress: goal.progress })}</span>
+          ) : null}
+          {goal.lastCheckInAt ? (
+            <span>
+              {t("Last check-in {time}", {
+                time: formatGoalCheckIn(goal.lastCheckInAt, locale),
+              })}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <IconButton
+          icon={MoreHorizontal}
+          label={t("More options")}
+          size={32}
+          testId="goal-more"
+          onClick={(event) => onMore(menuPositionFromTrigger(event.currentTarget))}
+        />
+      }
+    />
+  );
+}
