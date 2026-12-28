@@ -14,13 +14,16 @@
 set -euo pipefail
 
 export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.pi/agent/bin:$PATH"
+if [ -z "${AGY_ACP_CLI:-}" ] && [ -x "$HOME/.local/bin/agy" ]; then
+  export AGY_ACP_CLI="$HOME/.local/bin/agy"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # Default feature when --feature is omitted; CLI flags below override it.
-FEATURE="muse-bootstrap-v12"
-MODEL="opencode-go/deepseek-v4.1-flash"
+FEATURE="muse-bootstrap-v14"
+MODEL="antigravity-acp-cli/gemini-pro-orchestrator-neon"
 THINKING="max"
 MAX_TICKETS=0
 MAX_RETRIES=3
@@ -272,7 +275,7 @@ EOF
 
   (
     cd "$wt_dir"
-    pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$prompt_file")"
+    pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$prompt_file")" < /dev/null
   ) > "$review_log" 2>&1 || true
 
   if grep -qE '^REVIEW_VERDICT:[[:space:]]*PASS[[:space:]]*$' "$review_log"; then
@@ -420,7 +423,7 @@ while true; do
 
     (
       cd "$WT_DIR"
-      pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$PROMPT_FILE")"
+      pi --model "$MODEL" --thinking "$THINKING" --no-mcp --session-dir "${LOG_ROOT}/sessions" --approve -p "$(cat "$PROMPT_FILE")" < /dev/null
     ) > "$IMPL_LOG" 2>&1 || true
 
     if ! run_brake1_gates "$WT_DIR" "$BASE_SHA" "$GATE_LOG"; then

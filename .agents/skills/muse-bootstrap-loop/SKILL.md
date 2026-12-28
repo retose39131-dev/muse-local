@@ -1,6 +1,6 @@
 ---
 name: muse-bootstrap-loop
-description: Self-bootstrapping autonomous development loop for Muse Local combining Matt Pocock skills, Poteto mode playbooks, shadcn rules, and remote pi (deepseek-v4.1-flash, max) scheduling via Rex.
+description: Self-bootstrapping autonomous development loop for Muse Local combining Matt Pocock skills, Poteto mode playbooks, shadcn rules, and remote pi (antigravity-acp-cli/gemini-pro-orchestrator-neon, max) scheduling via Rex.
 ---
 
 # Muse Bootstrap Loop
@@ -19,7 +19,7 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 
 1. **Frontier Selection**: Scan `.scratch/<feature>/issues/*.md`, pick the lowest-numbered unresolved ticket whose `Blocked by` edges are all `resolved`.
 2. **Isolated Worktree**: Create/reset an isolated git worktree (`../muse-bootstrap-wt-<feature>/tNN`) on branch `loop/<feature>/tNN` (`principle-separate-before-serializing-shared-state`).
-3. **Implementer Run**: Dispatch fresh `pi --model opencode-go/deepseek-v4.1-flash --thinking max --no-mcp --session-dir ... --approve -p ...` with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
+3. **Implementer Run**: Dispatch fresh `pi --model antigravity-acp-cli/gemini-pro-orchestrator-neon --thinking max --no-mcp --session-dir ... --approve -p ... < /dev/null` (auto-exporting `AGY_ACP_CLI="$HOME/.local/bin/agy"` when present) with `poteto-mode/worker.md` as line 1, `AGENTS.md`, `GLOSSARY.md`, spec, ticket, and every referenced skill.
 4. **Brake 1 (Deterministic Gates)**: Independently execute `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature <feature> --base <base>`. Never trust worker self-reports (`principle-prove-it-works`). Browser tests are on by default.
 5. **Brake 2 (Cold Dual-Axis Code Review)**: Dispatch a separate cold-start `pi` following `.agents/skills/code-review/SKILL.md` (`## Standards` + `## Spec`). Fail triggers fresh rework (capped at `--max-retries 3`, else escalate to `ready-for-human`).
 6. **Serial Integration & Audit Trail**: Single writer merges into integration branch, marks ticket `resolved` (checking off verified criteria), updates `spec.md` to `resolved` when the full graph finishes, appends a chronologically ordered skill-cited row to `.scratch/<feature>/decisions.tsv` via `scripts/loop/log-decision.sh`, and cleans up the worktree.
@@ -46,10 +46,10 @@ Drives **Muse Local** continuously toward real Meta Muse parity across **Archite
 # Dry-run frontier inspection
 bash scripts/loop/bootstrap-loop.sh --feature <feature> --dry-run
 
-# Run next N frontier tickets with deepseek-v4.1-flash max
+# Run next N frontier tickets with antigravity-acp-cli/gemini-pro-orchestrator-neon
 bash scripts/loop/bootstrap-loop.sh \
   --feature <feature> \
-  --model opencode-go/deepseek-v4.1-flash \
+  --model antigravity-acp-cli/gemini-pro-orchestrator-neon \
   --thinking max \
   --max-tickets 2
 ```
