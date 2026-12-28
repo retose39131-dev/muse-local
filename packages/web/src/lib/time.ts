@@ -5,25 +5,40 @@ function toDate(value: string | Date): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** Long Chinese relative time used by approval history ("22小时前"). */
-export function formatRelativeZh(
+/**
+ * Long bilingual relative time used by approval history and command palette
+ * ("22小时前" in zh-CN, "22h ago" in en).
+ */
+export function formatRelativeTime(
   iso: string | null | undefined,
   now: Date = new Date(),
+  locale: Locale = "zh-CN",
 ): string {
   if (!iso) return "";
   const date = toDate(iso);
   if (!date) return "";
   const diffSeconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
-  if (diffSeconds < 60) return "刚刚";
+  const zh = locale === "zh-CN";
+  if (diffSeconds < 60) return zh ? "刚刚" : "Just now";
   const minutes = Math.floor(diffSeconds / 60);
-  if (minutes < 60) return `${minutes}分钟前`;
+  if (minutes < 60) return zh ? `${minutes}分钟前` : `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}小时前`;
+  if (hours < 24) return zh ? `${hours}小时前` : `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}天前`;
+  if (days < 30) return zh ? `${days}天前` : `${days}d ago`;
   const months = Math.floor(days / 30);
-  if (months < 12) return `${months}个月前`;
-  return `${Math.floor(months / 12)}年前`;
+  if (months < 12) return zh ? `${months}个月前` : `${months}mo ago`;
+  const years = Math.floor(months / 12);
+  return zh ? `${years}年前` : `${years}y ago`;
+}
+
+/** Backward-compatible alias for formatRelativeTime. */
+export function formatRelativeZh(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+  locale: Locale = "zh-CN",
+): string {
+  return formatRelativeTime(iso, now, locale);
 }
 
 /** Compact relative age used by Side Chat rows ("1分钟", "3小时", "2天"). */

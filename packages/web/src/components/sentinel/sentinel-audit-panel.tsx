@@ -2,7 +2,11 @@ import type { FormEvent } from "react";
 import { Filter } from "lucide-react";
 import type { AuditLogListResponse } from "@muse/shared";
 import { localeCode, useI18n } from "../../lib/i18n";
-import { sentinelReasonText } from "../../lib/sentinel-reason";
+import {
+  AUDIT_FILTER_REASON_CODES,
+  sentinelReasonLabel,
+  sentinelReasonText,
+} from "../../lib/sentinel-reason";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
@@ -32,7 +36,7 @@ export function SentinelAuditPanel({
   onQuickFilterSource: (source: string) => void;
   onResetFilters: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const summary = audit?.summary;
   const effectiveApplied = appliedFilters ?? filters;
   const securityFilterActive = effectiveApplied.source === "security";
@@ -143,21 +147,11 @@ export function SentinelAuditPanel({
               }
             >
               <option value="">{t("All reasons")}</option>
-              <option value="prompt_injection_detected">
-                prompt_injection_detected
-              </option>
-              <option value="prompt_injection_egress_requires_approval">
-                prompt_injection_egress_requires_approval
-              </option>
-              <option value="tainted_egress_requires_approval">
-                tainted_egress_requires_approval
-              </option>
-              <option value="sensitive_write_always_requires_approval">
-                sensitive_write_always_requires_approval
-              </option>
-              <option value="security_standin_token_cross_domain">
-                security_standin_token_cross_domain
-              </option>
+              {AUDIT_FILTER_REASON_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {sentinelReasonLabel(code, t)}
+                </option>
+              ))}
             </Select>
           </FormField>
           <FormField label={t("Target")} htmlFor="audit-filter-target">
@@ -281,11 +275,11 @@ export function SentinelAuditPanel({
                   {entry.path ?? ""}
                 </span>
                 <span className="ml-auto text-[10.5px] text-text-tertiary">
-                  {new Date(entry.createdAt).toLocaleString(localeCode())}
+                  {new Date(entry.createdAt).toLocaleString(localeCode(locale))}
                 </span>
               </div>
               <p className="mt-1.5 text-[11px] text-text-secondary">
-                {sentinelReasonText(entry, t)}
+                {sentinelReasonText(entry, t, locale)}
                 {entry.policyName ? ` · ${t("policy")} "${entry.policyName}"` : ""}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-text-tertiary">

@@ -311,11 +311,11 @@ describe("Ticket 01 v11 Sentinel audit posture summary and filters", () => {
       Array.from(reasonSelect.options).map((option) => option.textContent),
     ).toEqual([
       "All reasons",
-      "prompt_injection_detected",
-      "prompt_injection_egress_requires_approval",
-      "tainted_egress_requires_approval",
-      "sensitive_write_always_requires_approval",
-      "security_standin_token_cross_domain",
+      "Prompt injection detected",
+      "Prompt injection egress requires approval",
+      "Tainted egress requires approval",
+      "Sensitive write always requires approval",
+      "Stand-in Token sent to unbound domain",
     ]);
 
     expect(screen.getByTestId("sentinel-audit-summary").textContent).not.toMatch(
