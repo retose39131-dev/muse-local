@@ -1541,6 +1541,7 @@ export const zhExtra: Record<string, string> = {
   "Document outline": "文档大纲",
   "No headings in this document": "此文档暂无标题",
   "Add # headings to jump between sections.": "添加 # 标题后可在各章节间快速跳转。",
+  "{words} words · {characters} chars · {minutes} min read": "{words} 词 · {characters} 字符 · {minutes} 分钟阅读",
 
   // Sidebar menu & library prompt canonical English keys
   "Keep chat panel open": "保持显示聊天面板",

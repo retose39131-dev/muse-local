@@ -60,6 +60,50 @@ export function focusVisualOutlineHeading(
 }
 
 /**
+ * Resolves the active outline heading from the visual editor's scroll
+ * position. Headings above the reading threshold make the last one active.
+ */
+export function resolveActiveVisualOutlineHeadingId(
+  surface: HTMLElement,
+  outline: MarkdownHeadingItem[],
+  threshold = 120,
+): string | null {
+  if (outline.length === 0) return null;
+  const headings = [...surface.querySelectorAll<HTMLElement>("h1,h2,h3")].filter(
+    (element) => !element.closest("blockquote"),
+  );
+  if (headings.length === 0) return outline[0]?.id ?? null;
+  const rects = headings.map((heading) => heading.getBoundingClientRect());
+  if (!rects.some((rect) => rect.top !== 0 || rect.height !== 0)) {
+    return outline[0]?.id ?? null;
+  }
+  let activeIndex = 0;
+  rects.forEach((rect, index) => {
+    if (rect.top <= threshold) activeIndex = index;
+  });
+  return outline[activeIndex]?.id ?? outline[0]?.id ?? null;
+}
+
+/**
+ * Resolves the active outline heading from the source textarea scroll line.
+ */
+export function resolveActiveSourceOutlineHeadingId(
+  textarea: HTMLTextAreaElement,
+  outline: MarkdownHeadingItem[],
+): string | null {
+  if (outline.length === 0) return null;
+  const lineHeight =
+    Number.parseFloat(getComputedStyle(textarea).lineHeight) || 24;
+  const currentLine = Math.floor(textarea.scrollTop / lineHeight) + 1;
+  let active = outline[0]!;
+  for (const heading of outline) {
+    if (heading.line <= currentLine) active = heading;
+    else break;
+  }
+  return active.id;
+}
+
+/**
  * Moves the source-mode textarea selection to the heading's line and scrolls
  * the line into view.
  */

@@ -27,6 +27,7 @@ export interface DocumentOutlinePopoverProps {
   title: string;
   emptyTitle: string;
   emptyDescription: string;
+  activeHeadingId?: string | null;
   onSelectHeading: (heading: MarkdownHeadingItem) => void;
   onClose: () => void;
 }
@@ -42,6 +43,7 @@ export function DocumentOutlinePopover({
   title,
   emptyTitle,
   emptyDescription,
+  activeHeadingId = null,
   onSelectHeading,
   onClose,
 }: DocumentOutlinePopoverProps) {
@@ -72,6 +74,7 @@ export function DocumentOutlinePopover({
         <div className="muse-scrollbar flex max-h-[360px] flex-col gap-0.5 overflow-y-auto">
           {headings.map((heading) => {
             const Icon = HEADING_ICONS[heading.level];
+            const active = heading.id === activeHeadingId;
             return (
               <Button
                 key={heading.id}
@@ -81,9 +84,12 @@ export function DocumentOutlinePopover({
                 data-testid="document-outline-item"
                 data-level={heading.level}
                 data-heading-id={heading.id}
+                data-active={active ? "true" : undefined}
+                aria-current={active ? "location" : undefined}
                 className={cn(
                   "h-auto min-h-8 w-full justify-start gap-2 whitespace-normal py-1.5 text-left",
                   LEVEL_INDENT_CLASSES[heading.level],
+                  active && "bg-fill-secondary-elevated text-text-primary",
                 )}
                 onClick={() => {
                   onSelectHeading(heading);

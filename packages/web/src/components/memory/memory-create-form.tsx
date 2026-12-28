@@ -1,0 +1,111 @@
+import type { FormEvent } from "react";
+import { Plus } from "lucide-react";
+import {
+  MEMORY_CATEGORIES,
+  MEMORY_CATEGORY_LABELS,
+  type MemoryCategory,
+} from "@muse/shared";
+import { useI18n } from "../../lib/i18n";
+import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
+import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
+import { Select } from "../ui/select";
+import { Textarea } from "../ui/textarea";
+
+export interface MemoryCreateFormProps {
+  content: string;
+  category: MemoryCategory;
+  pinned: boolean;
+  busy: boolean;
+  onContentChange: (value: string) => void;
+  onCategoryChange: (value: MemoryCategory) => void;
+  onPinnedChange: (value: boolean) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
+}
+
+/** Presentational Memory creation form. */
+export function MemoryCreateForm({
+  content,
+  category,
+  pinned,
+  busy,
+  onContentChange,
+  onCategoryChange,
+  onPinnedChange,
+  onSubmit,
+}: MemoryCreateFormProps) {
+  const { t } = useI18n();
+  return (
+    <form
+      data-testid="memory-create-form"
+      onSubmit={(event) => void onSubmit(event)}
+      className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
+    >
+      <div className="flex items-center gap-2">
+        <Plus className="size-3.5 text-text-tertiary" />
+        <h2 className="text-[12.5px] font-semibold text-text-primary">
+          {t("Add a memory")}
+        </h2>
+      </div>
+      <FieldGroup className="mt-3 gap-3">
+        <Field>
+          <FieldLabel htmlFor="memory-create-content" className="sr-only">
+            {t("New memory content")}
+          </FieldLabel>
+          <Textarea
+            id="memory-create-content"
+            data-testid="memory-create-content"
+            rows={2}
+            value={content}
+            onChange={(event) => onContentChange(event.target.value)}
+            placeholder={t(
+              "e.g. Owner prefers concise answers with concrete next steps.",
+            )}
+            className="muse-scrollbar resize-none text-[13.5px] leading-6"
+          />
+        </Field>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Select
+            data-testid="memory-create-category"
+            aria-label={t("New memory category")}
+            value={category}
+            onChange={(event) =>
+              onCategoryChange(event.target.value as MemoryCategory)
+            }
+            className="h-9 rounded-xl text-[13px]"
+          >
+            {MEMORY_CATEGORIES.map((item) => (
+              <option key={item} value={item}>
+                {t(MEMORY_CATEGORY_LABELS[item])}
+              </option>
+            ))}
+          </Select>
+          <Field orientation="horizontal" className="gap-1.5">
+            <Checkbox
+              id="memory-create-pinned"
+              testId="memory-create-pinned"
+              checked={pinned}
+              onCheckedChange={onPinnedChange}
+              ariaLabel={t("Pin to core profile")}
+            />
+            <FieldLabel
+              htmlFor="memory-create-pinned"
+              className="cursor-pointer text-[12px] font-normal text-text-secondary"
+            >
+              {t("Pin to core profile")}
+            </FieldLabel>
+          </Field>
+          <Button
+            type="submit"
+            size="sm"
+            data-testid="memory-create-submit"
+            disabled={busy}
+            className="ml-auto"
+          >
+            {t("Add memory")}
+          </Button>
+        </div>
+      </FieldGroup>
+    </form>
+  );
+}
