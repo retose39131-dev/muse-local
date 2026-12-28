@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane & Sandbox Five-Module Deep Decomposition (v15 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,8 +39,11 @@ Decompose each module along cohesive deep-module seams with **zero breaking expo
 
 ## Acceptance Criteria
 
-- [ ] All 5 target files meet their line budgets (`sentinel-routes.ts <= 260`, `email-filter.ts <= 270`, `sandbox/src/app.ts <= 260`, `routine-schedule.ts <= 260`, `usage-budget.ts <= 260`) with exact tightened `scripts/loop/ratchet-limits.json` ceilings.
-- [ ] Zero removed public exports and zero circular ESM imports in `packages/control-plane/src` and `packages/sandbox/src`.
-- [ ] `[sentinel-audit-filter]`, `[sentinel-audit-export]`, `[sentinel-simulator]`, `[gmail-sanitize]`, and `[calendar-agenda]` remain strictly enforced in `scripts/loop/check-guardrails.mjs` against the split modules.
-- [ ] Behavior unit tests in `packages/control-plane/test/ticket03-v15-backend-modules.test.ts` and `packages/sandbox/test/ticket03-v15-rpc-router.test.ts` cover every extracted seam and pass.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 5 target files meet their line budgets (`sentinel-routes.ts <= 260`, `email-filter.ts <= 270`, `sandbox/src/app.ts <= 260`, `routine-schedule.ts <= 260`, `usage-budget.ts <= 260`) with exact tightened `scripts/loop/ratchet-limits.json` ceilings.
+- [x] Zero removed public exports and zero circular ESM imports in `packages/control-plane/src` and `packages/sandbox/src`.
+- [x] `[sentinel-audit-filter]`, `[sentinel-audit-export]`, `[sentinel-simulator]`, `[gmail-sanitize]`, and `[calendar-agenda]` remain strictly enforced in `scripts/loop/check-guardrails.mjs` against the split modules.
+- [x] Behavior unit tests in `packages/control-plane/test/ticket03-v15-backend-modules.test.ts` and `packages/sandbox/test/ticket03-v15-rpc-router.test.ts` cover every extracted seam and pass.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T19:52:37.081Z] Integrated at 6c3a6be via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
