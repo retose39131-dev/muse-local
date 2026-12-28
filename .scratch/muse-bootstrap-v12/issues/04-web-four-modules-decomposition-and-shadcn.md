@@ -1,6 +1,6 @@
 # Ticket #04: Web Four-Module Deep Decomposition & shadcn/ui Alignment (v12 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -35,7 +35,10 @@ Decomposing these four modules into pure draft/form helpers, focused sub-hooks, 
 
 ## Acceptance Criteria
 
-- [ ] All 4 target Web modules are decomposed with zero breaking export removals and meet exact line targets: `use-model-providers.ts <= 340`, `permissions-detail-pages.tsx <= 340`, `goals-view.tsx <= 320`, `use-routines.ts <= 320`.
-- [ ] All extracted Web components stay strictly presentational (zero `api.*`/`fetch` imports), follow `shadcn/ui` primitives, preserve all 7 Goal categories, and pass `[isolation]` and `[i18n-keys]`.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` entries for the 4 files are tightened and `pnpm run check:guardrails` passes cleanly.
-- [ ] New unit tests and `@vitest/browser-playwright` browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+- [x] All 4 target Web modules are decomposed with zero breaking export removals and meet exact line targets: `use-model-providers.ts <= 340`, `permissions-detail-pages.tsx <= 340`, `goals-view.tsx <= 320`, `use-routines.ts <= 320`.
+- [x] All extracted Web components stay strictly presentational (zero `api.*`/`fetch` imports), follow `shadcn/ui` primitives, preserve all 7 Goal categories, and pass `[isolation]` and `[i18n-keys]`.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` entries for the 4 files are tightened and `pnpm run check:guardrails` passes cleanly.
+- [x] New unit tests and `@vitest/browser-playwright` browser tests pass alongside all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+
+## Resolution
+- [2026-12-28T08:51:03.421Z] Integrated at 15bef76 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
