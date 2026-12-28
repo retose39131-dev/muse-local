@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Security Audit Filtering, SQL Posture Summary & Source Badges
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -47,7 +47,10 @@ Muse Local records indirect prompt-injection detections and Stand-in Token viola
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/sentinel/audit` accepts and validates `source` and `reasonCode`, rejects invalid values with HTTP 400 `VALIDATION_ERROR`, and returns accurate SQL-aggregated `total` and `summary` counts without loading all rows into memory.
-- [ ] `SentinelAuditPanel` renders `sentinel-audit-summary`, one-click `audit-summary-security` toggle, `audit-filter-source` and `audit-filter-reason` selects, and `audit-source-security-badge` on security entries using `shadcn/ui` primitives with zero direct API calls.
-- [ ] `packages/web/src/components/views/sentinel-view.tsx` stays `<= 187` lines and all new translation keys are canonical English with full `zh-CN` coverage.
-- [ ] New Control Plane unit tests and Web browser tests pass, along with all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+- [x] `GET /api/sentinel/audit` accepts and validates `source` and `reasonCode`, rejects invalid values with HTTP 400 `VALIDATION_ERROR`, and returns accurate SQL-aggregated `total` and `summary` counts without loading all rows into memory.
+- [x] `SentinelAuditPanel` renders `sentinel-audit-summary`, one-click `audit-summary-security` toggle, `audit-filter-source` and `audit-filter-reason` selects, and `audit-source-security-badge` on security entries using `shadcn/ui` primitives with zero direct API calls.
+- [x] `packages/web/src/components/views/sentinel-view.tsx` stays `<= 187` lines and all new translation keys are canonical English with full `zh-CN` coverage.
+- [x] New Control Plane unit tests and Web browser tests pass, along with all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+
+## Resolution
+- [2026-12-28T02:11:52.782Z] Integrated at 2500204 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
