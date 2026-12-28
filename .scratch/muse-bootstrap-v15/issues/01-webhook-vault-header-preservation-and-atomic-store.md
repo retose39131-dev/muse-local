@@ -1,6 +1,6 @@
 # Ticket #01: Notification Webhook Editing, Tri-State Vault Header Preservation, Atomic Store & Shared Header Parser
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -36,10 +36,13 @@
 
 ## Acceptance Criteria
 
-- [ ] `WebhookStore.createWebhook()`, `updateWebhook()`, and `deleteWebhook()` run Vault secret mutations and SQLite row mutations atomically inside `this.db.transaction()`.
-- [ ] `packages/web/src/lib/vault-headers.ts` is the single shared parser used by `model-providers-draft.ts`, `mcp-connector-draft.ts`, and `webhook-draft.ts` with all existing tests passing.
-- [ ] `validateWebhookDraft()` and `buildWebhookUpdateRequest()` enforce strict validation (rejecting malformed lines and `"{}"`) and tri-state Vault header semantics (preserve / clear / replace).
-- [ ] `WebhookSectionCard` supports editing existing webhooks (`webhook-edit`, `webhook-edit-cancel`, saved Vault header note, `webhook-clear-headers` `<Checkbox>`, `aria-busy`, `<Spinner>`) under strict `[isolation]` and `[i18n-keys]`, with `use-notifications.ts <= 237` and `notification-settings-panel.tsx <= 159`.
-- [ ] `[webhook-header-preservation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Behavior tests cover backend atomic transaction + tri-state preservation (`packages/control-plane/test/ticket01-v15-webhook-header-preservation.test.ts`), pure draft unit tests (`packages/web/test/ticket01-v15-webhook-header-preservation.test.ts`), and `@vitest/browser-playwright` edit/preserve/clear/delete/unmount tests (`packages/web/test/ticket01-v15-webhook-header-preservation.browser.test.tsx`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `WebhookStore.createWebhook()`, `updateWebhook()`, and `deleteWebhook()` run Vault secret mutations and SQLite row mutations atomically inside `this.db.transaction()`.
+- [x] `packages/web/src/lib/vault-headers.ts` is the single shared parser used by `model-providers-draft.ts`, `mcp-connector-draft.ts`, and `webhook-draft.ts` with all existing tests passing.
+- [x] `validateWebhookDraft()` and `buildWebhookUpdateRequest()` enforce strict validation (rejecting malformed lines and `"{}"`) and tri-state Vault header semantics (preserve / clear / replace).
+- [x] `WebhookSectionCard` supports editing existing webhooks (`webhook-edit`, `webhook-edit-cancel`, saved Vault header note, `webhook-clear-headers` `<Checkbox>`, `aria-busy`, `<Spinner>`) under strict `[isolation]` and `[i18n-keys]`, with `use-notifications.ts <= 237` and `notification-settings-panel.tsx <= 159`.
+- [x] `[webhook-header-preservation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Behavior tests cover backend atomic transaction + tri-state preservation (`packages/control-plane/test/ticket01-v15-webhook-header-preservation.test.ts`), pure draft unit tests (`packages/web/test/ticket01-v15-webhook-header-preservation.test.ts`), and `@vitest/browser-playwright` edit/preserve/clear/delete/unmount tests (`packages/web/test/ticket01-v15-webhook-header-preservation.browser.test.tsx`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T18:53:04.491Z] Integrated at a7ab0d6 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
