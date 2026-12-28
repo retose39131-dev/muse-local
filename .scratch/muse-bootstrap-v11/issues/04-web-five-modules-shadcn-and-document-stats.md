@@ -1,6 +1,6 @@
 # Ticket #04: Web 5-Module Deep Decomposition, `shadcn/ui` Alignment & Document Word Stats / Active Outline
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -41,7 +41,10 @@ These files also retain legacy non-`shadcn` markup (hand-rolled status badge `<s
 
 ## Acceptance Criteria
 
-- [ ] Line counts meet targets with exact updated `maxLines` in `scripts/loop/ratchet-limits.json`: `notification-settings-panel.tsx <= 240`, `memory-view.tsx <= 240`, `usage-view.tsx <= 240`, `use-notifications.ts <= 260`, `document-editor.tsx <= 280`.
-- [ ] All newly extracted components strictly obey `[isolation]` (zero `api.*`/`fetch`/`WebSocket` inside `components/`), `[i18n-keys]` (zero CJK keys), and `shadcn/ui` rules (`<Badge>`, `<Button>`, `<AlertBanner>`, `<EmptyState>`, `<InputGroup>`, `FieldGroup`/`FormField`, `<Spinner>` without `size` overrides).
-- [ ] `DocumentEditor` renders `document-word-stats` accurately for mixed Chinese/English Markdown and highlights the active outline heading (`aria-current="location"`).
-- [ ] New unit & `@vitest/browser-playwright` tests pass along with all existing suites and Brake 1 gates.
+- [x] Line counts meet targets with exact updated `maxLines` in `scripts/loop/ratchet-limits.json`: `notification-settings-panel.tsx <= 240`, `memory-view.tsx <= 240`, `usage-view.tsx <= 240`, `use-notifications.ts <= 260`, `document-editor.tsx <= 280`.
+- [x] All newly extracted components strictly obey `[isolation]` (zero `api.*`/`fetch`/`WebSocket` inside `components/`), `[i18n-keys]` (zero CJK keys), and `shadcn/ui` rules (`<Badge>`, `<Button>`, `<AlertBanner>`, `<EmptyState>`, `<InputGroup>`, `FieldGroup`/`FormField`, `<Spinner>` without `size` overrides).
+- [x] `DocumentEditor` renders `document-word-stats` accurately for mixed Chinese/English Markdown and highlights the active outline heading (`aria-current="location"`).
+- [x] New unit & `@vitest/browser-playwright` tests pass along with all existing suites and Brake 1 gates.
+
+## Resolution
+- [2026-12-28T05:13:49.936Z] Integrated at e7dd6c0 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
