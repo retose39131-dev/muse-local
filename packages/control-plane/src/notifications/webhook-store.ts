@@ -115,19 +115,26 @@ export class WebhookStore {
     const id = randomUUID();
     const now = this.nowMs();
     const headerNames = this.storeWebhookHeaders(id, request.headers);
-    this.db
-      .insert(notificationWebhooks)
-      .values({
-        id,
-        name: request.name.trim(),
-        url: request.url.trim(),
-        enabled: request.enabled ?? true,
-        template: request.template?.length ? request.template : null,
-        headerNames: JSON.stringify(headerNames),
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    try {
+      this.db
+        .insert(notificationWebhooks)
+        .values({
+          id,
+          name: request.name.trim(),
+          url: request.url.trim(),
+          enabled: request.enabled ?? true,
+          template: request.template?.length ? request.template : null,
+          headerNames: JSON.stringify(headerNames),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    } catch (error) {
+      if (headerNames.length > 0) {
+        this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, id);
+      }
+      throw error;
+    }
     const row = this.getWebhookRow(id);
     if (!row) throw new Error("Unable to persist webhook");
     return toWebhookDto(row);

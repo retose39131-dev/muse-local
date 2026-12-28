@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import { Upload, X } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Textarea } from "../ui/textarea";
 
 export interface MemoryImportPanelProps {
@@ -26,10 +27,8 @@ export function MemoryImportPanel({
 }: MemoryImportPanelProps) {
   const { t } = useI18n();
   return (
-    <section
-      data-testid="memory-import-panel"
-      className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
-    >
+    <Card asChild variant="glass" className="mt-4 p-4 shadow-sm">
+      <section data-testid="memory-import-panel">
       <div className="flex items-center gap-2">
         <Upload className="size-3.5 text-text-tertiary" />
         <h2 className="text-[12.5px] font-semibold text-text-primary">
@@ -43,7 +42,7 @@ export function MemoryImportPanel({
           onClick={onClose}
           className="ml-auto"
         >
-          <X data-icon="inline-start" />
+          <X />
         </Button>
       </div>
       <Textarea
@@ -88,6 +87,7 @@ export function MemoryImportPanel({
           }}
         />
       </div>
-    </section>
+      </section>
+    </Card>
   );
 }

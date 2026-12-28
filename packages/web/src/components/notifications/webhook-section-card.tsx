@@ -4,6 +4,7 @@ import type { WebhookDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
@@ -45,7 +46,7 @@ export function WebhookSectionCard({
 }: WebhookSectionCardProps) {
   const { t } = useI18n();
   return (
-    <div className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+    <Card variant="glass" className="mt-4 p-4">
       <div className="flex items-center gap-2">
         <Webhook className="size-4 text-text-tertiary" />
         <h3 className="text-[13.5px] font-semibold text-text-primary">
@@ -204,13 +205,13 @@ export function WebhookSectionCard({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon-sm"
                     data-testid="webhook-delete"
                     aria-label={t("Delete")}
                     disabled={busy !== null}
                     onClick={() => void onDelete(webhook)}
                   >
-                    <Trash2 data-icon="inline-start" />
+                    <Trash2 />
                   </Button>
                 </div>
               </div>
@@ -226,6 +227,6 @@ export function WebhookSectionCard({
           ))}
         </ul>
       ) : null}
-    </div>
+    </Card>
   );
 }

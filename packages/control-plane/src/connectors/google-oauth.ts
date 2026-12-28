@@ -27,27 +27,15 @@ export class ConnectorError extends Error {
 
 export interface GoogleOAuthApi {
   exchangeAuthorizationCode(
-    input: {
-      clientId: string;
-      clientSecret: string;
-      code: string;
-      redirectUri: string;
-    },
+    input: { clientId: string; clientSecret: string; code: string; redirectUri: string },
     signal?: AbortSignal,
   ): Promise<GoogleTokenResponse>;
   refreshAccessToken(
-    input: {
-      clientId: string;
-      clientSecret: string;
-      refreshToken: string;
-    },
+    input: { clientId: string; clientSecret: string; refreshToken: string },
     signal?: AbortSignal,
   ): Promise<GoogleTokenResponse>;
   revokeToken(token: string, signal?: AbortSignal): Promise<void>;
-  fetchUserInfo(
-    accessToken: string,
-    signal?: AbortSignal,
-  ): Promise<{ email: string | null }>;
+  fetchUserInfo(accessToken: string, signal?: AbortSignal): Promise<{ email: string | null }>;
 }
 
 export interface GoogleOAuthSessionOptions {
@@ -71,6 +59,7 @@ export class GoogleOAuthSession {
   private readonly endpoints: GoogleWorkspaceEndpoints;
   private readonly onNeedsReauth?: (message: string) => void;
   private refreshInFlight: Promise<string> | null = null;
+  private authGeneration = 0;
 
   constructor(options: GoogleOAuthSessionOptions) {
     this.store = new GoogleOAuthStore({
@@ -109,6 +98,8 @@ export class GoogleOAuthSession {
         : input.redirectUri.trim()
           ? input.redirectUri.trim()
           : null;
+    this.authGeneration += 1;
+    this.refreshInFlight = null;
     this.store.saveCredentials({ clientId: trimmedId, clientSecret: trimmedSecret, redirectUri: requestedRedirect });
   }
 
@@ -181,6 +172,8 @@ export class GoogleOAuthSession {
       accountEmail = null;
     }
     const scopes = token.scope?.trim() ? token.scope.split(/\s+/).filter(Boolean) : [...GOOGLE_WORKSPACE_SCOPES];
+    this.authGeneration += 1;
+    this.refreshInFlight = null;
     this.store.persistConnectedSession({
       redirectUri: stateRow.redirectUri,
       clientId: credentials.clientId,
@@ -194,13 +187,14 @@ export class GoogleOAuthSession {
   }
 
   async disconnect(signal?: AbortSignal): Promise<void> {
+    this.authGeneration += 1;
     this.refreshInFlight = null;
     const token = this.store.getRefreshToken() ?? this.store.getAccessToken();
     if (token) {
       try {
         await this.api.revokeToken(token, signal);
       } catch {
-        // Revocation is best-effort; local disconnect must still complete.
+        // Best-effort revocation; local disconnect still completes.
       }
     }
     this.store.clearTokens();
@@ -220,12 +214,12 @@ export class GoogleOAuthSession {
     signal?: AbortSignal,
     forceRefresh = false,
   ): Promise<string> {
+    if (signal?.aborted) {
+      throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    }
     const row = this.getConnectionRow();
     if (!row || row.status === "disconnected") {
-      throw new ConnectorError(
-        "GOOGLE_NOT_CONNECTED",
-        "Google Workspace is not connected. Connect it from the Connectors page.",
-      );
+      throw new ConnectorError("GOOGLE_NOT_CONNECTED", "Google Workspace is not connected. Connect it from the Connectors page.");
     }
     if (row.status === "needs_reauth") {
       throw new ConnectorError(
@@ -246,52 +240,52 @@ export class GoogleOAuthSession {
       return existingAccess;
     }
 
-    if (this.refreshInFlight) {
-      return this.refreshInFlight;
-    }
+    if (this.refreshInFlight) return this.refreshInFlight;
 
     const credentials = this.getCredentials();
     if (!credentials) {
-      const message =
-        "Google OAuth client credentials are missing from the Vault";
+      const message = "Google OAuth client credentials are missing from the Vault";
       this.markNeedsReauth(message);
       throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
     }
     const refreshToken = this.store.getRefreshToken();
     if (!refreshToken) {
-      const message =
-        "No Google refresh token is stored; reconnect Google Workspace";
+      const message = "No Google refresh token is stored; reconnect Google Workspace";
       this.markNeedsReauth(message);
       throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
     }
 
+    const generation = this.authGeneration;
     const runRefresh = (async () => {
       let token;
       try {
-        token = await this.api.refreshAccessToken(
-          {
-            clientId: credentials.clientId,
-            clientSecret: credentials.clientSecret,
-            refreshToken,
-          },
-          signal,
-        );
+        token = await this.api.refreshAccessToken({
+          clientId: credentials.clientId,
+          clientSecret: credentials.clientSecret,
+          refreshToken,
+        });
       } catch (error) {
+        if (generation !== this.authGeneration) {
+          throw new ConnectorError("GOOGLE_NOT_CONNECTED", "Google Workspace was disconnected during token refresh.");
+        }
+        if (error instanceof Error && error.name === "AbortError") throw error;
         const message = `Google token refresh failed: ${errorMessage(error)}`;
         this.markNeedsReauth(message);
         throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
+      }
+      if (generation !== this.authGeneration) {
+        throw new ConnectorError("GOOGLE_NOT_CONNECTED", "Google Workspace was disconnected during token refresh.");
       }
       if (!token.access_token) {
         const message = "Google token refresh did not return an access token";
         this.markNeedsReauth(message);
         throw new ConnectorError("GOOGLE_REAUTH_REQUIRED", message);
       }
-      const refreshedAt = this.nowMs();
       this.store.persistRefreshedToken({
         accessToken: token.access_token,
         refreshToken: token.refresh_token,
         expiresInSeconds: token.expires_in,
-        refreshedAt,
+        refreshedAt: this.nowMs(),
       });
       return token.access_token;
     })();
@@ -299,9 +293,7 @@ export class GoogleOAuthSession {
     try {
       return await runRefresh;
     } finally {
-      if (this.refreshInFlight === runRefresh) {
-        this.refreshInFlight = null;
-      }
+      if (this.refreshInFlight === runRefresh) this.refreshInFlight = null;
     }
   }
 

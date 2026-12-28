@@ -3,6 +3,7 @@ import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Spinner } from "../ui/spinner";
 
 export interface WebPushCardProps {
@@ -25,7 +26,7 @@ export function WebPushCard({
 }: WebPushCardProps) {
   const { t } = useI18n();
   return (
-    <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+    <Card variant="glass" className="p-4">
       <h3 className="text-[13.5px] font-semibold text-text-primary">
         {t("Browser Web Push (PWA)")}
       </h3>
@@ -90,6 +91,6 @@ export function WebPushCard({
       <p className="mt-3 break-all font-mono text-[10px] text-text-tertiary">
         {t("VAPID public key")}: {vapidPublicKey.slice(0, 24)}…
       </p>
-    </div>
+    </Card>
   );
 }

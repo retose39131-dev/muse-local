@@ -26,7 +26,7 @@ export interface AccentOption {
 export const ACCENT_OPTIONS: readonly AccentOption[] = [
   {
     id: "blue",
-    label: "Meta 蓝",
+    label: "Meta Blue",
     main: "#0064d4",
     hover: "#004eab",
     action: "#005abf",
@@ -35,7 +35,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "indigo",
-    label: "靛蓝",
+    label: "Indigo",
     main: "#4F46E5",
     hover: "#4338CA",
     action: "#4338CA",
@@ -44,7 +44,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "violet",
-    label: "紫罗兰",
+    label: "Violet",
     main: "#7C3AED",
     hover: "#6D28D9",
     action: "#6D28D9",
@@ -53,7 +53,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "emerald",
-    label: "翠绿",
+    label: "Emerald",
     main: "#059669",
     hover: "#047857",
     action: "#047857",
@@ -62,7 +62,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "rose",
-    label: "玫瑰红",
+    label: "Rose",
     main: "#E11D48",
     hover: "#BE123C",
     action: "#BE123C",
@@ -71,7 +71,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "amber",
-    label: "琥珀",
+    label: "Amber",
     main: "#D97706",
     hover: "#B45309",
     action: "#B45309",
@@ -80,7 +80,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "sand",
-    label: "米色",
+    label: "Sand",
     main: "#8D6E4C",
     hover: "#6F563A",
     action: "#6F563A",
@@ -89,7 +89,7 @@ export const ACCENT_OPTIONS: readonly AccentOption[] = [
   },
   {
     id: "charcoal",
-    label: "墨黑",
+    label: "Obsidian",
     main: "#18181B",
     hover: "#09090B",
     action: "#111112",

@@ -17,6 +17,8 @@ const buttonVariants = cva(
           "bg-fill-secondary-elevated text-text-primary hover:bg-fill-secondary-elevated-hover",
         ghost:
           "bg-transparent text-text-secondary hover:bg-fill-secondary hover:text-text-primary",
+        "ghost-destructive":
+          "bg-transparent text-text-destructive hover:bg-fill-secondary",
         outline:
           "border border-fill-divider bg-fill-primary text-text-primary hover:bg-fill-secondary",
         danger:

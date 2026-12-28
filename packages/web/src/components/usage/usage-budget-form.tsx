@@ -3,6 +3,7 @@ import { Gauge, RefreshCw, Save } from "lucide-react";
 import type { UsageBudgetDraft } from "../../hooks/use-usage";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
@@ -35,11 +36,11 @@ export function UsageBudgetForm({
           {t("Hard budget thresholds")}
         </h2>
       </div>
-      <form
-        data-testid="usage-budget-form"
-        onSubmit={(event) => void onSubmit(event)}
-        className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur"
-      >
+      <Card asChild variant="glass" className="mt-3 p-4">
+        <form
+          data-testid="usage-budget-form"
+          onSubmit={(event) => void onSubmit(event)}
+        >
         <FieldGroup columns={2} className="gap-3 sm:grid-cols-4">
           <FormField
             label={t("Max steps per Run")}
@@ -144,7 +145,8 @@ export function UsageBudgetForm({
             )}
           </span>
         </div>
-      </form>
+        </form>
+      </Card>
     </section>
   );
 }

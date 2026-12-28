@@ -112,8 +112,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/sentinel-view.tsx": {
-      "maxLines": 187,
-      "targetLines": 187,
+      "maxLines": 166,
+      "targetLines": 166,
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
@@ -237,8 +237,8 @@
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/google-oauth.ts": {
-      "maxLines": 336,
-      "targetLines": 336,
+      "maxLines": 328,
+      "targetLines": 328,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
@@ -247,8 +247,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
-      "maxLines": 223,
-      "targetLines": 223,
+      "maxLines": 222,
+      "targetLines": 222,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/notifications/store.ts": {
@@ -262,18 +262,18 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
-      "maxLines": 276,
-      "targetLines": 276,
+      "maxLines": 252,
+      "targetLines": 252,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/usage-view.tsx": {
-      "maxLines": 219,
-      "targetLines": 219,
+      "maxLines": 217,
+      "targetLines": 217,
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 241,
-      "targetLines": 241,
+      "maxLines": 237,
+      "targetLines": 237,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {

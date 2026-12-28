@@ -86,6 +86,8 @@ export function resolveActiveVisualOutlineHeadingId(
 
 /**
  * Resolves the active outline heading from the source textarea scroll line.
+ * Aligns its focal line with `focusSourceOutlineHeading` (1/3 viewport offset
+ * when scrolled) so programmatic jumps never invert to an earlier heading.
  */
 export function resolveActiveSourceOutlineHeadingId(
   textarea: HTMLTextAreaElement,
@@ -94,7 +96,11 @@ export function resolveActiveSourceOutlineHeadingId(
   if (outline.length === 0) return null;
   const lineHeight =
     Number.parseFloat(getComputedStyle(textarea).lineHeight) || 24;
-  const currentLine = Math.floor(textarea.scrollTop / lineHeight) + 1;
+  const focalOffset =
+    textarea.scrollTop > 0 ? textarea.clientHeight / 3 : 0;
+  const currentLine =
+    Math.floor((textarea.scrollTop + focalOffset + lineHeight * 0.5) / lineHeight) +
+    1;
   let active = outline[0]!;
   for (const heading of outline) {
     if (heading.line <= currentLine) active = heading;

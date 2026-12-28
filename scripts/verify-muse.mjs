@@ -4429,6 +4429,9 @@ async function main() {
         const securityToggle = document.querySelector(
           '[data-testid="audit-summary-security"]',
         );
+        const promptInjectionBadge = document.querySelector(
+          '[data-testid="audit-summary-prompt-injection"]',
+        );
         const rect = summary?.getBoundingClientRect();
         return {
           visible: Boolean(rect && rect.width > 0 && rect.height > 0),
@@ -4437,10 +4440,10 @@ async function main() {
               ?.textContent ?? ""
           ).trim(),
           text: (summary?.textContent ?? "").replace(/\s+/g, " ").trim(),
-          childTexts: Array.from(summary?.children ?? []).map((child) =>
-            (child.textContent ?? "").replace(/\s+/g, " ").trim(),
-          ),
           securityText: (securityToggle?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+          promptInjectionText: (promptInjectionBadge?.textContent ?? "")
             .replace(/\s+/g, " ")
             .trim(),
           securityPressed: securityToggle?.getAttribute("aria-pressed") ?? null,
@@ -4452,7 +4455,7 @@ async function main() {
       };
       const uiSecurityCount = parseTrailingCount(summaryState.securityText);
       const uiPromptInjectionCount = parseTrailingCount(
-        summaryState.childTexts[4] ?? "",
+        summaryState.promptInjectionText,
       );
       const [securityFilterResponse] = await Promise.all([
         page.waitForResponse(
@@ -4814,11 +4817,14 @@ async function main() {
             "label",
             "legend",
             "option",
+            "input",
+            "textarea",
             '[role="button"]',
             '[role="tab"]',
             '[data-testid="view-title"]',
             '[data-testid="document-save-status"]',
             '[data-testid="document-word-stats"]',
+            '[data-testid="sentinel-audit-summary"]',
           ].join(",");
           const isHidden = (el) => {
             if (!el || el.getClientRects().length === 0) return true;
@@ -4843,6 +4849,13 @@ async function main() {
             return false;
           };
           const leaks = [];
+          if (CJK_RE.test(document.title ?? "")) {
+            leaks.push({
+              tag: "TITLE",
+              testId: null,
+              text: (document.title ?? "").trim().slice(0, 160),
+            });
+          }
           for (const el of Array.from(document.querySelectorAll(selector))) {
             if (contentRoots.some((root) => el.closest(root))) continue;
             if (el.closest('[aria-hidden="true"], [inert]')) continue;
@@ -4851,7 +4864,10 @@ async function main() {
                 ? !el.closest("select") || !isHidden(el.closest("select"))
                 : !isHidden(el);
             if (!visible) continue;
-            const texts = [el.textContent ?? ""];
+            const texts =
+              el.tagName === "INPUT" || el.tagName === "TEXTAREA"
+                ? []
+                : [el.textContent ?? ""];
             for (const attr of ["aria-label", "title", "placeholder"]) {
               const value = el.getAttribute(attr);
               if (value) texts.push(value);
@@ -5014,15 +5030,30 @@ async function main() {
         timeout: 8_000,
       });
       await page.waitForFunction(
-        () =>
-          Array.from(document.querySelectorAll("h1")).some(
-            (el) => (el.textContent ?? "").trim() === "Sentinel",
-          ) &&
-          Array.from(document.querySelectorAll("h2")).some(
-            (el) => (el.textContent ?? "").trim() === "Audit log",
-          ),
+        () => {
+          const hasHeadings =
+            Array.from(document.querySelectorAll("h1")).some(
+              (el) => (el.textContent ?? "").trim() === "Sentinel",
+            ) &&
+            Array.from(document.querySelectorAll("h2")).some(
+              (el) => (el.textContent ?? "").trim() === "Audit log",
+            );
+          const securityToggle = document.querySelector(
+            '[data-testid="audit-summary-security"]',
+          );
+          const securityCountMatch = /(\d+)\s*$/.exec(
+            (securityToggle?.textContent ?? "").trim(),
+          );
+          const securityCount = securityCountMatch
+            ? Number(securityCountMatch[1])
+            : 0;
+          const securityEntry = document.querySelector(
+            '[data-testid="audit-entry"][data-source="security"][data-reason-code="prompt_injection_detected"]',
+          );
+          return hasHeadings && securityCount > 0 && Boolean(securityEntry);
+        },
         null,
-        { timeout: 8_000 },
+        { timeout: 10_000 },
       );
       const sentinelSurface = await page.evaluate(() => {
         const summary = document.querySelector(
@@ -5179,6 +5210,7 @@ async function main() {
           sentinelSurface.sentinelHeading === "Sentinel" &&
           sentinelSurface.auditLogHeading === "Audit log" &&
           sentinelSurface.securityToggleText.startsWith("Security ") &&
+          !/^Security\s+0$/.test(sentinelSurface.securityToggleText) &&
           sentinelSurface.summaryText.includes("Prompt injection ") &&
           sentinelSurface.securityAuditBadgeText === "Security" &&
           sentinelSurface.securityAuditEntryText.includes(

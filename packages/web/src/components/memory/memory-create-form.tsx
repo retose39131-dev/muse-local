@@ -7,6 +7,7 @@ import {
 } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Select } from "../ui/select";
@@ -36,11 +37,11 @@ export function MemoryCreateForm({
 }: MemoryCreateFormProps) {
   const { t } = useI18n();
   return (
-    <form
-      data-testid="memory-create-form"
-      onSubmit={(event) => void onSubmit(event)}
-      className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
-    >
+    <Card asChild variant="glass" className="mt-4 p-4 shadow-sm">
+      <form
+        data-testid="memory-create-form"
+        onSubmit={(event) => void onSubmit(event)}
+      >
       <div className="flex items-center gap-2">
         <Plus className="size-3.5 text-text-tertiary" />
         <h2 className="text-[12.5px] font-semibold text-text-primary">
@@ -106,6 +107,7 @@ export function MemoryCreateForm({
           </Button>
         </div>
       </FieldGroup>
-    </form>
+      </form>
+    </Card>
   );
 }

@@ -348,4 +348,32 @@ describe("Ticket 01 v11 Sentinel audit SQL summary and filters", () => {
       error: { code: "VALIDATION_ERROR" },
     });
   });
+
+  it("returns zeroed SQL summary counts on an empty audit table or zero-match filter", async () => {
+    harness = await createHarness(temp);
+    const empty = harness.cp.sentinel.listAudit({});
+    expect(empty.entries).toEqual([]);
+    expect(empty.total).toBe(0);
+    expect(empty.summary).toEqual({
+      total: 0,
+      allow: 0,
+      ask: 0,
+      deny: 0,
+      security: 0,
+      promptInjection: 0,
+    });
+
+    await seedMixedAudit(harness);
+    const zeroMatch = await getAudit(harness, "?source=security&decision=deny");
+    expect(zeroMatch.entries).toEqual([]);
+    expect(zeroMatch.total).toBe(0);
+    expect(zeroMatch.summary).toEqual({
+      total: 0,
+      allow: 0,
+      ask: 0,
+      deny: 0,
+      security: 0,
+      promptInjection: 0,
+    });
+  });
 });

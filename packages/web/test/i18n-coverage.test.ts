@@ -745,13 +745,14 @@ describe("Simplified Chinese i18n coverage", () => {
     ).toEqual([]);
   });
 
-  it("keeps every Web translation key canonical English with zero CJK literals", () => {
+  it("keeps every Web translation key canonical English with zero CJK literals or indirect keys", () => {
     const dictionaryFiles = new Set([
       path.join(SRC_ROOT, "lib/i18n.tsx"),
       path.join(SRC_ROOT, "lib/i18n-zh-extra.ts"),
     ]);
+    const cjkRe = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
     const cjkKeyRe =
-      /\b(?:t|tr)\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g;
+      /\b(?:t|tr)\(\s*(?:[^()]*[?:]\s*)?(?:"([^"\n]*[\u3400-\u9fff][^"\n]*)"|'([^'\n]*[\u3400-\u9fff][^'\n]*)'|`([^`]*[\u3400-\u9fff][^`]*)`)/g;
     const stripSourceComments = (source: string) =>
       source
         .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
@@ -763,12 +764,21 @@ describe("Simplified Chinese i18n coverage", () => {
       const rel = path.relative(SRC_ROOT, file).replaceAll(path.sep, "/");
       for (const match of source.matchAll(cjkKeyRe)) {
         const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length;
-        offenders.push(`${rel}:${line} :: ${match[1]}`);
+        const literal = match[1] ?? match[2] ?? match[3] ?? "";
+        offenders.push(`${rel}:${line} :: ${literal}`);
       }
     }
     expect(
       offenders,
       `Chinese literal t()/tr() keys found:\n${offenders.join("\n")}`,
+    ).toEqual([]);
+
+    const resolvedCjkKeys = [...new Set(result.keys)].filter((key) =>
+      cjkRe.test(key),
+    );
+    expect(
+      resolvedCjkKeys,
+      `AST-resolved Chinese translation keys found:\n${resolvedCjkKeys.join("\n")}`,
     ).toEqual([]);
   });
 

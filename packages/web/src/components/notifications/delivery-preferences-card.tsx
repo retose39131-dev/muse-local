@@ -5,6 +5,7 @@ import type {
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 
@@ -63,7 +64,7 @@ export function DeliveryPreferencesCard({
   ] as const;
 
   return (
-    <div className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+    <Card variant="glass" className="p-4">
       <h3 className="text-[13.5px] font-semibold text-text-primary">
         {t("Delivery preferences")}
       </h3>
@@ -83,6 +84,7 @@ export function DeliveryPreferencesCard({
               variant={enabled ? "secondary" : "outline"}
               data-testid={`notification-toggle-${key}`}
               data-enabled={enabled ? "true" : "false"}
+              aria-pressed={enabled}
               disabled={busy !== null}
               onClick={() =>
                 void onUpdate(
@@ -145,6 +147,6 @@ export function DeliveryPreferencesCard({
           </Field>
         ))}
       </FieldGroup>
-    </div>
+    </Card>
   );
 }

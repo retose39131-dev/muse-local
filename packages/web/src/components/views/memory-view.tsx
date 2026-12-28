@@ -77,12 +77,12 @@ export function MemoryView() {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="icon-sm"
               aria-label={t("Refresh memories")}
               disabled={busy}
               onClick={() => void load()}
             >
-              <RefreshCw data-icon="inline-start" />
+              <RefreshCw />
             </Button>
           </div>
         </div>
@@ -155,11 +155,10 @@ export function MemoryView() {
           <Select
             data-testid="memory-category-filter"
             aria-label={t("Filter by category")}
+            variant="outline"
             value={categoryFilter}
-            onChange={(event) =>
-              setCategoryFilter(event.target.value as "" | MemoryCategory)
-            }
-            className="flex h-10 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
+            onChange={(event) => setCategoryFilter(event.target.value as "" | MemoryCategory)}
+            className="h-10"
           >
             <option value="">{t("All categories")}</option>
             {MEMORY_CATEGORIES.map((category) => (

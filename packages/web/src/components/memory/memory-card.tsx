@@ -9,6 +9,7 @@ import { localeCode, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldLabel } from "../ui/form-field";
 import { Select } from "../ui/select";
@@ -63,16 +64,20 @@ export function MemoryCard({
 }: MemoryCardProps) {
   const { t } = useI18n();
   return (
-    <article
-      data-testid="memory-card"
-      data-memory-id={memory.id}
-      data-category={memory.category}
-      data-pinned={memory.pinned ? "true" : "false"}
+    <Card
+      asChild
+      variant="glass"
       className={cn(
-        "rounded-2xl border bg-fill-primary p-3.5 shadow-sm backdrop-blur transition",
-        memory.pinned ? "border-accent" : "border-fill-divider",
+        "p-3.5 shadow-sm transition",
+        memory.pinned && "border-accent",
       )}
     >
+      <article
+        data-testid="memory-card"
+        data-memory-id={memory.id}
+        data-category={memory.category}
+        data-pinned={memory.pinned ? "true" : "false"}
+      >
       {editing ? (
         <div data-testid="memory-edit-form">
           <Textarea
@@ -173,14 +178,13 @@ export function MemoryCard({
               </Button>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-destructive"
                 size="icon-sm"
                 data-testid="memory-delete"
                 aria-label={t("Forget memory permanently")}
                 title={t("Forget memory permanently")}
                 disabled={busy}
                 onClick={() => void onDelete(memory)}
-                className="text-text-destructive"
               >
                 <Trash2 />
               </Button>
@@ -204,6 +208,7 @@ export function MemoryCard({
           </div>
         </>
       )}
-    </article>
+      </article>
+    </Card>
   );
 }

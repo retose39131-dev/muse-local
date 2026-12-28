@@ -2,6 +2,7 @@ import { TrendingUp } from "lucide-react";
 import { useUsage } from "../../hooks/use-usage";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
+import { Card } from "../ui/card";
 import { Spinner } from "../ui/spinner";
 import { UsageBreakdownCard } from "../usage/usage-breakdown-card";
 import { UsageBudgetForm } from "../usage/usage-budget-form";
@@ -26,7 +27,7 @@ export function UsageView() {
     return (
       <div className="mx-auto w-full max-w-5xl px-5 py-16 sm:px-8">
         <AlertBanner tone="error" testId="usage-load-error">
-          {notice?.text ?? t("Unable to load usage overview.")}
+          {notice?.text ? t(notice.text) : t("Unable to load usage overview.")}
         </AlertBanner>
       </div>
     );
@@ -98,10 +99,7 @@ export function UsageView() {
           {totals.map((item) => {
             const Icon = item.icon;
             return (
-              <div
-                key={item.label}
-                className="rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur"
-              >
+              <Card key={item.label} variant="glass" className="p-4">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
                   {Icon ? <Icon className="size-3.5" /> : null}
                   {item.label}
@@ -109,7 +107,7 @@ export function UsageView() {
                 <p className="mt-2 font-mono text-[20px] font-semibold text-text-primary">
                   {item.value}
                 </p>
-              </div>
+              </Card>
             );
           })}
         </section>
@@ -183,7 +181,7 @@ export function UsageView() {
               id: row.routineId ?? "unattributed",
               testId: "usage-by-routine-row",
               data: { "data-routine-id": row.routineId ?? "" },
-              label: row.routineId,
+              label: row.routineId ?? t("Unattributed"),
               labelClassName: "min-w-0 flex-1 truncate font-mono",
               calls: row.calls,
               inputTokens: row.inputTokens,

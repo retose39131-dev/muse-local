@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
@@ -7,6 +8,8 @@ const cardVariants = cva("text-text-primary", {
     variant: {
       grouped: "rounded-16 bg-fill-secondary-elevated p-1.5",
       outlined: "rounded-16 border border-fill-divider bg-fill-primary",
+      glass:
+        "rounded-2xl border border-fill-divider bg-fill-primary backdrop-blur",
       elevated:
         "rounded-16 bg-fill-primary shadow-elevation-1",
       plain: "bg-transparent",
@@ -19,11 +22,19 @@ const cardVariants = cva("text-text-primary", {
 
 export interface CardProps
   extends HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof cardVariants> {}
+    VariantProps<typeof cardVariants> {
+  asChild?: boolean;
+}
 
-export function Card({ className, variant, ...props }: CardProps) {
+export function Card({
+  className,
+  variant,
+  asChild = false,
+  ...props
+}: CardProps) {
+  const Comp = asChild ? Slot : "div";
   return (
-    <div className={cn(cardVariants({ variant }), className)} {...props} />
+    <Comp className={cn(cardVariants({ variant }), className)} {...props} />
   );
 }
 

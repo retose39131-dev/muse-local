@@ -28,34 +28,12 @@ export function SentinelView({
 } = {}) {
   const { t } = useI18n();
   const {
-    policies,
-    audit,
-    pendingApprovals,
-    approvalHistory,
-    approvalPendingId,
-    revokingApprovalId,
-    loading,
-    notice,
-    setNotice,
-    form,
-    setForm,
-    editingId,
-    setEditingId,
-    busy,
-    filters,
-    setFilters,
-    loadAudit,
-    loadPolicies,
-    loadApprovals,
-    resetForm,
-    handleSubmit,
-    handleDelete,
-    handleMove,
-    handleToggleEnabled,
-    handleApplyFilters,
-    handleQuickFilterSource,
-    handleResetFilters,
-    handleDecideApproval,
+    policies, audit, pendingApprovals, approvalHistory, approvalPendingId,
+    revokingApprovalId, loading, notice, setNotice, form, setForm, editingId,
+    setEditingId, busy, filters, appliedFilters, setFilters, loadAudit,
+    loadPolicies, loadApprovals, resetForm, handleSubmit, handleDelete,
+    handleMove, handleToggleEnabled, handleApplyFilters,
+    handleQuickFilterSource, handleResetFilters, handleDecideApproval,
     handleRevokeApproval,
   } = useSentinel();
   const policyFormRef = useRef<HTMLFormElement | null>(null);
@@ -120,14 +98,14 @@ export function SentinelView({
             type="button"
             variant="outline"
             size="sm"
-            className="ml-auto h-9 rounded-xl"
+            className="ml-auto"
             onClick={() => {
               void loadPolicies();
               void loadAudit();
               void loadApprovals();
             }}
           >
-            <RefreshCw className="size-3.5" />
+            <RefreshCw data-icon="inline-start" />
             {t("Refresh")}
           </Button>
         </div>
@@ -174,6 +152,7 @@ export function SentinelView({
           <SentinelAuditPanel
             audit={audit}
             filters={filters}
+            appliedFilters={appliedFilters}
             onFiltersChange={(next) => setFilters(next)}
             onApplyFilters={handleApplyFilters}
             onQuickFilterSource={handleQuickFilterSource}

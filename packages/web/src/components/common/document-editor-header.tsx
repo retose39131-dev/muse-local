@@ -157,7 +157,7 @@ export function DocumentEditorHeader({
     const rect = moreButtonRef.current?.getBoundingClientRect();
     if (rect) {
       onMenuPositionChange({
-        x: rect.right - FLOATING_MENU_WIDTH,
+        x: Math.max(8, rect.right - FLOATING_MENU_WIDTH),
         y: rect.bottom + 6,
       });
     }

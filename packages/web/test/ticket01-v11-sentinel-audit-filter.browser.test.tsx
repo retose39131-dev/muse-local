@@ -161,7 +161,9 @@ describe("Ticket 01 v11 Sentinel audit posture summary and filters", () => {
     expect(summary.textContent).toContain("Allow 1");
     expect(summary.textContent).toContain("Ask 1");
     expect(summary.textContent).toContain("Deny 1");
-    expect(summary.textContent).toContain("Prompt injection 1");
+    expect(
+      within(summary).getByTestId("audit-summary-prompt-injection").textContent,
+    ).toContain("Prompt injection 1");
     const securityToggle = within(summary).getByTestId(
       "audit-summary-security",
     );
@@ -248,6 +250,9 @@ describe("Ticket 01 v11 Sentinel audit posture summary and filters", () => {
     );
 
     fireEvent.change(sourceSelect, { target: { value: "security" } });
+    expect(
+      screen.getByTestId("audit-summary-security").getAttribute("aria-pressed"),
+    ).toBe("false");
     fireEvent.change(reasonSelect, {
       target: { value: "prompt_injection_detected" },
     });
@@ -259,6 +264,11 @@ describe("Ticket 01 v11 Sentinel audit posture summary and filters", () => {
       expect(lastCall).toContain("source=security");
       expect(lastCall).toContain("reasonCode=prompt_injection_detected");
     });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("audit-summary-security").getAttribute("aria-pressed"),
+      ).toBe("true"),
+    );
     await waitFor(() =>
       expect(screen.getAllByTestId("audit-entry")).toHaveLength(1),
     );

@@ -1,6 +1,7 @@
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
 import { Progress } from "../ui/progress";
 import { formatPercent, formatTokens, formatUsd } from "./usage-format";
 
@@ -33,14 +34,14 @@ export function UsageProgressCard({
   const { t } = useI18n();
   const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
   return (
-    <div
+    <Card
+      variant="glass"
       data-testid={testId}
       data-exceeded={exceeded ? "true" : "false"}
       className={cn(
-        "rounded-2xl border bg-fill-primary p-4 backdrop-blur",
-        exceeded
-          ? "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)]"
-          : "border-fill-divider",
+        "p-4",
+        exceeded &&
+          "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)]",
       )}
     >
       <div className="flex items-start gap-2">
@@ -89,6 +90,6 @@ export function UsageProgressCard({
         </span>
         <span>{t("{count} calls", { count: calls })}</span>
       </div>
-    </div>
+    </Card>
   );
 }

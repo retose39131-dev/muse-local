@@ -352,8 +352,9 @@ for (const file of webFiles) {
 
 // 4a. Web translation keys stay canonical English so English locale never leaks
 // Chinese; Chinese copy lives in the i18n dictionaries. Any Chinese literal
-// t()/tr() key fails unconditionally.
-const cjkTranslationKeyRe = /\b(?:t|tr)\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g;
+// t()/tr() key (including mixed-quote literals and ternary branches) fails.
+const cjkTranslationKeyRe =
+  /\b(?:t|tr)\(\s*(?:[^()]*[?:]\s*)?(?:"([^"\n]*[\u3400-\u9fff][^"\n]*)"|'([^'\n]*[\u3400-\u9fff][^'\n]*)'|`([^`]*[\u3400-\u9fff][^`]*)`)/g;
 const stripSourceComments = (source) =>
   source
     .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
@@ -1058,7 +1059,9 @@ if (!existsSync(sentinelAuditServicePath)) {
     "[sentinel-audit-filter] Missing packages/control-plane/src/sentinel/audit-service.ts.",
   );
 } else {
-  const auditServiceSource = readFileSync(sentinelAuditServicePath, "utf8");
+  const auditServiceSource = stripSourceComments(
+    readFileSync(sentinelAuditServicePath, "utf8"),
+  );
   for (const token of [
     "query.source",
     "query.reasonCode",
@@ -1085,7 +1088,9 @@ if (!existsSync(sentinelRoutesPath)) {
     "[sentinel-audit-filter] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
   );
 } else {
-  const sentinelRoutesSource = readFileSync(sentinelRoutesPath, "utf8");
+  const sentinelRoutesSource = stripSourceComments(
+    readFileSync(sentinelRoutesPath, "utf8"),
+  );
   for (const token of [
     "AUDIT_SOURCES",
     "SENTINEL_REASON_CODES",

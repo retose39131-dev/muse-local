@@ -300,6 +300,39 @@ describe("Ticket 03 v11 GoogleOAuthSession public seam", () => {
       fixture.handle.close();
     }
   });
+
+  it("does not resurrect tokens when disconnect runs during an in-flight refresh and ignores aborted callers", async () => {
+    const fixture = createGoogleFixture();
+    try {
+      await authorizeGoogleSession(fixture);
+
+      const abortController = new AbortController();
+      abortController.abort(new DOMException("Caller cancelled", "AbortError"));
+      await expect(
+        fixture.session.withAccessToken(async (token) => token, abortController.signal),
+      ).rejects.toThrow();
+      expect(fixture.session.getConnectionRow()?.status).toBe("connected");
+      expect(fixture.reauthMessages).toEqual([]);
+
+      fixture.advance(3_600_001);
+      fixture.holdRefresh();
+      const pendingRefresh = fixture.session.withAccessToken(async (token) => token);
+      await waitFor(() => fixture.refreshInputs.length === 1);
+
+      await fixture.session.disconnect();
+      fixture.releaseRefresh();
+
+      await expect(pendingRefresh).rejects.toMatchObject({
+        code: "GOOGLE_NOT_CONNECTED",
+      });
+      expect(fixture.session.getConnectionRow()?.status).toBe("disconnected");
+      expect(fixture.vault.getSecret("connector_google", "access_token")).toBeNull();
+      expect(fixture.vault.getSecret("connector_google", "refresh_token")).toBeNull();
+      expect(fixture.reauthMessages).toEqual([]);
+    } finally {
+      fixture.handle.close();
+    }
+  });
 });
 
 function createNotificationFixture() {
@@ -486,6 +519,21 @@ describe("Ticket 03 v11 NotificationStore public seam", () => {
       ).toThrowError(
         expect.objectContaining({ code: "WEBHOOK_NOT_FOUND", status: 404 }),
       );
+
+      fixture.handle.sqlite.exec(
+        "create trigger fail_webhook_insert before insert on notification_webhooks when new.name = 'Broken' begin select raise(abort, 'db_fail'); end;",
+      );
+      expect(() =>
+        fixture.store.createWebhook({
+          name: "Broken",
+          url: "https://hooks.example/broken",
+          headers: { Authorization: "Bearer orphan-secret" },
+        }),
+      ).toThrow(/db_fail/);
+      const orphanedSecrets = fixture.handle.sqlite
+        .prepare("select count(*) as count from vault_secrets where scope = ?")
+        .get("notification_webhook") as { count: number };
+      expect(orphanedSecrets.count).toBe(0);
     } finally {
       fixture.handle.close();
     }

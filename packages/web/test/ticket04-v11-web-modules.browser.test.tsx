@@ -136,6 +136,40 @@ describe("Ticket 04 v11 DocumentEditor word stats and active outline", () => {
     expect(popover.getAttribute("aria-label")).toBe("Document outline");
     expect(popover.textContent).toContain("Document outline");
   });
+
+  it("preserves selected active outline heading in source mode on tall documents", async () => {
+    const filler = Array.from({ length: 30 }, (_, index) => `Line ${index + 1} content.`).join("\n");
+    const tallMarkdown = [
+      "# Top Section",
+      "",
+      filler,
+      "",
+      "## Middle Section",
+      "",
+      filler,
+      "",
+      "## Final Section",
+      "",
+      "Closing notes.",
+    ].join("\n");
+    renderDocumentEditor("en", tallMarkdown);
+
+    fireEvent.click(screen.getByTestId("document-more-menu"));
+    fireEvent.click(await screen.findByTestId("document-menu-source"));
+    const source = (await screen.findByTestId("document-source")) as HTMLTextAreaElement;
+    expect(source.tagName).toBe("TEXTAREA");
+
+    fireEvent.click(screen.getByTestId("document-toggle-outline"));
+    const items = await screen.findAllByTestId("document-outline-item");
+    expect(items).toHaveLength(3);
+    fireEvent.click(items[1]!);
+    fireEvent.scroll(source);
+
+    fireEvent.click(screen.getByTestId("document-toggle-outline"));
+    const reopened = await screen.findAllByTestId("document-outline-item");
+    expect(reopened[1]?.getAttribute("aria-current")).toBe("location");
+    expect(reopened[0]?.getAttribute("aria-current")).toBeNull();
+  });
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -251,14 +285,13 @@ describe("Ticket 04 v11 decomposed NotificationSettingsPanel", () => {
 
     const toggle = screen.getByTestId("notification-toggle-webPushEnabled");
     expect(toggle.getAttribute("data-enabled")).toBe("true");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(
-        screen
-          .getByTestId("notification-toggle-webPushEnabled")
-          .getAttribute("data-enabled"),
-      ).toBe("false"),
-    );
+    await waitFor(() => {
+      const updated = screen.getByTestId("notification-toggle-webPushEnabled");
+      expect(updated.getAttribute("data-enabled")).toBe("false");
+      expect(updated.getAttribute("aria-pressed")).toBe("false");
+    });
     expect(
       calls.some(
         (call) =>
@@ -343,6 +376,79 @@ describe("Ticket 04 v11 decomposed NotificationSettingsPanel", () => {
     expect(
       screen.getByText("No notifications dispatched yet."),
     ).toBeTruthy();
+  });
+
+  it("requests Notification permission before fetching VAPID key when enabling Web Push", async () => {
+    window.localStorage.setItem("muse.locale", "en");
+    const callOrder: string[] = [];
+    const requestPermission = vi.fn(async () => {
+      callOrder.push("requestPermission");
+      return "denied" as NotificationPermission;
+    });
+    vi.stubGlobal("Notification", { requestPermission });
+    vi.stubGlobal("PushManager", function PushManager() {});
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn(async () => undefined),
+        register: vi.fn(async () => undefined),
+        ready: Promise.resolve({}),
+      },
+    });
+    const settings = {
+      enabled: true,
+      webPushEnabled: true,
+      webhookEnabled: true,
+      events: {
+        approvalCreated: true,
+        waitingTakeover: true,
+        budgetExceeded: true,
+        runCompleted: true,
+        routinePaused: true,
+      },
+      quietHoursEnabled: false,
+      quietStart: "23:00",
+      quietEnd: "08:00",
+      dedupWindowMinutes: 5,
+      updatedAt: "2026-03-15T07:00:00.000Z",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/notifications/vapid-public-key") {
+          callOrder.push("vapidPublicKey");
+          return jsonResponse({ vapidPublicKey: "BOrKey-1234567890" });
+        }
+        if (url === "/api/notifications/settings") {
+          return jsonResponse({ settings, vapidPublicKey: "BOrKey-1234567890" });
+        }
+        if (url === "/api/notifications/webhooks") return jsonResponse({ webhooks: [] });
+        if (url.startsWith("/api/notifications/logs")) return jsonResponse({ logs: [] });
+        if (url === "/api/heartbeat/settings") {
+          return jsonResponse({
+            enabled: true,
+            intervalMinutes: 30,
+            nextCheckAt: null,
+            lastCheckedAt: null,
+            updatedAt: "2026-03-15T07:00:00.000Z",
+          });
+        }
+        if (url === "/api/settings/owner") {
+          return jsonResponse({ timezone: "Asia/Shanghai", updatedAt: "2026-03-15T07:00:00.000Z" });
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+    render(
+      <LocaleProvider>
+        <NotificationSettingsPanel />
+      </LocaleProvider>,
+    );
+    const toggle = await screen.findByTestId("web-push-toggle");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    expect(callOrder).toEqual(["requestPermission"]);
   });
 });
 
@@ -501,7 +607,15 @@ describe("Ticket 04 v11 decomposed UsageView", () => {
           calls: 1,
         },
       ],
-      byRoutine: [],
+      byRoutine: [
+        {
+          routineId: null,
+          inputTokens: 50,
+          outputTokens: 25,
+          costUsd: 0.1,
+          calls: 1,
+        },
+      ],
     };
   }
 
@@ -582,6 +696,9 @@ describe("Ticket 04 v11 decomposed UsageView", () => {
       within(screen.getByTestId("usage-by-model")).getByText(
         "No model calls recorded yet.",
       ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId("usage-by-routine")).getByText("Unattributed"),
     ).toBeTruthy();
   });
 });

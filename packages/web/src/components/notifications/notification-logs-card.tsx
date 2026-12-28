@@ -3,6 +3,7 @@ import type { NotificationLogDto } from "@muse/shared";
 import { translateError, useI18n } from "../../lib/i18n";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 
 export interface NotificationLogsCardProps {
@@ -23,7 +24,7 @@ export function NotificationLogsCard({
 }: NotificationLogsCardProps) {
   const { t } = useI18n();
   return (
-    <div className="mt-4 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+    <Card variant="glass" className="mt-4 p-4">
       <div className="flex items-center gap-2">
         <h3 className="text-[13.5px] font-semibold text-text-primary">
           {t("Recent notification deliveries")}
@@ -77,6 +78,6 @@ export function NotificationLogsCard({
           ))}
         </ul>
       )}
-    </div>
+    </Card>
   );
 }

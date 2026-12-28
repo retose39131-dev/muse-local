@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type {
   ApprovalDecisionRequest,
   ApprovalDto,
@@ -106,21 +106,30 @@ export function useSentinel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState({ ...EMPTY_AUDIT_FILTERS });
+  const [appliedFilters, setAppliedFilters] = useState({
+    ...EMPTY_AUDIT_FILTERS,
+  });
+  const auditRequestSeqRef = useRef(0);
 
   const loadAudit = useCallback(
     async (nextFilters = filters) => {
+      const requestId = ++auditRequestSeqRef.current;
+      const snapshot = { ...nextFilters };
       try {
         const result = await api.sentinelAudit({
-          decision: nextFilters.decision,
-          source: nextFilters.source,
-          reasonCode: nextFilters.reasonCode,
-          target: nextFilters.target.trim(),
-          runId: nextFilters.runId.trim(),
-          from: nextFilters.from.trim(),
-          to: nextFilters.to.trim(),
+          decision: snapshot.decision,
+          source: snapshot.source,
+          reasonCode: snapshot.reasonCode,
+          target: snapshot.target.trim(),
+          runId: snapshot.runId.trim(),
+          from: snapshot.from.trim(),
+          to: snapshot.to.trim(),
         });
+        if (requestId !== auditRequestSeqRef.current) return;
         setAudit(result);
+        setAppliedFilters(snapshot);
       } catch (error) {
+        if (requestId !== auditRequestSeqRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
@@ -153,6 +162,7 @@ export function useSentinel() {
 
   useEffect(() => {
     let cancelled = false;
+    const initialAuditSeq = ++auditRequestSeqRef.current;
     const load = async () => {
       try {
         const [policyResult, auditResult, approvalResult] = await Promise.all([
@@ -162,7 +172,10 @@ export function useSentinel() {
         ]);
         if (cancelled) return;
         setPolicies(policyResult.policies);
-        setAudit(auditResult);
+        if (initialAuditSeq === auditRequestSeqRef.current) {
+          setAudit(auditResult);
+          setAppliedFilters({ ...EMPTY_AUDIT_FILTERS });
+        }
         const { pending, history } = splitApprovals(approvalResult.approvals);
         setPendingApprovals(pending);
         setApprovalHistory(history);
@@ -317,6 +330,7 @@ export function useSentinel() {
     (source: string) => {
       const nextFilters = { ...filters, source };
       setFilters(nextFilters);
+      setAppliedFilters(nextFilters);
       void loadAudit(nextFilters);
     },
     [filters, loadAudit],
@@ -325,6 +339,7 @@ export function useSentinel() {
   const handleResetFilters = useCallback(() => {
     const nextFilters = { ...EMPTY_AUDIT_FILTERS };
     setFilters(nextFilters);
+    setAppliedFilters(nextFilters);
     void loadAudit(nextFilters);
   }, [loadAudit]);
 
@@ -414,6 +429,7 @@ export function useSentinel() {
     setEditingId,
     busy,
     filters,
+    appliedFilters,
     setFilters,
     loadAudit,
     loadPolicies,

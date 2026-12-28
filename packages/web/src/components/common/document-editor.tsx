@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { escapeHtml, htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
-import {
-  focusSourceOutlineHeading,
-  focusVisualOutlineHeading,
-  resolveActiveSourceOutlineHeadingId,
-  resolveActiveVisualOutlineHeadingId,
-} from "../../lib/document-outline-navigation";
 import { computeDocumentStats } from "../../lib/document-stats";
-import { extractMarkdownOutline, type MarkdownHeadingItem } from "../../lib/markdown-outline";
+import { extractMarkdownOutline } from "../../lib/markdown-outline";
+import { useDocumentActiveOutline } from "../../hooks/use-document-active-outline";
 import { useDocumentSelectionQuote } from "../../hooks/use-document-selection-quote";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
@@ -66,13 +61,9 @@ export function DocumentEditor({
   const [showSource, setShowSource] = useState(false);
   const [visualRevision, setVisualRevision] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const visualHtml = markdownToHtml(value);
   const outline = useMemo(() => extractMarkdownOutline(value), [value]);
   const stats = useMemo(() => computeDocumentStats(value), [value]);
-  const resolvedActiveHeadingId = outline.some((heading) => heading.id === activeHeadingId)
-    ? activeHeadingId
-    : (outline[0]?.id ?? null);
   const { selectionQuote, refreshSelectionQuote, clearSelectionQuote } =
     useDocumentSelectionQuote({
       value,
@@ -81,17 +72,19 @@ export function DocumentEditor({
       surfaceRef,
       onDiscussSelection,
     });
-
-  const selectOutlineHeading = (heading: MarkdownHeadingItem) => {
-    setOutlinePosition(null);
-    clearSelectionQuote();
-    setActiveHeadingId(heading.id);
-    if (showSource) {
-      if (sourceRef.current) focusSourceOutlineHeading(sourceRef.current, value, heading);
-      return;
-    }
-    if (surfaceRef.current) focusVisualOutlineHeading(surfaceRef.current, outline, heading);
-  };
+  const { activeHeadingId: resolvedActiveHeadingId, selectOutlineHeading } =
+    useDocumentActiveOutline({
+      outline,
+      value,
+      showSource,
+      visualRevision,
+      surfaceRef,
+      sourceRef,
+      onAfterSelect: () => {
+        setOutlinePosition(null);
+        clearSelectionQuote();
+      },
+    });
 
   const toggleSource = () => {
     if (showSource) setVisualRevision((current) => current + 1);
@@ -118,23 +111,6 @@ export function DocumentEditor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onSave, readOnly, saving]);
-
-  useEffect(() => {
-    const updateActiveHeading = () => {
-      if (outline.length === 0) return setActiveHeadingId(null);
-      const next = showSource
-        ? sourceRef.current && resolveActiveSourceOutlineHeadingId(sourceRef.current, outline)
-        : surfaceRef.current && resolveActiveVisualOutlineHeadingId(surfaceRef.current, outline);
-      if (next) setActiveHeadingId(next);
-    };
-    updateActiveHeading();
-    window.addEventListener("scroll", updateActiveHeading, true);
-    window.addEventListener("resize", updateActiveHeading);
-    return () => {
-      window.removeEventListener("scroll", updateActiveHeading, true);
-      window.removeEventListener("resize", updateActiveHeading);
-    };
-  }, [outline, showSource, visualRevision]);
 
   // Both Print and Download as PDF use the browser's print-to-PDF pipeline
   // over the prose-only @media print stylesheet, never the app chrome.

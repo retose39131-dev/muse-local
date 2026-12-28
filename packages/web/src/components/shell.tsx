@@ -133,7 +133,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   }, [activeView, activeThreadId]);
 
   useEffect(() => {
-    document.title = `Muse 本地 · ${localizedHeading(activeView, t)}`;
+    document.title = `${t("Muse Local")} · ${localizedHeading(activeView, t)}`;
   }, [activeView, t]);
 
   const openActivityDrawer = useCallback(() => {

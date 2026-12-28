@@ -61,7 +61,7 @@ export function NotificationSettingsPanel() {
     return (
       <section className="mt-10">
         <AlertBanner tone="error">
-          {notice?.text ?? t("Unable to load notification settings.")}
+          {notice?.text ? t(notice.text) : t("Unable to load notification settings.")}
         </AlertBanner>
       </section>
     );

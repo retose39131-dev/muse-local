@@ -68,4 +68,22 @@ describe("computeDocumentStats", () => {
     expect(stats.words).toBe(221);
     expect(stats.readingMinutes).toBe(2);
   });
+
+  it("strips HTML tags/comments, nested blockquotes, trailing ATX hashes, parenthesized URLs and preserves Unicode/contractions/decimals", () => {
+    const markdown = [
+      "# Title ##",
+      "",
+      "> > Nested quote",
+      "",
+      "<div>Hello</div><!-- hidden comment --><br/>",
+      "naïve café don't 3.14 [Rust](https://en.wikipedia.org/wiki/Rust_(lang))",
+    ].join("\n");
+
+    const stats = computeDocumentStats(markdown);
+    expect(stats).toEqual({
+      words: 9,
+      characters: 43,
+      readingMinutes: 1,
+    });
+  });
 });

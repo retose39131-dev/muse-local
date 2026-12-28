@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { NotificationLogDto, NotificationSettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
@@ -20,6 +20,7 @@ export function useNotifications() {
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
   const [pushSupported, setPushSupported] = useState(true);
   const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [antiNoiseNotice, setAntiNoiseNotice] = useState<Notice>(null);
@@ -31,12 +32,7 @@ export function useNotifications() {
   });
 
   const refreshLogs = useCallback(async () => {
-    try {
-      const nextLogs = await api.notificationLogs({ limit: 20 });
-      setLogs(nextLogs.logs);
-    } catch {
-      // Logs are best-effort.
-    }
+    try { setLogs((await api.notificationLogs({ limit: 20 })).logs); } catch { /* best-effort */ }
   }, []);
 
   const {
@@ -56,41 +52,40 @@ export function useNotifications() {
         api.notificationLogs({ limit: 20 }),
         reloadWebhooks(),
       ]);
+      if (!mountedRef.current) return;
       setSettings(nextSettings);
       setAntiNoiseDraft((current) => ({
-        quietHoursEnabled:
-          nextSettings.settings.quietHoursEnabled ?? current.quietHoursEnabled,
+        quietHoursEnabled: nextSettings.settings.quietHoursEnabled ?? current.quietHoursEnabled,
         quietStart: nextSettings.settings.quietStart ?? current.quietStart,
         quietEnd: nextSettings.settings.quietEnd ?? current.quietEnd,
-        dedupWindowMinutes: String(
-          nextSettings.settings.dedupWindowMinutes ?? current.dedupWindowMinutes,
-        ),
+        dedupWindowMinutes: String(nextSettings.settings.dedupWindowMinutes ?? current.dedupWindowMinutes),
       }));
       setLogs(nextLogs.logs);
       const supported = browserPushSupported();
       setPushSupported(supported);
-      if (supported) setCurrentEndpoint(await getCurrentPushEndpoint());
+      if (supported) {
+        const endpoint = await getCurrentPushEndpoint();
+        if (mountedRef.current) setCurrentEndpoint(endpoint);
+      }
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [reloadWebhooks]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => { mountedRef.current = false; };
   }, [load]);
 
   const updateSettings = useCallback(
-    async (
-      patch: Parameters<typeof api.updateNotificationSettings>[0],
-      successText: string,
-    ) => {
+    async (patch: Parameters<typeof api.updateNotificationSettings>[0], successText: string) => {
       setBusy("settings");
       setNotice(null);
       try {
-        const next = await api.updateNotificationSettings(patch);
-        setSettings(next);
+        setSettings(await api.updateNotificationSettings(patch));
         setNotice({ kind: "ok", text: successText });
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -164,8 +159,9 @@ export function useNotifications() {
     setBusy("push");
     setNotice(null);
     try {
-      const vapid = await api.vapidPublicKey();
-      const subscription = await subscribeBrowserPush(vapid.vapidPublicKey);
+      const subscription = await subscribeBrowserPush(
+        async () => (await api.vapidPublicKey()).vapidPublicKey,
+      );
       await api.subscribePush(subscription);
       setCurrentEndpoint(subscription.endpoint);
       setNotice({ kind: "ok", text: t("Web Push enabled for this browser.") });

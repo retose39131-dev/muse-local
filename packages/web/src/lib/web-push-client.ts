@@ -69,7 +69,7 @@ export interface BrowserPushSubscriptionPayload {
 }
 
 export async function subscribeBrowserPush(
-  vapidPublicKey: string,
+  vapidPublicKeyOrLoader: string | (() => Promise<string>),
 ): Promise<BrowserPushSubscriptionPayload> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
@@ -77,6 +77,10 @@ export async function subscribeBrowserPush(
       translateError("Browser notification permission was not granted."),
     );
   }
+  const vapidPublicKey =
+    typeof vapidPublicKeyOrLoader === "function"
+      ? await vapidPublicKeyOrLoader()
+      : vapidPublicKeyOrLoader;
   await navigator.serviceWorker.register("/sw.js");
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();

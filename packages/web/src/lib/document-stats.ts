@@ -5,7 +5,8 @@ export interface DocumentStats {
 }
 
 const CJK_IDEOGRAPH_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
-const LATIN_NUMERIC_WORD_RE = /[A-Za-z0-9]+/g;
+const NON_CJK_WORD_RE =
+  /[\p{L}\p{N}]+(?:(?:['’-][\p{L}\p{N}]+)|(?:\.\p{N}+))*/gu;
 const FENCE_OPEN_RE = /^\s{0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)/;
 const HORIZONTAL_RULE_RE = /^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const TABLE_SEPARATOR_RE =
@@ -37,8 +38,10 @@ function stripFenceDelimiters(markdown: string): string {
 
 function stripInlineMarkdown(text: string): string {
   return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*?)?\/?>/g, " ")
+    .replace(/!\[([^\]]*)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu, "$1")
@@ -51,8 +54,8 @@ function stripInlineMarkdown(text: string): string {
 function toVisibleText(markdown: string): string {
   const withoutFences = stripFenceDelimiters(markdown);
   const blocks = withoutFences
-    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
-    .replace(/^[ \t]{0,3}>[ \t]?/gm, "")
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm, "$1")
+    .replace(/^[ \t]{0,3}(?:>[ \t]?)+/gm, "")
     .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, "")
     .replace(/^[ \t]*\|?[ \t:|-]+\|[ \t]*$/gm, (line) =>
       TABLE_SEPARATOR_RE.test(line) ? "" : line,
@@ -69,7 +72,8 @@ function toVisibleText(markdown: string): string {
 export function computeDocumentStats(markdown: string): DocumentStats {
   const visibleText = toVisibleText(markdown);
   const cjkCount = visibleText.match(CJK_IDEOGRAPH_RE)?.length ?? 0;
-  const latinCount = visibleText.match(LATIN_NUMERIC_WORD_RE)?.length ?? 0;
+  const nonCjkText = visibleText.replace(CJK_IDEOGRAPH_RE, " ");
+  const latinCount = nonCjkText.match(NON_CJK_WORD_RE)?.length ?? 0;
   const words = cjkCount + latinCount;
   const characters = Array.from(visibleText.replace(/\s+/g, "")).length;
   const readingMinutes =

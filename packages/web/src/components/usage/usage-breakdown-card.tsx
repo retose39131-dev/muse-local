@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { formatTokens, formatUsd } from "./usage-format";
 
@@ -33,10 +34,7 @@ export function UsageBreakdownCard({
 }: UsageBreakdownCardProps) {
   const { t } = useI18n();
   return (
-    <div
-      data-testid={testId}
-      className="min-w-0 rounded-2xl border border-fill-divider bg-fill-primary backdrop-blur"
-    >
+    <Card variant="glass" data-testid={testId} className="min-w-0">
       <div className="border-b border-fill-divider px-3 py-2.5">
         <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
           {title}
@@ -76,6 +74,6 @@ export function UsageBreakdownCard({
           ))
         )}
       </div>
-    </div>
+    </Card>
   );
 }
