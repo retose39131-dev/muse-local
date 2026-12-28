@@ -35,15 +35,12 @@ export function useNotifications() {
     try { setLogs((await api.notificationLogs({ limit: 20 })).logs); } catch { /* best-effort */ }
   }, []);
 
-  const {
-    webhooks, reloadWebhooks, name, setName, url, setUrl, template, setTemplate,
-    headersText, setHeadersText, handleCreateWebhook, handleToggleWebhook,
-    handleTestWebhook, handleDeleteWebhook,
-  } = useNotificationWebhooks({
+  const webhookState = useNotificationWebhooks({
     setBusy,
     setNotice,
     onLogsChanged: refreshLogs,
   });
+  const { reloadWebhooks } = webhookState;
 
   const load = useCallback(async () => {
     try {
@@ -226,11 +223,9 @@ export function useNotifications() {
   }, [refreshLogs, t]);
 
   return {
-    settings, webhooks, logs, currentEndpoint, pushSupported, loading, busy,
-    notice, antiNoiseNotice, name, setName, url, setUrl, template, setTemplate,
-    headersText, setHeadersText, antiNoiseDraft, setAntiNoiseDraft, load,
+    settings, logs, currentEndpoint, pushSupported, loading, busy,
+    notice, antiNoiseNotice, antiNoiseDraft, setAntiNoiseDraft, load,
     refreshLogs, updateSettings, handleSaveAntiNoise, enablePush, disablePush,
-    sendTestPush, handleCreateWebhook, handleToggleWebhook, handleTestWebhook,
-    handleDeleteWebhook,
+    sendTestPush, ...webhookState,
   };
 }

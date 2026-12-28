@@ -6,7 +6,10 @@ import {
   type ModelRole,
   type ModelSettingsResponse,
 } from "@muse/shared";
-import { translateError, type Translate } from "./i18n";
+import { type Translate } from "./i18n";
+import { parseVaultHeadersInput } from "./vault-headers";
+
+export { parseVaultHeadersInput as parseHeadersInput } from "./vault-headers";
 
 export type RouteDraft = { provider: string; model: string };
 
@@ -72,48 +75,6 @@ export function resolveRouteSelection(
   return { role, provider: draft.provider, model };
 }
 
-export function parseHeadersInput(
-  raw: string,
-  t: Translate = translateError,
-): Record<string, string> {
-  const trimmed = raw.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(t("Headers JSON must be an object"));
-    }
-    const result: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      const trimmedKey = key.trim();
-      if (!trimmedKey) {
-        throw new Error(t("Each header line must use Name: Value format"));
-      }
-      if (typeof value !== "string") {
-        throw new Error(t("Header {key} must be a string", { key }));
-      }
-      result[trimmedKey] = value;
-    }
-    return result;
-  }
-  const result: Record<string, string> = {};
-  for (const rawLine of trimmed.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const separator = line.indexOf(":");
-    if (separator === -1) {
-      throw new Error(t("Each header line must use Name: Value format"));
-    }
-    const key = line.slice(0, separator).trim();
-    const value = line.slice(separator + 1).trim();
-    if (!key) {
-      throw new Error(t("Each header line must use Name: Value format"));
-    }
-    result[key] = value;
-  }
-  return result;
-}
-
 export function validateCustomProviderDraft(
   input: CustomProviderDraftInput,
   t: Translate,
@@ -136,7 +97,7 @@ export function validateCustomProviderDraft(
   }
   let headers: Record<string, string>;
   try {
-    headers = parseHeadersInput(input.headersInput, t);
+    headers = parseVaultHeadersInput(input.headersInput, t);
   } catch (error) {
     return {
       ok: false,
