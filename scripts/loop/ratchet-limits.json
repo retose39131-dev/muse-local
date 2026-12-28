@@ -357,7 +357,7 @@
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/presentation.ts": {
-      "maxLines": 449,
+      "maxLines": 191,
       "targetLines": 340,
       "ownerTicket": "14"
     },
@@ -377,22 +377,22 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {
-      "maxLines": 440,
+      "maxLines": 300,
       "targetLines": 340,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/builtin-tools.ts": {
-      "maxLines": 433,
+      "maxLines": 28,
       "targetLines": 330,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/chat/takeover-controller.ts": {
-      "maxLines": 433,
+      "maxLines": 250,
       "targetLines": 330,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/memory/memory-distiller.ts": {
-      "maxLines": 432,
+      "maxLines": 281,
       "targetLines": 330,
       "ownerTicket": "14"
     }

@@ -1,24 +1,32 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import {
-  MAX_ARTIFACT_FILE_NAME_LENGTH,
-  MAX_ARTIFACT_TITLE_LENGTH,
   artifactKindForFileName,
-  isArtifactKind,
   mimeTypeForFileName,
-  normalizeMimeType,
   type ArtifactDto,
   type ArtifactKind,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { artifacts, runSteps } from "../db/schema.js";
+import { artifacts } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import { mapSandboxError } from "../sandbox/errors.js";
+import {
+  isEditableArtifactMime,
+  normalizeFileName,
+  normalizeSourcePath,
+  normalizeTitle,
+  toArtifactDto,
+  type ArtifactRow,
+} from "./artifact-paths.js";
+import { loadBrowserScreenshotPaths } from "./artifact-screenshot-loader.js";
 
-type ArtifactRow = typeof artifacts.$inferSelect;
+export {
+  isBrowserScreenshotArtifact, isEditableArtifactMime, normalizeBrowserPath,
+  normalizeFileName, normalizeSourcePath, normalizeTitle, pathBaseNameLower,
+  screenshotPathFromStepOutput, type ArtifactRow, type BrowserScreenshotPaths,
+} from "./artifact-paths.js";
 
 export interface ArtifactServiceOptions {
   db: MuseDatabase;
@@ -52,131 +60,6 @@ export interface UpdateArtifactInput {
   signal?: AbortSignal;
 }
 
-function isEditableArtifactMime(mimeType: string): boolean {
-  const mime = normalizeMimeType(mimeType);
-  return (
-    mime === "text/html" ||
-    mime.startsWith("text/") ||
-    mime === "application/json" ||
-    mime === "application/xml"
-  );
-}
-
-interface BrowserScreenshotPaths {
-  exact: Set<string>;
-  names: Set<string>;
-}
-
-function normalizeBrowserPath(raw: string): string {
-  return path.posix.normalize(raw.trim().replace(/\\/g, "/"));
-}
-
-function screenshotPathFromStepOutput(output: string | null): string | null {
-  if (!output) return null;
-  try {
-    const parsed = JSON.parse(output) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    const candidate = (parsed as { path?: unknown }).path;
-    if (typeof candidate !== "string" || !candidate.trim()) return null;
-    const normalized = normalizeBrowserPath(candidate);
-    if (!normalized || normalized === ".") return null;
-    return normalized;
-  } catch {
-    return null;
-  }
-}
-
-function pathBaseNameLower(value: string): string {
-  return path.posix.basename(value.replace(/\\/g, "/")).toLowerCase();
-}
-
-function isBrowserScreenshotArtifact(
-  row: ArtifactRow,
-  paths: Map<string, BrowserScreenshotPaths>,
-): boolean {
-  if (!row.runId) return false;
-  const bucket = paths.get(row.runId);
-  if (!bucket) return false;
-  if (row.sourcePath) {
-    return bucket.exact.has(normalizeBrowserPath(row.sourcePath));
-  }
-  // Historical rows predate source_path; fall back to the published fileName.
-  return bucket.names.has(pathBaseNameLower(row.fileName));
-}
-
-function toDto(
-  row: ArtifactRow,
-  screenshotPaths: Map<string, BrowserScreenshotPaths>,
-): ArtifactDto {
-  const kind = isArtifactKind(row.kind)
-    ? row.kind
-    : artifactKindForFileName(row.fileName, row.mimeType);
-  return {
-    id: row.id,
-    title: row.title,
-    fileName: row.fileName,
-    kind,
-    mimeType: row.mimeType,
-    size: row.size,
-    threadId: row.threadId,
-    runId: row.runId,
-    createdAt: new Date(row.createdAt).toISOString(),
-    browserScreenshot: isBrowserScreenshotArtifact(row, screenshotPaths),
-  };
-}
-
-function normalizeSourcePath(raw: string): string {
-  if (typeof raw !== "string") {
-    throw new AppError(
-      400,
-      "INVALID_ARTIFACT_PATH",
-      "Artifact source path must be a string",
-    );
-  }
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes("\0")) {
-    throw new AppError(
-      400,
-      "INVALID_ARTIFACT_PATH",
-      "Artifact source path is invalid",
-    );
-  }
-  const normalized = path.posix.normalize(trimmed.replace(/\\/g, "/"));
-  if (
-    normalized === "." ||
-    normalized === ".." ||
-    normalized.startsWith("../") ||
-    normalized.startsWith("/")
-  ) {
-    throw new AppError(
-      400,
-      "INVALID_ARTIFACT_PATH",
-      "Artifact source path must stay inside the Sandbox workspace",
-    );
-  }
-  return normalized;
-}
-
-function normalizeFileName(sourcePath: string): string {
-  const base = path.posix.basename(sourcePath).replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  if (!base || base === "." || base === "..") {
-    throw new AppError(
-      400,
-      "INVALID_ARTIFACT_PATH",
-      "Artifact source path must name a file",
-    );
-  }
-  return base.slice(0, MAX_ARTIFACT_FILE_NAME_LENGTH);
-}
-
-function normalizeTitle(title: string | undefined, fallback: string): string {
-  const trimmed = title?.trim();
-  const resolved = trimmed && trimmed.length > 0 ? trimmed : fallback;
-  return resolved.slice(0, MAX_ARTIFACT_TITLE_LENGTH);
-}
-
 export class ArtifactService {
   private readonly db: MuseDatabase;
   private readonly sandbox: SandboxClientLike;
@@ -192,36 +75,6 @@ export class ArtifactService {
 
   private nowMs(): number {
     return this.clock().getTime();
-  }
-
-  private loadBrowserScreenshotPaths(
-    runIds: Iterable<string | null>,
-  ): Map<string, BrowserScreenshotPaths> {
-    const ids = [...new Set([...runIds].filter((id): id is string => Boolean(id)))];
-    const map = new Map<string, BrowserScreenshotPaths>();
-    if (ids.length === 0) return map;
-    const rows = this.db
-      .select({
-        runId: runSteps.runId,
-        toolName: runSteps.toolName,
-        output: runSteps.output,
-      })
-      .from(runSteps)
-      .where(inArray(runSteps.runId, ids))
-      .all();
-    for (const row of rows) {
-      if (row.toolName !== "browser_screenshot") continue;
-      const screenshotPath = screenshotPathFromStepOutput(row.output);
-      if (!screenshotPath) continue;
-      let bucket = map.get(row.runId);
-      if (!bucket) {
-        bucket = { exact: new Set<string>(), names: new Set<string>() };
-        map.set(row.runId, bucket);
-      }
-      bucket.exact.add(screenshotPath);
-      bucket.names.add(pathBaseNameLower(screenshotPath));
-    }
-    return map;
   }
 
   private getRow(artifactId: string): ArtifactRow {
@@ -287,7 +140,10 @@ export class ArtifactService {
       throw error;
     }
 
-    const dto = toDto(row, this.loadBrowserScreenshotPaths([row.runId]));
+    const dto = toArtifactDto(
+      row,
+      loadBrowserScreenshotPaths(this.db, [row.runId]),
+    );
     this.realtime?.broadcast({
       type: "artifact.published",
       threadId: dto.threadId,
@@ -310,11 +166,12 @@ export class ArtifactService {
           .orderBy(desc(artifacts.createdAt), asc(artifacts.id))
           .all();
     const needle = filter.q?.trim().toLowerCase() ?? "";
-    const screenshotPaths = this.loadBrowserScreenshotPaths(
+    const screenshotPaths = loadBrowserScreenshotPaths(
+      this.db,
       rows.map((row) => row.runId),
     );
     return rows
-      .map((row) => toDto(row, screenshotPaths))
+      .map((row) => toArtifactDto(row, screenshotPaths))
       .filter((artifact) => {
         if (filter.kind && artifact.kind !== filter.kind) return false;
         if (!needle) return true;
@@ -327,7 +184,7 @@ export class ArtifactService {
 
   get(artifactId: string): ArtifactDto {
     const row = this.getRow(artifactId);
-    return toDto(row, this.loadBrowserScreenshotPaths([row.runId]));
+    return toArtifactDto(row, loadBrowserScreenshotPaths(this.db, [row.runId]));
   }
 
   async readContent(
@@ -340,7 +197,10 @@ export class ArtifactService {
         signal: options.signal,
       });
       return {
-        artifact: toDto(row, this.loadBrowserScreenshotPaths([row.runId])),
+        artifact: toArtifactDto(
+          row,
+          loadBrowserScreenshotPaths(this.db, [row.runId]),
+        ),
         bytes: Buffer.from(result.contentBase64, "base64"),
       };
     } catch (error) {
@@ -410,9 +270,9 @@ export class ArtifactService {
       .where(eq(artifacts.id, row.id))
       .returning()
       .get();
-    const dto = toDto(
+    const dto = toArtifactDto(
       updated ?? row,
-      this.loadBrowserScreenshotPaths([row.runId]),
+      loadBrowserScreenshotPaths(this.db, [row.runId]),
     );
     this.realtime?.broadcast({
       type: "artifact.updated",
