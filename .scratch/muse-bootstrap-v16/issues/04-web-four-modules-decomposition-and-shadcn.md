@@ -1,6 +1,6 @@
 # Ticket #04: Web Four-Module Deep Decomposition & GeneralSettingsPanel shadcn/ui Overhaul
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -37,8 +37,11 @@ Decompose all 4 Web v16 targets into cohesive, acyclic deep modules under strict
 
 ## Acceptance Criteria
 
-- [ ] All 4 Web v16 targets drop cleanly to their budgets (`general-settings-panel.tsx <= 240`, `use-system-files.ts <= 260`, `use-settings-panels.ts <= 120`, `markdown-editor.ts <= 260`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
-- [ ] `GeneralSettingsPanel` and its extracted cards render zero raw `<input>` / `<button>` / `<label>` elements, preserve all existing `data-testid`s, and satisfy `[isolation]`, `[i18n-keys]`, and `shadcn/ui` rules.
-- [ ] `escapeHtml` remains uniquely defined in `packages/web/src/lib/markdown-editor.ts` (`[escape-html]`), with zero breaking export removals and zero circular ESM imports across all extracted modules.
-- [ ] Unit tests (`packages/web/test/ticket04-v16-web-modules.test.ts`) and browser tests (`packages/web/test/ticket04-v16-web-modules.browser.test.tsx`) pass cleanly.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Web v16 targets drop cleanly to their budgets (`general-settings-panel.tsx <= 240`, `use-system-files.ts <= 260`, `use-settings-panels.ts <= 120`, `markdown-editor.ts <= 260`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
+- [x] `GeneralSettingsPanel` and its extracted cards render zero raw `<input>` / `<button>` / `<label>` elements, preserve all existing `data-testid`s, and satisfy `[isolation]`, `[i18n-keys]`, and `shadcn/ui` rules.
+- [x] `escapeHtml` remains uniquely defined in `packages/web/src/lib/markdown-editor.ts` (`[escape-html]`), with zero breaking export removals and zero circular ESM imports across all extracted modules.
+- [x] Unit tests (`packages/web/test/ticket04-v16-web-modules.test.ts`) and browser tests (`packages/web/test/ticket04-v16-web-modules.browser.test.tsx`) pass cleanly.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T23:41:44.109Z] Integrated at 0a42f7f via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
