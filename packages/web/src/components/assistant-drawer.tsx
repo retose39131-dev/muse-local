@@ -71,7 +71,7 @@ export function AssistantDrawer({
     policies,
     soulUpdatedAt,
     memoryUpdatedAt,
-    emailInbox, calendarAgenda,
+    emailInbox, calendarAgenda, discussEmail, draftReplyEmail,
     routinesOpen,
     setRoutinesOpen,
     selectedRunId,
@@ -99,7 +99,7 @@ export function AssistantDrawer({
     revokeApproval,
     runningActivity,
     requestRoutineEdit,
-  } = useAssistantDrawer({ open, onStatusChange, onOpenSettings });
+  } = useAssistantDrawer({ open, onStatusChange, onOpenSettings, onSendPrompt });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
   useEffect(() => {
     if (!tabRequest) return;
@@ -227,8 +227,8 @@ export function AssistantDrawer({
         {tab === 3 ? (
           <DrawerEmailTab
             emailInbox={emailInbox} calendarAgenda={calendarAgenda} ownerTimezone={ownerTimezone}
-            onOpenSettings={onOpenSettings}
-            onSendPrompt={onSendPrompt}
+            onOpenSettings={onOpenSettings} onSendPrompt={onSendPrompt}
+            onDiscussEmail={discussEmail} onDraftReplyEmail={draftReplyEmail}
           />
         ) : null}
 
