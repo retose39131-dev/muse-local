@@ -4393,6 +4393,814 @@ async function main() {
       );
     }
 
+    // 30. Sentinel security audit posture summary, one-click source=security
+    // filtering, prompt-injection reason filtering and clean reset.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      const liveAudit = await page.evaluate(async () => {
+        const res = await fetch("/api/sentinel/audit");
+        return { status: res.status, body: await res.json().catch(() => null) };
+      });
+      const liveSummary = liveAudit.body?.summary ?? null;
+      await openSentinelPermissionsView();
+      await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
+        timeout: 8_000,
+      });
+      await page.waitForFunction(
+        (expectedSecurity) => {
+          const toggle = document.querySelector(
+            '[data-testid="audit-summary-security"]',
+          );
+          const match = /(\d+)\s*$/.exec(
+            (toggle?.textContent ?? "").trim(),
+          );
+          return (match ? Number(match[1]) : null) === expectedSecurity;
+        },
+        liveSummary?.security ?? 0,
+        { timeout: 8_000 },
+      );
+      const summaryState = await page.evaluate(() => {
+        const summary = document.querySelector(
+          '[data-testid="sentinel-audit-summary"]',
+        );
+        const securityToggle = document.querySelector(
+          '[data-testid="audit-summary-security"]',
+        );
+        const rect = summary?.getBoundingClientRect();
+        return {
+          visible: Boolean(rect && rect.width > 0 && rect.height > 0),
+          sentinelHeading: (
+            document.querySelector('[data-testid="permissions-policy-editor"] h1')
+              ?.textContent ?? ""
+          ).trim(),
+          text: (summary?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          childTexts: Array.from(summary?.children ?? []).map((child) =>
+            (child.textContent ?? "").replace(/\s+/g, " ").trim(),
+          ),
+          securityText: (securityToggle?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+          securityPressed: securityToggle?.getAttribute("aria-pressed") ?? null,
+        };
+      });
+      const parseTrailingCount = (text) => {
+        const match = /(\d+)\s*$/.exec(String(text ?? "").trim());
+        return match ? Number(match[1]) : null;
+      };
+      const uiSecurityCount = parseTrailingCount(summaryState.securityText);
+      const uiPromptInjectionCount = parseTrailingCount(
+        summaryState.childTexts[4] ?? "",
+      );
+      const [securityFilterResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) => {
+            if (!response.url().includes("/api/sentinel/audit")) return false;
+            try {
+              return (
+                new URL(response.url()).searchParams.get("source") ===
+                "security"
+              );
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 8_000 },
+        ),
+        page.locator('[data-testid="audit-summary-security"]').click(),
+      ]);
+      const securityFilterBody = await securityFilterResponse
+        .json()
+        .catch(() => null);
+      await page.waitForFunction(
+        () => {
+          const source = document.querySelector(
+            '[data-testid="audit-filter-source"]',
+          );
+          const entries = Array.from(
+            document.querySelectorAll('[data-testid="audit-entry"]'),
+          );
+          return (
+            source instanceof HTMLSelectElement &&
+            source.value === "security" &&
+            entries.length > 0 &&
+            entries.every(
+              (entry) =>
+                entry.getAttribute("data-source") === "security" &&
+                Boolean(
+                  entry.querySelector(
+                    '[data-testid="audit-source-security-badge"]',
+                  ),
+                ),
+            )
+          );
+        },
+        null,
+        { timeout: 8_000 },
+      );
+      const securityFilterState = await page.evaluate(() => {
+        const source = document.querySelector(
+          '[data-testid="audit-filter-source"]',
+        );
+        const toggle = document.querySelector(
+          '[data-testid="audit-summary-security"]',
+        );
+        const entries = Array.from(
+          document.querySelectorAll('[data-testid="audit-entry"]'),
+        );
+        return {
+          sourceValue:
+            source instanceof HTMLSelectElement ? source.value : null,
+          securityPressed: toggle?.getAttribute("aria-pressed") ?? null,
+          entryCount: entries.length,
+          sources: entries.map((entry) =>
+            entry.getAttribute("data-source"),
+          ),
+          allSecurityBadgesVisible:
+            entries.length > 0 &&
+            entries.every((entry) => {
+              const badge = entry.querySelector(
+                '[data-testid="audit-source-security-badge"]',
+              );
+              if (!badge) return false;
+              const rect = badge.getBoundingClientRect();
+              const style = getComputedStyle(badge);
+              return (
+                rect.width > 0 &&
+                rect.height > 0 &&
+                style.display !== "none" &&
+                style.visibility !== "hidden"
+              );
+            }),
+          resetVisible: Boolean(
+            document.querySelector('[data-testid="audit-reset-filters"]'),
+          ),
+        };
+      });
+      await page
+        .locator('[data-testid="audit-filter-reason"]')
+        .selectOption("prompt_injection_detected");
+      const [reasonFilterResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) => {
+            if (!response.url().includes("/api/sentinel/audit")) return false;
+            try {
+              const params = new URL(response.url()).searchParams;
+              return (
+                params.get("source") === "security" &&
+                params.get("reasonCode") === "prompt_injection_detected"
+              );
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 8_000 },
+        ),
+        page.locator('[data-testid="audit-apply-filters"]').click(),
+      ]);
+      const reasonFilterBody = await reasonFilterResponse
+        .json()
+        .catch(() => null);
+      await page.waitForFunction(
+        () => {
+          const source = document.querySelector(
+            '[data-testid="audit-filter-source"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="audit-filter-reason"]',
+          );
+          const entries = Array.from(
+            document.querySelectorAll('[data-testid="audit-entry"]'),
+          );
+          return (
+            source instanceof HTMLSelectElement &&
+            source.value === "security" &&
+            reason instanceof HTMLSelectElement &&
+            reason.value === "prompt_injection_detected" &&
+            entries.length > 0 &&
+            entries.every(
+              (entry) =>
+                entry.getAttribute("data-reason-code") ===
+                  "prompt_injection_detected" &&
+                entry.getAttribute("data-source") === "security",
+            )
+          );
+        },
+        null,
+        { timeout: 8_000 },
+      );
+      const reasonFilterState = await page.evaluate(() => {
+        const entries = Array.from(
+          document.querySelectorAll('[data-testid="audit-entry"]'),
+        );
+        return {
+          entryCount: entries.length,
+          reasonCodes: entries.map((entry) =>
+            entry.getAttribute("data-reason-code"),
+          ),
+          sources: entries.map((entry) =>
+            entry.getAttribute("data-source"),
+          ),
+        };
+      });
+      await page.screenshot({
+        path: path.join(screenshotsDir, "27-sentinel-security-filter.png"),
+      });
+      const resetButton = page.locator(
+        '[data-testid="audit-reset-filters"]',
+      );
+      await resetButton.waitFor({ timeout: 5_000 });
+      const [resetResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) => {
+            if (!response.url().includes("/api/sentinel/audit")) return false;
+            try {
+              const url = new URL(response.url());
+              return (
+                url.pathname === "/api/sentinel/audit" && url.search === ""
+              );
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 8_000 },
+        ),
+        resetButton.click(),
+      ]);
+      const resetBody = await resetResponse.json().catch(() => null);
+      await page.waitForFunction(
+        () => {
+          const source = document.querySelector(
+            '[data-testid="audit-filter-source"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="audit-filter-reason"]',
+          );
+          return (
+            source instanceof HTMLSelectElement &&
+            source.value === "" &&
+            reason instanceof HTMLSelectElement &&
+            reason.value === "" &&
+            !document.querySelector('[data-testid="audit-reset-filters"]') &&
+            document.querySelectorAll('[data-testid="audit-entry"]').length >
+              0
+          );
+        },
+        null,
+        { timeout: 8_000 },
+      );
+      const resetState = await page.evaluate(() => {
+        const source = document.querySelector(
+          '[data-testid="audit-filter-source"]',
+        );
+        const reason = document.querySelector(
+          '[data-testid="audit-filter-reason"]',
+        );
+        const entries = Array.from(
+          document.querySelectorAll('[data-testid="audit-entry"]'),
+        );
+        return {
+          sourceValue:
+            source instanceof HTMLSelectElement ? source.value : null,
+          reasonValue:
+            reason instanceof HTMLSelectElement ? reason.value : null,
+          resetPresent: Boolean(
+            document.querySelector('[data-testid="audit-reset-filters"]'),
+          ),
+          entryCount: entries.length,
+        };
+      });
+      await closeSettingsModal();
+      evidence.sentinelSecurityFilter = {
+        apiStatus: liveAudit.status,
+        apiSummary: liveSummary,
+        summary: {
+          ...summaryState,
+          uiSecurityCount,
+          uiPromptInjectionCount,
+        },
+        securityFilter: {
+          responseStatus: securityFilterResponse.status(),
+          responseSummary: securityFilterBody?.summary ?? null,
+          responseEntryCount: securityFilterBody?.entries?.length ?? 0,
+          responseAllSecurity: (securityFilterBody?.entries ?? []).every(
+            (entry) => entry.source === "security",
+          ),
+          ...securityFilterState,
+        },
+        reasonFilter: {
+          responseStatus: reasonFilterResponse.status(),
+          responseSummary: reasonFilterBody?.summary ?? null,
+          responseEntryCount: reasonFilterBody?.entries?.length ?? 0,
+          responseAllPromptInjection: (reasonFilterBody?.entries ?? []).every(
+            (entry) => entry.reasonCode === "prompt_injection_detected",
+          ),
+          ...reasonFilterState,
+        },
+        reset: {
+          responseStatus: resetResponse.status(),
+          responseTotal: resetBody?.total ?? null,
+          responseSummary: resetBody?.summary ?? null,
+          ...resetState,
+        },
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sentinel_security_audit_filter",
+        liveAudit.status === 200 &&
+          Boolean(liveSummary) &&
+          liveSummary.security > 0 &&
+          liveSummary.promptInjection > 0 &&
+          summaryState.visible &&
+          summaryState.sentinelHeading === "哨兵" &&
+          summaryState.securityPressed === "false" &&
+          summaryState.securityText.includes(String(liveSummary.security)) &&
+          uiSecurityCount === liveSummary.security &&
+          summaryState.text.includes(String(liveSummary.promptInjection)) &&
+          uiPromptInjectionCount === liveSummary.promptInjection &&
+          securityFilterResponse.status() === 200 &&
+          (securityFilterBody?.entries?.length ?? 0) > 0 &&
+          (securityFilterBody?.entries ?? []).every(
+            (entry) => entry.source === "security",
+          ) &&
+          securityFilterState.sourceValue === "security" &&
+          securityFilterState.securityPressed === "true" &&
+          securityFilterState.entryCount > 0 &&
+          securityFilterState.sources.every(
+            (source) => source === "security",
+          ) &&
+          securityFilterState.allSecurityBadgesVisible &&
+          securityFilterState.resetVisible &&
+          reasonFilterResponse.status() === 200 &&
+          (reasonFilterBody?.entries?.length ?? 0) > 0 &&
+          (reasonFilterBody?.entries ?? []).every(
+            (entry) => entry.reasonCode === "prompt_injection_detected",
+          ) &&
+          reasonFilterState.entryCount > 0 &&
+          reasonFilterState.reasonCodes.every(
+            (code) => code === "prompt_injection_detected",
+          ) &&
+          reasonFilterState.sources.every((source) => source === "security") &&
+          resetResponse.status() === 200 &&
+          resetBody?.summary?.security === liveSummary.security &&
+          resetBody?.total === liveSummary.total &&
+          resetState.sourceValue === "" &&
+          resetState.reasonValue === "" &&
+          resetState.resetPresent === false &&
+          resetState.entryCount > 0 &&
+          resetState.entryCount === (resetBody?.entries?.length ?? -1) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sentinelSecurityFilter),
+      );
+    }
+
+    // 31. Real en locale parity: normalized English chrome on Main Chat,
+    // System Files Library, fullscreen DocumentEditor word stats and Sentinel,
+    // zero leaked CJK template strings, then restore zh-CN.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "zh-CN",
+        null,
+        { timeout: 8_000 },
+      );
+      const defaultLocale = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        stored: window.localStorage.getItem("muse.locale"),
+      }));
+      await page.evaluate(() =>
+        window.localStorage.setItem("muse.locale", "en"),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "en",
+        null,
+        { timeout: 8_000 },
+      );
+      const collectChromeCjkLeaks = () =>
+        page.evaluate(() => {
+          const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+          const contentRoots = [
+            '[data-testid="chat-messages"]',
+            '[data-testid="side-chat-list"]',
+            '[data-testid="approval-cards"]',
+            '[data-testid="approval-card"]',
+            '[data-testid="sentinel-pending-approvals"]',
+            '[data-testid="sentinel-approval-history"]',
+            '[data-testid="audit-list"]',
+            '[data-testid="document-editor-content"]',
+            '[data-testid="document-about"]',
+            '[data-testid="command-palette-result"]',
+          ];
+          const selector = [
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "th",
+            "button",
+            "label",
+            "legend",
+            "option",
+            '[role="button"]',
+            '[role="tab"]',
+            '[data-testid="view-title"]',
+            '[data-testid="document-save-status"]',
+            '[data-testid="document-word-stats"]',
+          ].join(",");
+          const isHidden = (el) => {
+            if (!el || el.getClientRects().length === 0) return true;
+            let node = el;
+            while (node && node !== document.body) {
+              if (
+                node.getAttribute("aria-hidden") === "true" ||
+                node.hasAttribute("inert")
+              ) {
+                return true;
+              }
+              const style = window.getComputedStyle(node);
+              if (
+                style.display === "none" ||
+                style.visibility === "hidden" ||
+                style.opacity === "0"
+              ) {
+                return true;
+              }
+              node = node.parentElement;
+            }
+            return false;
+          };
+          const leaks = [];
+          for (const el of Array.from(document.querySelectorAll(selector))) {
+            if (contentRoots.some((root) => el.closest(root))) continue;
+            if (el.closest('[aria-hidden="true"], [inert]')) continue;
+            const visible =
+              el.tagName === "OPTION"
+                ? !el.closest("select") || !isHidden(el.closest("select"))
+                : !isHidden(el);
+            if (!visible) continue;
+            const texts = [el.textContent ?? ""];
+            for (const attr of ["aria-label", "title", "placeholder"]) {
+              const value = el.getAttribute(attr);
+              if (value) texts.push(value);
+            }
+            const leaked = texts.find((text) => CJK_RE.test(text));
+            if (leaked) {
+              leaks.push({
+                tag: el.tagName,
+                testId: el.getAttribute("data-testid"),
+                text: leaked.replace(/\s+/g, " ").trim().slice(0, 160),
+              });
+            }
+          }
+          return leaks;
+        });
+
+      const mainChatSurface = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        viewTitle: (
+          document.querySelector('[data-testid="view-title"]')?.textContent ??
+          ""
+        ).trim(),
+        navMainLabel: (
+          document.querySelector('[data-testid="nav-main"]')?.textContent ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim(),
+      }));
+      const mainChatCjkLeaks = await collectChromeCjkLeaks();
+
+      await page.locator('[data-testid="rail-library"]').click();
+      await page.waitForSelector('[data-testid="library-view"]', {
+        timeout: 8_000,
+      });
+      await page.locator('[data-testid="library-system-files"]').click();
+      await page.waitForSelector('[data-testid="system-files-browser"]', {
+        timeout: 8_000,
+      });
+      await page.waitForSelector('[data-testid="system-file-row"]', {
+        timeout: 8_000,
+      });
+      const systemFilesSurface = await page.evaluate(() => ({
+        heading: (
+          document.querySelector('[data-testid="system-files-browser"] h1')
+            ?.textContent ?? ""
+        ).trim(),
+        sidebarLabel: (
+          document.querySelector('[data-testid="library-system-files"]')
+            ?.textContent ?? ""
+        ).trim(),
+        rowCount: document.querySelectorAll('[data-testid="system-file-row"]')
+          .length,
+      }));
+      const systemFilesCjkLeaks = await collectChromeCjkLeaks();
+      await page.screenshot({
+        path: path.join(screenshotsDir, "28-english-locale-parity.png"),
+      });
+
+      await page.keyboard.press("Meta+k");
+      await page.waitForTimeout(250);
+      if (
+        !(await page
+          .locator('[data-testid="command-palette-input"]')
+          .isVisible()
+          .catch(() => false))
+      ) {
+        await page.keyboard.press("Control+k");
+        await page.waitForTimeout(250);
+      }
+      await page.waitForSelector('[data-testid="command-palette-input"]', {
+        timeout: 5_000,
+      });
+      await page
+        .locator('[data-testid="command-palette-input"]')
+        .fill("HEARTBEAT.md");
+      await page.waitForFunction(
+        () =>
+          Array.from(
+            document.querySelectorAll('[data-testid="command-palette"] h3'),
+          ).some((el) => (el.textContent ?? "").trim() === "System Files"),
+        null,
+        { timeout: 8_000 },
+      );
+      const commandPaletteSurface = await page.evaluate(() => ({
+        groupLabels: Array.from(
+          document.querySelectorAll('[data-testid="command-palette"] h3'),
+        ).map((el) => (el.textContent ?? "").trim()),
+        placeholder:
+          document
+            .querySelector('[data-testid="command-palette-input"]')
+            ?.getAttribute("placeholder") ?? null,
+      }));
+      const commandPaletteCjkLeaks = await collectChromeCjkLeaks();
+      await page.keyboard.press("Escape");
+      await page.waitForSelector('[data-testid="command-palette"]', {
+        state: "detached",
+        timeout: 5_000,
+      });
+
+      await page.goto(`${baseUrl}/?file=HEARTBEAT.md`, {
+        waitUntil: "networkidle",
+      });
+      await page.waitForSelector('[data-testid="document-editor"]', {
+        timeout: 10_000,
+      });
+      await page.waitForSelector('[data-testid="document-word-stats"]', {
+        timeout: 8_000,
+      });
+      await page.waitForSelector('[data-testid="document-save-status"]', {
+        timeout: 8_000,
+      });
+      await page.waitForFunction(
+        () =>
+          /\bwords\b/.test(
+            document.querySelector('[data-testid="document-word-stats"]')
+              ?.textContent ?? "",
+          ),
+        null,
+        { timeout: 8_000 },
+      );
+      const wordStatsVisible = await page
+        .locator('[data-testid="document-word-stats"]')
+        .isVisible();
+      const saveStatusVisible = await page
+        .locator('[data-testid="document-save-status"]')
+        .isVisible();
+      const documentSurface = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        title: (
+          document.querySelector('[data-testid="document-title"]')
+            ?.textContent ?? ""
+        ).trim(),
+        wordStats: (
+          document.querySelector('[data-testid="document-word-stats"]')
+            ?.textContent ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim(),
+        wordStatsTooltip:
+          document
+            .querySelector('[data-testid="document-word-stats"]')
+            ?.getAttribute("title") ?? null,
+        saveStatus: (
+          document.querySelector('[data-testid="document-save-status"]')
+            ?.textContent ?? ""
+        ).trim(),
+        outlineLabel:
+          document
+            .querySelector('[data-testid="document-toggle-outline"]')
+            ?.getAttribute("aria-label") ?? null,
+      }));
+      const documentCjkLeaks = await collectChromeCjkLeaks();
+
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await openSentinelPermissionsView();
+      await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
+        timeout: 8_000,
+      });
+      await page.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll("h1")).some(
+            (el) => (el.textContent ?? "").trim() === "Sentinel",
+          ) &&
+          Array.from(document.querySelectorAll("h2")).some(
+            (el) => (el.textContent ?? "").trim() === "Audit log",
+          ),
+        null,
+        { timeout: 8_000 },
+      );
+      const sentinelSurface = await page.evaluate(() => {
+        const summary = document.querySelector(
+          '[data-testid="sentinel-audit-summary"]',
+        );
+        const securityToggle = document.querySelector(
+          '[data-testid="audit-summary-security"]',
+        );
+        const securityEntry = Array.from(
+          document.querySelectorAll(
+            '[data-testid="audit-entry"][data-source="security"]',
+          ),
+        ).find(
+          (entry) =>
+            entry.getAttribute("data-reason-code") ===
+            "prompt_injection_detected",
+        );
+        return {
+          lang: document.documentElement.lang,
+          sentinelHeading: (
+            Array.from(document.querySelectorAll("h1")).find(
+              (el) => (el.textContent ?? "").trim() === "Sentinel",
+            )?.textContent ?? ""
+          ).trim(),
+          auditLogHeading: (
+            Array.from(document.querySelectorAll("h2")).find(
+              (el) => (el.textContent ?? "").trim() === "Audit log",
+            )?.textContent ?? ""
+          ).trim(),
+          summaryText: (summary?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+          securityToggleText: (securityToggle?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+          filterOptionLabels: Array.from(
+            document.querySelectorAll(
+              '[data-testid="audit-filter-source"] option, [data-testid="audit-filter-reason"] option',
+            ),
+          ).map((el) => (el.textContent ?? "").trim()),
+          securityAuditEntryText: (securityEntry?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+          securityAuditBadgeText: (
+            securityEntry?.querySelector(
+              '[data-testid="audit-source-security-badge"]',
+            )?.textContent ?? ""
+          ).trim(),
+        };
+      });
+      const sentinelCjkLeaks = await collectChromeCjkLeaks();
+
+      await closeSettingsModal();
+      await page.evaluate(() =>
+        window.localStorage.setItem("muse.locale", "zh-CN"),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "zh-CN",
+        null,
+        { timeout: 8_000 },
+      );
+      const restoredLocale = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        stored: window.localStorage.getItem("muse.locale"),
+        viewTitle: (
+          document.querySelector('[data-testid="view-title"]')?.textContent ??
+          ""
+        ).trim(),
+      }));
+      const allCjkLeaks = [
+        ...mainChatCjkLeaks.map((leak) => ({ surface: "mainChat", ...leak })),
+        ...systemFilesCjkLeaks.map((leak) => ({
+          surface: "systemFilesLibrary",
+          ...leak,
+        })),
+        ...commandPaletteCjkLeaks.map((leak) => ({
+          surface: "commandPalette",
+          ...leak,
+        })),
+        ...documentCjkLeaks.map((leak) => ({
+          surface: "documentEditor",
+          ...leak,
+        })),
+        ...sentinelCjkLeaks.map((leak) => ({ surface: "sentinel", ...leak })),
+      ];
+      evidence.englishLocaleParity = {
+        defaultLocale,
+        english: {
+          lang: mainChatSurface.lang,
+          mainChat: {
+            ...mainChatSurface,
+            cjkLeaks: mainChatCjkLeaks,
+          },
+          systemFilesLibrary: {
+            ...systemFilesSurface,
+            cjkLeaks: systemFilesCjkLeaks,
+          },
+          commandPalette: {
+            ...commandPaletteSurface,
+            cjkLeaks: commandPaletteCjkLeaks,
+          },
+          documentEditor: {
+            ...documentSurface,
+            wordStatsVisible,
+            saveStatusVisible,
+            cjkLeaks: documentCjkLeaks,
+          },
+          sentinelView: {
+            ...sentinelSurface,
+            cjkLeaks: sentinelCjkLeaks,
+          },
+          keyEnglishChrome: {
+            mainChat: mainChatSurface.viewTitle,
+            systemFiles:
+              commandPaletteSurface.groupLabels.find(
+                (label) => label === "System Files",
+              ) ?? null,
+            sentinel: sentinelSurface.sentinelHeading,
+            auditLog: sentinelSurface.auditLogHeading,
+            saved: documentSurface.saveStatus,
+          },
+        },
+        allCjkLeaks,
+        restoredLocale,
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.english_locale_zero_cjk_leak",
+        defaultLocale.lang === "zh-CN" &&
+          mainChatSurface.lang === "en" &&
+          mainChatSurface.viewTitle === "Main Chat" &&
+          mainChatSurface.navMainLabel === "Main chat" &&
+          systemFilesSurface.heading === "System files" &&
+          systemFilesSurface.sidebarLabel === "System files" &&
+          systemFilesSurface.rowCount > 0 &&
+          commandPaletteSurface.groupLabels.includes("System Files") &&
+          commandPaletteSurface.placeholder ===
+            "Search threads, Artifacts, Goals, System Files, Memory and Routines" &&
+          documentSurface.title === "HEARTBEAT.md" &&
+          wordStatsVisible &&
+          saveStatusVisible &&
+          /^\d+ words · \d+ chars · \d+ min read$/.test(
+            documentSurface.wordStats,
+          ) &&
+          documentSurface.wordStatsTooltip === documentSurface.wordStats &&
+          documentSurface.saveStatus === "Saved" &&
+          documentSurface.outlineLabel === "Document outline" &&
+          sentinelSurface.lang === "en" &&
+          sentinelSurface.sentinelHeading === "Sentinel" &&
+          sentinelSurface.auditLogHeading === "Audit log" &&
+          sentinelSurface.securityToggleText.startsWith("Security ") &&
+          sentinelSurface.summaryText.includes("Prompt injection ") &&
+          sentinelSurface.securityAuditBadgeText === "Security" &&
+          sentinelSurface.securityAuditEntryText.includes(
+            "Potential indirect prompt injection detected",
+          ) &&
+          !sentinelSurface.securityAuditEntryText.includes(
+            "检测到潜在的间接提示词注入",
+          ) &&
+          sentinelSurface.filterOptionLabels.includes("All sources") &&
+          sentinelSurface.filterOptionLabels.includes("Policy rule") &&
+          sentinelSurface.filterOptionLabels.includes("Default") &&
+          sentinelSurface.filterOptionLabels.includes("All reasons") &&
+          allCjkLeaks.length === 0 &&
+          restoredLocale.lang === "zh-CN" &&
+          restoredLocale.stored === "zh-CN" &&
+          restoredLocale.viewTitle === "主聊天" &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.englishLocaleParity),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
