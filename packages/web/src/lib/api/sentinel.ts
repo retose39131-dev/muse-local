@@ -19,7 +19,46 @@ import type {
   StandInTokenListResponse,
   StandInTokenResponse,
 } from "@muse/shared";
-import { request } from "./http";
+import { request, requestText } from "./http";
+
+export type SentinelAuditExportFormat = "json" | "csv";
+
+export interface SentinelAuditQuery {
+  from?: string;
+  to?: string;
+  runId?: string;
+  target?: string;
+  decision?: string;
+  source?: string;
+  reasonCode?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function sentinelAuditExportUrl(
+  filters: SentinelAuditQuery = {},
+  format: SentinelAuditExportFormat = "json",
+): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined) continue;
+    const normalized = typeof value === "string" ? value.trim() : String(value);
+    if (normalized === "") continue;
+    query.set(key, normalized);
+  }
+  query.set("format", format);
+  return `/api/sentinel/audit/export?${query.toString()}`;
+}
+
+export function exportSentinelAudit(
+  filters: SentinelAuditQuery = {},
+  format: SentinelAuditExportFormat = "json",
+): Promise<string> {
+  return requestText(
+    sentinelAuditExportUrl(filters, format),
+    format === "csv" ? "text/csv" : "application/json",
+  );
+}
 
 export const sentinelApi = {
   approvals: (params: { status?: ApprovalStatus | ApprovalHistoryFilter; threadId?: string; runId?: string } = {}) => {
@@ -96,17 +135,7 @@ export const sentinelApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  sentinelAudit: (filters: {
-    from?: string;
-    to?: string;
-    runId?: string;
-    target?: string;
-    decision?: string;
-    source?: string;
-    reasonCode?: string;
-    limit?: number;
-    offset?: number;
-  } = {}) => {
+  sentinelAudit: (filters: SentinelAuditQuery = {}) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value !== undefined && value !== "") query.set(key, String(value));
@@ -114,4 +143,6 @@ export const sentinelApi = {
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<AuditLogListResponse>(`/api/sentinel/audit${suffix}`);
   },
+  sentinelAuditExportUrl,
+  exportSentinelAudit,
 };

@@ -7,6 +7,8 @@ import type {
   PolicyEffect,
 } from "@muse/shared";
 import { api } from "../lib/api";
+import type { SentinelAuditExportFormat } from "../lib/api/sentinel";
+import { downloadTextFile } from "../lib/download";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
@@ -109,7 +111,17 @@ export function useSentinel() {
   const [appliedFilters, setAppliedFilters] = useState({
     ...EMPTY_AUDIT_FILTERS,
   });
+  const [exportingFormat, setExportingFormat] =
+    useState<SentinelAuditExportFormat | null>(null);
   const auditRequestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadAudit = useCallback(
     async (nextFilters = filters) => {
@@ -343,6 +355,53 @@ export function useSentinel() {
     void loadAudit(nextFilters);
   }, [loadAudit]);
 
+  const handleExportAudit = useCallback(
+    async (format: SentinelAuditExportFormat) => {
+      if (exportingFormat) return;
+      setExportingFormat(format);
+      setNotice(null);
+      try {
+        const content = await api.exportSentinelAudit(
+          {
+            decision: appliedFilters.decision,
+            source: appliedFilters.source,
+            reasonCode: appliedFilters.reasonCode,
+            target: appliedFilters.target.trim(),
+            runId: appliedFilters.runId.trim(),
+            from: appliedFilters.from.trim(),
+            to: appliedFilters.to.trim(),
+          },
+          format,
+        );
+        if (!mountedRef.current) return;
+        downloadTextFile(
+          `sentinel-audit-export.${format}`,
+          content,
+          format === "csv"
+            ? "text/csv;charset=utf-8"
+            : "application/json;charset=utf-8",
+        );
+        setNotice({
+          kind: "ok",
+          text: t("Audit log exported as {format}.", {
+            format: format.toUpperCase(),
+          }),
+        });
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setNotice({
+          kind: "error",
+          text: t("Failed to export audit log: {error}", {
+            error: errorMessage(error),
+          }),
+        });
+      } finally {
+        if (mountedRef.current) setExportingFormat(null);
+      }
+    },
+    [appliedFilters, exportingFormat, t],
+  );
+
   const handleDecideApproval = useCallback(
     async (
       approvalId: string,
@@ -430,6 +489,7 @@ export function useSentinel() {
     busy,
     filters,
     appliedFilters,
+    exportingFormat,
     setFilters,
     loadAudit,
     loadPolicies,
@@ -442,6 +502,7 @@ export function useSentinel() {
     handleApplyFilters,
     handleQuickFilterSource,
     handleResetFilters,
+    handleExportAudit,
     handleDecideApproval,
     handleRevokeApproval,
   };

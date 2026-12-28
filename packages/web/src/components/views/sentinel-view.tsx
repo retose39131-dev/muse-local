@@ -1,7 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
-import type { PolicyDto } from "@muse/shared";
-import { EMPTY_POLICY_FORM, policyToForm, useSentinel, type PolicyFormState } from "../../hooks/use-sentinel";
+import type { AuditLogEntryDto, PolicyDto } from "@muse/shared";
+import {
+  focusSentinelPolicyForm,
+  useSentinelPolicyPrefill,
+  type SentinelPolicyPrefill,
+} from "../../hooks/use-sentinel-policy-prefill";
+import { EMPTY_POLICY_FORM, policyToForm, useSentinel } from "../../hooks/use-sentinel";
 import { useSentinelSimulator } from "../../hooks/use-sentinel-simulator";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
@@ -10,13 +15,12 @@ import { SentinelApprovalsPanel } from "../sentinel/sentinel-approvals-panel";
 import { SentinelAuditPanel } from "../sentinel/sentinel-audit-panel";
 import { SentinelPoliciesPanel } from "../sentinel/sentinel-policies-panel";
 import { SentinelSimulatorPanel } from "../sentinel/sentinel-simulator-panel";
+import {
+  auditEntryToPolicyDraft,
+  auditEntryToSimulatorDraft,
+} from "../sentinel/sentinel-view-model";
 
-export interface SentinelPolicyPrefill {
-  nonce: number;
-  mode: "edit" | "new";
-  policyId?: string;
-  draft?: Partial<PolicyFormState>;
-}
+export type { SentinelPolicyPrefill };
 
 export function SentinelView({
   prefill = null,
@@ -28,41 +32,26 @@ export function SentinelView({
   const { notice } = sentinel;
   const simulator = useSentinelSimulator();
   const policyFormRef = useRef<HTMLFormElement | null>(null);
-  const appliedPrefillRef = useRef<number | null>(null);
+  const simulatorRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!prefill || appliedPrefillRef.current === prefill.nonce) return;
-    const focusForm = () => {
-      policyFormRef.current?.scrollIntoView?.({
-        behavior: "smooth",
-        block: "start",
-      });
-      policyFormRef.current
-        ?.querySelector<HTMLInputElement>('[data-testid="policy-name-input"]')
-        ?.focus();
-    };
-    if (prefill.mode === "edit") {
-      if (!prefill.policyId) return;
-      const policy = sentinel.policies.find((item) => item.id === prefill.policyId);
-      if (!policy) return;
-      sentinel.setEditingId(policy.id);
-      sentinel.setForm(policyToForm(policy));
-      sentinel.setNotice(null);
-      appliedPrefillRef.current = prefill.nonce;
-      focusForm();
-      return;
-    }
-    sentinel.setEditingId(null);
-    sentinel.setForm({ ...EMPTY_POLICY_FORM, ...prefill.draft });
-    sentinel.setNotice(null);
-    appliedPrefillRef.current = prefill.nonce;
-    focusForm();
-  }, [prefill, sentinel.policies, sentinel.setEditingId, sentinel.setForm, sentinel.setNotice]);
+  useSentinelPolicyPrefill(prefill, sentinel, policyFormRef);
+
   const editPolicy = (policy: PolicyDto) => {
     sentinel.setEditingId(policy.id);
     sentinel.setForm(policyToForm(policy));
     sentinel.setNotice(null);
   };
+  const simulateAuditEntry = (entry: AuditLogEntryDto) => {
+    void simulator.simulateDraft(auditEntryToSimulatorDraft(entry));
+    simulatorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+  const createPolicyFromAuditEntry = (entry: AuditLogEntryDto) => {
+    sentinel.setEditingId(null);
+    sentinel.setForm({ ...EMPTY_POLICY_FORM, ...auditEntryToPolicyDraft(entry) });
+    sentinel.setNotice(null);
+    focusSentinelPolicyForm(policyFormRef);
+  };
+
   return (
     <div className="relative min-h-full">
       <div
@@ -112,10 +101,17 @@ export function SentinelView({
           </AlertBanner>
         ) : null}
 
-        <SentinelSimulatorPanel
-          draft={simulator.draft} busy={simulator.busy} error={simulator.error} result={simulator.result}
-          onDraftChange={simulator.patchDraft} onSimulate={() => void simulator.handleSimulate()} onReset={simulator.resetSimulator}
-        />
+        <div ref={simulatorRef}>
+          <SentinelSimulatorPanel
+            draft={simulator.draft}
+            busy={simulator.busy}
+            error={simulator.error}
+            result={simulator.result}
+            onDraftChange={simulator.patchDraft}
+            onSimulate={() => void simulator.handleSimulate()}
+            onReset={simulator.resetSimulator}
+          />
+        </div>
 
         <SentinelApprovalsPanel
           pendingApprovals={sentinel.pendingApprovals}
@@ -149,10 +145,14 @@ export function SentinelView({
             audit={sentinel.audit}
             filters={sentinel.filters}
             appliedFilters={sentinel.appliedFilters}
+            exportingFormat={sentinel.exportingFormat}
             onFiltersChange={(next) => sentinel.setFilters(next)}
             onApplyFilters={sentinel.handleApplyFilters}
             onQuickFilterSource={sentinel.handleQuickFilterSource}
             onResetFilters={sentinel.handleResetFilters}
+            onExportAudit={(format) => void sentinel.handleExportAudit(format)}
+            onSimulateEntry={simulateAuditEntry}
+            onCreatePolicyFromEntry={createPolicyFromAuditEntry}
           />
         </div>
       </div>
