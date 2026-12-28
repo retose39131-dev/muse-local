@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { zhTranslations } from "../src/lib/i18n";
+import { translateText, zhTranslations } from "../src/lib/i18n";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
 const SHARED_ROOT = path.resolve(process.cwd(), "../shared/src");
@@ -745,17 +745,108 @@ describe("Simplified Chinese i18n coverage", () => {
     ).toEqual([]);
   });
 
-  it("keeps DocumentEditor translation keys canonical English", () => {
-    const source = fs.readFileSync(
-      path.join(SRC_ROOT, "components/common/document-editor.tsx"),
-      "utf8",
-    );
-    const cjkKeys = [
-      ...source.matchAll(
-        /\bt\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g,
-      ),
-    ].map((match) => match[1]);
-    expect(cjkKeys).toEqual([]);
+  it("keeps every Web translation key canonical English with zero CJK literals", () => {
+    const dictionaryFiles = new Set([
+      path.join(SRC_ROOT, "lib/i18n.tsx"),
+      path.join(SRC_ROOT, "lib/i18n-zh-extra.ts"),
+    ]);
+    const cjkKeyRe =
+      /\b(?:t|tr)\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g;
+    const stripSourceComments = (source: string) =>
+      source
+        .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
+        .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+    const offenders: string[] = [];
+    for (const file of collectSourceFiles(SRC_ROOT)) {
+      if (dictionaryFiles.has(file)) continue;
+      const source = stripSourceComments(fs.readFileSync(file, "utf8"));
+      const rel = path.relative(SRC_ROOT, file).replaceAll(path.sep, "/");
+      for (const match of source.matchAll(cjkKeyRe)) {
+        const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length;
+        offenders.push(`${rel}:${line} :: ${match[1]}`);
+      }
+    }
+    expect(
+      offenders,
+      `Chinese literal t()/tr() keys found:\n${offenders.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("returns clean English and faithful Simplified Chinese for normalized keys", () => {
+    const cases: Array<[key: string, zh: string]> = [
+      // approval-history-item
+      ["Allowed once", "已允许一次"],
+      ["Allowed for this task", "已允许本任务"],
+      ["Always allow this site", "始终允许网站"],
+      ["Revoked", "已撤销"],
+      ["Hide approval details", "隐藏批准详情"],
+      ["Revoke", "撤销"],
+      // docked-discussion-pane
+      ["Discuss", "讨论"],
+      // system-file-row
+      ["Folder", "文件夹"],
+      // system-file-table
+      ["Up one level", "返回上级"],
+      ["System files", "系统文件"],
+      ["Name", "名称"],
+      ["Type", "类型"],
+      ["Last modified", "上次修改"],
+      ["Size", "大小"],
+      // data-controls-panel
+      ["Type RESET to confirm", "输入 RESET 或 重置 以确认"],
+      ["Type RESET", "输入 RESET 或 重置"],
+      // secure-credential-storage
+      ["URL", "网址"],
+      ["Username", "账号"],
+      ["Secure credential storage", "安全凭证存储空间"],
+      ["Password", "密码"],
+      ["Cancel", "取消"],
+      ["Save", "保存"],
+      ["Add", "添加"],
+      // task-detail-step-detail
+      ["Reasoning process", "思考过程（Reasoning）"],
+      ["Decisions and output", "决策与输出"],
+      ["Tool calls", "工具调用"],
+      [
+        "Internal scheduling turn with no visible output",
+        "该轮为内部调度，无可见输出",
+      ],
+      // task-detail-timeline
+      ["Show model turns", "显示底层模型轮次"],
+      // feed-view
+      ["Feed instructions", "动态版块说明"],
+      ["Why I created this", "我为何创建此内容"],
+      ["Delete", "删除"],
+      // goals-view
+      ["Start now", "立即开始"],
+      // ideas-view
+      ["More options", "更多选项"],
+      ["More like this", "更多类似内容"],
+      ["Not interested", "不感兴趣"],
+      // live-browser-panel
+      ["Browser", "浏览器"],
+      ["Browser unavailable", "浏览器不可用"],
+      ["Manual takeover in progress", "人工接管中"],
+      ["Working", "正在工作"],
+      ["Return control to Muse", "交还 Muse"],
+      ["Take control of browser", "控制浏览器"],
+      // chat-browser-dock
+      ["Open browser", "打开浏览器"],
+      ["Ready", "已就绪"],
+      ["Stop Run", "停止任务"],
+      // system-files-workspace
+      ["Back to system files", "返回系统文件"],
+      ["Download", "下载"],
+      ["Open", "打开"],
+      ["Preview", "预览"],
+      // use-data-controls
+      ["Type RESET to confirm.", "输入 RESET 或 重置 以确认。"],
+    ];
+    for (const [key, zh] of cases) {
+      expect(translateText("en", key), key).toBe(key);
+      expect(translateText("en", key), key).not.toMatch(/[\u3400-\u9fff]/);
+      expect(translateText("zh-CN", key), key).toBe(zh);
+    }
   });
 
   it("never stores empty Chinese translation values", () => {

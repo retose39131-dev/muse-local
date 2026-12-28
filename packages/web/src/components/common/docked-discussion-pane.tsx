@@ -68,7 +68,7 @@ export function DockedDiscussionPane({
     <ChatDockPane
       open={open}
       onClose={onClose}
-      title={t("讨论")}
+      title={t("Discuss")}
       closeLabel={t("Close")}
       replyContext={replyContext}
       testId={testId}

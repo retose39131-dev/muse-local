@@ -26,18 +26,18 @@ export function ChatBrowserTaskCard({
   const { t } = useI18n();
   if (!task.visible) return null;
   const subtitle = task.unavailable
-    ? t("浏览器不可用")
+    ? t("Browser unavailable")
     : task.takeover
-      ? `${t("人工接管中")}${browserHostSuffix(task)}`
+      ? `${t("Manual takeover in progress")}${browserHostSuffix(task)}`
       : task.active
-        ? `${t("正在工作")}${browserHostSuffix(task)}`
-        : task.actionTitle || t("浏览器");
+        ? `${t("Working")}${browserHostSuffix(task)}`
+        : task.actionTitle || t("Browser");
   return (
     <div className="mt-4">
       <BrowserTaskCard
-        title={t("浏览器")}
+        title={t("Browser")}
         subtitle={subtitle}
-        openLabel={t("打开浏览器")}
+        openLabel={t("Open browser")}
         thumbnailSrc={thumbnail.failed ? undefined : thumbnail.src}
         thumbnailFailed={thumbnail.failed}
         onThumbnailError={thumbnail.onError}
@@ -87,12 +87,12 @@ export function ChatBrowserPanel({
   if (!show) return null;
   const hostSuffix = browserHostSuffix(task);
   const subtitle = task.unavailable
-    ? t("浏览器不可用")
+    ? t("Browser unavailable")
     : task.takeover
-      ? `${t("人工接管中")}${hostSuffix}`
+      ? `${t("Manual takeover in progress")}${hostSuffix}`
       : task.active
-        ? `${t("正在工作")}${hostSuffix}`
-        : `${t("已就绪")}${hostSuffix}`;
+        ? `${t("Working")}${hostSuffix}`
+        : `${t("Ready")}${hostSuffix}`;
   return (
     <LiveBrowserPanel
       browser={browser}
@@ -108,7 +108,7 @@ export function ChatBrowserPanel({
       subtitle={subtitle}
       host={task.host || undefined}
       onStop={onStop}
-      stopLabel={t("停止任务")}
+      stopLabel={t("Stop Run")}
       stopDisabled={stopDisabled}
     />
   );

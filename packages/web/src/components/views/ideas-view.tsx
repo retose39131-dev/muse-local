@@ -160,7 +160,7 @@ export function IdeasView({
                         id={item.id}
                         title={item.title}
                         description={item.description}
-                        moreLabel={t("更多选项")}
+                        moreLabel={t("More options")}
                         discussLabel={t("Discuss")}
                         className={busyId === item.id ? "opacity-60" : undefined}
                         onStart={() => void handleStart(item)}
@@ -189,17 +189,17 @@ export function IdeasView({
         items={[
           {
             id: "start",
-            label: t("立即开始"),
+            label: t("Start now"),
             testId: "idea-menu-start",
           },
           {
             id: "more",
-            label: t("更多类似内容"),
+            label: t("More like this"),
             testId: "idea-menu-more",
           },
           {
             id: "hide",
-            label: t("不感兴趣"),
+            label: t("Not interested"),
             danger: true,
             testId: "idea-menu-hide",
           },

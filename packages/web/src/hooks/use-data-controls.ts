@@ -68,7 +68,7 @@ export function useDataControls() {
     if (busy) return;
     const confirmation = resetConfirmation.trim();
     if (!confirmation) {
-      setNotice({ kind: "error", text: t("Type RESET or 重置 to confirm.") });
+      setNotice({ kind: "error", text: t("Type RESET to confirm.") });
       return;
     }
     setBusy("reset");

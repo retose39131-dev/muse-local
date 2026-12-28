@@ -143,7 +143,7 @@ export function SystemFilesWorkspace({
           onClick={() => void confirmDelete()}
         >
           <Trash2 data-icon="inline-start" />
-          {t("删除")}
+          {t("Delete")}
         </Button>
       </div>
     </ModalDialog>
@@ -165,8 +165,8 @@ export function SystemFilesWorkspace({
             <button
               type="button"
               data-testid="system-file-binary-back"
-              aria-label={t("返回系统文件")}
-              title={t("返回系统文件")}
+              aria-label={t("Back to system files")}
+              title={t("Back to system files")}
               onClick={files.closeDocument}
               className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
@@ -182,7 +182,7 @@ export function SystemFilesWorkspace({
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
             >
               <Download className="size-3.5" />
-              {t("下载")}
+              {t("Download")}
             </a>
           </header>
           <div className="muse-scrollbar flex flex-1 flex-col items-center justify-center gap-5 overflow-auto p-6 sm:p-10">
@@ -332,20 +332,20 @@ export function SystemFilesWorkspace({
           return [
             {
               id: "open",
-              label: isDirectory ? t("打开") : t("预览"),
+              label: isDirectory ? t("Open") : t("Preview"),
               icon: isDirectory ? Eye : Eye,
               testId: "system-file-menu-open",
             },
             {
               id: "download",
-              label: t("下载"),
+              label: t("Download"),
               icon: Download,
               disabled: isDirectory,
               testId: "system-file-menu-download",
             },
             {
               id: "delete",
-              label: t("删除"),
+              label: t("Delete"),
               icon: Trash2,
               danger: true,
               disabled: entry.isCore || isDirectory,

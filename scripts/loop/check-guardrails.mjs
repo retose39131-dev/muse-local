@@ -351,25 +351,8 @@ for (const file of webFiles) {
 }
 
 // 4a. Web translation keys stay canonical English so English locale never leaks
-// Chinese; Chinese copy lives in the i18n dictionaries. Legacy files still
-// carrying Chinese literal keys are capped per file and must not grow new ones.
-const legacyCjkTranslationKeyCaps = {
-  "packages/web/src/components/common/approval-history-item.tsx": 3,
-  "packages/web/src/components/common/docked-discussion-pane.tsx": 1,
-  "packages/web/src/components/common/system-file-row.tsx": 1,
-  "packages/web/src/components/common/system-file-table.tsx": 6,
-  "packages/web/src/components/settings/data-controls-panel.tsx": 2,
-  "packages/web/src/components/settings/secure-credential-storage.tsx": 8,
-  "packages/web/src/components/task-detail/task-detail-step-detail.tsx": 5,
-  "packages/web/src/components/task-detail/task-detail-timeline.tsx": 2,
-  "packages/web/src/components/views/feed-view.tsx": 6,
-  "packages/web/src/components/views/goals-view.tsx": 1,
-  "packages/web/src/components/views/ideas-view.tsx": 4,
-  "packages/web/src/components/views/live-browser-panel.tsx": 6,
-  "packages/web/src/components/views/main-chat/chat-browser-dock.tsx": 11,
-  "packages/web/src/components/views/system-files-workspace.tsx": 8,
-  "packages/web/src/hooks/use-data-controls.ts": 1,
-};
+// Chinese; Chinese copy lives in the i18n dictionaries. Any Chinese literal
+// t()/tr() key fails unconditionally.
 const cjkTranslationKeyRe = /\b(?:t|tr)\(\s*["'`]([^"'`]*[\u3400-\u9fff][^"'`]*)["'`]/g;
 const stripSourceComments = (source) =>
   source
@@ -379,24 +362,11 @@ for (const file of webFiles) {
   const fileRel = rel(file);
   const clean = stripSourceComments(readFileSync(file, "utf8"));
   const matches = [...clean.matchAll(cjkTranslationKeyRe)];
-  const allowed = legacyCjkTranslationKeyCaps[fileRel] ?? 0;
-  if (matches.length > allowed) {
-    if (allowed === 0) {
-      for (const match of matches) {
-        const line = lineNumberAt(clean, match.index ?? 0);
-        violations.push(
-          `[i18n-keys] ${fileRel}:${line} uses a Chinese literal as a t()/tr() key; use a canonical English key and keep Chinese copy in packages/web/src/lib/i18n*.ts.`,
-        );
-      }
-    } else {
-      violations.push(
-        `[i18n-keys] ${fileRel} grew to ${matches.length} Chinese literal t()/tr() keys (legacy cap ${allowed}); normalize keys to canonical English instead of adding new Chinese keys.`,
-      );
-    }
-  } else if (matches.length < allowed) {
-    const message = `[i18n-keys] ${fileRel} dropped to ${matches.length} Chinese literal t()/tr() keys (legacy cap ${allowed}); tighten legacyCjkTranslationKeyCaps in scripts/loop/check-guardrails.mjs.`;
-    if (STRICT_RATCHET) violations.push(message);
-    else notices.push(message);
+  for (const match of matches) {
+    const line = lineNumberAt(clean, match.index ?? 0);
+    violations.push(
+      `[i18n-keys] ${fileRel}:${line} uses a Chinese literal as a t()/tr() key; use a canonical English key and keep Chinese copy in packages/web/src/lib/i18n*.ts.`,
+    );
   }
 }
 

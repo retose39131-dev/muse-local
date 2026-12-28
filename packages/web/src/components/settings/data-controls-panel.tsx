@@ -227,11 +227,11 @@ export function DataControlsPanel({
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 data-testid="data-reset-confirmation"
-                aria-label={t("Type RESET or 重置 to confirm")}
+                aria-label={t("Type RESET to confirm")}
                 value={resetConfirmation}
                 disabled={busy !== null}
                 onChange={(event) => setResetConfirmation(event.target.value)}
-                placeholder={t("Type RESET or 重置")}
+                placeholder={t("Type RESET")}
                 className="h-9 max-w-[220px]"
               />
               <Button

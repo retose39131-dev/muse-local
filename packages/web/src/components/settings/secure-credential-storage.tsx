@@ -75,21 +75,21 @@ export function SecureCredentialStorage({
   }> = [
     {
       id: "url",
-      label: t("网址"),
+      label: t("URL"),
       value: "url",
       placeholder: t("https://example.com"),
       type: "url",
     },
     {
       id: "name",
-      label: t("名称"),
+      label: t("Name"),
       value: "name",
       placeholder: t("Login name"),
       type: "text",
     },
     {
       id: "username",
-      label: t("账号"),
+      label: t("Username"),
       value: "username",
       placeholder: t("Username or email"),
       type: "text",
@@ -111,7 +111,7 @@ export function SecureCredentialStorage({
           onClick={onCancelEdit}
         />
         <h3 className="min-w-0 flex-1 text-title-3-emphasized text-text-primary">
-          {t("安全凭证存储空间")}
+          {t("Secure credential storage")}
         </h3>
         <IconButton
           icon={X}
@@ -157,7 +157,7 @@ export function SecureCredentialStorage({
               htmlFor="website-credential-password"
               className="w-20 shrink-0 text-body text-text-primary"
             >
-              {t("密码")}
+              {t("Password")}
             </FieldLabel>
             <div className="min-w-0 flex-1">
               <PasswordInput
@@ -197,7 +197,7 @@ export function SecureCredentialStorage({
             onClick={onCancelEdit}
             className="h-11 rounded-full px-6"
           >
-            {t("取消")}
+            {t("Cancel")}
           </Button>
           <Button
             type="submit"
@@ -206,7 +206,7 @@ export function SecureCredentialStorage({
             disabled={busy}
             className="h-11 rounded-full px-6"
           >
-            {editingId ? t("保存") : t("添加")}
+            {editingId ? t("Save") : t("Add")}
           </Button>
         </div>
       </form>

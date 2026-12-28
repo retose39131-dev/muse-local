@@ -75,7 +75,7 @@ export function SystemFileRow({
         </div>
       </td>
       <td className="px-3 text-footnote text-text-secondary">
-        {isDirectory ? t("文件夹") : fileTypeLabel(entry.name)}
+        {isDirectory ? t("Folder") : fileTypeLabel(entry.name)}
       </td>
       <td className="whitespace-nowrap px-3 text-footnote text-text-secondary">
         {isDirectory

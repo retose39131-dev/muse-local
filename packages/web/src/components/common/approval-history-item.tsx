@@ -36,21 +36,21 @@ function iconForApproval(
 function decisionLabel(approval: ApprovalDto): string {
   switch (approval.decisionKind) {
     case "approved_once":
-      return "已允许一次";
+      return "Allowed once";
     case "approved_task":
-      return "已允许本任务";
+      return "Allowed for this task";
     case "approved_site":
       return "Allowed for this site";
     case "approved_always":
-      return "始终允许网站";
+      return "Always allow this site";
     case "denied":
-      return "已拒绝";
+      return "Denied";
     case "expired":
-      return "已过期";
+      return "Expired";
     case "cancelled":
-      return "已取消";
+      return "Cancelled";
     default:
-      return "待审批";
+      return "Pending approval";
   }
 }
 
@@ -109,7 +109,7 @@ export function ApprovalHistoryItem({
           </span>
           <span className="mt-1 block text-footnote text-text-secondary">
             {t(decisionLabel(approval))}
-            {approval.policyRevoked ? ` · ${t("已撤销")}` : ""}
+            {approval.policyRevoked ? ` · ${t("Revoked")}` : ""}
             {relative ? ` · ${relative}` : ""}
           </span>
         </span>
@@ -129,7 +129,7 @@ export function ApprovalHistoryItem({
               onClick={() => setExpanded((value) => !value)}
               className="text-footnote-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
             >
-              {t("隐藏批准详情")}
+              {t("Hide approval details")}
             </button>
             {canRevoke ? (
               <button
@@ -142,7 +142,7 @@ export function ApprovalHistoryItem({
                 }}
                 className="inline-flex h-6 items-center rounded-full bg-fill-secondary-elevated px-2.5 text-caption-1 font-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated-hover disabled:opacity-50"
               >
-                {t("撤销")}
+                {t("Revoke")}
               </button>
             ) : null}
           </div>

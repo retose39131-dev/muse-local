@@ -411,7 +411,7 @@ export function GoalsView({
           checkInCronPlaceholder: "0 9 * * 1",
           advanced: t("Advanced plan & Cron"),
           advancedHide: t("Hide advanced plan & Cron"),
-          start: t("立即开始"),
+          start: t("Start now"),
           cancel: t("Cancel"),
         }}
       />
