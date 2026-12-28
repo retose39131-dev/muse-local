@@ -237,7 +237,7 @@
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/google-oauth.ts": {
-      "maxLines": 544,
+      "maxLines": 336,
       "targetLines": 360,
       "ownerTicket": "11"
     },
@@ -252,12 +252,12 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/notifications/store.ts": {
-      "maxLines": 520,
+      "maxLines": 288,
       "targetLines": 340,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/tool-execution.ts": {
-      "maxLines": 517,
+      "maxLines": 317,
       "targetLines": 340,
       "ownerTicket": "11"
     },

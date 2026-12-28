@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import type {
   NotificationChannel,
@@ -15,12 +14,7 @@ import type {
   WebhookUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import {
-  notificationLogs,
-  notificationSettings,
-  notificationWebhooks,
-  pushSubscriptions,
-} from "../db/schema.js";
+import { notificationLogs, notificationSettings } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { Vault } from "../vault/vault.js";
 import { parseClockMinutes } from "./anti-noise.js";
@@ -28,16 +22,13 @@ import {
   isChannel,
   isDeliveryStatus,
   isNotificationEvent,
-  parseHeaderNames,
   toLogDto,
   toSettingsDto,
-  toSubscriptionDto,
-  toWebhookDto,
   type SubscriptionRow,
   type WebhookRow,
 } from "./payload-builder.js";
-
-const WEBHOOK_SECRET_SCOPE = "notification_webhook";
+import { PushSubscriptionStore } from "./push-subscription-store.js";
+import { WebhookStore } from "./webhook-store.js";
 
 export interface NotificationLogInput {
   channel: NotificationChannel;
@@ -61,13 +52,22 @@ export interface NotificationStoreOptions {
 /** Persistence adapter for notification settings, subscriptions, webhooks and logs. */
 export class NotificationStore {
   private readonly db: MuseDatabase;
-  private readonly vault: Vault;
   private readonly clock: () => Date;
+  private readonly subscriptions: PushSubscriptionStore;
+  private readonly webhooks: WebhookStore;
 
   constructor(options: NotificationStoreOptions) {
     this.db = options.db;
-    this.vault = options.vault;
     this.clock = options.clock;
+    this.subscriptions = new PushSubscriptionStore({
+      db: options.db,
+      clock: options.clock,
+    });
+    this.webhooks = new WebhookStore({
+      db: options.db,
+      vault: options.vault,
+      clock: options.clock,
+    });
   }
 
   private nowMs(): number {
@@ -156,308 +156,76 @@ export class NotificationStore {
   // --- Push subscriptions -------------------------------------------------
 
   listSubscriptions(): PushSubscriptionDto[] {
-    return this.db
-      .select()
-      .from(pushSubscriptions)
-      .orderBy(desc(pushSubscriptions.updatedAt))
-      .all()
-      .map(toSubscriptionDto);
+    return this.subscriptions.listSubscriptions();
   }
 
   listEnabledSubscriptionRows(): SubscriptionRow[] {
-    return this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.enabled, true))
-      .all();
+    return this.subscriptions.listEnabledSubscriptionRows();
   }
 
   getSubscriptionRow(id: string): SubscriptionRow | undefined {
-    return this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, id))
-      .get();
+    return this.subscriptions.getSubscriptionRow(id);
   }
 
   subscribe(input: PushSubscriptionRequest): PushSubscriptionDto {
-    const now = this.nowMs();
-    const existing = this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.endpoint, input.endpoint))
-      .get();
-    if (existing) {
-      this.db
-        .update(pushSubscriptions)
-        .set({
-          p256dh: input.keys.p256dh,
-          auth: input.keys.auth,
-          expirationTime: input.expirationTime ?? null,
-          userAgent: input.userAgent ?? existing.userAgent,
-          enabled: true,
-          updatedAt: now,
-        })
-        .where(eq(pushSubscriptions.id, existing.id))
-        .run();
-    } else {
-      this.db
-        .insert(pushSubscriptions)
-        .values({
-          id: randomUUID(),
-          endpoint: input.endpoint,
-          p256dh: input.keys.p256dh,
-          auth: input.keys.auth,
-          expirationTime: input.expirationTime ?? null,
-          userAgent: input.userAgent ?? null,
-          enabled: true,
-          createdAt: now,
-          updatedAt: now,
-          lastSuccessAt: null,
-          lastFailureAt: null,
-        })
-        .run();
-    }
-    const row = this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.endpoint, input.endpoint))
-      .get();
-    if (!row) throw new Error("Unable to persist push subscription");
-    return toSubscriptionDto(row);
+    return this.subscriptions.subscribe(input);
   }
 
   updateSubscription(
     id: string,
     request: PushSubscriptionUpdateRequest,
   ): PushSubscriptionDto {
-    const existing = this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, id))
-      .get();
-    if (!existing) {
-      throw new AppError(
-        404,
-        "SUBSCRIPTION_NOT_FOUND",
-        `Push subscription ${id} was not found`,
-      );
-    }
-    this.db
-      .update(pushSubscriptions)
-      .set({ enabled: request.enabled, updatedAt: this.nowMs() })
-      .where(eq(pushSubscriptions.id, id))
-      .run();
-    const row = this.db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, id))
-      .get();
-    return toSubscriptionDto(row ?? existing);
+    return this.subscriptions.updateSubscription(id, request);
   }
 
   deleteSubscription(id: string): void {
-    const result = this.db
-      .delete(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, id))
-      .run();
-    if (result.changes === 0) {
-      throw new AppError(
-        404,
-        "SUBSCRIPTION_NOT_FOUND",
-        `Push subscription ${id} was not found`,
-      );
-    }
+    this.subscriptions.deleteSubscription(id);
   }
 
   unsubscribe(input: { id?: string; endpoint?: string }): void {
-    if (input.id) {
-      const existing = this.db
-        .select()
-        .from(pushSubscriptions)
-        .where(eq(pushSubscriptions.id, input.id))
-        .get();
-      if (existing) {
-        this.db
-          .delete(pushSubscriptions)
-          .where(eq(pushSubscriptions.id, input.id))
-          .run();
-      }
-      return;
-    }
-    if (input.endpoint) {
-      this.db
-        .delete(pushSubscriptions)
-        .where(eq(pushSubscriptions.endpoint, input.endpoint))
-        .run();
-    }
+    this.subscriptions.unsubscribe(input);
   }
 
   markPushSuccess(subscriptionId: string, nowMs: number): void {
-    this.db
-      .update(pushSubscriptions)
-      .set({ lastSuccessAt: nowMs })
-      .where(eq(pushSubscriptions.id, subscriptionId))
-      .run();
+    this.subscriptions.markPushSuccess(subscriptionId, nowMs);
   }
 
   markPushFailure(subscriptionId: string, nowMs: number): void {
-    try {
-      this.db
-        .update(pushSubscriptions)
-        .set({ lastFailureAt: nowMs })
-        .where(eq(pushSubscriptions.id, subscriptionId))
-        .run();
-    } catch {
-      // Ignore bookkeeping errors.
-    }
+    this.subscriptions.markPushFailure(subscriptionId, nowMs);
   }
 
   // --- Webhooks -----------------------------------------------------------
 
   listWebhooks(): WebhookDto[] {
-    return this.db
-      .select()
-      .from(notificationWebhooks)
-      .orderBy(desc(notificationWebhooks.createdAt))
-      .all()
-      .map(toWebhookDto);
+    return this.webhooks.listWebhooks();
   }
 
   getWebhook(id: string): WebhookDto | null {
-    const row = this.getWebhookRow(id);
-    return row ? toWebhookDto(row) : null;
+    return this.webhooks.getWebhook(id);
   }
 
   getWebhookRow(id: string): WebhookRow | undefined {
-    return this.db
-      .select()
-      .from(notificationWebhooks)
-      .where(eq(notificationWebhooks.id, id))
-      .get();
+    return this.webhooks.getWebhookRow(id);
   }
 
   listEnabledWebhookRows(): WebhookRow[] {
-    return this.db
-      .select()
-      .from(notificationWebhooks)
-      .where(eq(notificationWebhooks.enabled, true))
-      .all();
-  }
-
-  private storeWebhookHeaders(
-    webhookId: string,
-    headers: Record<string, string> | undefined | null,
-  ): string[] {
-    if (!headers) {
-      this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, webhookId);
-      return [];
-    }
-    const entries = Object.entries(headers).filter(
-      ([, value]) => value.length > 0,
-    );
-    if (entries.length === 0) {
-      this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, webhookId);
-      return [];
-    }
-    const normalized = Object.fromEntries(entries);
-    this.vault.putSecret(
-      WEBHOOK_SECRET_SCOPE,
-      webhookId,
-      JSON.stringify(normalized),
-    );
-    return Object.keys(normalized);
+    return this.webhooks.listEnabledWebhookRows();
   }
 
   readWebhookHeaders(webhookId: string): Record<string, string> {
-    const raw = this.vault.getSecret(WEBHOOK_SECRET_SCOPE, webhookId);
-    if (!raw) return {};
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const result: Record<string, string> = {};
-        for (const [key, value] of Object.entries(parsed)) {
-          if (typeof value === "string") result[key] = value;
-        }
-        return result;
-      }
-    } catch {
-      // Ignore malformed Vault payloads.
-    }
-    return {};
+    return this.webhooks.readWebhookHeaders(webhookId);
   }
 
   createWebhook(request: WebhookCreateRequest): WebhookDto {
-    const id = randomUUID();
-    const now = this.nowMs();
-    const headerNames = this.storeWebhookHeaders(id, request.headers);
-    this.db
-      .insert(notificationWebhooks)
-      .values({
-        id,
-        name: request.name.trim(),
-        url: request.url.trim(),
-        enabled: request.enabled ?? true,
-        template: request.template?.length ? request.template : null,
-        headerNames: JSON.stringify(headerNames),
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    const row = this.getWebhookRow(id);
-    if (!row) throw new Error("Unable to persist webhook");
-    return toWebhookDto(row);
+    return this.webhooks.createWebhook(request);
   }
 
   updateWebhook(id: string, request: WebhookUpdateRequest): WebhookDto {
-    const existing = this.getWebhookRow(id);
-    if (!existing) {
-      throw new AppError(
-        404,
-        "WEBHOOK_NOT_FOUND",
-        `Webhook ${id} was not found`,
-      );
-    }
-    const now = this.nowMs();
-    let headerNames = parseHeaderNames(existing.headerNames);
-    if (request.headers !== undefined) {
-      headerNames = this.storeWebhookHeaders(id, request.headers);
-    }
-    this.db
-      .update(notificationWebhooks)
-      .set({
-        name: request.name?.trim() ?? existing.name,
-        url: request.url?.trim() ?? existing.url,
-        enabled: request.enabled ?? existing.enabled,
-        template:
-          request.template !== undefined
-            ? request.template?.length
-              ? request.template
-              : null
-            : existing.template,
-        headerNames: JSON.stringify(headerNames),
-        updatedAt: now,
-      })
-      .where(eq(notificationWebhooks.id, id))
-      .run();
-    const row = this.getWebhookRow(id);
-    if (!row) throw new Error("Unable to update webhook");
-    return toWebhookDto(row);
+    return this.webhooks.updateWebhook(id, request);
   }
 
   deleteWebhook(id: string): void {
-    const result = this.db
-      .delete(notificationWebhooks)
-      .where(eq(notificationWebhooks.id, id))
-      .run();
-    if (result.changes === 0) {
-      throw new AppError(
-        404,
-        "WEBHOOK_NOT_FOUND",
-        `Webhook ${id} was not found`,
-      );
-    }
-    this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, id);
+    this.webhooks.deleteWebhook(id);
   }
 
   // --- Logs ---------------------------------------------------------------
