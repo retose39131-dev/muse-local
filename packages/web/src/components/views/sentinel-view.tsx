@@ -53,6 +53,8 @@ export function SentinelView({
     handleMove,
     handleToggleEnabled,
     handleApplyFilters,
+    handleQuickFilterSource,
+    handleResetFilters,
     handleDecideApproval,
     handleRevokeApproval,
   } = useSentinel();
@@ -87,13 +89,11 @@ export function SentinelView({
     appliedPrefillRef.current = prefill.nonce;
     focusForm();
   }, [prefill, policies, setEditingId, setForm, setNotice]);
-
   const editPolicy = (policy: PolicyDto) => {
     setEditingId(policy.id);
     setForm(policyToForm(policy));
     setNotice(null);
   };
-
   return (
     <div className="relative min-h-full">
       <div
@@ -149,9 +149,7 @@ export function SentinelView({
           approvalPendingId={approvalPendingId}
           revokingApprovalId={revokingApprovalId}
           onDecide={handleDecideApproval}
-          onRevoke={(approvalId) => {
-            void handleRevokeApproval(approvalId);
-          }}
+          onRevoke={(approvalId) => void handleRevokeApproval(approvalId)}
         />
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
@@ -178,6 +176,8 @@ export function SentinelView({
             filters={filters}
             onFiltersChange={(next) => setFilters(next)}
             onApplyFilters={handleApplyFilters}
+            onQuickFilterSource={handleQuickFilterSource}
+            onResetFilters={handleResetFilters}
           />
         </div>
       </div>

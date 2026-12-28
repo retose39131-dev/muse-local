@@ -275,7 +275,15 @@ describe("Ticket 01 v8 shadcn cleanup — Sentinel extracted panels", () => {
   });
 
   it("renders EmptyState and semantic Badges in the Sentinel audit and approvals panels", () => {
-    const filters = { decision: "", target: "", runId: "", from: "", to: "" };
+    const filters = {
+      decision: "",
+      source: "",
+      reasonCode: "",
+      target: "",
+      runId: "",
+      from: "",
+      to: "",
+    };
     const { rerender } = render(
       <LocaleProvider>
         <SentinelAuditPanel
@@ -283,6 +291,8 @@ describe("Ticket 01 v8 shadcn cleanup — Sentinel extracted panels", () => {
           filters={filters}
           onFiltersChange={() => undefined}
           onApplyFilters={() => undefined}
+          onQuickFilterSource={() => undefined}
+          onResetFilters={() => undefined}
         />
       </LocaleProvider>,
     );
@@ -297,6 +307,8 @@ describe("Ticket 01 v8 shadcn cleanup — Sentinel extracted panels", () => {
           filters={filters}
           onFiltersChange={() => undefined}
           onApplyFilters={() => undefined}
+          onQuickFilterSource={() => undefined}
+          onResetFilters={() => undefined}
         />
       </LocaleProvider>,
     );

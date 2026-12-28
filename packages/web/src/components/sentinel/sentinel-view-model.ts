@@ -3,6 +3,8 @@ import type { BadgeTone } from "../ui/badge";
 
 export interface SentinelAuditFilters {
   decision: string;
+  source: string;
+  reasonCode: string;
   target: string;
   runId: string;
   from: string;

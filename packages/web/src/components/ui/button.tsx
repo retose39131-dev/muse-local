@@ -3,13 +3,16 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
+const primaryVariant =
+  "bg-[var(--accent-action)] text-white hover:bg-[color-mix(in_srgb,var(--accent-action)_88%,black)]";
+
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-subheadline-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent)_55%,transparent)] focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary:
-          "bg-[var(--accent-action)] text-white hover:bg-[color-mix(in_srgb,var(--accent-action)_88%,black)]",
+        default: primaryVariant,
+        primary: primaryVariant,
         secondary:
           "bg-fill-secondary-elevated text-text-primary hover:bg-fill-secondary-elevated-hover",
         ghost:

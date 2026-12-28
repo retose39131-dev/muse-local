@@ -1556,4 +1556,16 @@ export const zhExtra: Record<string, string> = {
   "Create a new video in my Library and publish it under Videos.": "请在我的资源库中创建一个新的视频，并发布到资源库的「视频」。",
   "Create a new podcast in my Library and publish it under Podcasts.": "请在我的资源库中创建一个新的播客，并发布到资源库的「播客」。",
 
+  // Sentinel audit posture summary & filters
+  "Security": "安全",
+  "Reason": "原因",
+  "Policy rule": "策略规则",
+  "Default": "默认",
+  "All sources": "全部来源",
+  "All reasons": "全部原因",
+  "Reset filters": "重置筛选",
+  "Prompt injection": "提示词注入",
+  "Audit source filter": "审计来源筛选",
+  "Audit reason filter": "审计原因筛选",
+
 };
