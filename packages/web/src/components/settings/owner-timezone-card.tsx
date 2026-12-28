@@ -56,12 +56,12 @@ export function OwnerTimezoneCard({
       >
         {loading ? (
           <p className="flex items-center gap-2 py-2 text-footnote text-text-secondary">
-            <Spinner className="size-3.5" />
+            <Spinner size="sm" />
             {t("Loading timezone…")}
           </p>
         ) : (
           <FieldGroup className="gap-3">
-            <Field>
+            <Field disabled={saving}>
               <FieldLabel htmlFor="owner-timezone-select">
                 {t("IANA timezone")}
               </FieldLabel>
@@ -69,6 +69,7 @@ export function OwnerTimezoneCard({
                 id="owner-timezone-select"
                 data-testid="owner-timezone-select"
                 value={timezoneDraft}
+                disabled={saving}
                 onChange={(event) => onTimezoneDraftChange(event.target.value)}
               >
                 {timezoneOptions.map((zone) => (
@@ -86,12 +87,13 @@ export function OwnerTimezoneCard({
                 type="submit"
                 size="sm"
                 data-testid="owner-timezone-save"
+                aria-busy={saving}
                 disabled={saving}
               >
                 {saving ? (
-                  <Spinner className="size-3.5" />
+                  <Spinner data-icon="inline-start" />
                 ) : (
-                  <Save className="size-3.5" aria-hidden />
+                  <Save data-icon="inline-start" aria-hidden />
                 )}
                 {t("Save timezone")}
               </Button>

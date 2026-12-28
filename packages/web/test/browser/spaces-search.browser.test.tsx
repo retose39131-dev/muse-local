@@ -126,6 +126,7 @@ function SearchSettingsHarness() {
       provider={controller.provider}
       searxngUrl={controller.searxngUrl}
       apiKeyDraft={controller.apiKeyDraft}
+      clearApiKey={controller.clearApiKey}
       loading={controller.loading}
       saving={controller.saving}
       testing={controller.testing}
@@ -133,6 +134,7 @@ function SearchSettingsHarness() {
       onProviderChange={controller.setProvider}
       onSearxngUrlChange={controller.setSearxngUrl}
       onApiKeyDraftChange={controller.setApiKeyDraft}
+      onClearApiKeyChange={controller.setClearApiKey}
       onSave={() => void controller.save()}
       onTest={() => void controller.testConnection()}
     />

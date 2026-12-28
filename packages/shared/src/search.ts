@@ -11,15 +11,18 @@ export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
 const nullableTrimmed = (max: number) =>
   z.string().trim().max(max).nullable().optional();
 
+const nullableApiKey = () =>
+  z.string().trim().min(1).max(1_000).nullable().optional();
+
 export const searchSettingsUpdateRequestSchema = z
   .object({
     provider: z.enum(SEARCH_PROVIDERS).optional(),
     searxngUrl: nullableTrimmed(2_048),
     baseUrl: nullableTrimmed(2_048),
     endpoint: nullableTrimmed(2_048),
-    apiKey: z.string().trim().min(1).max(1_000).optional(),
-    tavilyApiKey: z.string().trim().min(1).max(1_000).optional(),
-    braveApiKey: z.string().trim().min(1).max(1_000).optional(),
+    apiKey: nullableApiKey(),
+    tavilyApiKey: nullableApiKey(),
+    braveApiKey: nullableApiKey(),
   })
   .refine(
     (value) =>

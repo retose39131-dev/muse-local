@@ -1010,6 +1010,133 @@ if (!existsSync(webhookSectionCardPath)) {
   }
 }
 
+// 4a-ter-quinquies. Web Search Vault API keys support tri-state preservation,
+// atomic Vault + SQLite transactions, safe hook concurrency, and shadcn/ui icon hygiene.
+const searchSettingsPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/web/search-settings.ts",
+);
+if (!existsSync(searchSettingsPath)) {
+  violations.push(
+    "[search-key-preservation] Missing packages/control-plane/src/web/search-settings.ts.",
+  );
+} else {
+  const searchSettingsSource = stripSourceComments(
+    readFileSync(searchSettingsPath, "utf8"),
+  );
+  const updateBody = extractMethodBody(
+    searchSettingsSource,
+    /^\s*update\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  for (const token of [
+    "this.db.transaction(",
+    "this.vault.deleteSecret(",
+    "=== null",
+  ]) {
+    if (!updateBody.includes(token)) {
+      violations.push(
+        `[search-key-preservation] SearchSettingsService.update() must wrap Vault and SQLite mutations inside this.db.transaction() and explicitly call deleteSecret on null (${token}).`,
+      );
+    }
+  }
+}
+const searchDraftPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/search-settings-draft.ts",
+);
+if (!existsSync(searchDraftPath)) {
+  violations.push(
+    "[search-key-preservation] Missing packages/web/src/lib/search-settings-draft.ts.",
+  );
+} else {
+  const searchDraftSource = stripSourceComments(
+    readFileSync(searchDraftPath, "utf8"),
+  );
+  if (
+    !/export\s+function\s+buildSearchSettingsUpdateRequest\b/.test(
+      searchDraftSource,
+    )
+  ) {
+    violations.push(
+      "[search-key-preservation] search-settings-draft.ts must export buildSearchSettingsUpdateRequest().",
+    );
+  }
+  const builderBody = extractMethodBody(
+    searchDraftSource,
+    /^\s*export\s+function\s+buildSearchSettingsUpdateRequest\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  if (!builderBody.includes("clearApiKey") || !builderBody.includes("= null")) {
+    violations.push(
+      "[search-key-preservation] buildSearchSettingsUpdateRequest() must send null only when clearApiKey is true.",
+    );
+  }
+}
+const useSearchSettingsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-search-settings.ts",
+);
+if (!existsSync(useSearchSettingsPath)) {
+  violations.push(
+    "[search-key-preservation] Missing packages/web/src/hooks/use-search-settings.ts.",
+  );
+} else {
+  const useSearchSource = stripSourceComments(
+    readFileSync(useSearchSettingsPath, "utf8"),
+  );
+  for (const token of ["mountedRef", "busyRef"]) {
+    if (!useSearchSource.includes(token)) {
+      violations.push(
+        `[search-key-preservation] use-search-settings.ts must guard lifecycle and concurrency with ${token}.`,
+      );
+    }
+  }
+}
+const searchSettingsCardPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/search-settings-card.tsx",
+);
+if (!existsSync(searchSettingsCardPath)) {
+  violations.push(
+    "[search-key-preservation] Missing packages/web/src/components/settings/search-settings-card.tsx.",
+  );
+} else {
+  const searchCardSource = stripSourceComments(
+    readFileSync(searchSettingsCardPath, "utf8"),
+  );
+  for (const token of [
+    "search-clear-api-key",
+    "<Checkbox",
+    "aria-busy",
+    '<Spinner data-icon="inline-start"',
+  ]) {
+    if (!searchCardSource.includes(token)) {
+      violations.push(
+        `[search-key-preservation] search-settings-card.tsx must render search-clear-api-key <Checkbox>, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
+      );
+    }
+  }
+}
+const ownerTimezoneCardPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/owner-timezone-card.tsx",
+);
+if (!existsSync(ownerTimezoneCardPath)) {
+  violations.push(
+    "[search-key-preservation] Missing packages/web/src/components/settings/owner-timezone-card.tsx.",
+  );
+} else {
+  const timezoneCardSource = stripSourceComments(
+    readFileSync(ownerTimezoneCardPath, "utf8"),
+  );
+  for (const token of ["aria-busy", '<Spinner data-icon="inline-start"']) {
+    if (!timezoneCardSource.includes(token)) {
+      violations.push(
+        `[search-key-preservation] owner-timezone-card.tsx must apply aria-busy and <Spinner data-icon="inline-start" (${token}).`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

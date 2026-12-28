@@ -998,6 +998,7 @@ export const zhExtra: Record<string, string> = {
   "Point Muse at your self-hosted SearXNG instance; no API key is required.": "将 Muse 指向你自托管的 SearXNG 实例，无需 API 密钥。",
   "Test connection": "测试连接",
   "Key stored in Vault": "密钥已存入凭证库",
+  "Clear saved API key": "清除已保存的 API 密钥",
   "No API key needed": "无需 API 密钥",
   "Search keys are encrypted in the Vault and never enter the Sandbox.": "搜索密钥会加密保存在凭证库中，绝不进入沙箱。",
   "请在我的资源库中创建一个新的空间（Space），并直接调用 create_space 工具发布到资源库的「空间」。": "请在我的资源库中创建一个新的空间（Space），并直接调用 create_space 工具发布到资源库的「空间」。",
