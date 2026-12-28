@@ -1,6 +1,6 @@
 # Ticket #02: Shared ConfirmDialog Upgrade, SlashCommandMenu Hover-Flake Fix & SettingsPanels shadcn/ui Cleanup
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `ConfirmDialog` supports `aria-busy`, `<Spinner data-icon="inline-start" />`, `confirmIcon`, `confirmDisabled`, and blocks dismissal while `busy`; `SystemFileDeleteDialog` composes `<ConfirmDialog>` directly with all existing tests passing.
-- [ ] `SlashCommandMenu` ignores synthetic/resting-pointer `mouseEnter` right after opening and still updates active item immediately upon real pointer movement across items.
-- [ ] `BrowserSettingsPanel` and `VaultSettingsPanel` in `settings-panels.tsx` render zero raw `<button>`/`<input>` elements, localize `vault-notice`, stay `<= 427` lines, and preserve every `data-testid`.
-- [ ] Add `packages/web/test/ticket02-v15-confirm-slash-and-settings-shadcn.browser.test.tsx` (`@vitest/browser-playwright`) testing upgraded `ConfirmDialog` (busy spinner + Escape block + `confirmDisabled`), `SlashCommandMenu` (no resting-pointer steal on open + normal hover after pointer move), and `VaultSettingsPanel`/`BrowserSettingsPanel` `shadcn/ui` form/delete interactions.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `ConfirmDialog` supports `aria-busy`, `<Spinner data-icon="inline-start" />`, `confirmIcon`, `confirmDisabled`, and blocks dismissal while `busy`; `SystemFileDeleteDialog` composes `<ConfirmDialog>` directly with all existing tests passing.
+- [x] `SlashCommandMenu` ignores synthetic/resting-pointer `mouseEnter` right after opening and still updates active item immediately upon real pointer movement across items.
+- [x] `BrowserSettingsPanel` and `VaultSettingsPanel` in `settings-panels.tsx` render zero raw `<button>`/`<input>` elements, localize `vault-notice`, stay `<= 427` lines, and preserve every `data-testid`.
+- [x] Add `packages/web/test/ticket02-v15-confirm-slash-and-settings-shadcn.browser.test.tsx` (`@vitest/browser-playwright`) testing upgraded `ConfirmDialog` (busy spinner + Escape block + `confirmDisabled`), `SlashCommandMenu` (no resting-pointer steal on open + normal hover after pointer move), and `VaultSettingsPanel`/`BrowserSettingsPanel` `shadcn/ui` form/delete interactions.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T19:18:22.029Z] Integrated at e40a676 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
