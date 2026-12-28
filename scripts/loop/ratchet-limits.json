@@ -437,8 +437,8 @@
       "ownerTicket": "15"
     },
     "packages/control-plane/src/artifacts/artifact-tool-helpers.ts": {
-      "maxLines": 428,
-      "targetLines": 320,
+      "maxLines": 147,
+      "targetLines": 147,
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
@@ -462,18 +462,18 @@
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/policy-defaults.ts": {
-      "maxLines": 410,
-      "targetLines": 310,
+      "maxLines": 154,
+      "targetLines": 154,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sandbox/browser-tool-handlers.ts": {
-      "maxLines": 409,
-      "targetLines": 310,
+      "maxLines": 151,
+      "targetLines": 151,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/service.ts": {
-      "maxLines": 408,
-      "targetLines": 310,
+      "maxLines": 225,
+      "targetLines": 225,
       "ownerTicket": "16"
     }
   },
