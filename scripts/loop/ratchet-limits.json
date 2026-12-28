@@ -167,8 +167,8 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/connectors/mcp-connector-panel.tsx": {
-      "maxLines": 151,
-      "targetLines": 151,
+      "maxLines": 123,
+      "targetLines": 123,
       "ownerTicket": "09"
     },
     "packages/web/src/components/views/routines-view.tsx": {
@@ -358,43 +358,83 @@
     },
     "packages/control-plane/src/chat/presentation.ts": {
       "maxLines": 191,
-      "targetLines": 340,
+      "targetLines": 191,
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-sentinel.ts": {
       "maxLines": 227,
-      "targetLines": 380,
+      "targetLines": 227,
       "ownerTicket": "14"
     },
     "packages/web/src/components/views/system-files-workspace.tsx": {
       "maxLines": 246,
-      "targetLines": 340,
+      "targetLines": 246,
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-mcp-connectors.ts": {
       "maxLines": 270,
-      "targetLines": 340,
+      "targetLines": 270,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {
       "maxLines": 300,
-      "targetLines": 340,
+      "targetLines": 300,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/builtin-tools.ts": {
       "maxLines": 28,
-      "targetLines": 330,
+      "targetLines": 28,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/chat/takeover-controller.ts": {
       "maxLines": 248,
-      "targetLines": 330,
+      "targetLines": 248,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/memory/memory-distiller.ts": {
       "maxLines": 281,
-      "targetLines": 330,
+      "targetLines": 281,
       "ownerTicket": "14"
+    },
+    "packages/control-plane/src/http/routes/sentinel-routes.ts": {
+      "maxLines": 503,
+      "targetLines": 380,
+      "ownerTicket": "15"
+    },
+    "packages/web/src/components/settings/custom-providers-panel.tsx": {
+      "maxLines": 464,
+      "targetLines": 350,
+      "ownerTicket": "15"
+    },
+    "packages/control-plane/src/sentinel/email-filter.ts": {
+      "maxLines": 432,
+      "targetLines": 330,
+      "ownerTicket": "15"
+    },
+    "packages/web/src/components/settings/info-panels.tsx": {
+      "maxLines": 431,
+      "targetLines": 330,
+      "ownerTicket": "15"
+    },
+    "packages/web/src/components/settings/settings-panels.tsx": {
+      "maxLines": 427,
+      "targetLines": 330,
+      "ownerTicket": "15"
+    },
+    "packages/sandbox/src/app.ts": {
+      "maxLines": 425,
+      "targetLines": 320,
+      "ownerTicket": "15"
+    },
+    "packages/control-plane/src/routines/routine-schedule.ts": {
+      "maxLines": 421,
+      "targetLines": 320,
+      "ownerTicket": "15"
+    },
+    "packages/control-plane/src/usage/usage-budget.ts": {
+      "maxLines": 420,
+      "targetLines": 320,
+      "ownerTicket": "15"
     }
   },
   "rawHexAllowlist": {
