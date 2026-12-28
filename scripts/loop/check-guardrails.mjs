@@ -774,6 +774,32 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  for (const token of [
+    "feature.sentinel_policy_simulator",
+    "sentinel-simulator-panel",
+    "sentinel-simulate-submit",
+    "sentinel-simulate-taint",
+    "sentinel-simulate-result",
+    "29-sentinel-policy-simulator.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-sentinel-simulator] scripts/verify-muse.mjs must prove the live Sentinel policy dry-run simulator returns Allow/Ask with exact zero audit or approval side effects (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "feature.bilingual_audit_and_relative_time",
+    "approval-history-item",
+    "audit-filter-reason",
+    "30-bilingual-sentinel-english.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-bilingual-audit] scripts/verify-muse.mjs must prove English Sentinel reason filter labels, comma-joined category delimiters and English approval relative times with zero CJK leaks (${token}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.

@@ -24,8 +24,8 @@ Verifies first-run Owner setup, Main Chat layout, Right Status Drawer flex sibli
 Preconditions: `pnpm build` has completed cleanly and Chromium is available in Playwright cache or system path.
 
 - Run full automated baseline probe: `pnpm run verify:muse` -> exits 0 and writes `.cache/verify-muse/<runId>/report.json`.
-- Inspect `doctor.health_and_fresh_auth`, `parity.main_chat_desktop`, `parity.right_drawer_geometry`, `parity.identity_card_to_editor`, `feature.cmdk_zh_main_chat`, `feature.drawer_tabs_a11y`, `feature.drawer_email_detail_view`, `feature.drawer_calendar_agenda_view`, `feature.document_editor_outline_navigation`, and `feature.english_locale_zero_cjk_leak` in the 31-check `report.json` -> all `pass: true`.
-- Inspect `screenshots/02-main-chat-light.png`, `03-right-drawer-light.png`, `04-command-palette.png`, `06-main-chat-dark.png`, `10-drawer-identity.png`, `11-soul-editor.png`, `15-drawer-tabs-a11y.png`, `22-drawer-email-detail.png`, `24-drawer-calendar-agenda.png`, `26-document-editor-outline.png`, `27-sentinel-security-filter.png`, and `28-english-locale-parity.png`.
+- Inspect `doctor.health_and_fresh_auth`, `parity.main_chat_desktop`, `parity.right_drawer_geometry`, `parity.identity_card_to_editor`, `feature.cmdk_zh_main_chat`, `feature.drawer_tabs_a11y`, `feature.drawer_email_detail_view`, `feature.drawer_calendar_agenda_view`, `feature.document_editor_outline_navigation`, `feature.sentinel_policy_simulator`, `feature.bilingual_audit_and_relative_time`, and `feature.english_locale_zero_cjk_leak` in the 33-check `report.json` -> all `pass: true`.
+- Inspect `screenshots/02-main-chat-light.png`, `03-right-drawer-light.png`, `04-command-palette.png`, `06-main-chat-dark.png`, `10-drawer-identity.png`, `11-soul-editor.png`, `15-drawer-tabs-a11y.png`, `22-drawer-email-detail.png`, `24-drawer-calendar-agenda.png`, `26-document-editor-outline.png`, `27-sentinel-security-filter.png`, `28-english-locale-parity.png`, `29-sentinel-policy-simulator.png`, and `30-bilingual-sentinel-english.png`.
 
 ## Gotchas
 
