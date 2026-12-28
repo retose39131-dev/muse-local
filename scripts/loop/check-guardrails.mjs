@@ -238,6 +238,25 @@ if (!existsSync(loopScriptPath)) {
       "[gate] scripts/loop/bootstrap-loop.sh must default RUN_BROWSER_TESTS=1 so Brake 1 catches browser regressions before review.",
     );
   }
+  // Escalation commits must run from the integration repo root, and merge
+  // trailers must deduplicate Skills entries (Ticket 02 /
+  // principle-encode-lessons-in-structure).
+  const escalationBlock = loopScript.match(
+    /if \[ "\$SUCCESS" -ne 1 \]; then([\s\S]*?)git commit/,
+  );
+  if (!escalationBlock || !/cd "\$REPO_ROOT"/.test(escalationBlock[1])) {
+    violations.push(
+      '[loop-hygiene] scripts/loop/bootstrap-loop.sh must cd "$REPO_ROOT" before committing ready-for-human escalations so the commit lands on the integration branch rather than inside the ticket worktree or caller cwd.',
+    );
+  }
+  if (
+    !/MERGE_SKILLS="\$\(dedupe_skills_csv "\$PICKED_SKILLS"/.test(loopScript) ||
+    !/Skills:\s*\$\{MERGE_SKILLS\}/.test(loopScript)
+  ) {
+    violations.push(
+      "[loop-hygiene] scripts/loop/bootstrap-loop.sh must dedupe merge commit Skills: trailers through dedupe_skills_csv so implement-spec/code-review paths are never listed twice.",
+    );
+  }
 }
 
 // 4. Web presentation guards: shared event contracts, Radix overlay stacking, shadcn styling.

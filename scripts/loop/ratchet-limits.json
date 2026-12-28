@@ -278,43 +278,83 @@
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
       "maxLines": 343,
-      "targetLines": 360,
+      "targetLines": 343,
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-model-providers.ts": {
       "maxLines": 177,
-      "targetLines": 340,
+      "targetLines": 177,
       "ownerTicket": "12"
     },
     "packages/web/src/components/settings/permissions/permissions-detail-pages.tsx": {
       "maxLines": 36,
-      "targetLines": 340,
+      "targetLines": 36,
       "ownerTicket": "12"
     },
     "packages/web/src/components/views/goals-view.tsx": {
       "maxLines": 246,
-      "targetLines": 320,
+      "targetLines": 246,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/chat/tool-call-coordinator.ts": {
       "maxLines": 304,
-      "targetLines": 320,
+      "targetLines": 304,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/sentinel/security-settings-service.ts": {
       "maxLines": 186,
-      "targetLines": 320,
+      "targetLines": 186,
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-routines.ts": {
       "maxLines": 280,
-      "targetLines": 320,
+      "targetLines": 280,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/sentinel/certificate-authority.ts": {
       "maxLines": 218,
-      "targetLines": 320,
+      "targetLines": 218,
       "ownerTicket": "12"
+    },
+    "packages/shared/src/sandbox-rpc.ts": {
+      "maxLines": 503,
+      "targetLines": 380,
+      "ownerTicket": "13"
+    },
+    "packages/control-plane/src/chat/run-queue-manager.ts": {
+      "maxLines": 487,
+      "targetLines": 360,
+      "ownerTicket": "13"
+    },
+    "packages/shared/src/sentinel.ts": {
+      "maxLines": 519,
+      "targetLines": 400,
+      "ownerTicket": "13"
+    },
+    "packages/web/src/hooks/use-task-detail.ts": {
+      "maxLines": 464,
+      "targetLines": 340,
+      "ownerTicket": "13"
+    },
+    "packages/web/src/hooks/use-assistant-drawer.ts": {
+      "maxLines": 462,
+      "targetLines": 340,
+      "ownerTicket": "13"
+    },
+    "packages/web/src/lib/i18n.tsx": {
+      "maxLines": 461,
+      "targetLines": 340,
+      "ownerTicket": "13"
+    },
+    "packages/control-plane/src/http/routes/connectors-routes.ts": {
+      "maxLines": 458,
+      "targetLines": 340,
+      "ownerTicket": "13"
+    },
+    "packages/control-plane/src/llm/gateway.ts": {
+      "maxLines": 458,
+      "targetLines": 340,
+      "ownerTicket": "13"
     }
   },
   "rawHexAllowlist": {
