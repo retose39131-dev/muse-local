@@ -5728,6 +5728,808 @@ async function main() {
       );
     }
 
+    // 34. Sentinel audit replay prefill and formula-safe JSON/CSV export:
+    // clicking a live audit entry replays into the dry-run simulator with zero
+    // audit side effects, prefills and focuses the policy form without creating
+    // a stray rule, exposes visible export buttons, and proves authenticated
+    // JSON/CSV export headers, rows, and invalid-format validation.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "zh-CN",
+        null,
+        { timeout: 8_000 },
+      );
+      const replayLocale = await page.evaluate(
+        () => document.documentElement.lang || "zh-CN",
+      );
+      const readSentinelAuditTotal = () =>
+        page.evaluate(async () => {
+          const res = await fetch("/api/sentinel/audit");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            total: typeof body?.total === "number" ? body.total : null,
+            entryCount: Array.isArray(body?.entries)
+              ? body.entries.length
+              : null,
+            summary: body?.summary ?? null,
+          };
+        });
+      const readSentinelPolicyCount = () =>
+        page.evaluate(async () => {
+          const res = await fetch("/api/sentinel/policies");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            count: Array.isArray(body?.policies) ? body.policies.length : null,
+          };
+        });
+      const auditBeforeReplay = await readSentinelAuditTotal();
+      const auditTotalBefore = auditBeforeReplay.total;
+      await openSentinelPermissionsView();
+      await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
+        timeout: 8_000,
+      });
+      const replayEntrySelector =
+        '[data-testid="audit-entry"][data-reason-code="prompt_injection_egress_requires_approval"][data-target="127.0.0.1"]';
+      await page.waitForSelector(replayEntrySelector, { timeout: 8_000 });
+      const replayEntry = page.locator(replayEntrySelector).first();
+      const replayEntryAttributes = await replayEntry.evaluate((el) => ({
+        decision: el.getAttribute("data-decision"),
+        source: el.getAttribute("data-source"),
+        reasonCode: el.getAttribute("data-reason-code"),
+        target: el.getAttribute("data-target"),
+        runId: el.getAttribute("data-run-id"),
+      }));
+      const policiesBefore = await readSentinelPolicyCount();
+
+      await replayEntry.scrollIntoViewIfNeeded();
+      const [simulateResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/sentinel/simulate") &&
+            response.request().method() === "POST",
+          { timeout: 8_000 },
+        ),
+        replayEntry.locator('[data-testid="audit-entry-simulate"]').click(),
+      ]);
+      const simulateBody = await simulateResponse.json().catch(() => null);
+      const expectedEffectLabels = {
+        allow: replayLocale === "zh-CN" ? "放行" : "Allow",
+        ask: replayLocale === "zh-CN" ? "询问" : "Ask",
+        deny: replayLocale === "zh-CN" ? "拒绝" : "Deny",
+      };
+      const expectedSimulateBadge =
+        expectedEffectLabels[simulateBody?.decision?.effect ?? ""] ?? null;
+      await page.waitForFunction(
+        (expectedBadge) => {
+          const result = document.querySelector(
+            '[data-testid="sentinel-simulate-result"]',
+          );
+          const effect = document.querySelector(
+            '[data-testid="sentinel-simulate-effect"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="sentinel-simulate-reason"]',
+          );
+          if (!result || !effect || !reason || expectedBadge === null) {
+            return false;
+          }
+          const rect = result.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            (effect.textContent ?? "").trim() === expectedBadge &&
+            (reason.textContent ?? "").trim().length > 0
+          );
+        },
+        expectedSimulateBadge,
+        { timeout: 8_000 },
+      );
+      const simulateUi = await page.evaluate(() => {
+        const result = document.querySelector(
+          '[data-testid="sentinel-simulate-result"]',
+        );
+        const effect = document.querySelector(
+          '[data-testid="sentinel-simulate-effect"]',
+        );
+        const reason = document.querySelector(
+          '[data-testid="sentinel-simulate-reason"]',
+        );
+        const kind = document.querySelector(
+          '[data-testid="sentinel-simulate-kind"]',
+        );
+        const target = document.querySelector(
+          '[data-testid="sentinel-simulate-target"]',
+        );
+        const method = document.querySelector(
+          '[data-testid="sentinel-simulate-method"]',
+        );
+        const pathInput = document.querySelector(
+          '[data-testid="sentinel-simulate-path"]',
+        );
+        const taint = document.querySelector(
+          '[data-testid="sentinel-simulate-taint"]',
+        );
+        const rect = result?.getBoundingClientRect();
+        return {
+          resultVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
+          effectText: (effect?.textContent ?? "").trim(),
+          reasonText: (reason?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          draft: {
+            actionKind: kind instanceof HTMLSelectElement ? kind.value : null,
+            target:
+              target instanceof HTMLInputElement ? target.value : null,
+            method:
+              method instanceof HTMLInputElement ? method.value : null,
+            path:
+              pathInput instanceof HTMLInputElement ? pathInput.value : null,
+            taintMode: taint instanceof HTMLSelectElement ? taint.value : null,
+          },
+        };
+      });
+      const auditAfterSimulate = await readSentinelAuditTotal();
+
+      await replayEntry.scrollIntoViewIfNeeded();
+      await replayEntry
+        .locator('[data-testid="audit-entry-create-policy"]')
+        .click();
+      await page.waitForFunction(
+        () => {
+          const input = document.querySelector(
+            '[data-testid="policy-name-input"]',
+          );
+          return Boolean(
+            input &&
+              input.value.trim().length > 0 &&
+              document.activeElement === input,
+          );
+        },
+        null,
+        { timeout: 8_000 },
+      );
+      const createPolicyUi = await page.evaluate(() => {
+        const nameInput = document.querySelector(
+          '[data-testid="policy-name-input"]',
+        );
+        const effect = document.querySelector(
+          '[data-testid="policy-effect-select"]',
+        );
+        const host = document.querySelector(
+          '[data-testid="policy-host-input"]',
+        );
+        const method = document.querySelector(
+          '[data-testid="policy-method-input"]',
+        );
+        const pathInput = document.querySelector(
+          '[data-testid="policy-path-input"]',
+        );
+        const formTitle =
+          document.querySelector('[data-testid="sentinel-policy-form"] h3')
+            ?.textContent ?? "";
+        return {
+          prefilledName:
+            nameInput instanceof HTMLInputElement
+              ? nameInput.value.trim()
+              : "",
+          nameFocused: document.activeElement === nameInput,
+          effect: effect instanceof HTMLSelectElement ? effect.value : null,
+          host: host instanceof HTMLInputElement ? host.value : null,
+          method: method instanceof HTMLInputElement ? method.value : null,
+          path: pathInput instanceof HTMLInputElement ? pathInput.value : null,
+          formTitle: formTitle.trim(),
+        };
+      });
+      const policiesAfter = await readSentinelPolicyCount();
+
+      const exportButtons = await page.evaluate(() => {
+        const read = (testId) => {
+          const el = document.querySelector(`[data-testid="${testId}"]`);
+          if (!el) return { visible: false, text: "" };
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            visible:
+              rect.width > 0 &&
+              rect.height > 0 &&
+              style.display !== "none" &&
+              style.visibility !== "hidden",
+            text: (el.textContent ?? "").trim(),
+          };
+        };
+        return {
+          json: read("audit-export-json"),
+          csv: read("audit-export-csv"),
+        };
+      });
+      const exportBodies = await page.evaluate(async () => {
+        const readExport = async (query) => {
+          const res = await fetch(`/api/sentinel/audit/export${query}`);
+          const text = await res.text();
+          let json = null;
+          try {
+            json = JSON.parse(text);
+          } catch {
+            json = null;
+          }
+          return {
+            status: res.status,
+            contentType: res.headers.get("content-type"),
+            contentDisposition: res.headers.get("content-disposition"),
+            cacheControl: res.headers.get("cache-control"),
+            text,
+            json,
+          };
+        };
+        return {
+          json: await readExport("?format=json"),
+          csv: await readExport("?format=csv"),
+        };
+      });
+      const jsonExport = exportBodies.json;
+      const csvExport = exportBodies.csv;
+      const invalidExportResponse = await context.request.get(
+        `${baseUrl}/api/sentinel/audit/export?format=xml`,
+      );
+      const invalidExport = {
+        status: invalidExportResponse.status(),
+        json: await invalidExportResponse.json().catch(() => null),
+      };
+      const csvLines = csvExport.text.split("\n");
+      const expectedCsvHeader =
+        "id,createdAt,decision,source,actionKind,target,method,path,reasonCode,reason,policyName,runId,approvalId,approvalStatus";
+      const exportedEntries = Array.isArray(jsonExport.json?.entries)
+        ? jsonExport.json.entries
+        : [];
+      const matchedExportEntry =
+        exportedEntries.find(
+          (entry) =>
+            entry.runId === replayEntryAttributes.runId &&
+            entry.target === replayEntryAttributes.target &&
+            entry.reasonCode === replayEntryAttributes.reasonCode,
+        ) ?? null;
+      const matchedCsvRow = matchedExportEntry
+        ? csvLines.find((line) => line.startsWith(`${matchedExportEntry.id},`)) ??
+          null
+        : null;
+      const auditAfterExport = await readSentinelAuditTotal();
+      await page
+        .locator('[data-testid="sentinel-policy-form"]')
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: path.join(
+          screenshotsDir,
+          "31-sentinel-audit-replay-export.png",
+        ),
+      });
+      await closeSettingsModal();
+      evidence.sentinelAuditReplayAndExport = {
+        locale: replayLocale,
+        auditTotalBefore,
+        auditBeforeReplay,
+        auditAfterSimulate,
+        auditAfterExport,
+        selectedEntry: replayEntryAttributes,
+        simulate: {
+          responseStatus: simulateResponse.status(),
+          decision: simulateBody?.decision ?? null,
+          ...simulateUi,
+        },
+        createPolicy: {
+          ...createPolicyUi,
+          policiesBefore,
+          policiesAfter,
+        },
+        exportButtons,
+        export: {
+          json: {
+            status: jsonExport.status,
+            contentType: jsonExport.contentType,
+            contentDisposition: jsonExport.contentDisposition,
+            cacheControl: jsonExport.cacheControl,
+            total: jsonExport.json?.total ?? null,
+            entryCount: exportedEntries.length,
+          },
+          csv: {
+            status: csvExport.status,
+            contentType: csvExport.contentType,
+            contentDisposition: csvExport.contentDisposition,
+            cacheControl: csvExport.cacheControl,
+            headerLine: csvLines[0] ?? "",
+            rowCount: Math.max(csvLines.length - 1, 0),
+            matchedEntryId: matchedExportEntry?.id ?? null,
+            matchedRow: matchedCsvRow,
+          },
+          invalidFormat: {
+            status: invalidExport.status,
+            errorCode: invalidExport.json?.error?.code ?? null,
+          },
+        },
+        screenshot: "screenshots/31-sentinel-audit-replay-export.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sentinel_audit_replay_and_export",
+        replayLocale === "zh-CN" &&
+          auditBeforeReplay.status === 200 &&
+          auditTotalBefore !== null &&
+          auditAfterSimulate.status === 200 &&
+          auditAfterSimulate.total === auditTotalBefore &&
+          simulateResponse.status() === 200 &&
+          simulateBody?.decision?.effect === "ask" &&
+          simulateBody?.decision?.reasonCode ===
+            "prompt_injection_egress_requires_approval" &&
+          simulateUi.resultVisible &&
+          simulateUi.effectText === expectedSimulateBadge &&
+          simulateUi.reasonText.length > 0 &&
+          !/[a-z]+_[a-z_]+/.test(simulateUi.reasonText) &&
+          simulateUi.draft.actionKind === "http" &&
+          simulateUi.draft.target === replayEntryAttributes.target &&
+          simulateUi.draft.method === "GET" &&
+          simulateUi.draft.taintMode === "prompt_injection" &&
+          createPolicyUi.prefilledName.length > 0 &&
+          createPolicyUi.nameFocused &&
+          createPolicyUi.effect === "allow" &&
+          createPolicyUi.host === replayEntryAttributes.target &&
+          createPolicyUi.method === "GET" &&
+          createPolicyUi.path === "/verify-pi-proxy-egress" &&
+          policiesBefore.status === 200 &&
+          policiesAfter.status === 200 &&
+          policiesAfter.count === policiesBefore.count &&
+          exportButtons.json.visible &&
+          exportButtons.json.text.length > 0 &&
+          exportButtons.csv.visible &&
+          exportButtons.csv.text.length > 0 &&
+          jsonExport.status === 200 &&
+          String(jsonExport.contentDisposition ?? "").includes("attachment") &&
+          String(jsonExport.contentDisposition ?? "").includes(
+            "sentinel-audit-export.json",
+          ) &&
+          jsonExport.cacheControl === "no-store" &&
+          jsonExport.json?.total === auditTotalBefore &&
+          exportedEntries.length > 0 &&
+          matchedExportEntry !== null &&
+          csvExport.status === 200 &&
+          String(csvExport.contentType ?? "").includes("text/csv") &&
+          String(csvExport.contentDisposition ?? "").includes("attachment") &&
+          String(csvExport.contentDisposition ?? "").includes(
+            "sentinel-audit-export.csv",
+          ) &&
+          csvExport.cacheControl === "no-store" &&
+          csvLines[0] === expectedCsvHeader &&
+          csvLines.length === exportedEntries.length + 1 &&
+          matchedCsvRow !== null &&
+          matchedCsvRow.includes(replayEntryAttributes.target) &&
+          matchedCsvRow.includes(replayEntryAttributes.reasonCode) &&
+          invalidExport.status === 400 &&
+          invalidExport.json?.error?.code === "VALIDATION_ERROR" &&
+          auditAfterExport.status === 200 &&
+          auditAfterExport.total === auditTotalBefore &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sentinelAuditReplayAndExport),
+      );
+    }
+
+    // 35. Custom Provider Vault header preservation on edit: create a
+    // temporary custom provider with a Vault header through Settings -> Models,
+    // rename it with blank headers to prove headerNames survive, explicitly
+    // clear headers via custom-provider-clear-headers, and delete the temporary
+    // provider in a finally guard leaving zero stray custom providers.
+    {
+      const headerPreserveInitialName = "Verify Header Preserve";
+      const headerPreserveRenamedName = "Verify Header Preserved";
+      const headerPreserveBaseUrl = "https://headers.example.invalid/v1";
+      const headerPreserveHeaderName = "X-Verify-Token";
+      const headerPreserveHeaderValue = "secret-v13";
+      const readModelsState = (providerId) =>
+        page.evaluate(async (targetProviderId) => {
+          const res = await fetch("/api/settings/models");
+          const body = await res.json().catch(() => null);
+          const providers = Array.isArray(body?.providers) ? body.providers : [];
+          const target = providers.find(
+            (provider) => provider.id === targetProviderId,
+          );
+          return {
+            status: res.status,
+            providers: providers.map((provider) => ({
+              id: provider.id,
+              kind: provider.kind,
+              label: provider.label,
+              baseUrl: provider.baseUrl ?? null,
+              headerNames: Array.isArray(provider.headerNames)
+                ? provider.headerNames
+                : [],
+              configured: Boolean(provider.configured),
+            })),
+            target: target
+              ? {
+                  id: target.id,
+                  kind: target.kind,
+                  label: target.label,
+                  baseUrl: target.baseUrl ?? null,
+                  headerNames: Array.isArray(target.headerNames)
+                    ? target.headerNames
+                    : [],
+                  configured: Boolean(target.configured),
+                }
+              : null,
+          };
+        }, providerId);
+      let headerPreserveProviderId = null;
+      let headerPreserveCleanup = null;
+      let capture = null;
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const modelsBefore = await readModelsState(null);
+        const customBeforeCount = modelsBefore.providers.filter(
+          (provider) => provider.kind === "custom",
+        ).length;
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-models"]').click();
+        await page.waitForSelector('[data-testid="custom-provider-form"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="custom-provider-list"]', {
+          timeout: 8_000,
+        });
+
+        await page
+          .locator('[data-testid="custom-provider-name"]')
+          .fill(headerPreserveInitialName);
+        await page
+          .locator('[data-testid="custom-provider-base-url"]')
+          .fill(headerPreserveBaseUrl);
+        await page
+          .locator('[data-testid="custom-provider-api-key"]')
+          .fill("sk-verify-header-preserve");
+        await page
+          .locator('[data-testid="custom-provider-headers"]')
+          .fill(`${headerPreserveHeaderName}: ${headerPreserveHeaderValue}`);
+        const [createProviderResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/models/providers") &&
+              response.request().method() === "POST",
+            { timeout: 8_000 },
+          ),
+          page.locator('[data-testid="custom-provider-submit"]').click(),
+        ]);
+        const createProviderBody = await createProviderResponse
+          .json()
+          .catch(() => null);
+        headerPreserveProviderId = createProviderBody?.provider?.id ?? null;
+        if (!headerPreserveProviderId) {
+          throw new Error(
+            "POST /api/settings/models/providers did not return a provider id",
+          );
+        }
+        const providerCard = page.locator(
+          `[data-testid="custom-provider-card"][data-provider-id="${headerPreserveProviderId}"]`,
+        );
+        await providerCard.waitFor({ state: "visible", timeout: 8_000 });
+        const modelsAfterCreate = await readModelsState(
+          headerPreserveProviderId,
+        );
+        const afterCreateMask = (
+          (await providerCard
+            .locator('[data-testid="custom-provider-mask"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+
+        await providerCard
+          .locator('[data-testid="custom-provider-edit"]')
+          .click();
+        await page.waitForSelector(
+          '[data-testid="custom-provider-clear-headers"]',
+          { timeout: 5_000 },
+        );
+        const editState = await page.evaluate((headerName) => {
+          const form = document.querySelector(
+            '[data-testid="custom-provider-form"]',
+          );
+          const isVisible = (el) => {
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return (
+              rect.width > 0 &&
+              rect.height > 0 &&
+              style.display !== "none" &&
+              style.visibility !== "hidden"
+            );
+          };
+          const note = Array.from(form?.querySelectorAll("p") ?? []).find((el) =>
+            (el.textContent ?? "").includes(headerName),
+          );
+          const checkbox = document.querySelector(
+            '[data-testid="custom-provider-clear-headers"]',
+          );
+          const nameInput = document.querySelector(
+            '[data-testid="custom-provider-name"]',
+          );
+          const headersInput = document.querySelector(
+            '[data-testid="custom-provider-headers"]',
+          );
+          return {
+            savedHeaderNoteVisible: isVisible(note),
+            savedHeaderNoteText: (note?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+            clearCheckboxVisible: isVisible(checkbox),
+            clearCheckboxChecked: checkbox?.getAttribute("aria-checked") ?? null,
+            clearCheckboxDisabled: checkbox?.hasAttribute("disabled") ?? null,
+            nameValue:
+              nameInput instanceof HTMLInputElement ? nameInput.value : null,
+            headersValue:
+              headersInput instanceof HTMLTextAreaElement
+                ? headersInput.value
+                : null,
+          };
+        }, headerPreserveHeaderName);
+
+        await page
+          .locator('[data-testid="custom-provider-name"]')
+          .fill(headerPreserveRenamedName);
+        const [preserveResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/settings/models/providers/${encodeURIComponent(headerPreserveProviderId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 8_000 },
+          ),
+          page.locator('[data-testid="custom-provider-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          ({ providerId, renamedLabel }) => {
+            const card = document.querySelector(
+              `[data-testid="custom-provider-card"][data-provider-id="${providerId}"]`,
+            );
+            const title = (card?.querySelector("h3")?.textContent ?? "").trim();
+            return (
+              title === renamedLabel &&
+              !document.querySelector(
+                '[data-testid="custom-provider-clear-headers"]',
+              )
+            );
+          },
+          {
+            providerId: headerPreserveProviderId,
+            renamedLabel: headerPreserveRenamedName,
+          },
+          { timeout: 8_000 },
+        );
+        const modelsAfterPreserve = await readModelsState(
+          headerPreserveProviderId,
+        );
+        const preservedMaskText = (
+          (await providerCard
+            .locator('[data-testid="custom-provider-mask"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        await providerCard.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "32-custom-provider-headers-preserved.png",
+          ),
+        });
+
+        await providerCard
+          .locator('[data-testid="custom-provider-edit"]')
+          .click();
+        const clearCheckbox = page.locator(
+          '[data-testid="custom-provider-clear-headers"]',
+        );
+        await clearCheckbox.waitFor({ state: "visible", timeout: 5_000 });
+        const preClearChecked = await clearCheckbox.getAttribute("aria-checked");
+        await clearCheckbox.click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="custom-provider-clear-headers"]')
+              ?.getAttribute("aria-checked") === "true",
+          null,
+          { timeout: 5_000 },
+        );
+        const [clearResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/settings/models/providers/${encodeURIComponent(headerPreserveProviderId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 8_000 },
+          ),
+          page.locator('[data-testid="custom-provider-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          () =>
+            !document.querySelector(
+              '[data-testid="custom-provider-clear-headers"]',
+            ),
+          null,
+          { timeout: 8_000 },
+        );
+        const modelsAfterClear = await readModelsState(
+          headerPreserveProviderId,
+        );
+        const clearedMaskText = (
+          (await providerCard
+            .locator('[data-testid="custom-provider-mask"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        capture = {
+          initialName: headerPreserveInitialName,
+          renamedName: headerPreserveRenamedName,
+          baseUrl: headerPreserveBaseUrl,
+          headerName: headerPreserveHeaderName,
+          customBeforeCount,
+          create: {
+            responseStatus: createProviderResponse.status(),
+            providerId: headerPreserveProviderId,
+            maskText: afterCreateMask,
+            provider: modelsAfterCreate.target,
+          },
+          edit: editState,
+          preserve: {
+            responseStatus: preserveResponse.status(),
+            provider: modelsAfterPreserve.target,
+            maskText: preservedMaskText,
+          },
+          clear: {
+            preClearChecked,
+            responseStatus: clearResponse.status(),
+            provider: modelsAfterClear.target,
+            maskText: clearedMaskText,
+          },
+        };
+      } finally {
+        try {
+          headerPreserveCleanup = await page.evaluate(
+            async ({ providerId, tempNames }) => {
+              const readProviders = async () => {
+                const res = await fetch("/api/settings/models");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  providers: Array.isArray(body?.providers)
+                    ? body.providers
+                    : [],
+                };
+              };
+              const before = await readProviders();
+              const targets = before.providers.filter(
+                (provider) =>
+                  provider.kind === "custom" &&
+                  (provider.id === providerId ||
+                    tempNames.includes(provider.label)),
+              );
+              const deleted = [];
+              for (const provider of targets) {
+                const res = await fetch(
+                  `/api/settings/models/providers/${encodeURIComponent(provider.id)}`,
+                  { method: "DELETE" },
+                );
+                deleted.push({
+                  id: provider.id,
+                  label: provider.label,
+                  status: res.status,
+                });
+              }
+              const after = await readProviders();
+              const remainingCustom = after.providers.filter(
+                (provider) => provider.kind === "custom",
+              );
+              const remainingTemp = remainingCustom.filter(
+                (provider) =>
+                  provider.id === providerId ||
+                  tempNames.includes(provider.label),
+              );
+              return {
+                status: after.status,
+                deleted,
+                remainingCustomCount: remainingCustom.length,
+                remainingTempCount: remainingTemp.length,
+                remainingCustomLabels: remainingCustom.map(
+                  (provider) => provider.label,
+                ),
+              };
+            },
+            {
+              providerId: headerPreserveProviderId,
+              tempNames: [
+                headerPreserveInitialName,
+                headerPreserveRenamedName,
+              ],
+            },
+          );
+        } catch (cleanupError) {
+          headerPreserveCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Keep cleanup best-effort so any original failure still surfaces.
+        }
+      }
+      evidence.customProviderHeaderPreservation = {
+        ...capture,
+        cleanup: headerPreserveCleanup,
+        screenshot: "screenshots/32-custom-provider-headers-preserved.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.custom_provider_header_preservation",
+        capture !== null &&
+          capture.create.responseStatus === 201 &&
+          capture.create.providerId === headerPreserveProviderId &&
+          JSON.stringify(capture.create.provider?.headerNames) ===
+            JSON.stringify([headerPreserveHeaderName]) &&
+          capture.create.maskText.includes(headerPreserveHeaderName) &&
+          capture.edit.savedHeaderNoteVisible &&
+          capture.edit.savedHeaderNoteText.includes(headerPreserveHeaderName) &&
+          capture.edit.clearCheckboxVisible &&
+          capture.edit.clearCheckboxChecked === "false" &&
+          capture.edit.clearCheckboxDisabled === false &&
+          capture.edit.nameValue === headerPreserveInitialName &&
+          capture.edit.headersValue === "" &&
+          capture.preserve.responseStatus === 200 &&
+          capture.preserve.provider?.label === headerPreserveRenamedName &&
+          JSON.stringify(capture.preserve.provider?.headerNames) ===
+            JSON.stringify([headerPreserveHeaderName]) &&
+          capture.preserve.maskText.includes(headerPreserveHeaderName) &&
+          capture.clear.preClearChecked === "false" &&
+          capture.clear.responseStatus === 200 &&
+          capture.clear.provider?.label === headerPreserveRenamedName &&
+          JSON.stringify(capture.clear.provider?.headerNames) === "[]" &&
+          !capture.clear.maskText.includes(headerPreserveHeaderName) &&
+          headerPreserveCleanup?.status === 200 &&
+          headerPreserveCleanup?.error === undefined &&
+          headerPreserveCleanup?.remainingTempCount === 0 &&
+          headerPreserveCleanup?.remainingCustomCount ===
+            capture.customBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.customProviderHeaderPreservation),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
