@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { Filter } from "lucide-react";
-import type { AuditLogListResponse } from "@muse/shared";
+import type { AuditLogEntryDto, AuditLogListResponse } from "@muse/shared";
 import { localeCode, useI18n } from "../../lib/i18n";
 import {
   AUDIT_FILTER_REASON_CODES,
@@ -24,18 +24,26 @@ export function SentinelAuditPanel({
   audit,
   filters,
   appliedFilters,
+  exportingFormat = null,
   onFiltersChange,
   onApplyFilters,
   onQuickFilterSource,
   onResetFilters,
+  onExportAudit,
+  onSimulateEntry,
+  onCreatePolicyFromEntry,
 }: {
   audit: AuditLogListResponse | null;
   filters: SentinelAuditFilters;
   appliedFilters?: SentinelAuditFilters;
+  exportingFormat?: "json" | "csv" | null;
   onFiltersChange: (next: SentinelAuditFilters) => void;
   onApplyFilters: (event: FormEvent<HTMLFormElement>) => void;
   onQuickFilterSource: (source: string) => void;
   onResetFilters: () => void;
+  onExportAudit?: (format: "json" | "csv") => void;
+  onSimulateEntry?: (entry: AuditLogEntryDto) => void;
+  onCreatePolicyFromEntry?: (entry: AuditLogEntryDto) => void;
 }) {
   const { t, locale } = useI18n();
   const summary = audit?.summary;
@@ -91,6 +99,28 @@ export function SentinelAuditPanel({
         >
           {t("Prompt injection")} {summary?.promptInjection ?? 0}
         </Badge>
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="audit-export-json"
+            disabled={exportingFormat !== null}
+            onClick={() => onExportAudit?.("json")}
+          >
+            {t("Export JSON")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="audit-export-csv"
+            disabled={exportingFormat !== null}
+            onClick={() => onExportAudit?.("csv")}
+          >
+            {t("Export CSV")}
+          </Button>
+        </div>
       </div>
 
       <form
@@ -293,6 +323,28 @@ export function SentinelAuditPanel({
                     {entry.approvalFeedback ? ` (${entry.approvalFeedback})` : ""}
                   </span>
                 ) : null}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="audit-entry-simulate"
+                  className="h-7 px-2"
+                  onClick={() => onSimulateEntry?.(entry)}
+                >
+                  {t("Simulate action")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="audit-entry-create-policy"
+                  className="h-7 px-2"
+                  onClick={() => onCreatePolicyFromEntry?.(entry)}
+                >
+                  {t("Create rule")}
+                </Button>
               </div>
               <pre className="muse-scrollbar mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-secondary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary">
                 {JSON.stringify(entry.params)}

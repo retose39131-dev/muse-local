@@ -43,28 +43,44 @@ export function useSentinelSimulator() {
     setDraft((current) => ({ ...current, ...patch }));
   }, []);
 
-  const handleSimulate = useCallback(async () => {
-    const requestId = ++requestSeqRef.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await api.simulateSentinelPolicy({
-        actionKind: draft.actionKind,
-        target: draft.target.trim(),
-        method: draft.method.trim(),
-        path: draft.path.trim() || null,
-        taintMode: draft.taintMode,
-      });
-      if (requestId !== requestSeqRef.current) return;
-      setResult(response);
-    } catch (caught) {
-      if (requestId !== requestSeqRef.current) return;
-      setResult(null);
-      setError(errorMessage(caught));
-    } finally {
-      if (requestId === requestSeqRef.current) setBusy(false);
-    }
-  }, [draft]);
+  const runSimulation = useCallback(
+    async (nextDraft: SentinelSimulatorDraft) => {
+      const requestId = ++requestSeqRef.current;
+      setBusy(true);
+      setError(null);
+      try {
+        const response = await api.simulateSentinelPolicy({
+          actionKind: nextDraft.actionKind,
+          target: nextDraft.target.trim(),
+          method: nextDraft.method.trim(),
+          path: nextDraft.path.trim() || null,
+          taintMode: nextDraft.taintMode,
+        });
+        if (requestId !== requestSeqRef.current) return;
+        setResult(response);
+      } catch (caught) {
+        if (requestId !== requestSeqRef.current) return;
+        setResult(null);
+        setError(errorMessage(caught));
+      } finally {
+        if (requestId === requestSeqRef.current) setBusy(false);
+      }
+    },
+    [],
+  );
+
+  const handleSimulate = useCallback(
+    () => runSimulation(draft),
+    [draft, runSimulation],
+  );
+
+  const simulateDraft = useCallback(
+    (nextDraft: SentinelSimulatorDraft) => {
+      setDraft(nextDraft);
+      return runSimulation(nextDraft);
+    },
+    [runSimulation],
+  );
 
   const resetSimulator = useCallback(() => {
     requestSeqRef.current += 1;
@@ -81,6 +97,7 @@ export function useSentinelSimulator() {
     error,
     result,
     handleSimulate,
+    simulateDraft,
     resetSimulator,
   };
 }

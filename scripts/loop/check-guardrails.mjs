@@ -1161,6 +1161,91 @@ if (!existsSync(sentinelRoutesPath)) {
   }
 }
 
+// 4d-quinquies-bis. Sentinel audit export stays validated, bounded, and
+// formula-safe at the HTTP seam and helper module
+// (Ticket 01 / principle-encode-lessons-in-structure).
+const sentinelAuditExportPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/audit-export.ts",
+);
+if (!existsSync(sentinelAuditExportPath)) {
+  violations.push(
+    "[sentinel-audit-export] Missing packages/control-plane/src/sentinel/audit-export.ts.",
+  );
+} else {
+  const auditExportSource = stripSourceComments(
+    readFileSync(sentinelAuditExportPath, "utf8"),
+  );
+  if (!/export\s+const\s+AUDIT_EXPORT_FORMATS\b/.test(auditExportSource)) {
+    violations.push(
+      "[sentinel-audit-export] sentinel/audit-export.ts must export AUDIT_EXPORT_FORMATS for json/csv export validation.",
+    );
+  }
+  for (const fn of [
+    "sanitizeCsvCell",
+    "serializeAuditExportCsv",
+    "serializeAuditExportJson",
+  ]) {
+    if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(auditExportSource)) {
+      violations.push(
+        `[sentinel-audit-export] sentinel/audit-export.ts must export ${fn}().`,
+      );
+    }
+  }
+  if (
+    !auditExportSource.includes("/^[=+\\-@\\t\\r]/") ||
+    !auditExportSource.includes("'${raw}")
+  ) {
+    violations.push(
+      "[sentinel-audit-export] sanitizeCsvCell() must neutralize OWASP CSV formula prefixes (=, +, -, @, tab, CR) with a leading apostrophe before RFC 4180 quoting.",
+    );
+  }
+}
+if (!existsSync(sentinelRoutesPath)) {
+  violations.push(
+    "[sentinel-audit-export] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+  );
+} else {
+  const exportRoutesSource = stripSourceComments(
+    readFileSync(sentinelRoutesPath, "utf8"),
+  );
+  for (const token of [
+    "/api/sentinel/audit/export",
+    "AUDIT_EXPORT_FORMATS",
+    "VALIDATION_ERROR",
+    "serializeAuditExportCsv",
+    "serializeAuditExportJson",
+  ]) {
+    if (!exportRoutesSource.includes(token)) {
+      violations.push(
+        `[sentinel-audit-export] sentinel-routes.ts must expose validated audit export (${token}).`,
+      );
+    }
+  }
+  if (
+    !/content-disposition/i.test(exportRoutesSource) ||
+    !/no-store/.test(exportRoutesSource)
+  ) {
+    violations.push(
+      "[sentinel-audit-export] GET /api/sentinel/audit/export must set Content-Disposition: attachment and Cache-Control: no-store.",
+    );
+  }
+}
+if (!existsSync(sentinelAuditServicePath)) {
+  violations.push(
+    "[sentinel-audit-export] Missing packages/control-plane/src/sentinel/audit-service.ts.",
+  );
+} else {
+  const auditExportServiceSource = stripSourceComments(
+    readFileSync(sentinelAuditServicePath, "utf8"),
+  );
+  if (!/\bexportEntries\s*\(/.test(auditExportServiceSource)) {
+    violations.push(
+      "[sentinel-audit-export] AuditService must expose exportEntries() with a bounded 1000-row export window.",
+    );
+  }
+}
+
 // 4d-sexies. Sentinel policy dry-run simulation stays validated at the HTTP seam
 // and strictly zero-side-effect in the service (Ticket 01 / principle-encode-lessons-in-structure).
 function extractMethodBody(source, signatureRe) {

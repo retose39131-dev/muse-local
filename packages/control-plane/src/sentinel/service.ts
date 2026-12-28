@@ -378,6 +378,10 @@ export class SentinelService {
     return this.audit.list(query);
   }
 
+  exportAudit(query: AuditQuery = {}): AuditLogListResponse {
+    return this.audit.exportEntries(query);
+  }
+
   listPolicies(): PolicyDto[] {
     return this.policies.list();
   }

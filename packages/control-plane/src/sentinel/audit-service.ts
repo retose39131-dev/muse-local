@@ -139,6 +139,17 @@ export class AuditService {
   }
 
   list(query: AuditQuery = {}): AuditLogListResponse {
+    return this.queryEntries(query, { defaultLimit: 50, maxLimit: 200 });
+  }
+
+  exportEntries(query: AuditQuery = {}): AuditLogListResponse {
+    return this.queryEntries(query, { defaultLimit: 1000, maxLimit: 1000 });
+  }
+
+  private queryEntries(
+    query: AuditQuery,
+    window: { defaultLimit: number; maxLimit: number },
+  ): AuditLogListResponse {
     const conditions: SQL[] = [];
     if (query.from !== undefined) {
       conditions.push(gte(sentinelAuditLogs.createdAt, query.from));
@@ -165,7 +176,10 @@ export class AuditService {
       conditions.push(eq(sentinelAuditLogs.threadId, query.threadId));
     }
     const where = conditions.length > 0 ? and(...conditions) : undefined;
-    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+    const limit = Math.min(
+      Math.max(query.limit ?? window.defaultLimit, 1),
+      window.maxLimit,
+    );
     const offset = Math.max(query.offset ?? 0, 0);
 
     const rows = this.db
