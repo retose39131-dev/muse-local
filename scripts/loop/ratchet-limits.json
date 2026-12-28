@@ -397,8 +397,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/http/routes/sentinel-routes.ts": {
-      "maxLines": 503,
-      "targetLines": 380,
+      "maxLines": 131,
+      "targetLines": 131,
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
@@ -407,8 +407,8 @@
       "ownerTicket": "15"
     },
     "packages/control-plane/src/sentinel/email-filter.ts": {
-      "maxLines": 432,
-      "targetLines": 330,
+      "maxLines": 186,
+      "targetLines": 186,
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/info-panels.tsx": {
@@ -422,18 +422,18 @@
       "ownerTicket": "15"
     },
     "packages/sandbox/src/app.ts": {
-      "maxLines": 425,
-      "targetLines": 320,
+      "maxLines": 189,
+      "targetLines": 189,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/routines/routine-schedule.ts": {
-      "maxLines": 421,
-      "targetLines": 320,
+      "maxLines": 100,
+      "targetLines": 100,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/usage/usage-budget.ts": {
-      "maxLines": 420,
-      "targetLines": 320,
+      "maxLines": 223,
+      "targetLines": 223,
       "ownerTicket": "15"
     }
   },

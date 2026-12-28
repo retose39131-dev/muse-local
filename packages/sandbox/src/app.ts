@@ -1,20 +1,14 @@
 import path from "node:path";
 import { Hono } from "hono";
-import {
-  sandboxRpcRequestSchema,
-  SERVICE_NAMES,
-  type SandboxHealthResponse,
-  type SandboxRpcResponse,
-} from "@muse/shared";
+import { SERVICE_NAMES, type SandboxHealthResponse } from "@muse/shared";
 import {
   SandboxBrowser,
-  SandboxBrowserError,
   defaultBrowserOptions,
   type SandboxBrowserOptions,
 } from "./browser.js";
+import { registerSandboxRpcRoute } from "./rpc-router.js";
 import {
   SandboxWorkspace,
-  SandboxWorkspaceError,
   type SandboxWorkspaceOptions,
 } from "./workspace.js";
 
@@ -90,7 +84,11 @@ export function createSandboxRuntime(
     root: workspaceRoot,
     artifactsRoot:
       options.artifactsRoot ??
-      defaultSiblingRoot(workspaceRoot, "MUSE_SANDBOX_ARTIFACTS_ROOT", "artifacts"),
+      defaultSiblingRoot(
+        workspaceRoot,
+        "MUSE_SANDBOX_ARTIFACTS_ROOT",
+        "artifacts",
+      ),
     browserProfileRoot:
       options.browserProfileRoot ??
       defaultSiblingRoot(
@@ -100,10 +98,16 @@ export function createSandboxRuntime(
       ),
     maxReadBytes:
       options.maxReadBytes ??
-      parseOptionalPositiveInt(process.env.MUSE_SANDBOX_MAX_READ_BYTES, 256 * 1024),
+      parseOptionalPositiveInt(
+        process.env.MUSE_SANDBOX_MAX_READ_BYTES,
+        256 * 1024,
+      ),
     maxWriteBytes:
       options.maxWriteBytes ??
-      parseOptionalPositiveInt(process.env.MUSE_SANDBOX_MAX_WRITE_BYTES, 1024 * 1024),
+      parseOptionalPositiveInt(
+        process.env.MUSE_SANDBOX_MAX_WRITE_BYTES,
+        1024 * 1024,
+      ),
     maxOutputBytes:
       options.maxOutputBytes ??
       parseOptionalPositiveInt(
@@ -148,247 +152,7 @@ export function createSandboxRuntime(
     return c.json(body, 200);
   });
 
-  app.post("/rpc", async (c) => {
-    let raw: unknown;
-    try {
-      raw = await c.req.json();
-    } catch {
-      const body: SandboxRpcResponse = {
-        ok: false,
-        error: { code: "INVALID_REQUEST", message: "Request body must be valid JSON" },
-      };
-      return c.json(body, 400);
-    }
-    const parsed = sandboxRpcRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      const body: SandboxRpcResponse = {
-        ok: false,
-        error: {
-          code: "INVALID_REQUEST",
-          message:
-            parsed.error.issues[0]?.message ?? "Invalid Sandbox RPC request",
-        },
-      };
-      return c.json(body, 400);
-    }
-
-    try {
-      let result;
-      switch (parsed.data.method) {
-        case "fs.read":
-          result = await workspace.readFile(parsed.data.path);
-          break;
-        case "fs.readRaw":
-          result = await workspace.readFileRaw(parsed.data.path);
-          break;
-        case "fs.write":
-          result = await workspace.writeFile(
-            parsed.data.path,
-            parsed.data.content,
-            parsed.data.encoding ? { encoding: parsed.data.encoding } : {},
-          );
-          break;
-        case "fs.delete":
-          result = await workspace.deleteFile(parsed.data.path);
-          break;
-        case "fs.move":
-          result = await workspace.moveFile(parsed.data.from, parsed.data.to);
-          break;
-        case "fs.glob":
-          result = await workspace.glob(parsed.data.pattern, parsed.data.path);
-          break;
-        case "fs.list":
-          result = await workspace.listDirectory(parsed.data.path);
-          break;
-        case "shell.exec":
-          result = await workspace.runShell(parsed.data.command, {
-            timeoutMs: parsed.data.timeoutMs,
-            ...(parsed.data.proxyAuth
-              ? { proxyAuth: parsed.data.proxyAuth }
-              : {}),
-          });
-          break;
-        case "browser.navigate":
-          result = await browser.navigate({
-            runId: parsed.data.runId,
-            url: parsed.data.url,
-            ...(parsed.data.waitUntil !== undefined
-              ? { waitUntil: parsed.data.waitUntil }
-              : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.read":
-          result = await browser.read(parsed.data.runId);
-          break;
-        case "browser.snapshot":
-          result = await browser.snapshot(parsed.data.runId);
-          break;
-        case "browser.click":
-          result = await browser.click({
-            runId: parsed.data.runId,
-            ...(parsed.data.selector !== undefined
-              ? { selector: parsed.data.selector }
-              : {}),
-            ...(parsed.data.ref !== undefined ? { ref: parsed.data.ref } : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.fill":
-          result = await browser.fill({
-            runId: parsed.data.runId,
-            ...(parsed.data.selector !== undefined
-              ? { selector: parsed.data.selector }
-              : {}),
-            ...(parsed.data.ref !== undefined ? { ref: parsed.data.ref } : {}),
-            value: parsed.data.value,
-            ...(parsed.data.submit !== undefined
-              ? { submit: parsed.data.submit }
-              : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.scroll":
-          result = await browser.scroll({
-            runId: parsed.data.runId,
-            ...(parsed.data.deltaX !== undefined
-              ? { deltaX: parsed.data.deltaX }
-              : {}),
-            ...(parsed.data.deltaY !== undefined
-              ? { deltaY: parsed.data.deltaY }
-              : {}),
-            ...(parsed.data.selector !== undefined
-              ? { selector: parsed.data.selector }
-              : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.back":
-          result = await browser.back({
-            runId: parsed.data.runId,
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.tabs":
-          result = await browser.tabs({
-            runId: parsed.data.runId,
-            action: parsed.data.action,
-            ...(parsed.data.targetRunId !== undefined
-              ? { targetRunId: parsed.data.targetRunId }
-              : {}),
-          });
-          break;
-        case "browser.wait":
-          result = await browser.wait({
-            runId: parsed.data.runId,
-            ...(parsed.data.ms !== undefined ? { ms: parsed.data.ms } : {}),
-            ...(parsed.data.selector !== undefined
-              ? { selector: parsed.data.selector }
-              : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.keyboard":
-          result = await browser.keyboard({
-            runId: parsed.data.runId,
-            ...(parsed.data.key !== undefined ? { key: parsed.data.key } : {}),
-            ...(parsed.data.text !== undefined ? { text: parsed.data.text } : {}),
-            ...(parsed.data.selector !== undefined
-              ? { selector: parsed.data.selector }
-              : {}),
-            ...(parsed.data.timeoutMs !== undefined
-              ? { timeoutMs: parsed.data.timeoutMs }
-              : {}),
-          });
-          break;
-        case "browser.thumbnail":
-          result = await browser.thumbnail({
-            ...(parsed.data.runId !== undefined
-              ? { runId: parsed.data.runId }
-              : {}),
-          });
-          break;
-        case "browser.clearCookies":
-          result = await browser.clearCookies();
-          break;
-        case "browser.screenshot":
-          result = await browser.screenshot({
-            runId: parsed.data.runId,
-            ...(parsed.data.path !== undefined
-              ? { path: parsed.data.path }
-              : {}),
-          });
-          break;
-        case "browser.state":
-          result = await browser.state();
-          break;
-        case "browser.closeTab":
-          result = await browser.closeTab(parsed.data.runId);
-          break;
-        case "browser.takeover.lock":
-          result = await browser.lockTakeover();
-          break;
-        case "browser.takeover.release":
-          result = await browser.releaseTakeover();
-          break;
-        case "artifact.publish":
-          result = await workspace.publishArtifact(
-            parsed.data.artifactId,
-            parsed.data.path,
-          );
-          break;
-        case "artifact.read":
-          result = await workspace.readArtifact(parsed.data.artifactId);
-          break;
-        case "artifact.delete":
-          result = await workspace.deleteArtifact(parsed.data.artifactId);
-          break;
-        case "workspace.reset": {
-          if (parsed.data.clearBrowserProfile) {
-            const browserState = await browser.state();
-            if (browserState.available) {
-              await browser.closeContext();
-            }
-          }
-          result = await workspace.resetWorkspace({
-            clearBrowserProfile: parsed.data.clearBrowserProfile,
-          });
-          break;
-        }
-      }
-      const body: SandboxRpcResponse = { ok: true, result };
-      return c.json(body, 200);
-    } catch (error) {
-      if (
-        error instanceof SandboxWorkspaceError ||
-        error instanceof SandboxBrowserError
-      ) {
-        const body: SandboxRpcResponse = {
-          ok: false,
-          error: { code: error.code, message: error.message },
-        };
-        return c.json(body, error.status as 400);
-      }
-      console.error("[muse-sandbox] RPC failure", error);
-      const body: SandboxRpcResponse = {
-        ok: false,
-        error: { code: "INTERNAL_ERROR", message: "Sandbox RPC failed" },
-      };
-      return c.json(body, 500);
-    }
-  });
+  registerSandboxRpcRoute(app, { workspace, browser });
 
   app.notFound((c) =>
     c.json(
