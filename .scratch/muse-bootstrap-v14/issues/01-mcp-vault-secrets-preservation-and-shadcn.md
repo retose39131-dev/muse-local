@@ -1,6 +1,6 @@
 # Ticket #01: MCP Vault Secret Preservation, Strict Draft Validation & shadcn/ui Alignment
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -44,8 +44,11 @@ In `packages/web/src/hooks/use-mcp-connectors.ts`, `parseHeadersInput()` and `pa
 
 ## Acceptance Criteria
 
-- [ ] `mcpServerUpdateRequestSchema` and `McpConnectorService.updateServer()` support tri-state `headers`/`env` (`undefined` preserves, `null` clears, map replaces).
-- [ ] `mcp-connector-draft.ts` rejects malformed header/env lines, empty keys, and `{}` so editing can never silently wipe Vault secrets.
-- [ ] `McpServerForm` uses `<Card variant="glass" asChild>`, displays saved `headerNames`/`envNames`, exposes `mcp-clear-headers` and `mcp-clear-env` `<Checkbox>` controls, and keeps `mcp-connector-panel.tsx <= 151` and `use-mcp-connectors.ts <= 444` lines.
-- [ ] `[mcp-secret-preservation]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] All new unit/browser tests and Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `mcpServerUpdateRequestSchema` and `McpConnectorService.updateServer()` support tri-state `headers`/`env` (`undefined` preserves, `null` clears, map replaces).
+- [x] `mcp-connector-draft.ts` rejects malformed header/env lines, empty keys, and `{}` so editing can never silently wipe Vault secrets.
+- [x] `McpServerForm` uses `<Card variant="glass" asChild>`, displays saved `headerNames`/`envNames`, exposes `mcp-clear-headers` and `mcp-clear-env` `<Checkbox>` controls, and keeps `mcp-connector-panel.tsx <= 151` and `use-mcp-connectors.ts <= 444` lines.
+- [x] `[mcp-secret-preservation]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] All new unit/browser tests and Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T14:23:03.979Z] Integrated at d04ec94 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
