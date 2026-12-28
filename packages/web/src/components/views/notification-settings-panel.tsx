@@ -26,14 +26,6 @@ export function NotificationSettingsPanel() {
     loading,
     busy,
     notice,
-    name,
-    setName,
-    url,
-    setUrl,
-    template,
-    setTemplate,
-    headersText,
-    setHeadersText,
     antiNoiseDraft,
     setAntiNoiseDraft,
     antiNoiseNotice,
@@ -43,10 +35,8 @@ export function NotificationSettingsPanel() {
     enablePush,
     disablePush,
     sendTestPush,
-    handleCreateWebhook,
-    handleToggleWebhook,
-    handleTestWebhook,
-    handleDeleteWebhook,
+    webhookForm,
+    webhookActions,
   } = useNotifications();
 
   if (loading) {
@@ -138,18 +128,8 @@ export function NotificationSettingsPanel() {
       <WebhookSectionCard
         webhooks={webhooks}
         busy={busy}
-        name={name}
-        url={url}
-        template={template}
-        headersText={headersText}
-        onNameChange={setName}
-        onUrlChange={setUrl}
-        onTemplateChange={setTemplate}
-        onHeadersTextChange={setHeadersText}
-        onCreate={handleCreateWebhook}
-        onToggle={handleToggleWebhook}
-        onTest={handleTestWebhook}
-        onDelete={handleDeleteWebhook}
+        form={webhookForm}
+        actions={webhookActions}
       />
 
       <NotificationLogsCard logs={logs} onRefresh={() => void refreshLogs()} />

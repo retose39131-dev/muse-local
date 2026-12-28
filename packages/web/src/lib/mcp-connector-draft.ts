@@ -4,6 +4,9 @@ import type {
   McpTransportKind,
 } from "@muse/shared";
 import { translateError, type Translate } from "./i18n";
+import { parseVaultHeadersInput } from "./vault-headers";
+
+export { parseVaultHeadersInput as parseMcpHeadersInput } from "./vault-headers";
 
 export interface McpServerDraftInput {
   editingId?: string | null;
@@ -36,48 +39,6 @@ export interface ValidatedMcpServerDraft {
 export type McpServerDraftValidation =
   | ({ ok: true } & ValidatedMcpServerDraft)
   | { ok: false; errorText: string };
-
-export function parseMcpHeadersInput(
-  raw: string,
-  t: Translate = translateError,
-): Record<string, string> {
-  const trimmed = raw.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(t("Headers JSON must be an object"));
-    }
-    const result: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      const trimmedKey = key.trim();
-      if (!trimmedKey) {
-        throw new Error(t("Each header line must use Name: Value format"));
-      }
-      if (typeof value !== "string") {
-        throw new Error(t("Header {key} must be a string", { key }));
-      }
-      result[trimmedKey] = value;
-    }
-    return result;
-  }
-  const result: Record<string, string> = {};
-  for (const rawLine of trimmed.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const separator = line.indexOf(":");
-    if (separator === -1) {
-      throw new Error(t("Each header line must use Name: Value format"));
-    }
-    const key = line.slice(0, separator).trim();
-    const value = line.slice(separator + 1).trim();
-    if (!key) {
-      throw new Error(t("Each header line must use Name: Value format"));
-    }
-    result[key] = value;
-  }
-  return result;
-}
 
 export function parseMcpEnvInput(
   raw: string,
@@ -178,7 +139,7 @@ export function validateMcpServerDraft(
       env = parseMcpEnvInput(input.envText, t);
       args = parseMcpArgsInput(input.argsText, t);
     } else {
-      headers = parseMcpHeadersInput(input.headersText, t);
+      headers = parseVaultHeadersInput(input.headersText, t);
     }
   } catch (error) {
     return {

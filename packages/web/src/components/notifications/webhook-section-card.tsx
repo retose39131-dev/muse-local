@@ -1,50 +1,78 @@
 import type { FormEvent } from "react";
-import { RefreshCw, Send, Trash2, Webhook } from "lucide-react";
+import { Pencil, RefreshCw, Send, Trash2, Webhook } from "lucide-react";
 import type { WebhookDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
-import { FieldGroup, FormField } from "../ui/form-field";
+import { Checkbox } from "../ui/checkbox";
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FormField,
+} from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 
-export interface WebhookSectionCardProps {
-  webhooks: WebhookDto[];
-  busy: string | null;
+export interface WebhookFormModel {
+  editingId: string | null;
+  editingHeaderNames: string[];
   name: string;
-  url: string;
-  template: string;
-  headersText: string;
   onNameChange: (value: string) => void;
+  url: string;
   onUrlChange: (value: string) => void;
+  template: string;
   onTemplateChange: (value: string) => void;
+  headersText: string;
   onHeadersTextChange: (value: string) => void;
-  onCreate: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
+  clearHeaders: boolean;
+  onClearHeadersChange: (value: boolean) => void;
+}
+
+export interface WebhookActionsModel {
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
+  onEdit: (webhook: WebhookDto) => void;
+  onCancelEdit: () => void;
   onToggle: (webhook: WebhookDto) => void | Promise<void>;
   onTest: (webhook: WebhookDto) => void | Promise<void>;
   onDelete: (webhook: WebhookDto) => void | Promise<void>;
+}
+
+export interface WebhookSectionCardProps {
+  webhooks: WebhookDto[];
+  busy: string | null;
+  form: WebhookFormModel;
+  actions: WebhookActionsModel;
 }
 
 /** Presentational generic webhook configuration and list card. */
 export function WebhookSectionCard({
   webhooks,
   busy,
-  name,
-  url,
-  template,
-  headersText,
-  onNameChange,
-  onUrlChange,
-  onTemplateChange,
-  onHeadersTextChange,
-  onCreate,
-  onToggle,
-  onTest,
-  onDelete,
+  form,
+  actions,
 }: WebhookSectionCardProps) {
   const { t } = useI18n();
+  const {
+    editingId,
+    editingHeaderNames,
+    name,
+    onNameChange,
+    url,
+    onUrlChange,
+    template,
+    onTemplateChange,
+    headersText,
+    onHeadersTextChange,
+    clearHeaders,
+    onClearHeadersChange,
+  } = form;
+  const submitting = busy === "create-webhook" || busy === "update-webhook";
+  const clearHeadersDisabled = headersText.trim().length > 0 || busy !== null;
+
   return (
     <Card variant="glass" className="mt-4 p-4">
       <div className="flex items-center gap-2">
@@ -72,7 +100,9 @@ export function WebhookSectionCard({
 
       <form
         data-testid="webhook-form"
-        onSubmit={(event) => void onCreate(event)}
+        data-editing={editingId ? "true" : "false"}
+        aria-busy={submitting}
+        onSubmit={(event) => void actions.onSubmit(event)}
         className="mt-3"
       >
         <FieldGroup columns={2} className="gap-2">
@@ -129,26 +159,73 @@ export function WebhookSectionCard({
               className="font-mono text-[11.5px]"
             />
           </FormField>
+          {editingId && editingHeaderNames.length > 0 ? (
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <p className="text-[11.5px] text-text-secondary">
+                {t("Saved Vault headers: {headers} — leave blank to keep them.", {
+                  headers: editingHeaderNames.join(", "),
+                })}
+              </p>
+              <Field
+                orientation="horizontal"
+                disabled={clearHeadersDisabled}
+                className="gap-1.5"
+              >
+                <Checkbox
+                  id="webhook-clear-headers"
+                  testId="webhook-clear-headers"
+                  checked={clearHeaders}
+                  disabled={clearHeadersDisabled}
+                  onCheckedChange={onClearHeadersChange}
+                  ariaLabel={t("Clear saved auth headers")}
+                />
+                <FieldLabel
+                  htmlFor="webhook-clear-headers"
+                  className={cn(
+                    "text-[11.5px] font-normal text-text-secondary",
+                    clearHeadersDisabled
+                      ? "cursor-not-allowed opacity-60"
+                      : "cursor-pointer",
+                  )}
+                >
+                  {t("Clear saved auth headers")}
+                </FieldLabel>
+              </Field>
+            </div>
+          ) : null}
           <div className="flex items-center gap-2 sm:col-span-2">
             <span className="text-[10.5px] text-text-tertiary">
               {t(
                 "Auth headers are encrypted in the Vault and never returned to the browser.",
               )}
             </span>
-            <Button
-              type="submit"
-              size="sm"
-              data-testid="webhook-submit"
-              disabled={busy !== null}
-              className="ml-auto"
-            >
-              {busy === "create-webhook" ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <Webhook data-icon="inline-start" />
-              )}
-              {t("Add webhook")}
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              {editingId ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="webhook-edit-cancel"
+                  disabled={busy !== null}
+                  onClick={actions.onCancelEdit}
+                >
+                  {t("Cancel")}
+                </Button>
+              ) : null}
+              <Button
+                type="submit"
+                size="sm"
+                data-testid="webhook-submit"
+                disabled={busy !== null}
+              >
+                {submitting ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Webhook data-icon="inline-start" />
+                )}
+                {t(editingId ? "Save changes" : "Add webhook")}
+              </Button>
+            </div>
           </div>
         </FieldGroup>
       </form>
@@ -182,7 +259,7 @@ export function WebhookSectionCard({
                     size="sm"
                     data-testid="webhook-test"
                     disabled={busy !== null}
-                    onClick={() => void onTest(webhook)}
+                    onClick={() => void actions.onTest(webhook)}
                   >
                     {busy === `test-${webhook.id}` ? (
                       <Spinner data-icon="inline-start" />
@@ -195,9 +272,20 @@ export function WebhookSectionCard({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    data-testid="webhook-edit"
+                    disabled={busy !== null}
+                    onClick={() => actions.onEdit(webhook)}
+                  >
+                    <Pencil data-icon="inline-start" />
+                    {t("Edit")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
                     data-testid="webhook-toggle"
                     disabled={busy !== null}
-                    onClick={() => void onToggle(webhook)}
+                    onClick={() => void actions.onToggle(webhook)}
                   >
                     <RefreshCw data-icon="inline-start" />
                     {t(webhook.enabled ? "Pause" : "Enable")}
@@ -209,7 +297,7 @@ export function WebhookSectionCard({
                     data-testid="webhook-delete"
                     aria-label={t("Delete")}
                     disabled={busy !== null}
-                    onClick={() => void onDelete(webhook)}
+                    onClick={() => void actions.onDelete(webhook)}
                   >
                     <Trash2 />
                   </Button>

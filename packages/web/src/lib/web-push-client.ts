@@ -1,5 +1,7 @@
 import { translateError } from "./i18n";
 
+export { parseVaultHeadersInput as parseHeadersInput } from "./vault-headers";
+
 export function urlBase64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -20,36 +22,6 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
-}
-
-export function parseHeadersInput(raw: string): Record<string, string> {
-  const trimmed = raw.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(translateError("Headers JSON must be an object"));
-    }
-    const result: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value !== "string") {
-        throw new Error(
-          translateError("Header {key} must be a string", { key }),
-        );
-      }
-      result[key] = value;
-    }
-    return result;
-  }
-  const result: Record<string, string> = {};
-  for (const line of trimmed.split("\n")) {
-    const separator = line.indexOf(":");
-    if (separator === -1) continue;
-    const key = line.slice(0, separator).trim();
-    const value = line.slice(separator + 1).trim();
-    if (key) result[key] = value;
-  }
-  return result;
 }
 
 export function browserPushSupported(): boolean {

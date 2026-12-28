@@ -658,6 +658,119 @@ if (!existsSync(mcpServerFormPath)) {
   }
 }
 
+// 4a-ter-quater. Notification Webhook edits preserve Vault-encrypted headers
+// unless the Owner explicitly clears or replaces them, share one header parser,
+// and wrap Vault + SQLite mutations in synchronous transactions.
+const vaultHeadersPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/vault-headers.ts",
+);
+if (!existsSync(vaultHeadersPath)) {
+  violations.push(
+    "[webhook-header-preservation] Missing packages/web/src/lib/vault-headers.ts.",
+  );
+} else {
+  const vaultHeadersSource = stripSourceComments(
+    readFileSync(vaultHeadersPath, "utf8"),
+  );
+  if (!/export\s+function\s+parseVaultHeadersInput\b/.test(vaultHeadersSource)) {
+    violations.push(
+      "[webhook-header-preservation] vault-headers.ts must export parseVaultHeadersInput().",
+    );
+  }
+}
+const webhookDraftPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/webhook-draft.ts",
+);
+if (!existsSync(webhookDraftPath)) {
+  violations.push(
+    "[webhook-header-preservation] Missing packages/web/src/lib/webhook-draft.ts.",
+  );
+} else {
+  const webhookDraftSource = stripSourceComments(
+    readFileSync(webhookDraftPath, "utf8"),
+  );
+  for (const fn of ["validateWebhookDraft", "buildWebhookUpdateRequest"]) {
+    if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(webhookDraftSource)) {
+      violations.push(
+        `[webhook-header-preservation] webhook-draft.ts must export ${fn}().`,
+      );
+    }
+  }
+  const webhookUpdateBody = extractMethodBody(
+    webhookDraftSource,
+    /^\s*export\s+function\s+buildWebhookUpdateRequest\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  const compactWebhookUpdate = webhookUpdateBody.replace(/\s+/g, "");
+  if (
+    !compactWebhookUpdate.includes(
+      "validated.hasHeaders?{headers:validated.headers}:validated.clearHeaders?{headers:null}:{}",
+    )
+  ) {
+    violations.push(
+      "[webhook-header-preservation] buildWebhookUpdateRequest() must omit headers on blank input to preserve Vault headers, send headers: null only when clearHeaders is true, and send the parsed map for replacement headers.",
+    );
+  }
+}
+const webhookStorePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/notifications/webhook-store.ts",
+);
+if (!existsSync(webhookStorePath)) {
+  violations.push(
+    "[webhook-header-preservation] Missing packages/control-plane/src/notifications/webhook-store.ts.",
+  );
+} else {
+  const webhookStoreSource = stripSourceComments(
+    readFileSync(webhookStorePath, "utf8"),
+  );
+  for (const method of ["createWebhook", "updateWebhook", "deleteWebhook"]) {
+    const methodBody = extractMethodBody(
+      webhookStoreSource,
+      new RegExp(`^\\s*${method}\\s*\\([^)]*\\)\\s*(?::[^{]+)?\\{`, "m"),
+    );
+    if (!methodBody.includes("this.db.transaction(")) {
+      violations.push(
+        `[webhook-header-preservation] WebhookStore.${method}() must wrap Vault and SQLite mutations inside this.db.transaction().`,
+      );
+    }
+    if (
+      method === "updateWebhook" &&
+      !methodBody.includes("request.headers !== undefined")
+    ) {
+      violations.push(
+        "[webhook-header-preservation] WebhookStore.updateWebhook() must branch on request.headers !== undefined (omitted preserves, null clears).",
+      );
+    }
+  }
+}
+const webhookSectionCardPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/notifications/webhook-section-card.tsx",
+);
+if (!existsSync(webhookSectionCardPath)) {
+  violations.push(
+    "[webhook-header-preservation] Missing packages/web/src/components/notifications/webhook-section-card.tsx.",
+  );
+} else {
+  const webhookCardSource = stripSourceComments(
+    readFileSync(webhookSectionCardPath, "utf8"),
+  );
+  for (const token of [
+    "<Card",
+    "webhook-clear-headers",
+    "<Checkbox",
+    "editingHeaderNames.join",
+  ]) {
+    if (!webhookCardSource.includes(token)) {
+      violations.push(
+        `[webhook-header-preservation] webhook-section-card.tsx must render the Card container, saved Vault header notice, and webhook-clear-headers <Checkbox> control (${token}).`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

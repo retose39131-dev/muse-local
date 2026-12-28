@@ -114,8 +114,8 @@ export class WebhookStore {
   createWebhook(request: WebhookCreateRequest): WebhookDto {
     const id = randomUUID();
     const now = this.nowMs();
-    const headerNames = this.storeWebhookHeaders(id, request.headers);
-    try {
+    return this.db.transaction(() => {
+      const headerNames = this.storeWebhookHeaders(id, request.headers);
       this.db
         .insert(notificationWebhooks)
         .values({
@@ -129,65 +129,64 @@ export class WebhookStore {
           updatedAt: now,
         })
         .run();
-    } catch (error) {
-      if (headerNames.length > 0) {
-        this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, id);
-      }
-      throw error;
-    }
-    const row = this.getWebhookRow(id);
-    if (!row) throw new Error("Unable to persist webhook");
-    return toWebhookDto(row);
+      const row = this.getWebhookRow(id);
+      if (!row) throw new Error("Unable to persist webhook");
+      return toWebhookDto(row);
+    });
   }
 
   updateWebhook(id: string, request: WebhookUpdateRequest): WebhookDto {
-    const existing = this.getWebhookRow(id);
-    if (!existing) {
-      throw new AppError(
-        404,
-        "WEBHOOK_NOT_FOUND",
-        `Webhook ${id} was not found`,
-      );
-    }
     const now = this.nowMs();
-    let headerNames = parseHeaderNames(existing.headerNames);
-    if (request.headers !== undefined) {
-      headerNames = this.storeWebhookHeaders(id, request.headers);
-    }
-    this.db
-      .update(notificationWebhooks)
-      .set({
-        name: request.name?.trim() ?? existing.name,
-        url: request.url?.trim() ?? existing.url,
-        enabled: request.enabled ?? existing.enabled,
-        template:
-          request.template !== undefined
-            ? request.template?.length
-              ? request.template
-              : null
-            : existing.template,
-        headerNames: JSON.stringify(headerNames),
-        updatedAt: now,
-      })
-      .where(eq(notificationWebhooks.id, id))
-      .run();
-    const row = this.getWebhookRow(id);
-    if (!row) throw new Error("Unable to update webhook");
-    return toWebhookDto(row);
+    return this.db.transaction(() => {
+      const existing = this.getWebhookRow(id);
+      if (!existing) {
+        throw new AppError(
+          404,
+          "WEBHOOK_NOT_FOUND",
+          `Webhook ${id} was not found`,
+        );
+      }
+      let headerNames = parseHeaderNames(existing.headerNames);
+      if (request.headers !== undefined) {
+        headerNames = this.storeWebhookHeaders(id, request.headers);
+      }
+      this.db
+        .update(notificationWebhooks)
+        .set({
+          name: request.name?.trim() ?? existing.name,
+          url: request.url?.trim() ?? existing.url,
+          enabled: request.enabled ?? existing.enabled,
+          template:
+            request.template !== undefined
+              ? request.template?.length
+                ? request.template
+                : null
+              : existing.template,
+          headerNames: JSON.stringify(headerNames),
+          updatedAt: now,
+        })
+        .where(eq(notificationWebhooks.id, id))
+        .run();
+      const row = this.getWebhookRow(id);
+      if (!row) throw new Error("Unable to update webhook");
+      return toWebhookDto(row);
+    });
   }
 
   deleteWebhook(id: string): void {
-    const result = this.db
-      .delete(notificationWebhooks)
-      .where(eq(notificationWebhooks.id, id))
-      .run();
-    if (result.changes === 0) {
-      throw new AppError(
-        404,
-        "WEBHOOK_NOT_FOUND",
-        `Webhook ${id} was not found`,
-      );
-    }
-    this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, id);
+    this.db.transaction(() => {
+      const result = this.db
+        .delete(notificationWebhooks)
+        .where(eq(notificationWebhooks.id, id))
+        .run();
+      if (result.changes === 0) {
+        throw new AppError(
+          404,
+          "WEBHOOK_NOT_FOUND",
+          `Webhook ${id} was not found`,
+        );
+      }
+      this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, id);
+    });
   }
 }
