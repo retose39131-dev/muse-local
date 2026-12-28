@@ -1,40 +1,20 @@
 import { useState } from "react";
+import { Cookie, Globe, KeyRound, Lock, Plug, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import type { BrowserPermissionEffect, BrowserPermissionKey } from "@muse/shared";
 import { AlertBanner } from "../ui/alert-banner";
+import { Button } from "../ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, SectionCard } from "../ui/card";
+import { ConfirmBar } from "../ui/confirm-bar";
+import { FieldGroup, FormField } from "../ui/form-field";
+import { Input } from "../ui/input";
 import { Select } from "../ui/select";
-import {
-  Cookie,
-  Globe,
-  KeyRound,
-  Lock,
-  Plug,
-  Plus,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
-import {
-  useBrowserSettings,
-  useVaultSettings,
-} from "../../hooks/use-settings-panels";
+import { Spinner } from "../ui/spinner";
+import { useBrowserSettings, useVaultSettings } from "../../hooks/use-settings-panels";
 import { useWebsiteCredentials } from "../../hooks/use-website-credentials";
 import { useI18n } from "../../lib/i18n";
 import { browserIsAvailable } from "../../lib/browser-activity";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
-import { ConfirmBar } from "../ui/confirm-bar";
-import type {
-  BrowserPermissionEffect,
-  BrowserPermissionKey,
-} from "@muse/shared";
-import { Button } from "../ui/button";
 import { SecureCredentialStorage } from "./secure-credential-storage";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  SectionCard,
-} from "../ui/card";
 import { NotificationSettingsPanel } from "../views/notification-settings-panel";
 import { RoutinesView } from "../views/routines-view";
 
@@ -100,16 +80,16 @@ export function BrowserSettingsPanel() {
             ) : null}
           </div>
           <CardFooter className="p-0">
-            <button
+            <Button
               type="button"
+              size="sm"
               data-testid="settings-open-browser"
               onClick={() => {
                 window.dispatchEvent(new CustomEvent("muse-open-browser"));
               }}
-              className="inline-flex h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[12px] font-semibold text-white transition hover:bg-accent-hover"
             >
               {t("Open Live Browser")}
-            </button>
+            </Button>
           </CardFooter>
         </CardHeader>
       </Card>
@@ -324,49 +304,64 @@ export function VaultSettingsPanel() {
         <form
           data-testid="standin-token-form"
           onSubmit={(event) => void createToken(event)}
-          className="mt-3 grid gap-2 sm:grid-cols-2"
+          className="mt-3 flex flex-col gap-3"
         >
-          <input
-            data-testid="standin-label-input"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder={t("Label")}
-            className="h-9 rounded-xl border border-fill-divider bg-fill-primary px-3 text-[12.5px] text-text-primary outline-none"
-          />
-          <input
-            data-testid="standin-hosts-input"
-            value={hosts}
-            onChange={(event) => setHosts(event.target.value)}
-            placeholder={t("Allowed hosts (comma separated)")}
-            className="h-9 rounded-xl border border-fill-divider bg-fill-primary px-3 font-mono text-[12px] text-text-primary outline-none"
-          />
-          <input
-            data-testid="standin-scope-input"
-            value={scope}
-            onChange={(event) => setScope(event.target.value)}
-            placeholder={t("Vault scope")}
-            className="h-9 rounded-xl border border-fill-divider bg-fill-primary px-3 font-mono text-[12px] text-text-primary outline-none"
-          />
-          <input
-            data-testid="standin-name-input"
-            value={vaultName}
-            onChange={(event) => setVaultName(event.target.value)}
-            placeholder={t("Vault secret name")}
-            className="h-9 rounded-xl border border-fill-divider bg-fill-primary px-3 font-mono text-[12px] text-text-primary outline-none"
-          />
-          <button
+          <FieldGroup columns={2}>
+            <FormField label={t("Label")} htmlFor="standin-label-input">
+              <Input
+                id="standin-label-input"
+                data-testid="standin-label-input"
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder={t("Label")}
+              />
+            </FormField>
+            <FormField label={t("Allowed hosts")} htmlFor="standin-hosts-input">
+              <Input
+                id="standin-hosts-input"
+                data-testid="standin-hosts-input"
+                value={hosts}
+                onChange={(event) => setHosts(event.target.value)}
+                placeholder={t("Allowed hosts (comma separated)")}
+                className="font-mono"
+              />
+            </FormField>
+            <FormField label={t("Vault scope")} htmlFor="standin-scope-input">
+              <Input
+                id="standin-scope-input"
+                data-testid="standin-scope-input"
+                value={scope}
+                onChange={(event) => setScope(event.target.value)}
+                placeholder={t("Vault scope")}
+                className="font-mono"
+              />
+            </FormField>
+            <FormField label={t("Vault secret name")} htmlFor="standin-name-input">
+              <Input
+                id="standin-name-input"
+                data-testid="standin-name-input"
+                value={vaultName}
+                onChange={(event) => setVaultName(event.target.value)}
+                placeholder={t("Vault secret name")}
+                className="font-mono"
+              />
+            </FormField>
+          </FieldGroup>
+          <Button
             type="submit"
+            size="sm"
             data-testid="standin-submit"
+            aria-busy={busy}
             disabled={busy}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-[12px] font-semibold text-white transition hover:bg-accent-hover sm:col-span-2"
+            className="w-full"
           >
-            <Plus className="size-3.5" />
+            {busy ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
             {t("Create Stand-in Token")}
-          </button>
+          </Button>
         </form>
         {notice ? (
-          <AlertBanner tone={notice.kind} testId="vault-notice">
-            {notice.text}
+          <AlertBanner tone={notice.kind} testId="vault-notice" className="mt-3">
+            {t(notice.text)}
           </AlertBanner>
         ) : null}
         <div className="mt-3 flex flex-col gap-2">
@@ -385,15 +380,17 @@ export function VaultSettingsPanel() {
                   {token.vaultName}
                 </span>
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost-destructive"
+                size="icon-sm"
                 data-testid="standin-delete"
                 aria-label={t("Delete")}
+                disabled={busy}
                 onClick={() => void deleteToken(token)}
-                className="inline-flex size-8 items-center justify-center rounded-lg text-text-tertiary hover:bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] hover:text-text-destructive"
               >
-                <Trash2 className="size-3.5" />
-              </button>
+                <Trash2 />
+              </Button>
             </div>
           ))}
           {tokens.length === 0 ? (

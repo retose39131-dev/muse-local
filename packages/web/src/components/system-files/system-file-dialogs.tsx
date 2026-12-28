@@ -4,6 +4,7 @@ import type { DeleteSystemFileTarget } from "../../hooks/use-system-files";
 import { useI18n, type Translate } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
+import { ConfirmDialog } from "../ui/confirm-dialog";
 import type { FloatingMenuItem } from "../ui/floating-menu";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
@@ -146,50 +147,24 @@ export function SystemFileDeleteDialog({
   if (!target) return null;
 
   return (
-    <ModalDialog
+    <ConfirmDialog
+      open
       title={t("Delete file?")}
-      size="sm"
-      onClose={() => {
-        if (busy) return;
-        onClose();
-      }}
+      description={t(
+        "This permanently deletes {name}. This action cannot be undone.",
+        { name: target.name },
+      )}
+      confirmLabel={t("Delete")}
+      cancelLabel={t("Cancel")}
+      busy={busy}
+      confirmDisabled={target.isCore}
+      confirmIcon={<Trash2 data-icon="inline-start" />}
+      tone="danger"
+      onConfirm={onConfirm}
+      onCancel={onClose}
       testId="system-file-delete-dialog"
-      panelClassName="p-5"
-    >
-      <p className="text-body-emphasized text-text-primary">
-        {t("Delete file?")}
-      </p>
-      <p className="mt-2 text-subheadline text-text-secondary">
-        {t("This permanently deletes {name}. This action cannot be undone.", {
-          name: target.name,
-        })}
-      </p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          data-testid="system-file-delete-cancel"
-          disabled={busy}
-          onClick={onClose}
-        >
-          {t("Cancel")}
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          data-testid="system-file-delete-confirm"
-          aria-busy={busy}
-          disabled={busy || target.isCore}
-          onClick={onConfirm}
-        >
-          {busy ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <Trash2 data-icon="inline-start" />
-          )}
-          {t("Delete")}
-        </Button>
-      </div>
-    </ModalDialog>
+      cancelTestId="system-file-delete-cancel"
+      confirmTestId="system-file-delete-confirm"
+    />
   );
 }

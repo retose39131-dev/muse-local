@@ -1,3 +1,9 @@
+import {
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 
@@ -35,12 +41,70 @@ export function SlashCommandMenu({
   testId = "slash-command-menu",
   className,
 }: SlashCommandMenuProps) {
-  if (!open || items.length === 0) return null;
+  const isVisible = open && items.length > 0;
+  const pointerMovedRef = useRef(false);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const lastHoveredIndexRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    pointerMovedRef.current = false;
+    lastPointerRef.current = null;
+    lastHoveredIndexRef.current = null;
+  }, [isVisible]);
+
+  useLayoutEffect(() => {
+    if (
+      lastHoveredIndexRef.current !== null &&
+      lastHoveredIndexRef.current !== activeIndex
+    ) {
+      lastHoveredIndexRef.current = null;
+    }
+  }, [activeIndex]);
+
+  const recordPointerMove = (
+    event: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>,
+  ): boolean => {
+    if (pointerMovedRef.current) return true;
+    const { clientX, clientY } = event;
+    const movementX = event.nativeEvent.movementX ?? 0;
+    const movementY = event.nativeEvent.movementY ?? 0;
+    const hasDelta = movementX !== 0 || movementY !== 0;
+    const prev = lastPointerRef.current;
+    const hasDistinctCoords =
+      prev !== null && (prev.x !== clientX || prev.y !== clientY);
+    lastPointerRef.current = { x: clientX, y: clientY };
+    if (hasDelta || hasDistinctCoords) {
+      pointerMovedRef.current = true;
+      return true;
+    }
+    return false;
+  };
+
+  const notifyHover = (index: number) => {
+    if (!pointerMovedRef.current || lastHoveredIndexRef.current === index) {
+      return;
+    }
+    lastHoveredIndexRef.current = index;
+    onHover?.(index);
+  };
+
+  const handleItemPointerMove = (
+    index: number,
+    event: PointerEvent<HTMLButtonElement> | MouseEvent<HTMLButtonElement>,
+  ) => {
+    if (recordPointerMove(event)) {
+      notifyHover(index);
+    }
+  };
+
+  if (!isVisible) return null;
   return (
     <div
       data-testid={testId}
       role="listbox"
       aria-label={ariaLabel}
+      onPointerMove={recordPointerMove}
+      onMouseMove={recordPointerMove}
       className={cn(
         "absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-16 border border-fill-divider bg-fill-primary/95 p-1.5 text-text-primary shadow-elevation-3 backdrop-blur-[36px]",
         className,
@@ -58,7 +122,9 @@ export function SlashCommandMenu({
             data-command={item.command}
             data-active={active ? "true" : "false"}
             onMouseDown={(event) => event.preventDefault()}
-            onMouseEnter={() => onHover?.(index)}
+            onPointerMove={(event) => handleItemPointerMove(index, event)}
+            onMouseMove={(event) => handleItemPointerMove(index, event)}
+            onMouseEnter={() => notifyHover(index)}
             onClick={() => onSelect(index)}
             className={cn(
               "flex min-h-10 w-full items-center gap-3 rounded-12 px-3 py-2 text-left transition-colors duration-150",

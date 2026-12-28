@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ModalDialog } from "./modal-dialog";
 import { Button } from "./button";
+import { Spinner } from "./spinner";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -8,11 +9,15 @@ export interface ConfirmDialogProps {
   description?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
+  confirmIcon?: ReactNode;
+  confirmDisabled?: boolean;
   busy?: boolean;
   tone?: "danger" | "default";
   onConfirm: () => void;
   onCancel: () => void;
   testId?: string;
+  confirmTestId?: string;
+  cancelTestId?: string;
 }
 
 /**
@@ -24,18 +29,27 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   cancelLabel = "Cancel",
+  confirmIcon,
+  confirmDisabled = false,
   busy = false,
   tone = "danger",
   onConfirm,
   onCancel,
   testId = "confirm-dialog",
+  confirmTestId,
+  cancelTestId,
 }: ConfirmDialogProps) {
   if (!open) return null;
   return (
     <ModalDialog
       title={title}
       size="sm"
-      onClose={onCancel}
+      closeOnEscape={!busy}
+      closeOnBackdrop={!busy}
+      onClose={() => {
+        if (busy) return;
+        onCancel();
+      }}
       testId={testId}
       panelClassName="p-5"
     >
@@ -47,7 +61,7 @@ export function ConfirmDialog({
         <Button
           type="button"
           variant="secondary"
-          data-testid={`${testId}-cancel`}
+          data-testid={cancelTestId ?? `${testId}-cancel`}
           disabled={busy}
           onClick={onCancel}
         >
@@ -56,10 +70,12 @@ export function ConfirmDialog({
         <Button
           type="button"
           variant={tone === "danger" ? "danger" : "primary"}
-          data-testid={`${testId}-confirm`}
-          disabled={busy}
+          data-testid={confirmTestId ?? `${testId}-confirm`}
+          aria-busy={busy}
+          disabled={busy || confirmDisabled}
           onClick={onConfirm}
         >
+          {busy ? <Spinner data-icon="inline-start" /> : confirmIcon}
           {confirmLabel}
         </Button>
       </div>

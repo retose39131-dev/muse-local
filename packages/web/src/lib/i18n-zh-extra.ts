@@ -738,6 +738,8 @@ export const zhExtra: Record<string, string> = {
   "Stand-in Tokens": "替身令牌",
   "Give the Sandbox harmless placeholder tokens. Sentinel swaps them for real Vault credentials only at the network boundary.": "给沙箱无害的占位令牌，哨兵仅在网络边界替换为凭证库中的真实凭据。",
   "Label": "标签",
+  "Allowed hosts": "允许的主机",
+  "At least one allowed host is required": "至少需要填写一个允许的主机",
   "Allowed hosts (comma separated)": "允许的主机（逗号分隔）",
   "Vault scope": "凭证库范围",
   "Vault secret name": "凭证库密钥名称",
