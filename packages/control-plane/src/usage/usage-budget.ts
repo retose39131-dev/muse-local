@@ -6,192 +6,36 @@ import {
   type BudgetSettingsUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import {
-  budgetSettings,
-  runBudgetOverrides,
-  runSteps,
-  usageRecords,
-} from "../db/schema.js";
+import { budgetSettings, runBudgetOverrides, runSteps, usageRecords } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import {
-  formatUsdMicros,
-  toMicros,
-  toUsd,
-  utcDayEnd,
-  utcDayStart,
-  utcMonthEnd,
-  utcMonthStart,
-} from "./usage-window.js";
+  evaluateBudgetLimits,
+  mergeBudgetLimits,
+  resolveRelaxedOverride,
+  type BudgetLimits,
+  type BudgetRunEvaluation,
+} from "./usage-budget-evaluator.js";
+import { toMicros, toUsd, utcDayEnd, utcDayStart, utcMonthEnd, utcMonthStart } from "./usage-window.js";
+
+export {
+  evaluateBudgetLimits,
+  mergeBudgetLimits,
+  resolveRelaxedOverride,
+  type BudgetExceededKind,
+  type BudgetLimitCheck,
+  type BudgetLimits,
+  type BudgetRunEvaluation,
+  type BudgetUsageSnapshot,
+  type RunBudgetOverride,
+} from "./usage-budget-evaluator.js";
 
 type BudgetRow = typeof budgetSettings.$inferSelect;
 type OverrideRow = typeof runBudgetOverrides.$inferSelect;
-
-export type BudgetExceededKind =
-  | "max_steps"
-  | "max_cost_run"
-  | "daily_budget"
-  | "monthly_budget";
-
-export interface BudgetLimitCheck {
-  current: number;
-  limit: number;
-  exceeded: boolean;
-}
-
-export interface BudgetRunEvaluation {
-  steps: BudgetLimitCheck;
-  runCost: BudgetLimitCheck;
-  daily: BudgetLimitCheck;
-  monthly: BudgetLimitCheck;
-  exceeded: boolean;
-  kind: BudgetExceededKind | null;
-  message: string | null;
-}
-
-export interface BudgetLimits {
-  maxStepsPerRun: number;
-  maxCostPerRunMicros: number;
-  dailyBudgetMicros: number;
-  monthlyBudgetMicros: number;
-}
-
-export interface RunBudgetOverride {
-  maxSteps: number | null;
-  maxCostMicros: number | null;
-  dailyBudgetMicros: number | null;
-  monthlyBudgetMicros: number | null;
-}
-
-export interface BudgetUsageSnapshot {
-  steps: number;
-  runCostMicros: number;
-  dailySpendMicros: number;
-  monthlySpendMicros: number;
-}
 
 export interface UsageBudgetLedgerOptions {
   db: MuseDatabase;
   clock: () => Date;
   defaultMaxSteps?: number;
-}
-
-export function mergeBudgetLimits(
-  base: BudgetLimits,
-  override: RunBudgetOverride | undefined,
-): BudgetLimits {
-  return {
-    maxStepsPerRun: override?.maxSteps ?? base.maxStepsPerRun,
-    maxCostPerRunMicros: override?.maxCostMicros ?? base.maxCostPerRunMicros,
-    dailyBudgetMicros: override?.dailyBudgetMicros ?? base.dailyBudgetMicros,
-    monthlyBudgetMicros:
-      override?.monthlyBudgetMicros ?? base.monthlyBudgetMicros,
-  };
-}
-
-function limitCheck(current: number, limit: number): BudgetLimitCheck {
-  return { current, limit, exceeded: current >= limit };
-}
-
-export function evaluateBudgetLimits(
-  limits: BudgetLimits,
-  usage: BudgetUsageSnapshot,
-): BudgetRunEvaluation {
-  const steps = limitCheck(usage.steps, limits.maxStepsPerRun);
-  const runCost = limitCheck(
-    usage.runCostMicros,
-    limits.maxCostPerRunMicros,
-  );
-  const daily = limitCheck(
-    usage.dailySpendMicros,
-    limits.dailyBudgetMicros,
-  );
-  const monthly = limitCheck(
-    usage.monthlySpendMicros,
-    limits.monthlyBudgetMicros,
-  );
-
-  let kind: BudgetExceededKind | null = null;
-  let message: string | null = null;
-  if (steps.exceeded) {
-    kind = "max_steps";
-    message = `Per-Run step limit reached (${usage.steps}/${limits.maxStepsPerRun} reasoning steps). Temporarily raise the limit to continue.`;
-  } else if (runCost.exceeded) {
-    kind = "max_cost_run";
-    message = `Per-Run cost limit reached (${formatUsdMicros(usage.runCostMicros)} of ${formatUsdMicros(limits.maxCostPerRunMicros)}). Temporarily raise the limit to continue.`;
-  } else if (daily.exceeded) {
-    kind = "daily_budget";
-    message = `Daily budget limit reached (${formatUsdMicros(usage.dailySpendMicros)} of ${formatUsdMicros(limits.dailyBudgetMicros)}). Temporarily raise the limit to continue.`;
-  } else if (monthly.exceeded) {
-    kind = "monthly_budget";
-    message = `Monthly budget limit reached (${formatUsdMicros(usage.monthlySpendMicros)} of ${formatUsdMicros(limits.monthlyBudgetMicros)}). Temporarily raise the limit to continue.`;
-  }
-
-  return {
-    steps,
-    runCost,
-    daily,
-    monthly,
-    exceeded: kind !== null,
-    kind,
-    message,
-  };
-}
-
-export function resolveRelaxedOverride(
-  existing: RunBudgetOverride | undefined,
-  evaluation: BudgetRunEvaluation,
-  request: BudgetRelaxRequest,
-): RunBudgetOverride {
-  let maxSteps = existing?.maxSteps ?? null;
-  let maxCostMicros = existing?.maxCostMicros ?? null;
-  let dailyBudgetMicros = existing?.dailyBudgetMicros ?? null;
-  let monthlyBudgetMicros = existing?.monthlyBudgetMicros ?? null;
-
-  if (request.maxSteps !== undefined) {
-    maxSteps = request.maxSteps;
-  } else if (evaluation.steps.exceeded) {
-    maxSteps = Math.max(
-      evaluation.steps.limit * 2,
-      evaluation.steps.current + 1,
-    );
-  }
-
-  if (request.maxCostPerRunUsd !== undefined) {
-    maxCostMicros = toMicros(request.maxCostPerRunUsd);
-  } else if (evaluation.runCost.exceeded) {
-    maxCostMicros = Math.max(
-      evaluation.runCost.limit * 2,
-      evaluation.runCost.current * 2,
-      evaluation.runCost.current + 1,
-    );
-  }
-
-  if (request.dailyBudgetUsd !== undefined) {
-    dailyBudgetMicros = toMicros(request.dailyBudgetUsd);
-  } else if (evaluation.daily.exceeded) {
-    dailyBudgetMicros = Math.max(
-      evaluation.daily.limit * 2,
-      evaluation.daily.current * 2,
-      evaluation.daily.current + 1,
-    );
-  }
-
-  if (request.monthlyBudgetUsd !== undefined) {
-    monthlyBudgetMicros = toMicros(request.monthlyBudgetUsd);
-  } else if (evaluation.monthly.exceeded) {
-    monthlyBudgetMicros = Math.max(
-      evaluation.monthly.limit * 2,
-      evaluation.monthly.current * 2,
-      evaluation.monthly.current + 1,
-    );
-  }
-
-  return {
-    maxSteps,
-    maxCostMicros,
-    dailyBudgetMicros,
-    monthlyBudgetMicros,
-  };
 }
 
 const sumCost = sql<number>`coalesce(sum(${usageRecords.costMicros}), 0)`;
@@ -217,35 +61,22 @@ export class UsageBudgetLedger {
   }
 
   getBudgetRow(): BudgetRow {
-    const existing = this.db
-      .select()
-      .from(budgetSettings)
-      .where(eq(budgetSettings.id, 1))
-      .get();
+    const existing = this.db.select().from(budgetSettings).where(eq(budgetSettings.id, 1)).get();
     if (existing) return existing;
     const now = this.nowMs();
     this.db
       .insert(budgetSettings)
       .values({
         id: 1,
-        maxStepsPerRun:
-          this.defaultMaxSteps ?? DEFAULT_BUDGET_SETTINGS.maxStepsPerRun,
-        maxCostPerRunMicros: toMicros(
-          DEFAULT_BUDGET_SETTINGS.maxCostPerRunUsd,
-        ),
+        maxStepsPerRun: this.defaultMaxSteps ?? DEFAULT_BUDGET_SETTINGS.maxStepsPerRun,
+        maxCostPerRunMicros: toMicros(DEFAULT_BUDGET_SETTINGS.maxCostPerRunUsd),
         dailyBudgetMicros: toMicros(DEFAULT_BUDGET_SETTINGS.dailyBudgetUsd),
-        monthlyBudgetMicros: toMicros(
-          DEFAULT_BUDGET_SETTINGS.monthlyBudgetUsd,
-        ),
+        monthlyBudgetMicros: toMicros(DEFAULT_BUDGET_SETTINGS.monthlyBudgetUsd),
         updatedAt: now,
       })
       .onConflictDoNothing()
       .run();
-    const created = this.db
-      .select()
-      .from(budgetSettings)
-      .where(eq(budgetSettings.id, 1))
-      .get();
+    const created = this.db.select().from(budgetSettings).where(eq(budgetSettings.id, 1)).get();
     if (!created) throw new Error("Unable to initialize budget settings");
     return created;
   }
@@ -275,7 +106,6 @@ export class UsageBudgetLedger {
     request: BudgetSettingsUpdateRequest,
   ): BudgetSettingsDto {
     const current = this.getBudgetRow();
-    const now = this.nowMs();
     this.db
       .update(budgetSettings)
       .set({
@@ -292,7 +122,7 @@ export class UsageBudgetLedger {
           request.monthlyBudgetUsd !== undefined
             ? toMicros(request.monthlyBudgetUsd)
             : current.monthlyBudgetMicros,
-        updatedAt: now,
+        updatedAt: this.nowMs(),
       })
       .where(eq(budgetSettings.id, 1))
       .run();
@@ -300,29 +130,19 @@ export class UsageBudgetLedger {
   }
 
   private totalsCost(where: SQL | undefined): number {
-    const row = this.db
-      .select({ costMicros: sumCost })
-      .from(usageRecords)
-      .where(where)
-      .get();
+    const row = this.db.select({ costMicros: sumCost }).from(usageRecords).where(where).get();
     return Number(row?.costMicros ?? 0);
   }
 
   daySpendMicros(date: Date): number {
     return this.totalsCost(
-      and(
-        gte(usageRecords.createdAt, utcDayStart(date)),
-        lt(usageRecords.createdAt, utcDayEnd(date)),
-      ),
+      and(gte(usageRecords.createdAt, utcDayStart(date)), lt(usageRecords.createdAt, utcDayEnd(date))),
     );
   }
 
   monthSpendMicros(date: Date): number {
     return this.totalsCost(
-      and(
-        gte(usageRecords.createdAt, utcMonthStart(date)),
-        lt(usageRecords.createdAt, utcMonthEnd(date)),
-      ),
+      and(gte(usageRecords.createdAt, utcMonthStart(date)), lt(usageRecords.createdAt, utcMonthEnd(date))),
     );
   }
 
@@ -330,13 +150,7 @@ export class UsageBudgetLedger {
     const row = this.db
       .select({ count: sql<number>`count(*)` })
       .from(runSteps)
-      .where(
-        and(
-          eq(runSteps.runId, runId),
-          eq(runSteps.kind, "model"),
-          eq(runSteps.status, "completed"),
-        ),
-      )
+      .where(and(eq(runSteps.runId, runId), eq(runSteps.kind, "model"), eq(runSteps.status, "completed")))
       .get();
     return Number(row?.count ?? 0);
   }
@@ -346,11 +160,7 @@ export class UsageBudgetLedger {
   }
 
   private getOverride(runId: string): OverrideRow | undefined {
-    return this.db
-      .select()
-      .from(runBudgetOverrides)
-      .where(eq(runBudgetOverrides.runId, runId))
-      .get();
+    return this.db.select().from(runBudgetOverrides).where(eq(runBudgetOverrides.runId, runId)).get();
   }
 
   private evaluateWithOverride(
@@ -390,20 +200,13 @@ export class UsageBudgetLedger {
     const existing = this.getOverride(runId);
     const evaluation = this.evaluateWithOverride(runId, existing, now);
     const override = resolveRelaxedOverride(existing, evaluation, request);
+    const nowMs = now.getTime();
     this.db
       .insert(runBudgetOverrides)
-      .values({
-        runId,
-        ...override,
-        createdAt: now.getTime(),
-        updatedAt: now.getTime(),
-      })
+      .values({ runId, ...override, createdAt: nowMs, updatedAt: nowMs })
       .onConflictDoUpdate({
         target: runBudgetOverrides.runId,
-        set: {
-          ...override,
-          updatedAt: now.getTime(),
-        },
+        set: { ...override, updatedAt: nowMs },
       })
       .run();
 

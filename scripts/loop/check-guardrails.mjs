@@ -1621,6 +1621,14 @@ const sentinelRoutesPath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/http/routes/sentinel-routes.ts",
 );
+const sentinelAuditRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/sentinel-audit-routes.ts",
+);
+const sentinelSecurityRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/sentinel-security-routes.ts",
+);
 if (!existsSync(sharedAuditSentinelPath)) {
   violations.push("[sentinel-audit-filter] Missing packages/shared/src/sentinel.ts.");
 } else {
@@ -1668,28 +1676,45 @@ if (!existsSync(sentinelAuditServicePath)) {
     );
   }
 }
-if (!existsSync(sentinelRoutesPath)) {
+if (
+  !existsSync(sentinelRoutesPath) ||
+  !existsSync(sentinelAuditRoutesPath) ||
+  !existsSync(sentinelSecurityRoutesPath)
+) {
   violations.push(
-    "[sentinel-audit-filter] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+    "[sentinel-audit-filter] Missing packages/control-plane/src/http/routes/sentinel-routes.ts, sentinel-audit-routes.ts, or sentinel-security-routes.ts.",
   );
 } else {
   const sentinelRoutesSource = stripSourceComments(
     readFileSync(sentinelRoutesPath, "utf8"),
+  );
+  for (const call of [
+    "registerSentinelAuditRoutes(",
+    "registerSentinelSecurityRoutes(",
+  ]) {
+    if (!sentinelRoutesSource.includes(call)) {
+      violations.push(
+        `[sentinel-audit-filter] sentinel-routes.ts must wire ${call}) so Sentinel sub-routers remain mounted.`,
+      );
+    }
+  }
+  const sentinelAuditRoutesSource = stripSourceComments(
+    readFileSync(sentinelAuditRoutesPath, "utf8"),
   );
   for (const token of [
     "AUDIT_SOURCES",
     "SENTINEL_REASON_CODES",
     "VALIDATION_ERROR",
   ]) {
-    if (!sentinelRoutesSource.includes(token)) {
+    if (!sentinelAuditRoutesSource.includes(token)) {
       violations.push(
-        `[sentinel-audit-filter] sentinel-routes.ts must validate audit filters (${token}).`,
+        `[sentinel-audit-filter] sentinel-audit-routes.ts must validate audit filters (${token}).`,
       );
     }
   }
   if (
-    !/query\(\s*["']source["']\s*\)/.test(sentinelRoutesSource) ||
-    !/query\(\s*["']reasonCode["']\s*\)/.test(sentinelRoutesSource)
+    !/query\(\s*["']source["']\s*\)/.test(sentinelAuditRoutesSource) ||
+    !/query\(\s*["']reasonCode["']\s*\)/.test(sentinelAuditRoutesSource)
   ) {
     violations.push(
       "[sentinel-audit-filter] GET /api/sentinel/audit must read source and reasonCode query parameters.",
@@ -1746,13 +1771,21 @@ if (!existsSync(sentinelAuditExportPath)) {
     );
   }
 }
-if (!existsSync(sentinelRoutesPath)) {
+if (!existsSync(sentinelRoutesPath) || !existsSync(sentinelAuditRoutesPath)) {
   violations.push(
-    "[sentinel-audit-export] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+    "[sentinel-audit-export] Missing packages/control-plane/src/http/routes/sentinel-routes.ts or sentinel-audit-routes.ts.",
   );
 } else {
-  const exportRoutesSource = stripSourceComments(
+  const sentinelFacadeForExport = stripSourceComments(
     readFileSync(sentinelRoutesPath, "utf8"),
+  );
+  if (!sentinelFacadeForExport.includes("registerSentinelAuditRoutes(")) {
+    violations.push(
+      "[sentinel-audit-export] sentinel-routes.ts must invoke registerSentinelAuditRoutes() so audit export remains mounted.",
+    );
+  }
+  const exportRoutesSource = stripSourceComments(
+    readFileSync(sentinelAuditRoutesPath, "utf8"),
   );
   for (const token of [
     "/api/sentinel/audit/export",
@@ -1763,7 +1796,7 @@ if (!existsSync(sentinelRoutesPath)) {
   ]) {
     if (!exportRoutesSource.includes(token)) {
       violations.push(
-        `[sentinel-audit-export] sentinel-routes.ts must expose validated audit export (${token}).`,
+        `[sentinel-audit-export] sentinel-audit-routes.ts must expose validated audit export (${token}).`,
       );
     }
   }
@@ -1876,18 +1909,26 @@ if (!existsSync(sentinelSimulateServicePath)) {
     }
   }
 }
-if (!existsSync(sentinelRoutesPath)) {
+if (!existsSync(sentinelRoutesPath) || !existsSync(sentinelAuditRoutesPath)) {
   violations.push(
-    "[sentinel-simulator] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+    "[sentinel-simulator] Missing packages/control-plane/src/http/routes/sentinel-routes.ts or sentinel-audit-routes.ts.",
   );
 } else {
-  const simulateRoutesSource = stripSourceComments(
+  const sentinelFacadeForSimulate = stripSourceComments(
     readFileSync(sentinelRoutesPath, "utf8"),
+  );
+  if (!sentinelFacadeForSimulate.includes("registerSentinelAuditRoutes(")) {
+    violations.push(
+      "[sentinel-simulator] sentinel-routes.ts must invoke registerSentinelAuditRoutes() so policy simulator remains mounted.",
+    );
+  }
+  const simulateRoutesSource = stripSourceComments(
+    readFileSync(sentinelAuditRoutesPath, "utf8"),
   );
   for (const token of ["/api/sentinel/simulate", "sentinelSimulateRequestSchema"]) {
     if (!simulateRoutesSource.includes(token)) {
       violations.push(
-        `[sentinel-simulator] sentinel-routes.ts must expose POST /api/sentinel/simulate validated by sentinelSimulateRequestSchema (${token}).`,
+        `[sentinel-simulator] sentinel-audit-routes.ts must expose POST /api/sentinel/simulate validated by sentinelSimulateRequestSchema (${token}).`,
       );
     }
   }
