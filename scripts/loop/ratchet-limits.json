@@ -242,12 +242,12 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 533,
+      "maxLines": 159,
       "targetLines": 320,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
-      "maxLines": 522,
+      "maxLines": 223,
       "targetLines": 320,
       "ownerTicket": "11"
     },
@@ -262,17 +262,17 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
-      "maxLines": 477,
+      "maxLines": 276,
       "targetLines": 320,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/usage-view.tsx": {
-      "maxLines": 507,
+      "maxLines": 219,
       "targetLines": 320,
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 496,
+      "maxLines": 241,
       "targetLines": 320,
       "ownerTicket": "11"
     }
