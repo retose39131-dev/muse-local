@@ -14,7 +14,7 @@ import type { GoalCategory, GoalDto } from "@muse/shared";
 import { GOAL_CATEGORIES } from "@muse/shared";
 import { useDockedDiscussion } from "../../hooks/use-docked-discussion";
 import { emptyGoalForm, useGoals } from "../../hooks/use-goals";
-import { useI18n, localeCode } from "../../lib/i18n";
+import { useI18n, localeCode, type Locale } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import {
@@ -47,10 +47,10 @@ const EMPTY_QUICK_FORM: GoalQuickStartValues = {
   checkInCron: "",
 };
 
-function formatCheckIn(iso: string): string {
+function formatCheckIn(iso: string, locale: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(localeCode(), {
+  return date.toLocaleString(localeCode(locale), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -67,7 +67,7 @@ export function GoalsView({
   focusGoalId?: string | null;
   onFocusGoalHandled?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     routines,
     loading,
@@ -174,7 +174,7 @@ export function GoalsView({
             {goal.lastCheckInAt ? (
               <span>
                 {t("Last check-in {time}", {
-                  time: formatCheckIn(goal.lastCheckInAt),
+                  time: formatCheckIn(goal.lastCheckInAt, locale),
                 })}
               </span>
             ) : null}

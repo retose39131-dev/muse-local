@@ -12,7 +12,7 @@ import {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
-import { formatRelativeShort, formatRelativeZh } from "../lib/time";
+import { formatRelativeTime } from "../lib/time";
 
 export interface PaletteResult {
   id: string;
@@ -60,7 +60,7 @@ export function useCommandPalette({
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const relativeTime = (iso: string) =>
-    locale === "zh-CN" ? formatRelativeZh(iso) : formatRelativeShort(iso, new Date(), locale);
+    formatRelativeTime(iso, new Date(), locale);
   const [artifacts, setArtifacts] = useState<ArtifactDto[]>([]);
   const [goals, setGoals] = useState<GoalDto[]>([]);
   const [systemFiles, setSystemFiles] = useState<SystemFileEntryDto[]>([]);

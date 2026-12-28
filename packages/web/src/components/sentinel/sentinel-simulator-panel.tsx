@@ -67,7 +67,7 @@ export function SentinelSimulatorPanel({
   onSimulate,
   onReset,
 }: SentinelSimulatorPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <Card variant="glass" data-testid="sentinel-simulator-panel" className="mt-4">
       <CardHeader>
@@ -230,7 +230,7 @@ export function SentinelSimulatorPanel({
               data-testid="sentinel-simulate-reason"
               className="mt-1.5 text-[11.5px] text-text-secondary"
             >
-              {sentinelReasonText(result.decision, t)}
+              {sentinelReasonText(result.decision, t, locale)}
             </p>
             <p className="mt-1.5 text-[10.5px] text-text-tertiary">
               {t(

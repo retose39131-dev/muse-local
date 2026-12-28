@@ -3,6 +3,7 @@ import {
   type SentinelReasonCode,
   type SentinelReasonParams,
 } from "@muse/shared";
+import type { Locale } from "./i18n";
 
 export type TranslateReasonFn = (
   key: string,
@@ -58,7 +59,56 @@ const CATEGORIES_PARAM_KEYS: Record<string, string> = {
   control_token_spoof: "control_token_spoof",
 };
 
-function localizeParam(key: string, value: string, t: TranslateReasonFn): string {
+export const AUDIT_FILTER_REASON_CODES = [
+  "prompt_injection_detected",
+  "prompt_injection_egress_requires_approval",
+  "tainted_egress_requires_approval",
+  "sensitive_write_always_requires_approval",
+  "security_standin_token_cross_domain",
+] as const satisfies readonly SentinelReasonCode[];
+
+export type AuditFilterReasonCode =
+  (typeof AUDIT_FILTER_REASON_CODES)[number];
+
+const SENTINEL_REASON_LABELS: Record<AuditFilterReasonCode, string> = {
+  prompt_injection_detected: "Prompt injection detected",
+  prompt_injection_egress_requires_approval:
+    "Prompt injection egress requires approval",
+  tainted_egress_requires_approval: "Tainted egress requires approval",
+  sensitive_write_always_requires_approval:
+    "Sensitive write always requires approval",
+  security_standin_token_cross_domain:
+    "Stand-in Token sent to unbound domain",
+};
+
+function humanizeReasonCode(code: SentinelReasonCode): string {
+  const text = code.split("_").filter(Boolean).join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function sentinelReasonLabel(
+  code: SentinelReasonCode,
+  t: TranslateReasonFn,
+): string {
+  const label: string | undefined =
+    SENTINEL_REASON_LABELS[code as AuditFilterReasonCode];
+  return label ? t(label) : humanizeReasonCode(code);
+}
+
+function resolveReasonLocale(
+  t: TranslateReasonFn,
+  locale?: Locale,
+): Locale {
+  if (locale) return locale;
+  return t("Allow") === "Allow" ? "en" : "zh-CN";
+}
+
+function localizeParam(
+  key: string,
+  value: string,
+  t: TranslateReasonFn,
+  locale: Locale,
+): string {
   switch (key) {
     case "effect":
       return t(EFFECT_PARAM_KEYS[value] ?? value);
@@ -75,7 +125,7 @@ function localizeParam(key: string, value: string, t: TranslateReasonFn): string
         .split(",")
         .filter(Boolean)
         .map((part) => t(CATEGORIES_PARAM_KEYS[part] ?? part))
-        .join("、");
+        .join(locale === "zh-CN" ? "、" : ", ");
     default:
       return value;
   }
@@ -144,16 +194,18 @@ export interface SentinelReasonSource {
 export function sentinelReasonText(
   entry: SentinelReasonSource,
   t: TranslateReasonFn,
+  locale?: Locale,
 ): string {
   const legacy = parseLegacySentinelReason(entry.reason);
   const code = entry.reasonCode ?? legacy?.code ?? null;
   if (!code || !(code in SENTINEL_REASON_TEMPLATES)) {
     return t(entry.reason);
   }
+  const resolvedLocale = resolveReasonLocale(t, locale);
   const rawParams = entry.reasonParams ?? legacy?.params ?? {};
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(rawParams)) {
-    params[key] = localizeParam(key, value, t);
+    params[key] = localizeParam(key, value, t, resolvedLocale);
   }
   const rendered = t(SENTINEL_REASON_TEMPLATES[code], params);
   return /\{\w+\}/.test(rendered) ? entry.reason : rendered;

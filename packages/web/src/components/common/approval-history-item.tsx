@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
-import { formatRelativeZh } from "../../lib/time";
+import { formatRelativeTime } from "../../lib/time";
 import { cn } from "../../lib/utils";
 import { CodeBlock } from "../ui/code-block";
 
@@ -67,11 +67,11 @@ export function ApprovalHistoryItem({
   onRevoke,
   revoking = false,
 }: ApprovalHistoryItemProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const Icon = iconForApproval(approval.iconKind);
   const timestamp = approval.decidedAt ?? approval.createdAt;
-  const relative = formatRelativeZh(timestamp, now);
+  const relative = formatRelativeTime(timestamp, now, locale);
   const canRevoke =
     (approval.decisionKind === "approved_always" ||
       approval.decisionKind === "approved_site") &&

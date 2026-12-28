@@ -18,7 +18,8 @@ export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.pi/agent/bin:
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-FEATURE="muse-bootstrap-v8"
+# Default feature when --feature is omitted; CLI flags below override it.
+FEATURE="muse-bootstrap-v12"
 MODEL="opencode-go/deepseek-v4.1-flash"
 THINKING="max"
 MAX_TICKETS=0
@@ -156,6 +157,23 @@ const nextSpec = specText.replace(/^\*\*Status:\*\*\s*\S+/m, "**Status:** resolv
 if (nextSpec !== specText) {
   writeFileSync(specPath, nextSpec, "utf8");
 }
+NODE
+}
+
+dedupe_skills_csv() {
+  node - "$@" <<'NODE'
+const seen = new Set();
+const out = [];
+for (const arg of process.argv.slice(2)) {
+  for (const part of arg.split(",")) {
+    const skill = part.trim();
+    if (skill && !seen.has(skill)) {
+      seen.add(skill);
+      out.push(skill);
+    }
+  }
+}
+process.stdout.write(out.join(", "));
 NODE
 }
 
@@ -436,6 +454,7 @@ while true; do
   done
 
   if [ "$SUCCESS" -ne 1 ]; then
+    cd "$REPO_ROOT"
     echo "[t${PICKED_NUM}] Exceeded max retries (${MAX_RETRIES}). Escalating to ready-for-human."
     update_ticket_status "$PICKED_ABS" "ready-for-human" "Stopped after ${MAX_RETRIES} attempts; inspect branch ${BRANCH_NAME} and logs under .cache/loop/${FEATURE}/"
     log_decision "t${PICKED_NUM}-escalate" \
@@ -458,9 +477,10 @@ Skills: .agents/skills/software-factory/SKILL.md, .agents/skills/show-me-your-wo
   DECISIONS_REL=".scratch/${FEATURE}/decisions.tsv"
   PENDING_DECISIONS_ROWS="$(git diff -- "$DECISIONS_REL" | grep -E '^\+[0-9]{4}-' | sed 's/^+//' || true)"
   git checkout -- "$PICKED_ABS" "$DECISIONS_REL" >/dev/null 2>&1 || true
+  MERGE_SKILLS="$(dedupe_skills_csv "$PICKED_SKILLS" ".agents/skills/implement-spec/SKILL.md" ".agents/skills/code-review/SKILL.md")"
   git merge --no-ff "$BRANCH_NAME" -m "merge(${FEATURE}): integrate ticket ${PICKED_NUM} (${PICKED_TITLE})
 
-Skills: ${PICKED_SKILLS}, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md"
+Skills: ${MERGE_SKILLS}"
 
   if [ -n "$PENDING_DECISIONS_ROWS" ]; then
     printf '%s\n' "$PENDING_DECISIONS_ROWS" >> "${REPO_ROOT}/${DECISIONS_REL}"

@@ -1568,6 +1568,11 @@ export const zhExtra: Record<string, string> = {
   "All reasons": "全部原因",
   "Reset filters": "重置筛选",
   "Prompt injection": "提示词注入",
+  "Prompt injection detected": "检测到提示词注入",
+  "Prompt injection egress requires approval": "提示词注入后的出站访问需要审批",
+  "Tainted egress requires approval": "含敏感数据的出站访问需要审批",
+  "Sensitive write always requires approval": "敏感写入始终需要审批",
+  "Stand-in Token sent to unbound domain": "替身令牌发送至未绑定域名",
   "Audit source filter": "审计来源筛选",
   "Audit reason filter": "审计原因筛选",
 
