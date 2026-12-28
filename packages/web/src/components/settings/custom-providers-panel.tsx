@@ -16,7 +16,8 @@ import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { FormField } from "../ui/form-field";
+import { Checkbox } from "../ui/checkbox";
+import { Field, FieldLabel, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { Spinner } from "../ui/spinner";
@@ -40,6 +41,9 @@ export type CustomProvidersPanelProps = Pick<
   | "setCustomApiKey"
   | "customHeaders"
   | "setCustomHeaders"
+  | "editingHeaderNames"
+  | "clearCustomHeaders"
+  | "setClearCustomHeaders"
   | "customBusy"
   | "modelDrafts"
   | "setModelDrafts"
@@ -68,6 +72,9 @@ export function CustomProvidersPanel({
   setCustomApiKey,
   customHeaders,
   setCustomHeaders,
+  editingHeaderNames,
+  clearCustomHeaders,
+  setClearCustomHeaders,
   customBusy,
   modelDrafts,
   setModelDrafts,
@@ -195,6 +202,34 @@ export function CustomProvidersPanel({
                 />
               </FormField>
             </div>
+            {editingProviderId && editingHeaderNames.length > 0 ? (
+              <div className="mt-3 flex flex-col gap-1.5">
+                <p className="text-[11.5px] text-text-secondary">
+                  {t(
+                    "Saved Vault headers: {headers} — leave blank to keep them.",
+                    { headers: editingHeaderNames.join(", ") },
+                  )}
+                </p>
+                <Field orientation="horizontal" className="gap-1.5">
+                  <Checkbox
+                    id="custom-provider-clear-headers"
+                    testId="custom-provider-clear-headers"
+                    checked={clearCustomHeaders}
+                    disabled={
+                      customHeaders.trim().length > 0 || customBusy !== null
+                    }
+                    onCheckedChange={setClearCustomHeaders}
+                    ariaLabel={t("Clear saved custom headers")}
+                  />
+                  <FieldLabel
+                    htmlFor="custom-provider-clear-headers"
+                    className="cursor-pointer text-[11.5px] font-normal text-text-secondary"
+                  >
+                    {t("Clear saved custom headers")}
+                  </FieldLabel>
+                </Field>
+              </div>
+            ) : null}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
                 type="submit"

@@ -22,6 +22,7 @@ export interface CustomProviderDraftInput {
   baseUrl: string;
   apiKey: string;
   headersInput: string;
+  clearHeaders?: boolean;
 }
 
 export interface ValidatedCustomProviderDraft {
@@ -30,6 +31,7 @@ export interface ValidatedCustomProviderDraft {
   apiKey: string;
   headers: Record<string, string>;
   hasHeaders: boolean;
+  clearHeaders: boolean;
 }
 
 export type CustomProviderDraftValidation =
@@ -108,14 +110,17 @@ export function validateCustomProviderDraft(
   const name = input.name.trim();
   const baseUrl = input.baseUrl.trim();
   const apiKey = input.apiKey.trim();
-  if (!name || (!input.editingProviderId && (!baseUrl || !apiKey))) {
+  if (input.editingProviderId) {
+    if (!name || !baseUrl) {
+      return {
+        ok: false,
+        errorText: t("Name and Base URL are required."),
+      };
+    }
+  } else if (!name || !baseUrl || !apiKey) {
     return {
       ok: false,
-      errorText: t(
-        input.editingProviderId
-          ? "Provider name is required."
-          : "Name, Base URL and API key are required.",
-      ),
+      errorText: t("Name, Base URL and API key are required."),
     };
   }
   let headers: Record<string, string>;
@@ -135,6 +140,7 @@ export function validateCustomProviderDraft(
     apiKey,
     headers,
     hasHeaders: input.headersInput.trim().length > 0,
+    clearHeaders: input.clearHeaders === true,
   };
 }
 
@@ -160,6 +166,10 @@ export function buildCustomProviderUpdateRequest(
     protocol,
     baseUrl: validated.baseUrl,
     ...(validated.apiKey ? { apiKey: validated.apiKey } : {}),
-    headers: validated.hasHeaders ? validated.headers : null,
+    ...(validated.hasHeaders
+      ? { headers: validated.headers }
+      : validated.clearHeaders
+        ? { headers: null }
+        : {}),
   };
 }

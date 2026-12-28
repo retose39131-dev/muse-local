@@ -9,6 +9,7 @@ import {
 } from "../../lib/sentinel-reason";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
@@ -123,10 +124,8 @@ export function SentinelAuditPanel({
         </div>
       </div>
 
-      <form
-        onSubmit={onApplyFilters}
-        className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
-      >
+      <Card variant="glass" asChild>
+        <form onSubmit={onApplyFilters} className="mt-3 p-4 shadow-sm">
         <div className="flex items-center gap-2 text-[12px] font-medium text-text-secondary">
           <Filter className="size-3.5 text-text-tertiary" />
           {t("Filters")}
@@ -260,7 +259,8 @@ export function SentinelAuditPanel({
             </Button>
           ) : null}
         </div>
-      </form>
+        </form>
+      </Card>
 
       <div className="mt-3 flex items-center justify-between text-[11px] text-text-tertiary">
         <span data-testid="audit-total">
@@ -278,16 +278,16 @@ export function SentinelAuditPanel({
           />
         ) : (
           (audit?.entries ?? []).map((entry) => (
-            <article
-              key={entry.id}
-              data-testid="audit-entry"
-              data-decision={entry.decision}
-              data-source={entry.source}
-              data-reason-code={entry.reasonCode ?? ""}
-              data-target={entry.target}
-              data-run-id={entry.runId ?? ""}
-              className="rounded-2xl border border-fill-divider bg-fill-primary p-3 shadow-sm backdrop-blur"
-            >
+            <Card key={entry.id} variant="glass" asChild>
+              <article
+                data-testid="audit-entry"
+                data-decision={entry.decision}
+                data-source={entry.source}
+                data-reason-code={entry.reasonCode ?? ""}
+                data-target={entry.target}
+                data-run-id={entry.runId ?? ""}
+                className="p-3 shadow-sm"
+              >
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={effectBadgeTone(entry.decision)} framed>
                   {t(sentinelEffectLabel(entry.decision))}
@@ -349,7 +349,8 @@ export function SentinelAuditPanel({
               <pre className="muse-scrollbar mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-secondary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary">
                 {JSON.stringify(entry.params)}
               </pre>
-            </article>
+              </article>
+            </Card>
           ))
         )}
       </div>

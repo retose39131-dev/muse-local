@@ -207,12 +207,16 @@ describe("Ticket 04 v12 model provider draft helpers", () => {
     );
     expect(updateValidation.ok).toBe(true);
     if (!updateValidation.ok) return;
-    expect(buildCustomProviderUpdateRequest(updateValidation, "anthropic-compatible")).toEqual({
+    const updateRequest = buildCustomProviderUpdateRequest(
+      updateValidation,
+      "anthropic-compatible",
+    );
+    expect(updateRequest).toEqual({
       name: "My Gateway",
       protocol: "anthropic-compatible",
       baseUrl: "https://api.example.com/v1",
-      headers: null,
     });
+    expect(updateRequest).not.toHaveProperty("headers");
 
     const badHeaders = validateCustomProviderDraft(
       {
@@ -255,7 +259,7 @@ describe("Ticket 04 v12 model provider draft helpers", () => {
         },
         zh,
       ),
-    ).toEqual({ ok: false, errorText: "请填写服务商名称。" });
+    ).toEqual({ ok: false, errorText: "请填写名称和 Base URL。" });
   });
 });
 
