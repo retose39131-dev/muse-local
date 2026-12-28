@@ -5233,6 +5233,471 @@ async function main() {
       );
     }
 
+    // 32. Live Sentinel Policy Dry-Run Simulator: prove Allow vs prompt-injection
+    // Ask and exact zero audit/approval side effects through the real panel.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "zh-CN",
+        null,
+        { timeout: 8_000 },
+      );
+      await openSentinelPermissionsView();
+      await page.waitForSelector('[data-testid="sentinel-simulator-panel"]', {
+        timeout: 8_000,
+      });
+      await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
+        timeout: 8_000,
+      });
+      const readSentinelSideEffectCounts = async () =>
+        page.evaluate(async () => {
+          const [auditRes, approvalsRes] = await Promise.all([
+            fetch("/api/sentinel/audit"),
+            fetch("/api/approvals?status=all"),
+          ]);
+          const auditBody = await auditRes.json().catch(() => null);
+          const approvalsBody = await approvalsRes.json().catch(() => null);
+          const approvals = Array.isArray(approvalsBody?.approvals)
+            ? approvalsBody.approvals
+            : [];
+          return {
+            audit: {
+              status: auditRes.status,
+              total:
+                typeof auditBody?.total === "number" ? auditBody.total : null,
+              entryCount: Array.isArray(auditBody?.entries)
+                ? auditBody.entries.length
+                : null,
+            },
+            approvals: {
+              status: approvalsRes.status,
+              total: approvals.length,
+              pending: approvals.filter(
+                (approval) => approval?.status === "pending",
+              ).length,
+            },
+          };
+        });
+      const countsBefore = await readSentinelSideEffectCounts();
+      const auditTotalBefore = countsBefore.audit.total;
+      const approvalsBefore = countsBefore.approvals.total;
+      const simulatorLocale = await page.evaluate(
+        () => document.documentElement.lang || "zh-CN",
+      );
+      const expectedAllowBadge = simulatorLocale === "en" ? "Allow" : "放行";
+      const expectedAskBadge = simulatorLocale === "en" ? "Ask" : "询问";
+      const readSimulatorPanelState = () =>
+        page.evaluate(() => {
+          const panel = document.querySelector(
+            '[data-testid="sentinel-simulator-panel"]',
+          );
+          const result = document.querySelector(
+            '[data-testid="sentinel-simulate-result"]',
+          );
+          const effect = document.querySelector(
+            '[data-testid="sentinel-simulate-effect"]',
+          );
+          const source = document.querySelector(
+            '[data-testid="sentinel-simulate-source"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="sentinel-simulate-reason"]',
+          );
+          const panelRect = panel?.getBoundingClientRect();
+          const resultRect = result?.getBoundingClientRect();
+          return {
+            panelVisible: Boolean(
+              panelRect && panelRect.width > 0 && panelRect.height > 0,
+            ),
+            resultVisible: Boolean(
+              resultRect && resultRect.width > 0 && resultRect.height > 0,
+            ),
+            effectText: (effect?.textContent ?? "").trim(),
+            sourceText: (source?.textContent ?? "").trim(),
+            reasonText: (reason?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+            resultText: (result?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+          };
+        });
+
+      await page.locator('[data-testid="sentinel-simulate-kind"]').selectOption("http");
+      await page.locator('[data-testid="sentinel-simulate-target"]').fill("example.com");
+      await page.locator('[data-testid="sentinel-simulate-method"]').fill("GET");
+      await page.locator('[data-testid="sentinel-simulate-path"]').fill("/");
+      await page.locator('[data-testid="sentinel-simulate-taint"]').selectOption("none");
+      const [allowSimResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/sentinel/simulate") &&
+            response.request().method() === "POST",
+          { timeout: 8_000 },
+        ),
+        page.locator('[data-testid="sentinel-simulate-submit"]').click(),
+      ]);
+      const allowBody = await allowSimResponse.json().catch(() => null);
+      await page.waitForFunction(
+        (expectedBadge) => {
+          const result = document.querySelector(
+            '[data-testid="sentinel-simulate-result"]',
+          );
+          const effect = document.querySelector(
+            '[data-testid="sentinel-simulate-effect"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="sentinel-simulate-reason"]',
+          );
+          if (!result || !effect || !reason) return false;
+          const rect = result.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            (effect.textContent ?? "").trim() === expectedBadge &&
+            (reason.textContent ?? "").trim().length > 0
+          );
+        },
+        expectedAllowBadge,
+        { timeout: 8_000 },
+      );
+      const allowUi = await readSimulatorPanelState();
+
+      await page.locator('[data-testid="sentinel-simulate-taint"]').selectOption("prompt_injection");
+      const [askSimResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/sentinel/simulate") &&
+            response.request().method() === "POST",
+          { timeout: 8_000 },
+        ),
+        page.locator('[data-testid="sentinel-simulate-submit"]').click(),
+      ]);
+      const askBody = await askSimResponse.json().catch(() => null);
+      await page.waitForFunction(
+        (expectedBadge) => {
+          const result = document.querySelector(
+            '[data-testid="sentinel-simulate-result"]',
+          );
+          const effect = document.querySelector(
+            '[data-testid="sentinel-simulate-effect"]',
+          );
+          const reason = document.querySelector(
+            '[data-testid="sentinel-simulate-reason"]',
+          );
+          if (!result || !effect || !reason) return false;
+          const rect = result.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            (effect.textContent ?? "").trim() === expectedBadge &&
+            (reason.textContent ?? "").trim().length > 0
+          );
+        },
+        expectedAskBadge,
+        { timeout: 8_000 },
+      );
+      const askUi = await readSimulatorPanelState();
+      const countsAfter = await readSentinelSideEffectCounts();
+      const auditTotalAfter = countsAfter.audit.total;
+      const approvalsAfter = countsAfter.approvals.total;
+      const zeroSideEffects =
+        countsBefore.audit.status === 200 &&
+        countsBefore.approvals.status === 200 &&
+        countsAfter.audit.status === 200 &&
+        countsAfter.approvals.status === 200 &&
+        auditTotalBefore !== null &&
+        approvalsBefore !== null &&
+        auditTotalAfter === auditTotalBefore &&
+        approvalsAfter === approvalsBefore &&
+        countsAfter.audit.entryCount === countsBefore.audit.entryCount &&
+        countsAfter.approvals.pending === countsBefore.approvals.pending;
+      await page
+        .locator('[data-testid="sentinel-simulator-panel"]')
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: path.join(screenshotsDir, "29-sentinel-policy-simulator.png"),
+      });
+      await closeSettingsModal();
+      evidence.sentinelPolicySimulator = {
+        locale: simulatorLocale,
+        auditTotalBefore,
+        auditTotalAfter,
+        approvalsBefore,
+        approvalsAfter,
+        auditEntryCountBefore: countsBefore.audit.entryCount,
+        auditEntryCountAfter: countsAfter.audit.entryCount,
+        auditResponseStatusBefore: countsBefore.audit.status,
+        auditResponseStatusAfter: countsAfter.audit.status,
+        approvalsResponseStatusBefore: countsBefore.approvals.status,
+        approvalsResponseStatusAfter: countsAfter.approvals.status,
+        allow: {
+          responseStatus: allowSimResponse.status(),
+          decision: allowBody?.decision ?? null,
+          ...allowUi,
+        },
+        ask: {
+          responseStatus: askSimResponse.status(),
+          decision: askBody?.decision ?? null,
+          ...askUi,
+        },
+        zeroSideEffects,
+        screenshot: "screenshots/29-sentinel-policy-simulator.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sentinel_policy_simulator",
+        simulatorLocale === "zh-CN" &&
+          allowUi.panelVisible &&
+          allowUi.resultVisible &&
+          allowUi.effectText === expectedAllowBadge &&
+          allowUi.reasonText.includes("默认：允许公开网页 GET 浏览") &&
+          allowSimResponse.status() === 200 &&
+          allowBody?.decision?.effect === "allow" &&
+          typeof allowBody?.decision?.reason === "string" &&
+          allowBody.decision.reason.length > 0 &&
+          askUi.resultVisible &&
+          askUi.effectText === expectedAskBadge &&
+          askUi.reasonText.includes(
+            "外部输入包含疑似间接提示词注入，向 example.com 发出的出站请求需要主人审批",
+          ) &&
+          !askUi.reasonText.includes("任务已读取私密数据") &&
+          askSimResponse.status() === 200 &&
+          askBody?.decision?.effect === "ask" &&
+          askBody?.decision?.reasonCode ===
+            "prompt_injection_egress_requires_approval" &&
+          askBody?.decision?.reasonCode !== "tainted_egress_requires_approval" &&
+          zeroSideEffects &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sentinelPolicySimulator),
+      );
+    }
+
+    // 33. Bilingual Sentinel audit filters, category delimiters and approval
+    // relative timestamps in real en locale, always restoring zh-CN in finally.
+    {
+      let englishState = null;
+      let screenshotCaptured = false;
+      let chineseRestored = null;
+      const readBilingualSentinelState = (targetLocale) =>
+        page.evaluate((localeArg) => {
+          const isZh = localeArg === "zh-CN";
+          const CJK_RE =
+            /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+          const chineseTimePattern =
+            /刚刚|\d+\s*(?:分钟前|小时前|天前|个月前|年前)/g;
+          const englishTimePattern =
+            /Just now|\b\d+(?:mo|m|h|d|y) ago\b/g;
+          const reasonSelect = document.querySelector(
+            '[data-testid="audit-filter-reason"]',
+          );
+          const optionLabels = Array.from(
+            reasonSelect?.querySelectorAll("option") ?? [],
+          ).map((option) => (option.textContent ?? "").trim());
+          const injectionEntry = document.querySelector(
+            '[data-testid="audit-entry"][data-reason-code="prompt_injection_detected"]',
+          );
+          const injectionParagraphs = injectionEntry
+            ? Array.from(injectionEntry.querySelectorAll("p"))
+                .map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim())
+                .filter(Boolean)
+            : [];
+          const injectionReasonText = injectionParagraphs[0] ?? "";
+          const approvalItems = Array.from(
+            document.querySelectorAll('[data-testid="approval-history-item"]'),
+          )
+            .filter((item) => {
+              const rect = item.getBoundingClientRect();
+              if (!(rect.width > 0 && rect.height > 0)) return false;
+              const style = window.getComputedStyle(item);
+              return (
+                style.display !== "none" && style.visibility !== "hidden"
+              );
+            })
+            .map((item) => {
+              const text = (item.textContent ?? "")
+                .replace(/\s+/g, " ")
+                .trim();
+              const relativeTimes =
+                text.match(isZh ? chineseTimePattern : englishTimePattern) ??
+                [];
+              const relativeLeaks =
+                text.match(isZh ? englishTimePattern : chineseTimePattern) ??
+                [];
+              return {
+                approvalId: item.getAttribute("data-approval-id"),
+                decision: item.getAttribute("data-decision"),
+                text: text.slice(0, 500),
+                relativeTimes,
+                relativeLeaks,
+              };
+            });
+          return {
+            lang: document.documentElement.lang,
+            stored: window.localStorage.getItem("muse.locale"),
+            optionLabels,
+            optionLabelsReadableEnglish:
+              optionLabels.length > 1 &&
+              optionLabels.every(
+                (label) =>
+                  label.length > 0 &&
+                  !CJK_RE.test(label) &&
+                  !label.includes("_") &&
+                  !label.includes("prompt_injection_detected") &&
+                  !label.includes("tainted_egress_requires_approval"),
+              ),
+            optionLabelsChinese:
+              optionLabels.length > 1 &&
+              optionLabels.every(
+                (label) =>
+                  label.length > 0 &&
+                  CJK_RE.test(label) &&
+                  !label.includes("_"),
+              ) &&
+              optionLabels.includes("全部原因") &&
+              optionLabels.includes("检测到提示词注入"),
+            optionLabelsIncludeExpected:
+              optionLabels.includes("All reasons") &&
+              optionLabels.includes("Prompt injection detected") &&
+              optionLabels.includes(
+                "Prompt injection egress requires approval",
+              ),
+            injectionReasonText,
+            injectionReasonHasIdeographicComma:
+              injectionReasonText.includes("、"),
+            injectionReasonUsesCommaSpace:
+              injectionReasonText.includes(", "),
+            injectionReasonCategoriesCommaJoined:
+              injectionReasonText.includes(
+                "instruction_override, data_exfiltration",
+              ),
+            injectionReasonCjkLeaks:
+              injectionReasonText.match(CJK_RE) ?? [],
+            approvalHistoryItemCount: approvalItems.length,
+            approvalHistoryItems: approvalItems,
+            approvalRelativeMatchesLocale:
+              approvalItems.length > 0 &&
+              approvalItems.every((item) => item.relativeTimes.length > 0),
+            approvalRelativeLeaks: approvalItems.flatMap(
+              (item) => item.relativeLeaks,
+            ),
+          };
+        }, targetLocale);
+      try {
+        await page.evaluate(() =>
+          window.localStorage.setItem("muse.locale", "en"),
+        );
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "en",
+          null,
+          { timeout: 8_000 },
+        );
+        await openSentinelPermissionsView();
+        await page.waitForSelector('[data-testid="audit-filter-reason"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="audit-entry"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="audit-entry"][data-reason-code="prompt_injection_detected"]',
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="approval-history-item"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const items = Array.from(
+              document.querySelectorAll('[data-testid="approval-history-item"]'),
+            );
+            return items.some((item) => {
+              const rect = item.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0;
+            });
+          },
+          null,
+          { timeout: 8_000 },
+        );
+        englishState = await readBilingualSentinelState("en");
+        await page
+          .locator('[data-testid="audit-filter-reason"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "30-bilingual-sentinel-english.png",
+          ),
+        });
+        screenshotCaptured = true;
+      } finally {
+        await page.evaluate(() =>
+          window.localStorage.setItem("muse.locale", "zh-CN"),
+        );
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "zh-CN",
+          null,
+          { timeout: 8_000 },
+        );
+        await openSentinelPermissionsView();
+        await page.waitForSelector('[data-testid="audit-filter-reason"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="audit-entry"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="approval-history-item"]', {
+          timeout: 8_000,
+        });
+        chineseRestored = await readBilingualSentinelState("zh-CN");
+        await closeSettingsModal();
+      }
+      evidence.bilingualSentinelAndTime = {
+        english: englishState,
+        chineseRestored,
+        screenshot: "screenshots/30-bilingual-sentinel-english.png",
+        screenshotCaptured,
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.bilingual_audit_and_relative_time",
+        englishState?.lang === "en" &&
+          englishState.optionLabelsReadableEnglish &&
+          englishState.optionLabelsIncludeExpected &&
+          !englishState.injectionReasonHasIdeographicComma &&
+          englishState.injectionReasonUsesCommaSpace &&
+          englishState.injectionReasonCategoriesCommaJoined &&
+          englishState.injectionReasonCjkLeaks.length === 0 &&
+          englishState.approvalHistoryItemCount > 0 &&
+          englishState.approvalRelativeMatchesLocale &&
+          englishState.approvalRelativeLeaks.length === 0 &&
+          screenshotCaptured &&
+          chineseRestored?.lang === "zh-CN" &&
+          chineseRestored.stored === "zh-CN" &&
+          chineseRestored.optionLabelsChinese &&
+          chineseRestored.approvalHistoryItemCount > 0 &&
+          chineseRestored.approvalRelativeMatchesLocale &&
+          chineseRestored.approvalRelativeLeaks.length === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.bilingualSentinelAndTime),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
