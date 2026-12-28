@@ -238,43 +238,83 @@
     },
     "packages/control-plane/src/connectors/google-oauth.ts": {
       "maxLines": 336,
-      "targetLines": 360,
+      "targetLines": 336,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
       "maxLines": 159,
-      "targetLines": 320,
+      "targetLines": 159,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
       "maxLines": 223,
-      "targetLines": 320,
+      "targetLines": 223,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/notifications/store.ts": {
       "maxLines": 288,
-      "targetLines": 340,
+      "targetLines": 288,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/tool-execution.ts": {
       "maxLines": 317,
-      "targetLines": 340,
+      "targetLines": 317,
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
       "maxLines": 276,
-      "targetLines": 320,
+      "targetLines": 276,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/usage-view.tsx": {
       "maxLines": 219,
-      "targetLines": 320,
+      "targetLines": 219,
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
       "maxLines": 241,
-      "targetLines": 320,
+      "targetLines": 241,
       "ownerTicket": "11"
+    },
+    "packages/control-plane/src/chat/approval-coordinator.ts": {
+      "maxLines": 496,
+      "targetLines": 360,
+      "ownerTicket": "12"
+    },
+    "packages/web/src/hooks/use-model-providers.ts": {
+      "maxLines": 490,
+      "targetLines": 340,
+      "ownerTicket": "12"
+    },
+    "packages/web/src/components/settings/permissions/permissions-detail-pages.tsx": {
+      "maxLines": 489,
+      "targetLines": 340,
+      "ownerTicket": "12"
+    },
+    "packages/web/src/components/views/goals-view.tsx": {
+      "maxLines": 477,
+      "targetLines": 320,
+      "ownerTicket": "12"
+    },
+    "packages/control-plane/src/chat/tool-call-coordinator.ts": {
+      "maxLines": 474,
+      "targetLines": 320,
+      "ownerTicket": "12"
+    },
+    "packages/control-plane/src/sentinel/security-settings-service.ts": {
+      "maxLines": 469,
+      "targetLines": 320,
+      "ownerTicket": "12"
+    },
+    "packages/web/src/hooks/use-routines.ts": {
+      "maxLines": 468,
+      "targetLines": 320,
+      "ownerTicket": "12"
+    },
+    "packages/control-plane/src/sentinel/certificate-authority.ts": {
+      "maxLines": 464,
+      "targetLines": 320,
+      "ownerTicket": "12"
     }
   },
   "rawHexAllowlist": {
