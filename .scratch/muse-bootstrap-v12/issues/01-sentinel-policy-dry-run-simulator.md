@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Policy Dry-Run Simulator (API, Hook, Presentational Panel & Guard)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -70,7 +70,10 @@ Owners can author, reorder, and toggle Sentinel policies and inspect the append-
 
 ## Acceptance Criteria
 
-- [ ] `POST /api/sentinel/simulate` validates inputs via `sentinelSimulateRequestSchema`, rejects invalid payloads with HTTP 400 `VALIDATION_ERROR`, evaluates policies + presets + simulated taint contexts accurately, and creates zero audit log or approval records.
-- [ ] `SentinelSimulatorPanel` uses `shadcn/ui` primitives with zero direct API calls, renders inside `SentinelView` with `packages/web/src/components/views/sentinel-view.tsx <= 166` lines, and passes `[isolation]` and `[i18n-keys]`.
-- [ ] `[sentinel-simulator]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] New Control Plane unit tests and Web browser tests pass, along with all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+- [x] `POST /api/sentinel/simulate` validates inputs via `sentinelSimulateRequestSchema`, rejects invalid payloads with HTTP 400 `VALIDATION_ERROR`, evaluates policies + presets + simulated taint contexts accurately, and creates zero audit log or approval records.
+- [x] `SentinelSimulatorPanel` uses `shadcn/ui` primitives with zero direct API calls, renders inside `SentinelView` with `packages/web/src/components/views/sentinel-view.tsx <= 166` lines, and passes `[isolation]` and `[i18n-keys]`.
+- [x] `[sentinel-simulator]` guard is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] New Control Plane unit tests and Web browser tests pass, along with all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`).
+
+## Resolution
+- [2026-12-28T07:19:38.483Z] Integrated at 675a278 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
