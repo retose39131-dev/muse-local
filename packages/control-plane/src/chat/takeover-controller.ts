@@ -45,6 +45,7 @@ export interface TakeoverControllerOptions {
     toolName: string;
     content: string;
     now: number;
+    injectionDetection?: TakeoverSyncPayload["injectionDetection"];
   }) => MessageRow;
   emitRunUpdated: (runId: string) => void;
   scheduleRun: (runId: string) => void;
@@ -136,11 +137,7 @@ export class TakeoverController {
       throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
     }
     if (row.status !== "waiting_takeover") {
-      throw new AppError(
-        409,
-        "RUN_NOT_WAITING_TAKEOVER",
-        `Run is ${row.status} and is not waiting for Takeover`,
-      );
+      throw new AppError(409, "RUN_NOT_WAITING_TAKEOVER", `Run is ${row.status} and is not waiting for Takeover`);
     }
     this.db
       .update(runs)
@@ -210,6 +207,7 @@ export class TakeoverController {
       toolName: "browser_takeover_sync",
       content: sync.content,
       now,
+      injectionDetection: sync.injectionDetection,
     });
     const step = this.runSteps.insert({
       runId,

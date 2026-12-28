@@ -14,6 +14,7 @@ import { SandboxRpcError } from "../sandbox/client.js";
 import {
   detectPromptInjection,
   wrapUntrustedToolOutput,
+  type PromptInjectionDetection,
 } from "../sentinel/prompt-injection.js";
 import type { RunRow, ThreadRow } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
@@ -27,6 +28,7 @@ export interface TakeoverPageSnapshot {
 export interface TakeoverSyncPayload {
   content: string;
   summary: string;
+  injectionDetection: PromptInjectionDetection;
 }
 
 export interface TakeoverActivation {
@@ -65,20 +67,19 @@ export function formatTakeoverHandbackContent(
     : "Owner completed manual browser Takeover and handed control back to Muse. No active page snapshot was available.";
 }
 
-export function fenceTakeoverSyncContent(content: string): string {
-  return wrapUntrustedToolOutput({
-    toolName: "browser_takeover_sync",
-    content,
-    detection: detectPromptInjection(content),
-  });
-}
-
 export function buildTakeoverSyncPayload(
   page: TakeoverPageSnapshot | null,
 ): TakeoverSyncPayload {
+  const content = formatTakeoverHandbackContent(page);
+  const injectionDetection = detectPromptInjection(content);
   return {
-    content: fenceTakeoverSyncContent(formatTakeoverHandbackContent(page)),
+    content: wrapUntrustedToolOutput({
+      toolName: "browser_takeover_sync",
+      content,
+      detection: injectionDetection,
+    }),
     summary: page ? `${page.url} — ${page.title}` : "(no page)",
+    injectionDetection,
   };
 }
 

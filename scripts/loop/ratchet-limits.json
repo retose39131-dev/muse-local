@@ -387,7 +387,7 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/chat/takeover-controller.ts": {
-      "maxLines": 250,
+      "maxLines": 248,
       "targetLines": 330,
       "ownerTicket": "14"
     },
