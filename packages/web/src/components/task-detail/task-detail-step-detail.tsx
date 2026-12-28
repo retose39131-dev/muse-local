@@ -71,7 +71,7 @@ export function TaskDetailStepDetail({
                       {detailStep.reasoning ? (
                         <section>
                           <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                            {t("思考过程（Reasoning）")}
+                            {t("Reasoning process")}
                           </h4>
                           <p
                             data-testid="task-step-reasoning"
@@ -84,7 +84,7 @@ export function TaskDetailStepDetail({
                       {detailStep.summaryText ? (
                         <section>
                           <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                            {t("决策与输出")}
+                            {t("Decisions and output")}
                           </h4>
                           <MarkdownContent
                             content={detailStep.summaryText}
@@ -101,7 +101,7 @@ export function TaskDetailStepDetail({
                       !detailStep.detail.trim().startsWith("{") ? (
                         <section>
                           <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                            {t("决策与输出")}
+                            {t("Decisions and output")}
                           </h4>
                           <p
                             data-testid="task-step-summary"
@@ -115,7 +115,7 @@ export function TaskDetailStepDetail({
                       detailStep.toolCallSummary ? (
                         <section>
                           <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                            {t("工具调用")}
+                            {t("Tool calls")}
                           </h4>
                           {detailStep.toolCalls.length > 0 ? (
                             <ul
@@ -159,7 +159,7 @@ export function TaskDetailStepDetail({
                           className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary"
                         >
                           {detailStep.isEmptyModelTurn
-                            ? t("该轮为内部调度，无可见输出")
+                            ? t("Internal scheduling turn with no visible output")
                             : t("No output for this step.")}
                         </p>
                       ) : null}

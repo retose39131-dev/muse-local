@@ -132,11 +132,11 @@ export function TaskDetailTimeline({
                 <Switch
                   checked={showModelTurns}
                   onCheckedChange={onShowModelTurnsChange}
-                  ariaLabel={t("显示底层模型轮次")}
+                  ariaLabel={t("Show model turns")}
                   testId="task-toggle-model-turns"
                   size="sm"
                 />
-                <span>{t("显示底层模型轮次")}</span>
+                <span>{t("Show model turns")}</span>
               </div>
             </aside>
   );

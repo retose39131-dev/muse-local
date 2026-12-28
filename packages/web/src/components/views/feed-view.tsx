@@ -134,7 +134,7 @@ export function FeedView() {
             actions={
               <IconButton
                 icon={SlidersHorizontal}
-                label={t("动态版块说明")}
+                label={t("Feed instructions")}
                 size={36}
                 variant="filled"
                 testId="feed-guidance-open"
@@ -195,7 +195,7 @@ export function FeedView() {
 
       <FeedGuidanceDialog
         open={editingPrompt}
-        title={t("动态版块说明")}
+        title={t("Feed instructions")}
         description={t(
           "Your feed is powered by the instructions below. Any edits that you make to this prompt will apply to future posts on the feed.",
         )}
@@ -210,14 +210,14 @@ export function FeedView() {
 
       {why ? (
         <ModalDialog
-          title={t("我为何创建此内容")}
+          title={t("Why I created this")}
           size="md"
           onClose={closeWhy}
           testId="feed-why-dialog"
           panelClassName="max-w-[512px] p-6"
         >
           <DialogHeader
-            title={t("我为何创建此内容")}
+            title={t("Why I created this")}
             closeLabel={t("Close")}
             onClose={closeWhy}
             closeTestId="feed-why-close"
@@ -324,12 +324,12 @@ export function FeedView() {
         items={[
           {
             id: "why",
-            label: t("我为何创建此内容"),
+            label: t("Why I created this"),
             testId: "feed-post-menu-why",
           },
           {
             id: "delete",
-            label: t("删除"),
+            label: t("Delete"),
             danger: true,
             testId: "feed-post-menu-delete",
           },

@@ -57,16 +57,16 @@ export function LiveBrowserPanel({
   const availability = browserAvailability(browser);
   const unavailable = !browserIsAvailable(browser);
   const resolvedHost = host || browserHost(browser?.url);
-  const displayTitle = runTitle?.trim() || t("浏览器");
+  const displayTitle = runTitle?.trim() || t("Browser");
   const hostSuffix = resolvedHost ? ` · ${resolvedHost}` : "";
   const displaySubtitle =
     subtitle ||
     statusPhrase ||
     (unavailable
-      ? t("浏览器不可用")
+      ? t("Browser unavailable")
       : locked
-        ? `${t("人工接管中")}${hostSuffix}`
-        : `${t("正在工作")}${hostSuffix}`);
+        ? `${t("Manual takeover in progress")}${hostSuffix}`
+        : `${t("Working")}${hostSuffix}`);
 
   return (
     <aside
@@ -136,7 +136,7 @@ export function LiveBrowserPanel({
                   className="h-8 rounded-full px-3 text-[11.5px]"
                 >
                   <Hand data-icon="inline-start" />
-                  {t("交还 Muse")}
+                  {t("Return control to Muse")}
                 </Button>
               ) : (
                 <Button
@@ -149,7 +149,7 @@ export function LiveBrowserPanel({
                   className="h-8 rounded-full px-3 text-[11.5px]"
                 >
                   <Hand data-icon="inline-start" />
-                  {t("控制浏览器")}
+                  {t("Take control of browser")}
                 </Button>
               )
             ) : null}

@@ -38,14 +38,14 @@ export function SystemFileTable({
         {folderPath !== "." ? (
           <IconButton
             icon={ArrowLeft}
-            label={t("返回上级")}
+            label={t("Up one level")}
             size={36}
             variant="filled"
             testId="system-files-up"
             onClick={onUp}
           />
         ) : null}
-        <h1 className="text-page-title text-text-primary">{t("系统文件")}</h1>
+        <h1 className="text-page-title text-text-primary">{t("System files")}</h1>
         {folderPath !== "." ? (
           <span className="rounded-full bg-fill-secondary px-2.5 py-1 font-mono text-caption-1 text-text-secondary">
             /{folderPath}
@@ -95,16 +95,16 @@ export function SystemFileTable({
             <thead>
               <tr className="border-b border-fill-divider text-subheadline text-text-secondary">
                 <th scope="col" className="pl-4 pr-3 py-2 font-normal">
-                  {t("名称")}
+                  {t("Name")}
                 </th>
                 <th scope="col" className="px-3 py-2 font-normal">
-                  {t("类型")}
+                  {t("Type")}
                 </th>
                 <th scope="col" className="px-3 py-2 font-normal">
-                  {t("上次修改")}
+                  {t("Last modified")}
                 </th>
                 <th scope="col" className="pl-3 pr-4 py-2 text-right font-normal">
-                  {t("大小")}
+                  {t("Size")}
                 </th>
               </tr>
             </thead>
