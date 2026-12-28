@@ -253,7 +253,7 @@ export class McpConnectorService {
     });
 
     let headerNames = parseStringArray(existing.headerNames);
-    if (config.transport === "stdio") {
+    if (config.transport === "stdio" || input.headers === null) {
       writeMcpSecretRecord(this.vault, id, "headers", {});
       headerNames = [];
     } else if (input.headers !== undefined) {
@@ -263,7 +263,7 @@ export class McpConnectorService {
     }
 
     let envNames = parseStringArray(existing.envNames);
-    if (config.transport !== "stdio") {
+    if (config.transport !== "stdio" || input.env === null) {
       writeMcpSecretRecord(this.vault, id, "env", {});
       envNames = [];
     } else if (input.env !== undefined) {

@@ -31,35 +31,13 @@ export function McpConnectorPanelView({
 }) {
   const { t } = useI18n();
   const {
-    servers,
-    loading,
-    busy,
-    editingId,
-    notice,
-    name,
-    setName,
-    transport,
-    setTransport,
-    url,
-    setUrl,
-    headersText,
-    setHeadersText,
-    command,
-    setCommand,
-    argsText,
-    setArgsText,
-    envText,
-    setEnvText,
-    load,
-    beginEdit,
-    cancelEdit,
-    handleCreate,
-    handleUpdate,
-    handleTest,
-    handleToggle,
-    handleRefresh,
-    handleDelete,
-    handlePolicyChange,
+    servers, loading, busy, editingId, notice,
+    name, setName, transport, setTransport, url, setUrl,
+    headersText, setHeadersText, command, setCommand, argsText, setArgsText,
+    envText, setEnvText, editingHeaderNames, editingEnvNames,
+    clearHeaders, setClearHeaders, clearEnv, setClearEnv,
+    load, beginEdit, cancelEdit, handleCreate, handleUpdate,
+    handleTest, handleToggle, handleRefresh, handleDelete, handlePolicyChange,
   } = controller;
 
   return (
@@ -106,20 +84,14 @@ export function McpConnectorPanelView({
       <McpServerForm
         editingId={editingId}
         busy={busy}
-        name={name}
-        onNameChange={setName}
-        transport={transport}
-        onTransportChange={setTransport}
-        url={url}
-        onUrlChange={setUrl}
-        headersText={headersText}
-        onHeadersTextChange={setHeadersText}
-        command={command}
-        onCommandChange={setCommand}
-        argsText={argsText}
-        onArgsTextChange={setArgsText}
-        envText={envText}
-        onEnvTextChange={setEnvText}
+        form={{
+          name, onNameChange: setName, transport, onTransportChange: setTransport,
+          url, onUrlChange: setUrl, headersText, onHeadersTextChange: setHeadersText,
+          command, onCommandChange: setCommand, argsText, onArgsTextChange: setArgsText,
+          envText, onEnvTextChange: setEnvText, editingHeaderNames, editingEnvNames,
+          clearHeaders, onClearHeadersChange: setClearHeaders,
+          clearEnv, onClearEnvChange: setClearEnv,
+        }}
         onSubmit={editingId ? handleUpdate : handleCreate}
         onCancelEdit={cancelEdit}
       />

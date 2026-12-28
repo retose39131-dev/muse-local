@@ -552,6 +552,98 @@ if (!existsSync(customProvidersPanelPath)) {
   }
 }
 
+// 4a-ter-ter. MCP Connector edits preserve Vault-encrypted headers/env unless the
+// Owner explicitly clears or replaces them (Ticket 01 /
+// principle-encode-lessons-in-structure).
+const mcpDraftPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/mcp-connector-draft.ts",
+);
+if (!existsSync(mcpDraftPath)) {
+  violations.push(
+    "[mcp-secret-preservation] Missing packages/web/src/lib/mcp-connector-draft.ts.",
+  );
+} else {
+  const mcpDraftSource = stripSourceComments(
+    readFileSync(mcpDraftPath, "utf8"),
+  );
+  for (const fn of ["validateMcpServerDraft", "buildMcpServerUpdateRequest"]) {
+    if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(mcpDraftSource)) {
+      violations.push(
+        `[mcp-secret-preservation] mcp-connector-draft.ts must export ${fn}().`,
+      );
+    }
+  }
+  const mcpUpdateBody = extractMethodBody(
+    mcpDraftSource,
+    /^\s*export\s+function\s+buildMcpServerUpdateRequest\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  const compactMcpUpdate = mcpUpdateBody.replace(/\s+/g, "");
+  for (const expected of [
+    "validated.hasHeaders?{headers:validated.headers}:validated.clearHeaders?{headers:null}:{}",
+    "validated.hasEnv?{env:validated.env}:validated.clearEnv?{env:null}:{}",
+  ]) {
+    if (!compactMcpUpdate.includes(expected)) {
+      violations.push(
+        "[mcp-secret-preservation] buildMcpServerUpdateRequest() must omit headers/env on blank input to preserve Vault secrets, send headers: null / env: null only when clearHeaders / clearEnv is true, and send the parsed map for replacement secrets.",
+      );
+    }
+  }
+}
+const mcpServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/connectors/mcp/service.ts",
+);
+if (!existsSync(mcpServicePath)) {
+  violations.push(
+    "[mcp-secret-preservation] Missing packages/control-plane/src/connectors/mcp/service.ts.",
+  );
+} else {
+  const mcpServiceSource = stripSourceComments(
+    readFileSync(mcpServicePath, "utf8"),
+  );
+  const mcpServiceUpdateBody = extractMethodBody(
+    mcpServiceSource,
+    /^\s*async\s+updateServer\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  for (const token of [
+    "input.headers !== undefined",
+    "input.headers === null",
+    "input.env !== undefined",
+    "input.env === null",
+  ]) {
+    if (!mcpServiceUpdateBody.includes(token)) {
+      violations.push(
+        `[mcp-secret-preservation] McpConnectorService.updateServer() must branch on input.headers/input.env presence and support explicit null clearing (${token}).`,
+      );
+    }
+  }
+}
+const mcpServerFormPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/connectors/mcp-server-form.tsx",
+);
+if (!existsSync(mcpServerFormPath)) {
+  violations.push(
+    "[mcp-secret-preservation] Missing packages/web/src/components/connectors/mcp-server-form.tsx.",
+  );
+} else {
+  const mcpServerFormSource = readFileSync(mcpServerFormPath, "utf8");
+  for (const token of [
+    "<Card",
+    "mcp-clear-headers",
+    "mcp-clear-env",
+    "<Checkbox",
+    "editingHeaderNames.join",
+  ]) {
+    if (!mcpServerFormSource.includes(token)) {
+      violations.push(
+        `[mcp-secret-preservation] mcp-server-form.tsx must render the glass Card wrapper plus mcp-clear-headers / mcp-clear-env <Checkbox> controls and saved header note (${token}).`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
