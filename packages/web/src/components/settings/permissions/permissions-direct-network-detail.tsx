@@ -1,9 +1,12 @@
 import { Trash2 } from "lucide-react";
 import { useI18n } from "../../../lib/i18n";
+import { cn } from "../../../lib/utils";
+import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty-state";
 import { Input } from "../../ui/input";
 import { Spinner } from "../../ui/spinner";
+import { Switch } from "../../ui/switch";
 import {
   DetailRows,
   PermissionDetailPage,
@@ -37,7 +40,7 @@ export function DirectNetworkDetail({
           testId="permissions-detail-direct-network-controls"
         >
           <form
-            className="flex gap-2 p-2"
+            className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center"
             onSubmit={(event) => {
               event.preventDefault();
               callbacks.onAddDomain();
@@ -47,6 +50,7 @@ export function DirectNetworkDetail({
               ref={data.domainInputRef}
               data-testid="passthrough-domain-input"
               value={data.domainDraft}
+              disabled={data.busy}
               onChange={(event) =>
                 callbacks.onDomainDraftChange(event.target.value)
               }
@@ -54,10 +58,22 @@ export function DirectNetworkDetail({
               aria-label={t("Direct network domain")}
               className="h-9 min-w-0 flex-1 font-mono text-[12px]"
             />
+            <Input
+              data-testid="passthrough-domain-description"
+              value={data.domainDescriptionDraft ?? ""}
+              disabled={data.busy}
+              onChange={(event) =>
+                callbacks.onDomainDescriptionDraftChange?.(event.target.value)
+              }
+              placeholder={t("Optional description")}
+              aria-label={t("Direct network description")}
+              className="h-9 min-w-0 flex-1 text-[12px]"
+            />
             <Button
               type="submit"
               size="sm"
               aria-label={t("Add")}
+              aria-busy={data.busy}
               data-testid="passthrough-domain-add"
               disabled={data.busy || !data.domainDraft.trim()}
             >
@@ -88,16 +104,53 @@ export function DirectNetworkDetail({
                 <div
                   key={domain.id}
                   data-testid="passthrough-domain-row"
+                  data-domain-id={domain.id}
+                  data-enabled={domain.enabled ? "true" : "false"}
                   className="flex min-h-[46px] items-center gap-2 px-3 py-2"
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-primary">
-                    {domain.domain}
-                  </span>
-                  {domain.description ? (
-                    <span className="hidden max-w-[45%] truncate text-footnote text-text-secondary sm:block">
-                      {domain.description}
-                    </span>
-                  ) : null}
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "truncate font-mono text-[12px]",
+                          domain.enabled
+                            ? "text-text-primary"
+                            : "text-text-secondary",
+                        )}
+                      >
+                        {domain.domain}
+                      </span>
+                      {!domain.enabled ? (
+                        <Badge
+                          tone="neutral"
+                          size="sm"
+                          data-testid="passthrough-domain-status"
+                        >
+                          {t("Paused")}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    {domain.description ? (
+                      <span className="truncate text-footnote text-text-secondary">
+                        {domain.description}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Switch
+                    checked={domain.enabled}
+                    disabled={data.busy}
+                    size="sm"
+                    testId="passthrough-domain-toggle"
+                    ariaLabel={t(
+                      domain.enabled
+                        ? "Disable passthrough for {domain}"
+                        : "Enable passthrough for {domain}",
+                      { domain: domain.domain },
+                    )}
+                    onCheckedChange={(enabled) =>
+                      callbacks.onToggleDomain?.(domain, enabled)
+                    }
+                  />
                   <Button
                     type="button"
                     variant="ghost"

@@ -44,6 +44,7 @@ export function VaultSettingsPanel() {
         showFormPassword={websiteCredentials.showFormPassword}
         busy={websiteCredentials.busy}
         revealingId={websiteCredentials.revealingId}
+        copyingId={websiteCredentials.copyingId}
         revealed={websiteCredentials.revealed}
         notice={websiteCredentials.notice}
         onFieldChange={websiteCredentials.setField}
@@ -53,6 +54,7 @@ export function VaultSettingsPanel() {
         onEdit={websiteCredentials.startEdit}
         onDelete={websiteCredentials.remove}
         onToggleReveal={websiteCredentials.toggleReveal}
+        onCopyPassword={websiteCredentials.copyPassword}
       />
 
       <SectionCard>

@@ -41,6 +41,21 @@ function normalizeUrl(raw: string): string {
   return parsed.toString();
 }
 
+function requireTrimmedField(raw: string, message: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new AppError(400, "VALIDATION_ERROR", message);
+  }
+  return trimmed;
+}
+
+function requireNonBlankPassword(raw: string): string {
+  if (raw.trim().length === 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "Password is required");
+  }
+  return raw;
+}
+
 function toDto(row: CredentialRow): WebsiteCredentialDto {
   return {
     id: row.id,
@@ -151,12 +166,19 @@ export class WebsiteCredentialService {
   create(input: WebsiteCredentialCreateRequest): WebsiteCredentialDto {
     const id = randomUUID();
     const now = this.nowMs();
-    const sealed = this.sealPassword(id, input.password);
+    const url = normalizeUrl(input.url);
+    const name = requireTrimmedField(input.name, "Credential name is required");
+    const username = requireTrimmedField(
+      input.username,
+      "Username is required",
+    );
+    const password = requireNonBlankPassword(input.password);
+    const sealed = this.sealPassword(id, password);
     const row: CredentialRow = {
       id,
-      url: normalizeUrl(input.url),
-      name: input.name.trim(),
-      username: input.username.trim(),
+      url,
+      name,
+      username,
       passwordCiphertext: sealed.ciphertext,
       passwordIv: sealed.iv,
       passwordAuthTag: sealed.authTag,
@@ -177,9 +199,13 @@ export class WebsiteCredentialService {
     const nextUrl =
       input.url !== undefined ? normalizeUrl(input.url) : existing.url;
     const nextName =
-      input.name !== undefined ? input.name.trim() : existing.name;
+      input.name !== undefined
+        ? requireTrimmedField(input.name, "Credential name is required")
+        : existing.name;
     const nextUsername =
-      input.username !== undefined ? input.username.trim() : existing.username;
+      input.username !== undefined
+        ? requireTrimmedField(input.username, "Username is required")
+        : existing.username;
     let passwordFields = {
       passwordCiphertext: existing.passwordCiphertext,
       passwordIv: existing.passwordIv,
@@ -187,7 +213,8 @@ export class WebsiteCredentialService {
       passwordKeyVersion: existing.passwordKeyVersion,
     };
     if (input.password !== undefined) {
-      const sealed = this.sealPassword(id, input.password);
+      const nextPassword = requireNonBlankPassword(input.password);
+      const sealed = this.sealPassword(id, nextPassword);
       passwordFields = {
         passwordCiphertext: sealed.ciphertext,
         passwordIv: sealed.iv,

@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import type { WebsiteCredentialDto } from "@muse/shared";
 import {
   ArrowLeft,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -17,6 +18,7 @@ import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { IconButton } from "../ui/icon-button";
 import { Input } from "../ui/input";
 import { PasswordInput } from "../ui/password-input";
+import { Spinner } from "../ui/spinner";
 
 export interface WebsiteCredentialFormValues {
   url: string;
@@ -33,6 +35,7 @@ export interface SecureCredentialStorageProps {
   showFormPassword: boolean;
   busy: boolean;
   revealingId: string | null;
+  copyingId?: string | null;
   revealed: Record<string, string>;
   notice: { kind: "ok" | "error"; text: string } | null;
   onFieldChange: (
@@ -45,6 +48,7 @@ export interface SecureCredentialStorageProps {
   onEdit: (credential: WebsiteCredentialDto) => void;
   onDelete: (credential: WebsiteCredentialDto) => void;
   onToggleReveal: (credential: WebsiteCredentialDto) => void;
+  onCopyPassword?: (credential: WebsiteCredentialDto) => void;
 }
 
 export function SecureCredentialStorage({
@@ -55,6 +59,7 @@ export function SecureCredentialStorage({
   showFormPassword,
   busy,
   revealingId,
+  copyingId = null,
   revealed,
   notice,
   onFieldChange,
@@ -64,6 +69,7 @@ export function SecureCredentialStorage({
   onEdit,
   onDelete,
   onToggleReveal,
+  onCopyPassword,
 }: SecureCredentialStorageProps) {
   const { t } = useI18n();
   const rows: Array<{
@@ -125,6 +131,8 @@ export function SecureCredentialStorage({
 
       <form
         data-testid="website-credential-form"
+        data-editing={editingId ? "true" : "false"}
+        aria-busy={busy}
         onSubmit={onSubmit}
         className="rounded-[28px] bg-fill-secondary p-4"
       >
@@ -203,9 +211,11 @@ export function SecureCredentialStorage({
             type="submit"
             variant="primary"
             data-testid="website-credential-submit"
+            aria-busy={busy}
             disabled={busy}
             className="h-11 rounded-full px-6"
           >
+            {busy ? <Spinner data-icon="inline-start" /> : null}
             {editingId ? t("Save") : t("Add")}
           </Button>
         </div>
@@ -273,6 +283,16 @@ export function SecureCredentialStorage({
                     disabled={revealingId === credential.id}
                     onClick={() => onToggleReveal(credential)}
                   />
+                  {onCopyPassword ? (
+                    <IconButton
+                      icon={Copy}
+                      label={t("Copy password")}
+                      testId="website-credential-copy"
+                      disabled={copyingId === credential.id}
+                      aria-busy={copyingId === credential.id}
+                      onClick={() => onCopyPassword(credential)}
+                    />
+                  ) : null}
                   <IconButton
                     icon={Pencil}
                     label={t("Edit")}
