@@ -46,24 +46,32 @@ export function SlashCommandMenu({
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const lastHoveredIndexRef = useRef<number | null>(null);
 
+  const prevItemCountRef = useRef(items.length);
+
   useLayoutEffect(() => {
     pointerMovedRef.current = false;
     lastPointerRef.current = null;
     lastHoveredIndexRef.current = null;
+    prevItemCountRef.current = items.length;
   }, [isVisible]);
 
   useLayoutEffect(() => {
-    if (
-      lastHoveredIndexRef.current !== null &&
-      lastHoveredIndexRef.current !== activeIndex
-    ) {
+    const itemCountChanged = prevItemCountRef.current !== items.length;
+    prevItemCountRef.current = items.length;
+    const externalActiveChange =
+      lastHoveredIndexRef.current !== activeIndex;
+    if (itemCountChanged || externalActiveChange) {
+      pointerMovedRef.current = false;
       lastHoveredIndexRef.current = null;
     }
-  }, [activeIndex]);
+  }, [activeIndex, items.length]);
 
   const recordPointerMove = (
     event: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>,
   ): boolean => {
+    if ("pointerType" in event && event.pointerType === "touch") {
+      return false;
+    }
     if (pointerMovedRef.current) return true;
     const { clientX, clientY } = event;
     const movementX = event.nativeEvent.movementX ?? 0;

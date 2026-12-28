@@ -4,9 +4,10 @@ import {
   type CustomProviderProtocol,
 } from "@muse/shared";
 import type { ModelProvidersController } from "../../hooks/use-model-providers";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type Translate } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldGroup, FieldLabel, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
@@ -24,9 +25,15 @@ export const CUSTOM_PROVIDER_PROTOCOL_LABELS: Record<
 
 export function customProviderProtocolLabel(
   protocol?: string | null,
+  t?: Translate,
 ): string {
-  return protocol === "anthropic-compatible"
-    ? CUSTOM_PROVIDER_PROTOCOL_LABELS["anthropic-compatible"]
+  if (protocol === "anthropic-compatible") {
+    return t
+      ? t("Anthropic compatible")
+      : CUSTOM_PROVIDER_PROTOCOL_LABELS["anthropic-compatible"];
+  }
+  return t
+    ? t("OpenAI compatible")
     : CUSTOM_PROVIDER_PROTOCOL_LABELS["openai-compatible"];
 }
 
@@ -77,13 +84,14 @@ export function CustomProviderForm({
   const clearHeadersDisabled = customHeaders.trim().length > 0 || disabled;
 
   return (
-    <form
-      data-testid="custom-provider-form"
-      data-editing={editingProviderId ? "true" : "false"}
-      aria-busy={saving}
-      onSubmit={(event) => void handleCustomSubmit(event)}
-      className="mt-3 rounded-2xl border border-fill-divider bg-bg-secondary p-4"
-    >
+    <Card asChild variant="glass">
+      <form
+        data-testid="custom-provider-form"
+        data-editing={editingProviderId ? "true" : "false"}
+        aria-busy={saving}
+        onSubmit={(event) => void handleCustomSubmit(event)}
+        className="mt-3 p-4"
+      >
       <div className="flex items-center gap-2">
         <Plus className="size-3.5 text-text-tertiary" />
         <h3 className="text-[13px] font-semibold text-text-primary">
@@ -119,12 +127,12 @@ export function CustomProviderForm({
           <Select
             id="custom-provider-protocol"
             data-testid="custom-provider-protocol"
+            variant="outline"
             value={customProtocol}
             disabled={disabled}
             onChange={(event) =>
               setCustomProtocol(event.target.value as CustomProviderProtocol)
             }
-            className="flex h-9 w-full rounded-xl border border-fill-divider bg-fill-primary px-3 text-sm text-text-primary outline-none focus:border-accent focus:ring-4 focus:ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
           >
             {CUSTOM_PROVIDER_PROTOCOLS.map((protocol) => (
               <option key={protocol} value={protocol}>
@@ -237,6 +245,7 @@ export function CustomProviderForm({
           )}
         </span>
       </div>
-    </form>
+      </form>
+    </Card>
   );
 }

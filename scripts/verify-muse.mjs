@@ -7993,6 +7993,23 @@ async function main() {
         const clearTestBatch = receivedRequests.slice(reqCountBeforeClearTest);
         const clearTestReq = clearTestBatch[0] ?? null;
 
+        // Delete the temporary webhook through the real UI button and verify
+        // HTTP 204 + card removal before returning to fallback cleanup.
+        const [uiDeleteRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/notifications/webhooks/${encodeURIComponent(webhookId)}`,
+                ) && response.request().method() === "DELETE",
+            { timeout: 8_000 },
+          ),
+          webhookCard.locator('[data-testid="webhook-delete"]').click(),
+        ]);
+        await webhookCard.waitFor({ state: "detached", timeout: 5_000 });
+        const uiDeleteCardDetached = (await webhookCard.count()) === 0;
+
         webhookCapture = {
           initialName: webhookInitialName,
           renamedName: webhookRenamedName,
@@ -8069,37 +8086,12 @@ async function main() {
               clearTestReq.headers?.[webhookHeaderKey] === undefined,
             payloadEvent: clearTestReq?.bodyJson?.event ?? null,
           },
+          uiDelete: {
+            responseStatus: uiDeleteRes.status(),
+            cardDetached: uiDeleteCardDetached,
+          },
         };
       } finally {
-        let uiDeleteSucceeded = false;
-        try {
-          if (
-            webhookId &&
-            (await page.locator('[data-testid="settings-modal"]').count()) > 0
-          ) {
-            const card = page.locator(
-              `[data-testid="webhook-card"][data-webhook-id="${webhookId}"]`,
-            );
-            if ((await card.count()) > 0) {
-              const [deleteRes] = await Promise.all([
-                page.waitForResponse(
-                  (response) =>
-                    response
-                      .url()
-                      .endsWith(
-                        `/api/notifications/webhooks/${encodeURIComponent(webhookId)}`,
-                      ) && response.request().method() === "DELETE",
-                  { timeout: 8_000 },
-                ),
-                card.locator('[data-testid="webhook-delete"]').click(),
-              ]);
-              await card.waitFor({ state: "detached", timeout: 5_000 });
-              uiDeleteSucceeded = deleteRes.status() === 204;
-            }
-          }
-        } catch {
-          // Always fall through to API fallback cleanup below.
-        }
         try {
           const fallback = await page.evaluate(
             async ({ targetId, tempNames }) => {
@@ -8141,10 +8133,9 @@ async function main() {
               tempNames: [webhookInitialName, webhookRenamedName],
             },
           );
-          webhookCleanup = { uiDeleteSucceeded, ...fallback };
+          webhookCleanup = fallback;
         } catch (cleanupError) {
           webhookCleanup = {
-            uiDeleteSucceeded,
             error:
               cleanupError instanceof Error
                 ? cleanupError.message
@@ -8233,8 +8224,12 @@ async function main() {
           webhookCapture.clearTest.path === "/webhook" &&
           webhookCapture.clearTest.secretHeaderAbsent &&
           webhookCapture.clearTest.payloadEvent === "test" &&
+          webhookCapture.uiDelete.responseStatus === 204 &&
+          webhookCapture.uiDelete.cardDetached &&
           webhookCleanup?.status === 200 &&
           webhookCleanup?.error === undefined &&
+          Array.isArray(webhookCleanup?.fallbackDeleted) &&
+          webhookCleanup.fallbackDeleted.length === 0 &&
           webhookCleanup?.remainingTempCount === 0 &&
           webhookCleanup?.remainingWebhookCount ===
             webhookCapture.webhooksBeforeCount &&

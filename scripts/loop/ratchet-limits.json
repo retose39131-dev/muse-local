@@ -272,8 +272,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 232,
-      "targetLines": 232,
+      "maxLines": 228,
+      "targetLines": 228,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {

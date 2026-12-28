@@ -55,7 +55,7 @@ export function ConfirmDialog({
     >
       <p className="text-body-emphasized text-text-primary">{title}</p>
       {description ? (
-        <p className="mt-2 text-subheadline text-text-secondary">{description}</p>
+        <div className="mt-2 text-subheadline text-text-secondary">{description}</div>
       ) : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button

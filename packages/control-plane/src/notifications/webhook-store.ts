@@ -77,9 +77,9 @@ export class WebhookStore {
       this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, webhookId);
       return [];
     }
-    const entries = Object.entries(headers).filter(
-      ([, value]) => value.length > 0,
-    );
+    const entries = Object.entries(headers)
+      .map(([key, value]) => [key.trim(), value] as const)
+      .filter(([key, value]) => key.length > 0 && value.trim().length > 0);
     if (entries.length === 0) {
       this.vault.deleteSecret(WEBHOOK_SECRET_SCOPE, webhookId);
       return [];

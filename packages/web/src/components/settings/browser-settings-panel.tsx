@@ -14,7 +14,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "../ui/card";
@@ -72,8 +71,8 @@ export function BrowserSettingsPanel() {
 
   return (
     <div data-testid="settings-browser-panel" className="flex flex-col gap-5">
-      <Card className="rounded-2xl border-0 bg-fill-secondary shadow-none">
-        <CardHeader className="flex-row items-center gap-3 p-4">
+      <Card variant="grouped">
+        <CardHeader className="flex-row items-center gap-3 p-3">
           <span className="inline-flex size-10 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
             <Globe className="size-[18px]" />
           </span>
@@ -94,23 +93,21 @@ export function BrowserSettingsPanel() {
               />
             ) : null}
           </div>
-          <CardFooter className="p-0">
-            <Button
-              type="button"
-              size="sm"
-              data-testid="settings-open-browser"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent("muse-open-browser"));
-              }}
-            >
-              {t("Open Live Browser")}
-            </Button>
-          </CardFooter>
+          <Button
+            type="button"
+            size="sm"
+            data-testid="settings-open-browser"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("muse-open-browser"));
+            }}
+          >
+            {t("Open Live Browser")}
+          </Button>
         </CardHeader>
       </Card>
 
-      <Card className="rounded-2xl border-0 bg-fill-secondary shadow-none">
-        <CardHeader className="p-4 pb-0">
+      <Card variant="grouped">
+        <CardHeader className="p-3 pb-0">
           <CardTitle className="text-[13.5px]">
             {t("Browser permission matrix")}
           </CardTitle>
@@ -120,7 +117,7 @@ export function BrowserSettingsPanel() {
             )}
           </CardDescription>
         </CardHeader>
-        <CardContent className="p-4 pt-3">
+        <CardContent className="p-3 pt-3">
           <div className="divide-y divide-fill-divider">
             {BROWSER_PERMISSION_ITEMS.map((item) => {
               const value = values[item.id] ?? "ask";
@@ -170,8 +167,8 @@ export function BrowserSettingsPanel() {
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl border-0 bg-fill-secondary shadow-none">
-        <CardHeader className="flex-row items-center gap-3 p-4">
+      <Card variant="grouped">
+        <CardHeader className="flex-row items-center gap-3 p-3">
           <span className="inline-flex size-10 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
             <Cookie className="size-[18px]" />
           </span>
@@ -198,17 +195,19 @@ export function BrowserSettingsPanel() {
           </Button>
         </CardHeader>
         {confirmClearCookies ? (
-          <CardContent className="pt-0">
+          <CardContent className="px-3 pb-3 pt-0">
             <ConfirmBar
               testId="browser-clear-cookies-confirm"
+              busy={clearing}
               message={t(
                 "Clear all browser cookies and site storage? Sandbox files and Artifacts stay.",
               )}
               confirmLabel={clearing ? t("Clearing…") : t("Clear cookies")}
               cancelLabel={t("Cancel")}
               onConfirm={() => {
-                void clearCookies();
-                setConfirmClearCookies(false);
+                void clearCookies().finally(() => {
+                  setConfirmClearCookies(false);
+                });
               }}
               onCancel={() => setConfirmClearCookies(false)}
             />

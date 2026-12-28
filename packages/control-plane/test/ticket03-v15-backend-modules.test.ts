@@ -215,10 +215,10 @@ function createRouteStubs() {
     groups: [],
   } as unknown as PermissionsOverviewResponse;
   const resetResp: PermissionsResetResponse = {
-    browserPermissions: browserPerms,
+    permissions: browserPerms,
     presets,
-    clearedWebsitePolicies: 0,
-  } as unknown as PermissionsResetResponse;
+    policiesRemoved: 0,
+  };
   const credential: WebsiteCredentialDto = {
     id: "cred-1",
     url: "https://example.com/login",
@@ -551,13 +551,24 @@ describe("Ticket 03 v15 sentinel-security-routes deep module", () => {
     expect(
       (await app.request("/api/settings/permissions-overview")).status,
     ).toBe(200);
-    expect(
-      (
-        await app.request("/api/settings/permissions/reset", {
-          method: "POST",
-        })
-      ).status,
-    ).toBe(200);
+    const resetAllRes = await app.request("/api/settings/permissions/reset", {
+      method: "POST",
+    });
+    expect(resetAllRes.status).toBe(200);
+    expect(await resetAllRes.json()).toEqual({
+      permissions: {
+        visit: "allow",
+        form: "ask",
+        download: "allow",
+        upload: "ask",
+        credentials: "ask",
+      },
+      presets: {
+        connectorDefault: "partial",
+        networkDefault: "partial",
+      },
+      policiesRemoved: 0,
+    });
 
     expect(spies.sentinel.passthrough.delete).toHaveBeenCalledWith("pt-1");
     expect(spies.sentinel.standInTokens.delete).toHaveBeenCalledWith("tok-1");

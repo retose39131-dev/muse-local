@@ -133,6 +133,19 @@ describe("Ticket 01 v15 WebhookStore atomic transactions and tri-state headers",
         )
         .get("notification_webhook", created.id) as { count: number };
       expect(secretCount.count).toBe(0);
+
+      // Whitespace-only header values and blank keys are dropped defensively.
+      const filtered = fixture.store.updateWebhook(created.id, {
+        headers: {
+          "  Authorization  ": "Bearer keep-me",
+          "X-Empty": "   ",
+          "   ": "ignored",
+        },
+      });
+      expect(filtered.headerNames).toEqual(["Authorization"]);
+      expect(fixture.store.readWebhookHeaders(created.id)).toEqual({
+        Authorization: "Bearer keep-me",
+      });
     } finally {
       fixture.handle.close();
     }

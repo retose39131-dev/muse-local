@@ -74,6 +74,17 @@ export function validateWebhookDraft(
       ),
     };
   }
+  const emptyHeader = Object.entries(headers).find(
+    ([, value]) => value.trim().length === 0,
+  );
+  if (emptyHeader) {
+    return {
+      ok: false,
+      errorText: t("Header {key} value cannot be empty.", {
+        key: emptyHeader[0],
+      }),
+    };
+  }
   return {
     ok: true,
     editingId: input.editingId ?? null,

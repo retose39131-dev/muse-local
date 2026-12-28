@@ -408,10 +408,231 @@ for (const file of webFiles) {
 // t()/tr() key (including mixed-quote literals and ternary branches) fails.
 const cjkTranslationKeyRe =
   /\b(?:t|tr)\(\s*(?:[^()]*[?:]\s*)?(?:"([^"\n]*[\u3400-\u9fff][^"\n]*)"|'([^'\n]*[\u3400-\u9fff][^'\n]*)'|`([^`]*[\u3400-\u9fff][^`]*)`)/g;
-const stripSourceComments = (source) =>
-  source
-    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+const stripSourceComments = (source) => {
+  const REGEX_PRECEDING_KEYWORDS = new Set([
+    "return", "case", "throw", "in", "instanceof", "typeof", "void",
+    "delete", "new", "else", "do", "of", "yield", "await", "export", "default",
+  ]);
+  const CONTROL_FLOW_PAREN_KEYWORDS = new Set(["if", "while", "for", "with"]);
+  const out = [];
+  let quote = null;
+  let inTemplate = false;
+  let braceDepth = 0;
+  const templateBraceDepths = [];
+  const parenStack = [];
+  let canStartRegex = true;
+  let lastWord = "";
+  const prevNonWsChar = (index) => {
+    for (let j = index - 1; j >= 0; j -= 1) {
+      if (!/\s/.test(source[j])) return source[j];
+    }
+    return "";
+  };
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (quote) {
+      out.push(ch);
+      if (ch === "\\" && i + 1 < source.length) {
+        out.push(source[i + 1]);
+        i += 1;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+        canStartRegex = false;
+        lastWord = "";
+      }
+      continue;
+    }
+    if (inTemplate) {
+      out.push(ch);
+      if (ch === "\\" && i + 1 < source.length) {
+        out.push(source[i + 1]);
+        i += 1;
+        continue;
+      }
+      if (ch === "`") {
+        inTemplate = false;
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      if (ch === "$" && next === "{") {
+        out.push("{");
+        inTemplate = false;
+        braceDepth += 1;
+        templateBraceDepths.push(braceDepth);
+        canStartRegex = true;
+        lastWord = "";
+        i += 1;
+      }
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      out.push(ch);
+      continue;
+    }
+    if (ch === "/") {
+      if (next === "/") {
+        i += 2;
+        while (i < source.length && source[i] !== "\n" && source[i] !== "\r") {
+          i += 1;
+        }
+        if (i < source.length) out.push(source[i]);
+        continue;
+      }
+      if (next === "*") {
+        out.push(" ", " ");
+        i += 2;
+        while (i < source.length) {
+          if (source[i] === "*" && source[i + 1] === "/") {
+            out.push(" ", " ");
+            i += 1;
+            break;
+          }
+          out.push(source[i] === "\n" ? "\n" : " ");
+          i += 1;
+        }
+        continue;
+      }
+      const prevNonWs = prevNonWsChar(i);
+      const isJsxTagSlash =
+        next === ">" ||
+        (prevNonWs === "<" &&
+          /^[A-Za-z_$][\w$.-]*\s*>/.test(source.slice(i + 1, i + 64)));
+      if (isJsxTagSlash) {
+        out.push(ch);
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      if (canStartRegex) {
+        out.push(ch);
+        let inCharClass = false;
+        for (i += 1; i < source.length; i += 1) {
+          const rch = source[i];
+          out.push(rch);
+          if (rch === "\\") {
+            if (i + 1 < source.length && source[i + 1] !== "\n" && source[i + 1] !== "\r") {
+              out.push(source[i + 1]);
+              i += 1;
+            }
+            continue;
+          }
+          if (rch === "\n" || rch === "\r") break;
+          if (inCharClass) {
+            if (rch === "]") inCharClass = false;
+            continue;
+          }
+          if (rch === "[") {
+            inCharClass = true;
+            continue;
+          }
+          if (rch === "/") break;
+        }
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      out.push(ch);
+      if (next === "=") {
+        out.push("=");
+        i += 1;
+      }
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out.push(ch);
+      lastWord = "";
+      continue;
+    }
+    if (ch === "`") {
+      inTemplate = true;
+      out.push(ch);
+      lastWord = "";
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i;
+      while (i + 1 < source.length && /[A-Za-z0-9_$]/.test(source[i + 1])) i += 1;
+      const word = source.slice(start, i + 1);
+      out.push(word);
+      if (prevNonWsChar(start) === ".") {
+        canStartRegex = false;
+        lastWord = "";
+      } else {
+        canStartRegex = REGEX_PRECEDING_KEYWORDS.has(word);
+        lastWord = word;
+      }
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      const start = i;
+      while (i + 1 < source.length && /[0-9A-Za-z_$.]/.test(source[i + 1])) i += 1;
+      out.push(source.slice(start, i + 1));
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+    out.push(ch);
+    if (ch === "{") {
+      braceDepth += 1;
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "}") {
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === braceDepth
+      ) {
+        templateBraceDepths.pop();
+        braceDepth -= 1;
+        inTemplate = true;
+        lastWord = "";
+        continue;
+      }
+      if (braceDepth > 0) braceDepth -= 1;
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "(") {
+      parenStack.push(CONTROL_FLOW_PAREN_KEYWORDS.has(lastWord));
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === ")") {
+      canStartRegex = parenStack.length > 0 ? parenStack.pop() : false;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "]") {
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+    if ((ch === "+" && next === "+") || (ch === "-" && next === "-")) {
+      out.push(next);
+      i += 1;
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "!") {
+      lastWord = "";
+      continue;
+    }
+    canStartRegex = ch !== ".";
+    lastWord = "";
+  }
+  return out.join("");
+};
 for (const file of webFiles) {
   const fileRel = rel(file);
   const clean = stripSourceComments(readFileSync(file, "utf8"));
@@ -1976,8 +2197,8 @@ function extractMethodBody(source, signatureRe) {
       }
       const prevNonWs = prevNonWsChar(i);
       const isJsxClosingTag =
-        prevNonWs === "<" &&
-        (next === ">" ||
+        next === ">" ||
+        (prevNonWs === "<" &&
           /^[A-Za-z_$][\w$.-]*\s*>/.test(source.slice(i + 1, i + 64)));
       if (isJsxClosingTag) {
         canStartRegex = false;
@@ -2114,6 +2335,11 @@ function extractMethodBody(source, signatureRe) {
       continue;
     }
 
+    if (ch === "!") {
+      lastWord = "";
+      continue;
+    }
+
     canStartRegex = ch !== ".";
     lastWord = "";
   }
@@ -2172,6 +2398,25 @@ function extractMethodBody(source, signatureRe) {
       source:
         "function sample(a) { return <div>{a}</div>; } const trailing = 8;",
       expectedEnd: "return <div>{a}</div>; }",
+    },
+    {
+      name: "JSX self-closing tag after expression prop not misparsed as regex start",
+      source:
+        "function sample(ok) { return <div>{ok ? <Icon size={16} /> : null}</div>; } const trailing = 9;",
+      expectedEnd: "return <div>{ok ? <Icon size={16} /> : null}</div>; }",
+    },
+    {
+      name: "TypeScript postfix non-null assertion before division",
+      source:
+        "function sample(a) { const x = a! / 2; const y = !/}/.test(String(x)); return y; } const trailing = 10;",
+      expectedEnd: "return y; }",
+    },
+    {
+      name: "stripSourceComments preserves strings and regexes containing comment markers",
+      source: stripSourceComments(
+        'function sample(s) { const a = "foo // bar}"; const b = "/api/*keep*/"; return /[//]}/.test(s + a + b); } const trailing = 11;',
+      ),
+      expectedEnd: "return /[//]}/.test(s + a + b); }",
     },
   ];
   for (const fixture of parserFixtures) {

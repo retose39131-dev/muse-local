@@ -11,9 +11,10 @@ import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
-import { CUSTOM_PROVIDER_PROTOCOL_LABELS } from "./custom-provider-form";
+import { customProviderProtocolLabel } from "./custom-provider-form";
 
 export interface CustomProviderListCardProps {
   provider: ProviderStatus;
@@ -45,36 +46,30 @@ export function CustomProviderListCard({
   onRemoveModel,
 }: CustomProviderListCardProps) {
   const { t } = useI18n();
-  const busy = customBusy?.endsWith(`:${provider.id}`) ?? false;
   const testing = customBusy === `test:${provider.id}`;
   const fetching = customBusy === `fetch:${provider.id}`;
   const anyBusy = customBusy !== null;
 
   return (
-    <article
-      data-testid="custom-provider-card"
-      data-provider-id={provider.id}
-      data-configured={provider.configured ? "true" : "false"}
-      className="rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm"
-    >
-      <div className="flex flex-wrap items-start gap-2">
-        <span className="inline-flex size-9 items-center justify-center rounded-xl bg-fill-secondary text-text-secondary">
-          <Cloud className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[14px] font-semibold text-text-primary">
-              {provider.label}
-            </h3>
-            <Badge tone="neutral" framed className="px-2 py-0.5 text-[10px]">
-              {t(
-                CUSTOM_PROVIDER_PROTOCOL_LABELS[
-                  provider.protocol === "anthropic-compatible"
-                    ? "anthropic-compatible"
-                    : "openai-compatible"
-                ],
-              )}
-            </Badge>
+    <Card asChild variant="glass">
+      <article
+        data-testid="custom-provider-card"
+        data-provider-id={provider.id}
+        data-configured={provider.configured ? "true" : "false"}
+        className="p-4 shadow-sm"
+      >
+        <div className="flex flex-wrap items-start gap-2">
+          <span className="inline-flex size-9 items-center justify-center rounded-xl bg-fill-secondary text-text-secondary">
+            <Cloud className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-[14px] font-semibold text-text-primary">
+                {provider.label}
+              </h3>
+              <Badge tone="neutral" framed className="px-2 py-0.5 text-[10px]">
+                {customProviderProtocolLabel(provider.protocol, t)}
+              </Badge>
             <Badge
               tone={provider.configured ? "success" : "warning"}
               framed
@@ -109,9 +104,9 @@ export function CustomProviderListCard({
             size="sm"
             data-testid="custom-provider-test"
             aria-busy={testing}
-            disabled={busy || anyBusy}
+            disabled={anyBusy}
             onClick={() => void onTest(provider)}
-            className="h-8 rounded-lg border-fill-divider bg-fill-primary px-2.5 text-[11px]"
+            className="h-8 rounded-lg px-2.5 text-[11px]"
           >
             {testing ? (
               <Spinner data-icon="inline-start" />
@@ -126,9 +121,9 @@ export function CustomProviderListCard({
             size="sm"
             data-testid="custom-provider-fetch-models"
             aria-busy={fetching}
-            disabled={busy || anyBusy}
+            disabled={anyBusy}
             onClick={() => void onFetchModels(provider)}
-            className="h-8 rounded-lg border-fill-divider bg-fill-primary px-2.5 text-[11px]"
+            className="h-8 rounded-lg px-2.5 text-[11px]"
           >
             {fetching ? (
               <Spinner data-icon="inline-start" />
@@ -154,7 +149,7 @@ export function CustomProviderListCard({
             variant="ghost-destructive"
             size="sm"
             data-testid="custom-provider-delete"
-            disabled={busy || anyBusy}
+            disabled={anyBusy}
             onClick={() => void onDelete(provider)}
             className="h-8 rounded-lg px-2 text-[11px]"
           >
@@ -225,6 +220,7 @@ export function CustomProviderListCard({
           )}
         </div>
       </div>
-    </article>
+      </article>
+    </Card>
   );
 }

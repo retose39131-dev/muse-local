@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MutableRefObject,
+} from "react";
 import type { WebhookDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
@@ -15,12 +23,14 @@ export interface NotificationNotice {
 }
 
 export interface UseNotificationWebhooksOptions {
+  busyRef?: MutableRefObject<string | null>;
   setBusy: (busy: string | null) => void;
   setNotice: (notice: NotificationNotice | null) => void;
   onLogsChanged: () => Promise<void> | void;
 }
 
 export function useNotificationWebhooks({
+  busyRef: sharedBusyRef,
   setBusy,
   setNotice,
   onLogsChanged,
@@ -37,7 +47,8 @@ export function useNotificationWebhooks({
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
-  const busyRef = useRef<string | null>(null);
+  const localBusyRef = useRef<string | null>(null);
+  const busyRef = sharedBusyRef ?? localBusyRef;
   const editingIdRef = useRef<string | null>(null);
   editingIdRef.current = editingId;
 

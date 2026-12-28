@@ -190,6 +190,21 @@ describe("Ticket 01 v15 webhook draft validation and tri-state request builders"
       ok: false,
       errorText: "请至少填写一个请求头，或勾选清除已保存的认证请求头。",
     });
+    expect(
+      validateWebhookDraft({ ...BASE_DRAFT, headersText: "Authorization:   " }, en),
+    ).toEqual({
+      ok: false,
+      errorText: "Header Authorization value cannot be empty.",
+    });
+    expect(
+      validateWebhookDraft(
+        { ...BASE_DRAFT, headersText: '{"Authorization": ""}' },
+        zh,
+      ),
+    ).toEqual({
+      ok: false,
+      errorText: "请求头 Authorization 的值不能为空。",
+    });
   });
 
   it("omits empty headers on create and applies tri-state header semantics on update", () => {
@@ -494,5 +509,44 @@ describe("Ticket 01 v15 useNotificationWebhooks lifecycle and guards", () => {
     await deletePromise;
     expect(setBusy.mock.calls.length).toBe(busyCallsBeforeUnmount);
     expect(setNotice.mock.calls.length).toBe(noticeCallsBeforeUnmount);
+  });
+
+  it("shares an external busyRef to block concurrent webhook mutations while another notification action is busy", async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse({ webhook: HOOK_B }, 201));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const sharedBusyRef = { current: "push-enable" as string | null };
+    const { result } = renderHook(
+      () =>
+        useNotificationWebhooks({
+          busyRef: sharedBusyRef,
+          setBusy: vi.fn(),
+          setNotice: vi.fn(),
+          onLogsChanged: vi.fn(),
+        }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.setName("Blocked Hook");
+      result.current.setUrl("https://hooks.example/blocked");
+    });
+    await act(async () => {
+      await result.current.handleSubmitWebhook({
+        preventDefault() {},
+      } as never);
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    sharedBusyRef.current = null;
+    await act(async () => {
+      await result.current.handleSubmitWebhook({
+        preventDefault() {},
+      } as never);
+    });
+    const postCalls = fetchSpy.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(postCalls).toHaveLength(1);
   });
 });

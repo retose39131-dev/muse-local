@@ -114,6 +114,7 @@ export function WebhookSectionCard({
               id="webhook-name-input"
               data-testid="webhook-name-input"
               value={name}
+              disabled={busy !== null}
               onChange={(event) => onNameChange(event.target.value)}
               placeholder={t("Name (e.g. Bark phone)")}
               className="h-9 rounded-xl text-[12.5px]"
@@ -124,6 +125,7 @@ export function WebhookSectionCard({
               id="webhook-url-input"
               data-testid="webhook-url-input"
               value={url}
+              disabled={busy !== null}
               onChange={(event) => onUrlChange(event.target.value)}
               placeholder="https://api.day.app/your-key"
               className="h-9 rounded-xl font-mono text-[12px]"
@@ -138,6 +140,7 @@ export function WebhookSectionCard({
               id="webhook-template-input"
               data-testid="webhook-template-input"
               value={template}
+              disabled={busy !== null}
               onChange={(event) => onTemplateChange(event.target.value)}
               placeholder={`${t("Optional template")}: {"title":"{{title}}","body":"{{body}}","url":"{{deepLink}}"}`}
               rows={2}
@@ -153,6 +156,7 @@ export function WebhookSectionCard({
               id="webhook-headers-input"
               data-testid="webhook-headers-input"
               value={headersText}
+              disabled={busy !== null}
               onChange={(event) => onHeadersTextChange(event.target.value)}
               placeholder={"Authorization: Bearer secret-token\nX-Custom: value"}
               rows={2}

@@ -188,7 +188,7 @@ export function HelpPanel() {
           </p>
           <p>
             {t(
-              "Every outbound request and Connector action passes through Sentinel, which evaluates Owner Policy rules, records an audit log and asks for Approval when needed.",
+              "Every outbound request and Connector action passes through Sentinel, which evaluates Owner Policies, records an audit log and asks for Approval when needed.",
             )}
           </p>
           <p>

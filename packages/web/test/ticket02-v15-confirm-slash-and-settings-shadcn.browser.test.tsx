@@ -144,6 +144,20 @@ describe("Ticket 02 v15 ConfirmDialog and SystemFileDeleteDialog", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     fireEvent.click(screen.getByTestId("confirm-dialog"));
     expect(onCancel).toHaveBeenCalledTimes(2);
+
+    // Block-level ReactNode description renders inside a <div>, never an invalid nested <p>
+    rerender(
+      <ConfirmDialog
+        open
+        title="Delete workspace?"
+        description={<div data-testid="block-desc">Line 1</div>}
+        confirmLabel="Delete"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    const blockDesc = screen.getByTestId("block-desc");
+    expect(blockDesc.parentElement?.tagName).toBe("DIV");
   });
 
   it("composes ConfirmDialog inside SystemFileDeleteDialog with preserved testIds and core guard", () => {
@@ -268,6 +282,66 @@ describe("Ticket 02 v15 SlashCommandMenu resting-pointer stability", () => {
     fireEvent.pointerMove(items[1]!, { clientX: 148, clientY: 244 });
     expect(onHover).toHaveBeenCalledTimes(3);
     expect(onHover).toHaveBeenLastCalledWith(1);
+
+    // Touch pointerMove must not arm mouse-hover tracking
+    rerender(
+      <SlashCommandMenu
+        open={false}
+        items={SLASH_ENTRIES}
+        activeIndex={0}
+        onSelect={onSelect}
+        onHover={onHover}
+      />,
+    );
+    rerender(
+      <SlashCommandMenu
+        open
+        items={SLASH_ENTRIES}
+        activeIndex={0}
+        onSelect={onSelect}
+        onHover={onHover}
+      />,
+    );
+    items = screen.getAllByTestId("slash-command-item");
+    fireEvent.pointerMove(items[1]!, {
+      pointerType: "touch",
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(items[1]!, {
+      pointerType: "touch",
+      clientX: 40,
+      clientY: 40,
+    });
+    fireEvent.mouseEnter(items[2]!);
+    expect(onHover).toHaveBeenCalledTimes(3);
+
+    // Arm via mouse movement, then simulate keyboard activeIndex change & list shrink:
+    // synthetic mouseEnter from layout shift must be ignored until pointer moves again.
+    fireEvent.pointerMove(items[1]!, {
+      pointerType: "mouse",
+      clientX: 150,
+      clientY: 250,
+    });
+    fireEvent.pointerMove(items[1]!, {
+      pointerType: "mouse",
+      clientX: 162,
+      clientY: 256,
+    });
+    expect(onHover).toHaveBeenCalledTimes(4);
+
+    rerender(
+      <SlashCommandMenu
+        open
+        items={SLASH_ENTRIES.slice(0, 2)}
+        activeIndex={0}
+        onSelect={onSelect}
+        onHover={onHover}
+      />,
+    );
+    items = screen.getAllByTestId("slash-command-item");
+    fireEvent.mouseEnter(items[1]!);
+    expect(onHover).toHaveBeenCalledTimes(4);
   });
 });
 

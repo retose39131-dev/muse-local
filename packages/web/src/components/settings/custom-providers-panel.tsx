@@ -2,6 +2,7 @@ import { Cloud } from "lucide-react";
 import type { ProviderStatus } from "@muse/shared";
 import type { ModelProvidersController } from "../../hooks/use-model-providers";
 import { useI18n } from "../../lib/i18n";
+import { EmptyState } from "../ui/empty-state";
 import { CustomProviderForm } from "./custom-provider-form";
 import { CustomProviderListCard } from "./custom-provider-list-card";
 
@@ -109,11 +110,10 @@ export function CustomProvidersPanel({
 
       <div data-testid="custom-provider-list" className="mt-4 flex flex-col gap-3">
         {customProviders.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-fill-divider px-4 py-5 text-center text-[12px] text-text-tertiary">
-            {t(
-              "No custom providers yet. Add an OpenAI or Anthropic compatible endpoint above.",
-            )}
-          </p>
+          <EmptyState
+            description={t("No custom providers yet. Add an OpenAI or Anthropic compatible endpoint above.")}
+            className="rounded-2xl border border-dashed border-fill-divider py-5"
+          />
         ) : (
           customProviders.map((provider) => (
             <CustomProviderListCard
