@@ -318,43 +318,83 @@
     },
     "packages/shared/src/sandbox-rpc.ts": {
       "maxLines": 8,
-      "targetLines": 380,
+      "targetLines": 8,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/run-queue-manager.ts": {
       "maxLines": 341,
-      "targetLines": 360,
+      "targetLines": 341,
       "ownerTicket": "13"
     },
     "packages/shared/src/sentinel.ts": {
       "maxLines": 107,
-      "targetLines": 400,
+      "targetLines": 107,
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-task-detail.ts": {
       "maxLines": 270,
-      "targetLines": 340,
+      "targetLines": 270,
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-assistant-drawer.ts": {
       "maxLines": 309,
-      "targetLines": 340,
+      "targetLines": 309,
       "ownerTicket": "13"
     },
     "packages/web/src/lib/i18n.tsx": {
       "maxLines": 126,
-      "targetLines": 340,
+      "targetLines": 126,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/http/routes/connectors-routes.ts": {
       "maxLines": 24,
-      "targetLines": 340,
+      "targetLines": 24,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/llm/gateway.ts": {
       "maxLines": 284,
-      "targetLines": 340,
+      "targetLines": 284,
       "ownerTicket": "13"
+    },
+    "packages/control-plane/src/chat/presentation.ts": {
+      "maxLines": 449,
+      "targetLines": 340,
+      "ownerTicket": "14"
+    },
+    "packages/web/src/hooks/use-sentinel.ts": {
+      "maxLines": 510,
+      "targetLines": 380,
+      "ownerTicket": "14"
+    },
+    "packages/web/src/components/views/system-files-workspace.tsx": {
+      "maxLines": 447,
+      "targetLines": 340,
+      "ownerTicket": "14"
+    },
+    "packages/web/src/hooks/use-mcp-connectors.ts": {
+      "maxLines": 444,
+      "targetLines": 340,
+      "ownerTicket": "14"
+    },
+    "packages/control-plane/src/artifacts/service.ts": {
+      "maxLines": 440,
+      "targetLines": 340,
+      "ownerTicket": "14"
+    },
+    "packages/control-plane/src/artifacts/builtin-tools.ts": {
+      "maxLines": 433,
+      "targetLines": 330,
+      "ownerTicket": "14"
+    },
+    "packages/control-plane/src/chat/takeover-controller.ts": {
+      "maxLines": 433,
+      "targetLines": 330,
+      "ownerTicket": "14"
+    },
+    "packages/control-plane/src/memory/memory-distiller.ts": {
+      "maxLines": 432,
+      "targetLines": 330,
+      "ownerTicket": "14"
     }
   },
   "rawHexAllowlist": {
