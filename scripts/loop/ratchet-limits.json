@@ -242,8 +242,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 159,
-      "targetLines": 159,
+      "maxLines": 139,
+      "targetLines": 139,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
@@ -272,8 +272,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 237,
-      "targetLines": 237,
+      "maxLines": 232,
+      "targetLines": 232,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
@@ -435,6 +435,46 @@
       "maxLines": 223,
       "targetLines": 223,
       "ownerTicket": "15"
+    },
+    "packages/control-plane/src/artifacts/artifact-tool-helpers.ts": {
+      "maxLines": 428,
+      "targetLines": 320,
+      "ownerTicket": "16"
+    },
+    "packages/web/src/components/settings/general-settings-panel.tsx": {
+      "maxLines": 417,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/web/src/hooks/use-system-files.ts": {
+      "maxLines": 415,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/web/src/hooks/use-settings-panels.ts": {
+      "maxLines": 412,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/web/src/lib/markdown-editor.ts": {
+      "maxLines": 412,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/control-plane/src/sentinel/policy-defaults.ts": {
+      "maxLines": 410,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/control-plane/src/sandbox/browser-tool-handlers.ts": {
+      "maxLines": 409,
+      "targetLines": 310,
+      "ownerTicket": "16"
+    },
+    "packages/control-plane/src/sentinel/service.ts": {
+      "maxLines": 408,
+      "targetLines": 310,
+      "ownerTicket": "16"
     }
   },
   "rawHexAllowlist": {

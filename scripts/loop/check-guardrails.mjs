@@ -1878,32 +1878,310 @@ if (!existsSync(sentinelAuditServicePath)) {
 // 4d-sexies. Sentinel policy dry-run simulation stays validated at the HTTP seam
 // and strictly zero-side-effect in the service (Ticket 01 / principle-encode-lessons-in-structure).
 function extractMethodBody(source, signatureRe) {
+  const REGEX_PRECEDING_KEYWORDS = new Set([
+    "return",
+    "case",
+    "throw",
+    "in",
+    "instanceof",
+    "typeof",
+    "void",
+    "delete",
+    "new",
+    "else",
+    "do",
+    "of",
+    "yield",
+    "await",
+    "export",
+    "default",
+  ]);
+  const CONTROL_FLOW_PAREN_KEYWORDS = new Set(["if", "while", "for", "with"]);
+
   const match = signatureRe.exec(source);
   if (!match) return "";
   const open = match.index + match[0].length - 1;
+  if (source[open] !== "{") return "";
+
+  const prevNonWsChar = (index) => {
+    for (let j = index - 1; j >= open; j -= 1) {
+      if (!/\s/.test(source[j])) return source[j];
+    }
+    return "";
+  };
+
   let depth = 0;
   let quote = null;
+  let inTemplate = false;
+  const templateBraceDepths = [];
+  const parenStack = [];
+  let canStartRegex = true;
+  let lastWord = "";
+
   for (let i = open; i < source.length; i += 1) {
     const ch = source[i];
+    const next = source[i + 1];
+
     if (quote) {
       if (ch === "\\") {
         i += 1;
         continue;
       }
-      if (ch === quote) quote = null;
+      if (ch === quote) {
+        quote = null;
+        canStartRegex = false;
+        lastWord = "";
+      }
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") {
+
+    if (inTemplate) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === "`") {
+        inTemplate = false;
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      if (ch === "$" && next === "{") {
+        inTemplate = false;
+        depth += 1;
+        templateBraceDepths.push(depth);
+        canStartRegex = true;
+        lastWord = "";
+        i += 1;
+      }
+      continue;
+    }
+
+    if (/\s/.test(ch)) {
+      continue;
+    }
+
+    if (ch === "/") {
+      if (next === "/") {
+        i += 2;
+        while (i < source.length && source[i] !== "\n" && source[i] !== "\r") {
+          i += 1;
+        }
+        continue;
+      }
+      if (next === "*") {
+        const end = source.indexOf("*/", i + 2);
+        i = end === -1 ? source.length : end + 1;
+        continue;
+      }
+      const prevNonWs = prevNonWsChar(i);
+      const isJsxClosingTag =
+        prevNonWs === "<" &&
+        (next === ">" ||
+          /^[A-Za-z_$][\w$.-]*\s*>/.test(source.slice(i + 1, i + 64)));
+      if (isJsxClosingTag) {
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      if (canStartRegex) {
+        let inCharClass = false;
+        let closed = false;
+        for (i += 1; i < source.length; i += 1) {
+          const rch = source[i];
+          if (rch === "\\") {
+            if (
+              i + 1 < source.length &&
+              source[i + 1] !== "\n" &&
+              source[i + 1] !== "\r"
+            ) {
+              i += 1;
+            }
+            continue;
+          }
+          if (rch === "\n" || rch === "\r") {
+            break;
+          }
+          if (inCharClass) {
+            if (rch === "]") inCharClass = false;
+            continue;
+          }
+          if (rch === "[") {
+            inCharClass = true;
+            continue;
+          }
+          if (rch === "/") {
+            closed = true;
+            break;
+          }
+        }
+        if (closed) {
+          while (i + 1 < source.length && /[a-zA-Z]/.test(source[i + 1])) {
+            i += 1;
+          }
+        }
+        canStartRegex = false;
+        lastWord = "";
+        continue;
+      }
+      if (next === "=") {
+        i += 1;
+      }
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
       quote = ch;
+      lastWord = "";
       continue;
     }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
+    if (ch === "`") {
+      inTemplate = true;
+      lastWord = "";
+      continue;
+    }
+
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i;
+      while (i + 1 < source.length && /[A-Za-z0-9_$]/.test(source[i + 1])) {
+        i += 1;
+      }
+      const word = source.slice(start, i + 1);
+      if (prevNonWsChar(start) === ".") {
+        canStartRegex = false;
+        lastWord = "";
+      } else {
+        canStartRegex = REGEX_PRECEDING_KEYWORDS.has(word);
+        lastWord = word;
+      }
+      continue;
+    }
+
+    if (/[0-9]/.test(ch)) {
+      while (i + 1 < source.length && /[0-9A-Za-z_$.]/.test(source[i + 1])) {
+        i += 1;
+      }
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+
+    if (ch === "{") {
+      depth += 1;
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "}") {
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === depth
+      ) {
+        templateBraceDepths.pop();
+        depth -= 1;
+        inTemplate = true;
+        lastWord = "";
+        continue;
+      }
       depth -= 1;
       if (depth === 0) return source.slice(open, i + 1);
+      canStartRegex = true;
+      lastWord = "";
+      continue;
     }
+    if (ch === "(") {
+      parenStack.push(CONTROL_FLOW_PAREN_KEYWORDS.has(lastWord));
+      canStartRegex = true;
+      lastWord = "";
+      continue;
+    }
+    if (ch === ")") {
+      canStartRegex = parenStack.length > 0 ? parenStack.pop() : false;
+      lastWord = "";
+      continue;
+    }
+    if (ch === "]") {
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+    if ((ch === "+" && next === "+") || (ch === "-" && next === "-")) {
+      i += 1;
+      canStartRegex = false;
+      lastWord = "";
+      continue;
+    }
+
+    canStartRegex = ch !== ".";
+    lastWord = "";
   }
   return "";
+}
+
+// 4d-septies. Built-in self-test verifying extractMethodBody() safely handles
+// JS regex literals, character classes, escapes, division, templates, comments, and JSX.
+{
+  const parserSig = /\b(?:function\s+)?sample\s*\([^)]*\)\s*\{/;
+  const parserFixtures = [
+    {
+      name: "regex literals with braces",
+      source:
+        "function sample(s) { return /\\}/g.test(s) && /\\d{1,3}/.test(s) && /\\{foo\\}/.test(s); } const trailing = 1;",
+      expectedEnd: "&& /\\{foo\\}/.test(s); }",
+    },
+    {
+      name: "regex literals with quotes",
+      source:
+        "function sample(s) { return /['\"`]/g.test(s); } const trailing = 2;",
+      expectedEnd: "/['\"`]/g.test(s); }",
+    },
+    {
+      name: "regex character class with slash, brace, quotes, and escaped bracket",
+      source:
+        "function sample(s) { return /[a/b}'\"}\\]]/g.test(s); } const trailing = 3;",
+      expectedEnd: "/[a/b}'\"}\\]]/g.test(s); }",
+    },
+    {
+      name: "escaped backslash before slash and escaped slash inside regex",
+      source:
+        "function sample(s) { const a = /\\\\/; const b = /<\\/?untrusted_tool_output\\b[^>]*>/gi; return a.test(s) || b.test(s); } const trailing = 4;",
+      expectedEnd: "return a.test(s) || b.test(s); }",
+    },
+    {
+      name: "division operators followed by regex with closing brace",
+      source:
+        "function sample(a, b, arr, obj) { let i = 1; const x = a / b; const y = (a + b) / 2; const z = arr[0] / 3; const w = i++ / 2; const p = obj.return / 2; return /}/.test(String(x + y + z + w + p)); } const trailing = 5;",
+      expectedEnd: "return /}/.test(String(x + y + z + w + p)); }",
+    },
+    {
+      name: "control-flow condition paren and keywords preceding regex",
+      source:
+        "function sample(s, ok) { if (ok) /}/.test(s); return ok ? /{/ : /}/; } const trailing = 6;",
+      expectedEnd: "return ok ? /{/ : /}/; }",
+    },
+    {
+      name: "template literal nested interpolation with regex and comments with braces",
+      source:
+        "function sample(s) { /* } */ // }\n return `pre ${s.replace(/['\"}]/g, \"\")} ${`in ${s.replace(/\\{/g, \"\")}`}`; } const trailing = 7;",
+      expectedEnd: "}`; }",
+    },
+    {
+      name: "JSX closing tags not misparsed as regex start",
+      source:
+        "function sample(a) { return <div>{a}</div>; } const trailing = 8;",
+      expectedEnd: "return <div>{a}</div>; }",
+    },
+  ];
+  for (const fixture of parserFixtures) {
+    const body = extractMethodBody(fixture.source, parserSig);
+    if (!body || body.includes("trailing") || !body.endsWith(fixture.expectedEnd)) {
+      violations.push(
+        `[guard-parser] extractMethodBody() failed fixture "${fixture.name}" (got ${JSON.stringify(body)}).`,
+      );
+    }
+  }
 }
 const sentinelSimulateServicePath = path.join(
   REPO_ROOT,
