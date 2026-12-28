@@ -18,6 +18,14 @@ export type ToolExecutionOutcome =
   | { ok: true; output: string; rawResult: unknown }
   | { ok: false; error: string; output: string };
 
+interface ToolExecutionContext {
+  runId: string;
+  threadId: string;
+  toolCallId: string;
+  toolName: string;
+  params: Record<string, unknown>;
+}
+
 export interface ToolExecutionServiceOptions {
   db: MuseDatabase;
   clock: () => Date;
@@ -77,13 +85,7 @@ export class ToolExecutionService {
   }
 
   private recordPromptInjection(
-    input: {
-      runId: string;
-      threadId: string;
-      toolCallId: string;
-      toolName: string;
-      params: Record<string, unknown>;
-    },
+    input: ToolExecutionContext,
     detection: PromptInjectionDetection,
   ): void {
     if (this.taint) {
@@ -134,15 +136,17 @@ export class ToolExecutionService {
   }
 
   private guardUntrustedContent(
-    input: {
-      runId: string;
-      threadId: string;
-      toolCallId: string;
-      toolName: string;
-      params: Record<string, unknown>;
-    },
+    input: ToolExecutionContext,
     content: string,
+    preScannedDetection?: PromptInjectionDetection | null,
   ): { content: string; detection: PromptInjectionDetection | null } {
+    if (preScannedDetection) {
+      if (preScannedDetection.detected) {
+        this.recordPromptInjection(input, preScannedDetection);
+        return { content, detection: preScannedDetection };
+      }
+      return { content, detection: null };
+    }
     if (!isUntrustedOutputTool(input.toolName)) {
       return { content, detection: null };
     }
@@ -169,6 +173,7 @@ export class ToolExecutionService {
     content: string;
     now: number;
     skipInjectionScan?: boolean;
+    injectionDetection?: PromptInjectionDetection | null;
   }): MessageRow {
     const guardedContent = input.skipInjectionScan
       ? input.content
@@ -181,6 +186,7 @@ export class ToolExecutionService {
             params: {},
           },
           input.content,
+          input.injectionDetection,
         ).content;
     return this.messages.insertToolResultMessage({
       threadId: input.threadId,
@@ -204,15 +210,9 @@ export class ToolExecutionService {
     this.messages.recordToolResultMessage(input);
   }
 
-  async executeSafely(input: {
-    runId: string;
-    threadId: string;
-    toolCallId: string;
-    toolName: string;
-    params: Record<string, unknown>;
-    controller: AbortController;
-    subagent?: SubagentRuntime;
-  }): Promise<ToolExecutionOutcome> {
+  async executeSafely(
+    input: ToolExecutionContext & { controller: AbortController; subagent?: SubagentRuntime },
+  ): Promise<ToolExecutionOutcome> {
     const tool = this.tools.get(input.toolName);
     if (!tool) {
       return {
