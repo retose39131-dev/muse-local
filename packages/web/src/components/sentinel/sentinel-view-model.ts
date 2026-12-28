@@ -1,4 +1,5 @@
 import type {
+  ApprovalDto,
   AuditLogEntryDto,
   AuditSource,
   PolicyDto,
@@ -16,6 +17,60 @@ export interface SentinelAuditFilters {
   runId: string;
   from: string;
   to: string;
+}
+
+export const APPROVAL_HISTORY_FILTER_TABS = [
+  "all",
+  "approved",
+  "denied",
+  "revocable",
+] as const;
+
+export type ApprovalHistoryFilterTab =
+  (typeof APPROVAL_HISTORY_FILTER_TABS)[number];
+
+export function isRevocableApproval(approval: ApprovalDto): boolean {
+  return (
+    (approval.decisionKind === "approved_always" ||
+      approval.decisionKind === "approved_site") &&
+    Boolean(approval.policyId) &&
+    !approval.policyRevoked
+  );
+}
+
+export function filterApprovalHistory(
+  approvals: readonly ApprovalDto[],
+  tab: ApprovalHistoryFilterTab,
+): ApprovalDto[] {
+  switch (tab) {
+    case "all":
+      return [...approvals];
+    case "approved":
+      return approvals.filter(
+        (approval) =>
+          approval.status === "approved" || approval.status === "edited",
+      );
+    case "denied":
+      return approvals.filter(
+        (approval) =>
+          approval.status === "denied" ||
+          approval.status === "expired" ||
+          approval.status === "cancelled",
+      );
+    case "revocable":
+      return approvals.filter(isRevocableApproval);
+  }
+}
+
+export function countApprovalHistory(
+  approvals: readonly ApprovalDto[],
+): Record<ApprovalHistoryFilterTab, number> {
+  return {
+    all: filterApprovalHistory(approvals, "all").length,
+    approved: filterApprovalHistory(approvals, "approved").length,
+    denied: filterApprovalHistory(approvals, "denied").length,
+    revocable: filterApprovalHistory(approvals, "revocable").length,
+  };
 }
 
 export const AUDIT_SOURCE_META: Record<

@@ -12,6 +12,7 @@ import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { formatRelativeTime } from "../../lib/time";
 import { cn } from "../../lib/utils";
+import { isRevocableApproval } from "../sentinel/sentinel-view-model";
 import { Button } from "../ui/button";
 import { CodeBlock } from "../ui/code-block";
 import { Spinner } from "../ui/spinner";
@@ -60,6 +61,7 @@ interface ApprovalHistoryItemProps {
   approval: ApprovalDto;
   now?: Date;
   onRevoke?: (approvalId: string) => void;
+  onViewAuditRun?: (runId: string) => void;
   revoking?: boolean;
 }
 
@@ -67,6 +69,7 @@ export function ApprovalHistoryItem({
   approval,
   now,
   onRevoke,
+  onViewAuditRun,
   revoking = false,
 }: ApprovalHistoryItemProps) {
   const { t, locale } = useI18n();
@@ -74,11 +77,8 @@ export function ApprovalHistoryItem({
   const Icon = iconForApproval(approval.iconKind);
   const timestamp = approval.decidedAt ?? approval.createdAt;
   const relative = formatRelativeTime(timestamp, now, locale);
-  const canRevoke =
-    (approval.decisionKind === "approved_always" ||
-      approval.decisionKind === "approved_site") &&
-    Boolean(approval.policyId) &&
-    !approval.policyRevoked;
+  const canRevoke = isRevocableApproval(approval);
+  const viewAuditRunId = approval.runId;
   const details =
     approval.status === "edited" && approval.editedParams
       ? approval.editedParams
@@ -134,6 +134,20 @@ export function ApprovalHistoryItem({
             >
               {t("Hide approval details")}
             </Button>
+            {viewAuditRunId && onViewAuditRun ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="approval-history-view-audit"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onViewAuditRun(viewAuditRunId);
+                }}
+              >
+                {t("View Run audit")}
+              </Button>
+            ) : null}
             {canRevoke ? (
               <Button
                 type="button"

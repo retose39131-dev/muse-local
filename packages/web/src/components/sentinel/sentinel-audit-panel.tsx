@@ -206,10 +206,10 @@ export function SentinelAuditPanel({
               className="h-9 rounded-xl font-mono text-[12px]"
             />
           </FormField>
-          <FormField label={t("Source Run")} htmlFor="audit-filter-run">
+          <FormField label={t("Source Run")} htmlFor="audit-filter-run-id">
             <Input
-              id="audit-filter-run"
-              data-testid="audit-filter-run"
+              id="audit-filter-run-id"
+              data-testid="audit-filter-run-id"
               aria-label={t("Audit run filter")}
               value={filters.runId}
               onChange={(event) =>

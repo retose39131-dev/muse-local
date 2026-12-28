@@ -3083,7 +3083,7 @@ async function main() {
       const piApprovalCardTarget =
         await piApprovalCard.getAttribute("data-target");
 
-      await page.locator('[data-testid="audit-filter-run"]').fill(piRunId);
+      await page.locator('[data-testid="audit-filter-run-id"]').fill(piRunId);
       const [piAuditFilterResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -3845,7 +3845,7 @@ async function main() {
       const piProxyApprovalCardTarget =
         await piProxyApprovalCard.getAttribute("data-target");
 
-      await page.locator('[data-testid="audit-filter-run"]').fill(piProxyRunId);
+      await page.locator('[data-testid="audit-filter-run-id"]').fill(piProxyRunId);
       const [piProxyAuditFilterResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>

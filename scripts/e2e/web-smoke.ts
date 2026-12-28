@@ -1918,7 +1918,7 @@ async function main(): Promise<void> {
       .getAttribute("data-run-id");
     assert.ok(firstRunId && firstRunId.length > 4);
     await page.getByTestId("audit-filter-target").fill("");
-    await page.getByTestId("audit-filter-run").fill(firstRunId.slice(0, 8));
+    await page.getByTestId("audit-filter-run-id").fill(firstRunId.slice(0, 8));
     await page.getByTestId("audit-apply-filters").click();
     await page.waitForFunction(
       (prefix) => {

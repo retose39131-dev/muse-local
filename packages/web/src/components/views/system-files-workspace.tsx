@@ -25,6 +25,7 @@ import { FloatingMenu } from "../ui/floating-menu";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { ModalDialog } from "../ui/modal-dialog";
+import { Spinner } from "../ui/spinner";
 
 export interface SystemFilesWorkspaceProps {
   openFilePath?: string | null;
@@ -139,10 +140,11 @@ export function SystemFilesWorkspace({
           type="button"
           variant="danger"
           data-testid="system-file-delete-confirm"
+          aria-busy={deleteBusy}
           disabled={deleteBusy || deleteTarget.isCore}
           onClick={() => void confirmDelete()}
         >
-          <Trash2 data-icon="inline-start" />
+          {deleteBusy ? <Spinner data-icon="inline-start" /> : <Trash2 data-icon="inline-start" />}
           {t("Delete")}
         </Button>
       </div>
@@ -162,28 +164,25 @@ export function SystemFilesWorkspace({
             data-print-hidden
             className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur"
           >
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               data-testid="system-file-binary-back"
-              aria-label={t("Back to system files")}
-              title={t("Back to system files")}
+              aria-label={t("Back to system files")} title={t("Back to system files")}
               onClick={files.closeDocument}
-              className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="size-4" />
-            </button>
+              <ArrowLeft />
+            </Button>
             <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold">
               {document.name}
             </h1>
-            <a
-              data-testid="system-file-binary-download"
-              href={sandboxFileRawUrl(document.path, true)}
-              download={document.name}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-foreground transition-colors duration-150 hover:bg-muted"
-            >
-              <Download className="size-3.5" />
-              {t("Download")}
-            </a>
+            <Button variant="outline" size="sm" asChild>
+              <a data-testid="system-file-binary-download" href={sandboxFileRawUrl(document.path, true)} download={document.name}>
+                <Download data-icon="inline-start" />
+                {t("Download")}
+              </a>
+            </Button>
           </header>
           <div className="muse-scrollbar flex flex-1 flex-col items-center justify-center gap-5 overflow-auto p-6 sm:p-10">
             {isImage ? (
@@ -430,9 +429,10 @@ export function SystemFilesWorkspace({
               <Button
                 type="submit"
                 data-testid="system-file-create-submit"
+                aria-busy={createBusy}
                 disabled={!newFileName.trim() || createBusy}
               >
-                <Plus data-icon="inline-start" />
+                {createBusy ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
                 {t("Create")}
               </Button>
             </div>

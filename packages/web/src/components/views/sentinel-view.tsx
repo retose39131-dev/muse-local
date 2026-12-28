@@ -1,11 +1,7 @@
 import { useRef } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import type { AuditLogEntryDto, PolicyDto } from "@muse/shared";
-import {
-  focusSentinelPolicyForm,
-  useSentinelPolicyPrefill,
-  type SentinelPolicyPrefill,
-} from "../../hooks/use-sentinel-policy-prefill";
+import { focusSentinelPolicyForm, useSentinelPolicyPrefill, type SentinelPolicyPrefill } from "../../hooks/use-sentinel-policy-prefill";
 import { EMPTY_POLICY_FORM, policyToForm, useSentinel } from "../../hooks/use-sentinel";
 import { useSentinelSimulator } from "../../hooks/use-sentinel-simulator";
 import { useI18n } from "../../lib/i18n";
@@ -15,10 +11,7 @@ import { SentinelApprovalsPanel } from "../sentinel/sentinel-approvals-panel";
 import { SentinelAuditPanel } from "../sentinel/sentinel-audit-panel";
 import { SentinelPoliciesPanel } from "../sentinel/sentinel-policies-panel";
 import { SentinelSimulatorPanel } from "../sentinel/sentinel-simulator-panel";
-import {
-  auditEntryToPolicyDraft,
-  auditEntryToSimulatorDraft,
-} from "../sentinel/sentinel-view-model";
+import { auditEntryToPolicyDraft, auditEntryToSimulatorDraft } from "../sentinel/sentinel-view-model";
 
 export type { SentinelPolicyPrefill };
 
@@ -33,6 +26,7 @@ export function SentinelView({
   const simulator = useSentinelSimulator();
   const policyFormRef = useRef<HTMLFormElement | null>(null);
   const simulatorRef = useRef<HTMLDivElement | null>(null);
+  const auditSectionRef = useRef<HTMLDivElement | null>(null);
 
   useSentinelPolicyPrefill(prefill, sentinel, policyFormRef);
 
@@ -120,6 +114,10 @@ export function SentinelView({
           revokingApprovalId={sentinel.revokingApprovalId}
           onDecide={sentinel.handleDecideApproval}
           onRevoke={(approvalId) => void sentinel.handleRevokeApproval(approvalId)}
+          onViewAuditRun={(runId) => {
+            sentinel.handleFilterAuditByRun(runId);
+            auditSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+          }}
         />
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
@@ -141,19 +139,21 @@ export function SentinelView({
             onToggleEnabled={(policy) => void sentinel.handleToggleEnabled(policy)}
           />
 
-          <SentinelAuditPanel
-            audit={sentinel.audit}
-            filters={sentinel.filters}
-            appliedFilters={sentinel.appliedFilters}
-            exportingFormat={sentinel.exportingFormat}
-            onFiltersChange={(next) => sentinel.setFilters(next)}
-            onApplyFilters={sentinel.handleApplyFilters}
-            onQuickFilterSource={sentinel.handleQuickFilterSource}
-            onResetFilters={sentinel.handleResetFilters}
-            onExportAudit={(format) => void sentinel.handleExportAudit(format)}
-            onSimulateEntry={simulateAuditEntry}
-            onCreatePolicyFromEntry={createPolicyFromAuditEntry}
-          />
+          <div ref={auditSectionRef}>
+            <SentinelAuditPanel
+              audit={sentinel.audit}
+              filters={sentinel.filters}
+              appliedFilters={sentinel.appliedFilters}
+              exportingFormat={sentinel.exportingFormat}
+              onFiltersChange={(next) => sentinel.setFilters(next)}
+              onApplyFilters={sentinel.handleApplyFilters}
+              onQuickFilterSource={sentinel.handleQuickFilterSource}
+              onResetFilters={sentinel.handleResetFilters}
+              onExportAudit={(format) => void sentinel.handleExportAudit(format)}
+              onSimulateEntry={simulateAuditEntry}
+              onCreatePolicyFromEntry={createPolicyFromAuditEntry}
+            />
+          </div>
         </div>
       </div>
     </div>
