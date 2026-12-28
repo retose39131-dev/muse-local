@@ -1,23 +1,32 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { McpServerDto, McpTransportKind } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import {
   buildMcpServerCreateRequest,
   buildMcpServerUpdateRequest,
   validateMcpServerDraft,
 } from "../lib/mcp-connector-draft";
+import {
+  formatMcpCreateNotice,
+  formatMcpDeleteNotice,
+  formatMcpPolicyNotice,
+  formatMcpRefreshNotice,
+  formatMcpTestNotice,
+  formatMcpToggleNotice,
+  formatMcpUpdateNotice,
+  removeMcpServerFromList,
+  upsertMcpServerList,
+  type McpConnectorNotice,
+} from "../lib/mcp-connector-status";
 
 export {
   parseMcpArgsInput as parseArgsInput,
   parseMcpEnvInput as parseEnvInput,
   parseMcpHeadersInput as parseHeadersInput,
 } from "../lib/mcp-connector-draft";
-
-export function mcpEffectLabel(effect: "allow" | "ask" | "deny"): string {
-  return effect === "allow" ? "Allow" : effect === "ask" ? "Ask" : "Deny";
-}
+export { mcpEffectLabel } from "../lib/mcp-connector-status";
 
 export function useMcpConnectors() {
   const { t } = useI18n();
@@ -25,10 +34,7 @@ export function useMcpConnectors() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const [notice, setNotice] = useState<McpConnectorNotice | null>(null);
 
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<McpTransportKind>("http");
@@ -42,6 +48,18 @@ export function useMcpConnectors() {
   const [clearHeaders, setClearHeaders] = useState(false);
   const [clearEnv, setClearEnv] = useState(false);
 
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
+
   const setHeadersText = useCallback((value: string) => {
     setHeadersTextState(value);
     if (value.trim().length > 0) setClearHeaders(false);
@@ -53,13 +71,18 @@ export function useMcpConnectors() {
   }, []);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const result = await api.mcpServers();
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setServers(result.servers);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -68,12 +91,7 @@ export function useMcpConnectors() {
   }, [load]);
 
   const upsertServer = useCallback((server: McpServerDto) => {
-    setServers((current) => {
-      const exists = current.some((item) => item.id === server.id);
-      return exists
-        ? current.map((item) => (item.id === server.id ? server : item))
-        : [server, ...current];
-    });
+    setServers((current) => upsertMcpServerList(current, server));
   }, []);
 
   const resetForm = useCallback(() => {
@@ -112,304 +130,140 @@ export function useMcpConnectors() {
     setNotice(null);
   }, [resetForm]);
 
+  const runMutation = useCallback(
+    async (busyKey: string, task: () => Promise<void>) => {
+      if (busyRef.current) return;
+      busyRef.current = busyKey;
+      setBusy(busyKey);
+      setNotice(null);
+      try {
+        await task();
+      } catch (error) {
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
+      } finally {
+        busyRef.current = null;
+        if (mountedRef.current) setBusy(null);
+      }
+    },
+    [],
+  );
+
   const handleCreate = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (busy) return;
+      if (busyRef.current) return;
       const validation = validateMcpServerDraft(
-        {
-          name,
-          transport,
-          url,
-          headersText,
-          command,
-          argsText,
-          envText,
-          clearHeaders,
-          clearEnv,
-        },
+        { name, transport, url, headersText, command, argsText, envText, clearHeaders, clearEnv },
         t,
       );
       if (!validation.ok) {
         setNotice({ kind: "error", text: validation.errorText });
         return;
       }
-      setBusy("create");
-      setNotice(null);
-      try {
-        const result = await api.createMcpServer(
-          buildMcpServerCreateRequest(validation),
-        );
+      await runMutation("create", async () => {
+        const result = await api.createMcpServer(buildMcpServerCreateRequest(validation));
+        if (!mountedRef.current) return;
         upsertServer(result.server);
         resetForm();
-        setNotice({
-          kind: result.server.status === "connected" ? "ok" : "error",
-          text:
-            result.server.status === "connected"
-              ? t('MCP server "{name}" connected with {count} discovered tool(s).', {
-                  name: result.server.name,
-                  count: result.server.tools.length,
-                })
-              : t('MCP server "{name}" saved but connection failed: {error}', {
-                  name: result.server.name,
-                  error: result.server.lastError
-                    ? translateError(result.server.lastError)
-                    : t("unknown error"),
-                }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
+        setNotice(formatMcpCreateNotice(result.server, t));
+      });
     },
-    [
-      argsText,
-      busy,
-      clearEnv,
-      clearHeaders,
-      command,
-      envText,
-      headersText,
-      name,
-      resetForm,
-      t,
-      transport,
-      upsertServer,
-      url,
-    ],
+    [argsText, clearEnv, clearHeaders, command, envText, headersText, name, resetForm, runMutation, t, transport, upsertServer, url],
   );
 
   const handleUpdate = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (busy || !editingId) return;
+      if (busyRef.current || !editingId) return;
       const validation = validateMcpServerDraft(
-        {
-          editingId,
-          name,
-          transport,
-          url,
-          headersText,
-          command,
-          argsText,
-          envText,
-          clearHeaders,
-          clearEnv,
-        },
+        { editingId, name, transport, url, headersText, command, argsText, envText, clearHeaders, clearEnv },
         t,
       );
       if (!validation.ok) {
         setNotice({ kind: "error", text: validation.errorText });
         return;
       }
-      setBusy("update");
-      setNotice(null);
-      try {
-        const result = await api.updateMcpServer(
-          editingId,
-          buildMcpServerUpdateRequest(validation),
-        );
+      await runMutation("update", async () => {
+        const result = await api.updateMcpServer(editingId, buildMcpServerUpdateRequest(validation));
+        if (!mountedRef.current) return;
         upsertServer(result.server);
         setEditingId(null);
         resetForm();
-        setNotice({
-          kind: "ok",
-          text: t('MCP server "{name}" updated.', { name: result.server.name }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
+        setNotice(formatMcpUpdateNotice(result.server, t));
+      });
     },
-    [
-      argsText,
-      busy,
-      clearEnv,
-      clearHeaders,
-      command,
-      editingId,
-      envText,
-      headersText,
-      name,
-      resetForm,
-      t,
-      transport,
-      upsertServer,
-      url,
-    ],
+    [argsText, clearEnv, clearHeaders, command, editingId, envText, headersText, name, resetForm, runMutation, t, transport, upsertServer, url],
   );
 
   const handleTest = useCallback(
-    async (server: McpServerDto) => {
-      if (busy) return;
-      setBusy(`test:${server.id}`);
-      setNotice(null);
-      try {
+    (server: McpServerDto) =>
+      runMutation(`test:${server.id}`, async () => {
         const result = await api.testMcpServer(server.id);
+        if (!mountedRef.current) return;
         upsertServer(result.server);
-        setNotice({
-          kind: result.ok ? "ok" : "error",
-          text: result.ok
-            ? t("Connection test succeeded · {count} tool(s) discovered.", {
-                count: result.tools.length,
-              })
-            : t("Connection test failed: {error}", {
-                error: result.error ? translateError(result.error) : t("unknown error"),
-              }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, t, upsertServer],
+        setNotice(formatMcpTestNotice(result, t));
+      }),
+    [runMutation, t, upsertServer],
   );
 
   const handleToggle = useCallback(
-    async (server: McpServerDto) => {
-      if (busy) return;
-      setBusy(`toggle:${server.id}`);
-      setNotice(null);
-      try {
+    (server: McpServerDto) =>
+      runMutation(`toggle:${server.id}`, async () => {
         const result = server.enabled
           ? await api.disableMcpServer(server.id)
           : await api.enableMcpServer(server.id);
+        if (!mountedRef.current) return;
         upsertServer(result.server);
-        setNotice({
-          kind: "ok",
-          text: result.server.enabled
-            ? t('MCP server "{name}" enabled.', { name: result.server.name })
-            : t('MCP server "{name}" disabled and its tools unregistered.', {
-                name: result.server.name,
-              }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, t, upsertServer],
+        setNotice(formatMcpToggleNotice(result.server, t));
+      }),
+    [runMutation, t, upsertServer],
   );
 
   const handleRefresh = useCallback(
-    async (server: McpServerDto) => {
-      if (busy) return;
-      setBusy(`refresh:${server.id}`);
-      setNotice(null);
-      try {
+    (server: McpServerDto) =>
+      runMutation(`refresh:${server.id}`, async () => {
         const result = await api.refreshMcpServer(server.id);
+        if (!mountedRef.current) return;
         upsertServer(result.server);
-        setNotice({
-          kind: result.server.status === "connected" ? "ok" : "error",
-          text:
-            result.server.status === "connected"
-              ? t('MCP server "{name}" refreshed with {count} tool(s).', {
-                  name: result.server.name,
-                  count: result.server.tools.length,
-                })
-              : t('MCP server "{name}" refresh failed: {error}', {
-                  name: result.server.name,
-                  error: result.server.lastError
-                    ? translateError(result.server.lastError)
-                    : t("unknown error"),
-                }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, t, upsertServer],
+        setNotice(formatMcpRefreshNotice(result.server, t));
+      }),
+    [runMutation, t, upsertServer],
   );
 
   const handleDelete = useCallback(
-    async (server: McpServerDto) => {
-      if (busy) return;
-      setBusy(`delete:${server.id}`);
-      setNotice(null);
-      try {
+    (server: McpServerDto) =>
+      runMutation(`delete:${server.id}`, async () => {
         await api.deleteMcpServer(server.id);
-        setServers((current) => current.filter((item) => item.id !== server.id));
+        if (!mountedRef.current) return;
+        setServers((current) => removeMcpServerFromList(current, server.id));
         setEditingId((current) => (current === server.id ? null : current));
-        setNotice({
-          kind: "ok",
-          text: t('MCP server "{name}" removed and its Vault secrets deleted.', {
-            name: server.name,
-          }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, t],
+        setNotice(formatMcpDeleteNotice(server.name, t));
+      }),
+    [runMutation, t],
   );
 
   const handlePolicyChange = useCallback(
-    async (server: McpServerDto, toolRef: string, effect: "allow" | "ask" | "deny") => {
-      if (busy) return;
-      setBusy(`policy:${server.id}:${toolRef}`);
-      setNotice(null);
-      try {
+    (server: McpServerDto, toolRef: string, effect: "allow" | "ask" | "deny") =>
+      runMutation(`policy:${server.id}:${toolRef}`, async () => {
         const result = await api.updateMcpToolPolicy(server.id, toolRef, effect);
+        if (!mountedRef.current) return;
         upsertServer(result.server);
-        setNotice({
-          kind: "ok",
-          text: t("Policy for {tool} set to {effect}.", {
-            tool: result.tool.name,
-            effect: t(mcpEffectLabel(result.tool.effect)),
-          }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, t, upsertServer],
+        setNotice(formatMcpPolicyNotice(result.tool, t));
+      }),
+    [runMutation, t, upsertServer],
   );
 
   return {
-    servers,
-    loading,
-    busy,
-    editingId,
-    notice,
-    name,
-    setName,
-    transport,
-    setTransport,
-    url,
-    setUrl,
-    headersText,
-    setHeadersText,
-    command,
-    setCommand,
-    argsText,
-    setArgsText,
-    envText,
-    setEnvText,
-    editingHeaderNames,
-    editingEnvNames,
-    clearHeaders,
-    setClearHeaders,
-    clearEnv,
-    setClearEnv,
-    load,
-    beginEdit,
-    cancelEdit,
-    handleCreate,
-    handleUpdate,
-    handleTest,
-    handleToggle,
-    handleRefresh,
-    handleDelete,
-    handlePolicyChange,
+    servers, loading, busy, editingId, notice,
+    name, setName, transport, setTransport, url, setUrl,
+    headersText, setHeadersText, command, setCommand,
+    argsText, setArgsText, envText, setEnvText,
+    editingHeaderNames, editingEnvNames,
+    clearHeaders, setClearHeaders, clearEnv, setClearEnv,
+    load, beginEdit, cancelEdit,
+    handleCreate, handleUpdate, handleTest, handleToggle,
+    handleRefresh, handleDelete, handlePolicyChange,
   };
 }
