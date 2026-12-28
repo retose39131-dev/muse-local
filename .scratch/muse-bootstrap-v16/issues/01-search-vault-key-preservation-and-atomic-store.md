@@ -1,6 +1,6 @@
 # Ticket #01: Web Search Vault API Key Tri-State Preservation, Atomic Store & shadcn/ui Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -41,10 +41,13 @@
 
 ## Acceptance Criteria
 
-- [ ] `searchSettingsUpdateRequestSchema` accepts `null` for `apiKey` / `tavilyApiKey` / `braveApiKey` while rejecting empty/whitespace strings.
-- [ ] `SearchSettingsService.update()` runs Vault put/delete and SQLite upsert atomically inside `this.db.transaction()`, rolling back Vault changes on DB failure and preserving/replacing/clearing keys accurately.
-- [ ] `useSearchSettings` enforces `mountedRef`, synchronous `busyRef` concurrency locking across `save()` and `testConnection()`, and tri-state `clearApiKey` semantics.
-- [ ] `SearchSettingsCard` renders `search-clear-api-key` `<Checkbox>` when a Vault key is stored, disables it when typing a replacement key, and both `SearchSettingsCard` and `OwnerTimezoneCard` use `aria-busy` + `data-icon="inline-start"` on button icons/spinners with `general-settings-panel.tsx <= 417` lines.
-- [ ] `[search-key-preservation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Behavior tests cover Control Plane atomic rollback & HTTP tri-state preservation (`packages/control-plane/test/ticket01-v16-search-vault-key-preservation.test.ts`), Web hook/draft unit tests (`packages/web/test/ticket01-v16-search-vault-key-preservation.test.ts`), and `@vitest/browser-playwright` UI/i18n tests (`packages/web/test/ticket01-v16-search-vault-key-preservation.browser.test.tsx`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `searchSettingsUpdateRequestSchema` accepts `null` for `apiKey` / `tavilyApiKey` / `braveApiKey` while rejecting empty/whitespace strings.
+- [x] `SearchSettingsService.update()` runs Vault put/delete and SQLite upsert atomically inside `this.db.transaction()`, rolling back Vault changes on DB failure and preserving/replacing/clearing keys accurately.
+- [x] `useSearchSettings` enforces `mountedRef`, synchronous `busyRef` concurrency locking across `save()` and `testConnection()`, and tri-state `clearApiKey` semantics.
+- [x] `SearchSettingsCard` renders `search-clear-api-key` `<Checkbox>` when a Vault key is stored, disables it when typing a replacement key, and both `SearchSettingsCard` and `OwnerTimezoneCard` use `aria-busy` + `data-icon="inline-start"` on button icons/spinners with `general-settings-panel.tsx <= 417` lines.
+- [x] `[search-key-preservation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Behavior tests cover Control Plane atomic rollback & HTTP tri-state preservation (`packages/control-plane/test/ticket01-v16-search-vault-key-preservation.test.ts`), Web hook/draft unit tests (`packages/web/test/ticket01-v16-search-vault-key-preservation.test.ts`), and `@vitest/browser-playwright` UI/i18n tests (`packages/web/test/ticket01-v16-search-vault-key-preservation.browser.test.tsx`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T22:06:19.054Z] Integrated at 75318b9 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
