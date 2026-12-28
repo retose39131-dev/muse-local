@@ -1,6 +1,6 @@
 # Ticket #04: Web Three-Module Deep Decomposition & Lifecycle Hygiene (v14 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,7 +32,10 @@ Three Web modules onboarded as v14 ratchet targets (`hooks/use-sentinel.ts` 502,
 
 ## Acceptance Criteria
 
-- [ ] All 3 Web v14 targets drop below their line ceilings (`use-sentinel.ts <= 300`, `system-files-workspace.tsx <= 260`, `use-mcp-connectors.ts <= 290`) while preserving public exports and strict `[isolation]` / `[i18n-keys]` / `shadcn/ui` compliance.
-- [ ] `useMcpConnectors` and extracted Sentinel sub-hooks guard all async paths against unmount and stale responses.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` are tightened for all 3 files.
-- [ ] All new unit/browser tests and Brake 1 gates pass.
+- [x] All 3 Web v14 targets drop below their line ceilings (`use-sentinel.ts <= 300`, `system-files-workspace.tsx <= 260`, `use-mcp-connectors.ts <= 290`) while preserving public exports and strict `[isolation]` / `[i18n-keys]` / `shadcn/ui` compliance.
+- [x] `useMcpConnectors` and extracted Sentinel sub-hooks guard all async paths against unmount and stale responses.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` are tightened for all 3 files.
+- [x] All new unit/browser tests and Brake 1 gates pass.
+
+## Resolution
+- [2026-12-28T17:05:00.048Z] Integrated at affc8ff via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
