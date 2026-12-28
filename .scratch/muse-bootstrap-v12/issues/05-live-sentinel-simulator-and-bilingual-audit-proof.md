@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 33 Checks (Policy Simulator + Bilingual Audit & Approval Time Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,7 +34,10 @@ The real-process verification harness `scripts/verify-muse.mjs` currently proves
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **33/33** checks with `pageErrors: []`, `consoleErrors: []`, `evidence.sentinelPolicySimulator` proving zero audit/approval mutation, `evidence.bilingualSentinelAndTime` proving English audit reason labels / delimiters / approval relative time, and screenshots `29-sentinel-policy-simulator.png` and `30-bilingual-sentinel-english.png`.
-- [ ] `[verify-sentinel-simulator]` and `[verify-bilingual-audit]` guards exist in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs match source and pass `[docs-current-state]` and `[guard-doc-sync]`.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **33/33** checks with `pageErrors: []`, `consoleErrors: []`, `evidence.sentinelPolicySimulator` proving zero audit/approval mutation, `evidence.bilingualSentinelAndTime` proving English audit reason labels / delimiters / approval relative time, and screenshots `29-sentinel-policy-simulator.png` and `30-bilingual-sentinel-english.png`.
+- [x] `[verify-sentinel-simulator]` and `[verify-bilingual-audit]` guards exist in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs match source and pass `[docs-current-state]` and `[guard-doc-sync]`.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T09:31:21.932Z] Integrated at 03b6e6a via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
