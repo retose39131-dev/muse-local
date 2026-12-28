@@ -112,8 +112,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/sentinel-view.tsx": {
-      "maxLines": 166,
-      "targetLines": 166,
+      "maxLines": 162,
+      "targetLines": 162,
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {

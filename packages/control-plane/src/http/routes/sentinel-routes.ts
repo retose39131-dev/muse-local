@@ -13,6 +13,7 @@ import {
   policyCreateRequestSchema,
   policyReorderRequestSchema,
   policyUpdateRequestSchema,
+  sentinelSimulateRequestSchema,
   standInTokenCreateRequestSchema,
   websiteCredentialCreateRequestSchema,
   websiteCredentialUpdateRequestSchema,
@@ -33,6 +34,7 @@ import {
   type PolicyListResponse,
   type PolicyResponse,
   type SentinelReasonCode,
+  type SentinelSimulateResponse,
   type StandInTokenListResponse,
   type StandInTokenResponse,
   type WebsiteCredentialListResponse,
@@ -212,6 +214,13 @@ export function registerSentinelRoutes(
   app.delete("/api/sentinel/policies/:policyId", (c) => {
     sentinel.policies.delete(c.req.param("policyId"));
     return c.body(null, 204);
+  });
+
+  app.post("/api/sentinel/simulate", async (c) => {
+    const parsed = await readValidatedBody(c, sentinelSimulateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: SentinelSimulateResponse = sentinel.simulate(parsed.data);
+    return c.json(body, 200);
   });
 
   app.get("/api/sentinel/audit", (c) => {
