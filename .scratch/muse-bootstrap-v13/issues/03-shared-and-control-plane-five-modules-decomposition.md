@@ -1,6 +1,6 @@
 # Ticket #03: Shared & Control Plane Five-Module Deep Decomposition (v13 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -41,6 +41,9 @@ Decomposing them along clean deep-module seams reduces reader load while preserv
 
 ## Acceptance Criteria
 
-- [ ] All 5 target files are decomposed with zero breaking export removals and zero circular ESM imports, meeting exact targets: `sandbox-rpc.ts <= 380`, `sentinel.ts <= 400`, `run-queue-manager.ts <= 360`, `connectors-routes.ts <= 340`, `gateway.ts <= 340`.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` entries for all 5 files are tightened and `pnpm run check:guardrails` passes with full security invariants intact.
-- [ ] New behavior tests in `packages/control-plane/test/ticket03-v13-backend-modules.test.ts` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] All 5 target files are decomposed with zero breaking export removals and zero circular ESM imports, meeting exact targets: `sandbox-rpc.ts <= 380`, `sentinel.ts <= 400`, `run-queue-manager.ts <= 360`, `connectors-routes.ts <= 340`, `gateway.ts <= 340`.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` entries for all 5 files are tightened and `pnpm run check:guardrails` passes with full security invariants intact.
+- [x] New behavior tests in `packages/control-plane/test/ticket03-v13-backend-modules.test.ts` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T11:46:13.775Z] Integrated at 69684dc via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
