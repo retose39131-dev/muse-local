@@ -317,17 +317,17 @@
       "ownerTicket": "12"
     },
     "packages/shared/src/sandbox-rpc.ts": {
-      "maxLines": 503,
+      "maxLines": 8,
       "targetLines": 380,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/run-queue-manager.ts": {
-      "maxLines": 487,
+      "maxLines": 341,
       "targetLines": 360,
       "ownerTicket": "13"
     },
     "packages/shared/src/sentinel.ts": {
-      "maxLines": 519,
+      "maxLines": 107,
       "targetLines": 400,
       "ownerTicket": "13"
     },
@@ -347,12 +347,12 @@
       "ownerTicket": "13"
     },
     "packages/control-plane/src/http/routes/connectors-routes.ts": {
-      "maxLines": 458,
+      "maxLines": 24,
       "targetLines": 340,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/llm/gateway.ts": {
-      "maxLines": 458,
+      "maxLines": 284,
       "targetLines": 340,
       "ownerTicket": "13"
     }

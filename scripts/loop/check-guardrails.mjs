@@ -62,9 +62,14 @@ for (const doc of requiredDocs) {
 }
 
 // 1b. Sentinel reason templates stay locale-neutral English; Chinese belongs in Web i18n.
-const sentinelSharedPath = path.join(REPO_ROOT, "packages/shared/src/sentinel.ts");
+const sentinelSharedPath = path.join(
+  REPO_ROOT,
+  "packages/shared/src/sentinel-reasons.ts",
+);
 if (!existsSync(sentinelSharedPath)) {
-  violations.push("[i18n-sentinel] Missing packages/shared/src/sentinel.ts.");
+  violations.push(
+    "[i18n-sentinel] Missing packages/shared/src/sentinel-reasons.ts.",
+  );
 } else {
   const sentinelShared = readFileSync(sentinelSharedPath, "utf8");
   const blockStart = sentinelShared.indexOf("export const SENTINEL_REASON_TEMPLATES");
@@ -72,7 +77,7 @@ if (!existsSync(sentinelSharedPath)) {
     blockStart === -1 ? -1 : sentinelShared.indexOf("};", blockStart);
   if (blockStart === -1 || blockEnd === -1) {
     violations.push(
-      "[i18n-sentinel] Could not locate SENTINEL_REASON_TEMPLATES in packages/shared/src/sentinel.ts.",
+      "[i18n-sentinel] Could not locate SENTINEL_REASON_TEMPLATES in packages/shared/src/sentinel-reasons.ts.",
     );
   } else {
     const block = sentinelShared.slice(blockStart, blockEnd + 2);
@@ -83,7 +88,7 @@ if (!existsSync(sentinelSharedPath)) {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
       if (/[\u3400-\u9fff\uf900-\ufaff]/.test(line)) {
         violations.push(
-          `[i18n-sentinel] packages/shared/src/sentinel.ts:${blockOffset + i + 1} SENTINEL_REASON_TEMPLATES must stay locale-neutral English; move Chinese copy into packages/web i18n.`,
+          `[i18n-sentinel] packages/shared/src/sentinel-reasons.ts:${blockOffset + i + 1} SENTINEL_REASON_TEMPLATES must stay locale-neutral English; move Chinese copy into packages/web i18n.`,
         );
       }
     }
@@ -848,19 +853,25 @@ const connectorsRoutesPath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/http/routes/connectors-routes.ts",
 );
-if (!existsSync(connectorsRoutesPath)) {
+const googleConnectorRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/google-connector-routes.ts",
+);
+if (!existsSync(connectorsRoutesPath) || !existsSync(googleConnectorRoutesPath)) {
   violations.push(
-    "[gmail-sanitize] Missing packages/control-plane/src/http/routes/connectors-routes.ts.",
+    "[gmail-sanitize] Missing packages/control-plane/src/http/routes/connectors-routes.ts or google-connector-routes.ts.",
   );
 } else {
-  const connectorsRoutes = readFileSync(connectorsRoutesPath, "utf8");
+  const connectorsRoutes = [connectorsRoutesPath, googleConnectorRoutesPath]
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   for (const route of [
     "/api/connectors/gmail/inbox",
     "/api/connectors/gmail/messages/:messageId",
   ]) {
     if (!connectorsRoutes.includes(route)) {
       violations.push(
-        `[gmail-sanitize] connectors-routes.ts must define ${route}.`,
+        `[gmail-sanitize] connectors-routes.ts or google-connector-routes.ts must define ${route}.`,
       );
     }
   }
@@ -895,23 +906,26 @@ const calendarAgendaRoutesPath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/http/routes/connectors-routes.ts",
 );
-if (!existsSync(calendarAgendaRoutesPath)) {
+const calendarGoogleRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/google-connector-routes.ts",
+);
+if (!existsSync(calendarAgendaRoutesPath) || !existsSync(calendarGoogleRoutesPath)) {
   violations.push(
-    "[calendar-agenda] Missing packages/control-plane/src/http/routes/connectors-routes.ts.",
+    "[calendar-agenda] Missing packages/control-plane/src/http/routes/connectors-routes.ts or google-connector-routes.ts.",
   );
 } else {
-  const calendarRoutesSource = readFileSync(
-    calendarAgendaRoutesPath,
-    "utf8",
-  );
+  const calendarRoutesSource = [calendarAgendaRoutesPath, calendarGoogleRoutesPath]
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   if (!calendarRoutesSource.includes("/api/connectors/calendar/events")) {
     violations.push(
-      "[calendar-agenda] connectors-routes.ts must define GET /api/connectors/calendar/events.",
+      "[calendar-agenda] connectors-routes.ts or google-connector-routes.ts must define GET /api/connectors/calendar/events.",
     );
   }
   if (!calendarRoutesSource.includes("sanitizeCalendarEvent(")) {
     violations.push(
-      "[calendar-agenda] connectors-routes.ts calendar agenda route must invoke sanitizeCalendarEvent().",
+      "[calendar-agenda] connectors-routes.ts or google-connector-routes.ts calendar agenda route must invoke sanitizeCalendarEvent().",
     );
   }
 }
@@ -969,11 +983,11 @@ if (!existsSync(promptInjectionPath)) {
 }
 const promptInjectionSharedPath = path.join(
   REPO_ROOT,
-  "packages/shared/src/sentinel.ts",
+  "packages/shared/src/sentinel-reasons.ts",
 );
 if (!existsSync(promptInjectionSharedPath)) {
   violations.push(
-    "[sentinel-prompt-injection] Missing packages/shared/src/sentinel.ts.",
+    "[sentinel-prompt-injection] Missing packages/shared/src/sentinel-reasons.ts.",
   );
 } else {
   const sharedSentinelSource = readFileSync(promptInjectionSharedPath, "utf8");
