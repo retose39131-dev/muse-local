@@ -3,6 +3,11 @@ import { CalendarDays, Mail } from "lucide-react";
 import type { CalendarAgendaEventDto } from "@muse/shared";
 import type { CalendarAgendaController } from "../../hooks/use-calendar-agenda";
 import type { EmailInboxController } from "../../hooks/use-email-inbox";
+import {
+  buildEmailDiscussPrompt,
+  buildEmailDraftReplyPrompt,
+} from "../../hooks/use-drawer-email";
+import type { EmailInboxItem } from "../../lib/email-inbox";
 import { formatCalendarTimeRange } from "../../lib/calendar-agenda";
 import { useI18n } from "../../lib/i18n";
 import { CalendarAgendaPanel } from "../common/calendar-agenda-panel";
@@ -27,6 +32,8 @@ export interface DrawerEmailTabProps {
   ownerTimezone?: string;
   onOpenSettings?: (tab?: "connectors") => void;
   onSendPrompt?: (prompt: string) => void;
+  onDiscussEmail?: (item: EmailInboxItem) => void;
+  onDraftReplyEmail?: (item: EmailInboxItem) => void;
 }
 
 export function DrawerEmailTab({
@@ -35,6 +42,8 @@ export function DrawerEmailTab({
   ownerTimezone,
   onOpenSettings,
   onSendPrompt,
+  onDiscussEmail,
+  onDraftReplyEmail,
 }: DrawerEmailTabProps) {
   const { t, locale } = useI18n();
   const [view, setView] = useState<DrawerToolsView>("email");
@@ -147,28 +156,22 @@ export function DrawerEmailTab({
             setSelectedId(null);
           }}
           onDiscuss={(item) => {
-            onSendPrompt?.(
-              t(
-                "Help me review and discuss this email: {subject} (from {sender})\n\n{preview}",
-                {
-                  subject: item.subject,
-                  sender: item.sender,
-                  preview: item.body || item.preview,
-                },
-              ),
-            );
+            if (onDiscussEmail) {
+              onDiscussEmail(item);
+              return;
+            }
+            if (onSendPrompt) {
+              onSendPrompt(buildEmailDiscussPrompt(t, item));
+            }
           }}
           onDraftReply={(item) => {
-            onSendPrompt?.(
-              t(
-                "Help me draft a reply to this email: {subject} (from {sender})\n\n{preview}",
-                {
-                  subject: item.subject,
-                  sender: item.sender,
-                  preview: item.body || item.preview,
-                },
-              ),
-            );
+            if (onDraftReplyEmail) {
+              onDraftReplyEmail(item);
+              return;
+            }
+            if (onSendPrompt) {
+              onSendPrompt(buildEmailDraftReplyPrompt(t, item));
+            }
           }}
         />
       ) : (

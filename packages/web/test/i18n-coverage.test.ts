@@ -748,6 +748,7 @@ describe("Simplified Chinese i18n coverage", () => {
   it("keeps every Web translation key canonical English with zero CJK literals or indirect keys", () => {
     const dictionaryFiles = new Set([
       path.join(SRC_ROOT, "lib/i18n.tsx"),
+      path.join(SRC_ROOT, "lib/i18n-zh-base.ts"),
       path.join(SRC_ROOT, "lib/i18n-zh-extra.ts"),
     ]);
     const cjkRe = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
