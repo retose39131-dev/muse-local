@@ -1,6 +1,6 @@
 # Ticket #06: v12 Retrospective, Strict Ratchet Lock-In & v13 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ Every bootstrap wave finishes with a structural retrospective (`.agents/skills/r
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v12/retro.md` exists, cites real `.agents/skills/...` paths, and summarizes T01–T05 findings, encoded lessons, and audit trail checks.
-- [ ] `node scripts/loop/check-guardrails.mjs --strict-ratchet` passes with zero violations and zero shrink notices across all 70 controlled files (62 existing + 8 newly onboarded v13 targets).
-- [ ] `.agents/skills/muse-bootstrap-loop/SKILL.md` accurately describes current state and passes `[docs-current-state]` and `[guard-doc-sync]`.
-- [ ] Fresh `pnpm run verify:muse` passes 33/33 with zero console/page errors and is recorded in `.scratch/muse-bootstrap-v12/decisions.tsv`.
-- [ ] `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `node scripts/loop/check-guardrails.mjs --strict-ratchet`, and `pnpm run check:traceability -- --feature muse-bootstrap-v12 --base <base>` all pass.
+- [x] `.scratch/muse-bootstrap-v12/retro.md` exists, cites real `.agents/skills/...` paths, and summarizes T01–T05 findings, encoded lessons, and audit trail checks.
+- [x] `node scripts/loop/check-guardrails.mjs --strict-ratchet` passes with zero violations and zero shrink notices across all 70 controlled files (62 existing + 8 newly onboarded v13 targets).
+- [x] `.agents/skills/muse-bootstrap-loop/SKILL.md` accurately describes current state and passes `[docs-current-state]` and `[guard-doc-sync]`.
+- [x] Fresh `pnpm run verify:muse` passes 33/33 with zero console/page errors and is recorded in `.scratch/muse-bootstrap-v12/decisions.tsv`.
+- [x] `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser`, `node scripts/loop/check-guardrails.mjs --strict-ratchet`, and `pnpm run check:traceability -- --feature muse-bootstrap-v12 --base <base>` all pass.
+
+## Resolution
+- [2026-12-28T09:51:09.857Z] Integrated at a6f7792 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
