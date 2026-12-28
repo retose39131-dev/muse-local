@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Four-Module Deep Decomposition (v12 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,6 +39,9 @@ Decomposing them along genuine deep-module seams cuts reader load while preservi
 
 ## Acceptance Criteria
 
-- [ ] All 4 target files are decomposed with zero breaking export removals and zero circular ESM imports, meeting exact line targets: `approval-coordinator.ts <= 360`, `tool-call-coordinator.ts <= 320`, `security-settings-service.ts <= 320`, `certificate-authority.ts <= 320`.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` entries for the 4 files are tightened to match their new sizes and `pnpm run check:guardrails` passes cleanly.
-- [ ] New behavior tests in `packages/control-plane/test/ticket03-v12-backend-modules.test.ts` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] All 4 target files are decomposed with zero breaking export removals and zero circular ESM imports, meeting exact line targets: `approval-coordinator.ts <= 360`, `tool-call-coordinator.ts <= 320`, `security-settings-service.ts <= 320`, `certificate-authority.ts <= 320`.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` entries for the 4 files are tightened to match their new sizes and `pnpm run check:guardrails` passes cleanly.
+- [x] New behavior tests in `packages/control-plane/test/ticket03-v12-backend-modules.test.ts` and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T08:18:18.283Z] Integrated at 840108e via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
