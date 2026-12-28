@@ -1,6 +1,6 @@
 # Ticket #02: Website Credentials Vault Hardening, Sentinel Passthrough Toggle & Passkey shadcn/ui Cleanup
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -34,9 +34,12 @@
 
 ## Acceptance Criteria
 
-- [ ] `WebsiteCredentialService.create()` and `update()` reject whitespace-only `name`/`username` (and empty create `password`) with HTTP 400 `VALIDATION_ERROR`, while omitting `password` on update preserves the stored ciphertext.
-- [ ] `useWebsiteCredentials` enforces `mountedRef`, synchronous `busyRef`, auto-hides revealed passwords after timeout (clearing timers on hide/edit/delete/unmount), and supports `copyPassword`.
-- [ ] `DirectNetworkDetail` supports adding optional description and toggling `enabled` live via `PUT /api/sentinel/passthrough/:id` (`passthrough-domain-toggle`), while `packages/web/src/hooks/use-settings-panels.ts` remains `<= 412` lines.
-- [ ] `PasskeySettingsPanel` uses `<Card variant="glass">`, `aria-busy`, and `data-icon="inline-start"` without manual sizing classes on button icons/spinners, preserving all existing `passkey-*` selectors.
-- [ ] Behavior tests cover Control Plane validation (`packages/control-plane/test/ticket02-v16-credentials-and-passthrough.test.ts`), Web hook unit tests including reveal auto-expiry & busy guard (`packages/web/test/ticket02-v16-credentials-and-passthrough.test.ts`), and `@vitest/browser-playwright` tests for `SecureCredentialStorage`, `DirectNetworkDetail` toggle, and `PasskeySettingsPanel` (`packages/web/test/ticket02-v16-credentials-and-passthrough.browser.test.tsx`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `WebsiteCredentialService.create()` and `update()` reject whitespace-only `name`/`username` (and empty create `password`) with HTTP 400 `VALIDATION_ERROR`, while omitting `password` on update preserves the stored ciphertext.
+- [x] `useWebsiteCredentials` enforces `mountedRef`, synchronous `busyRef`, auto-hides revealed passwords after timeout (clearing timers on hide/edit/delete/unmount), and supports `copyPassword`.
+- [x] `DirectNetworkDetail` supports adding optional description and toggling `enabled` live via `PUT /api/sentinel/passthrough/:id` (`passthrough-domain-toggle`), while `packages/web/src/hooks/use-settings-panels.ts` remains `<= 412` lines.
+- [x] `PasskeySettingsPanel` uses `<Card variant="glass">`, `aria-busy`, and `data-icon="inline-start"` without manual sizing classes on button icons/spinners, preserving all existing `passkey-*` selectors.
+- [x] Behavior tests cover Control Plane validation (`packages/control-plane/test/ticket02-v16-credentials-and-passthrough.test.ts`), Web hook unit tests including reveal auto-expiry & busy guard (`packages/web/test/ticket02-v16-credentials-and-passthrough.test.ts`), and `@vitest/browser-playwright` tests for `SecureCredentialStorage`, `DirectNetworkDetail` toggle, and `PasskeySettingsPanel` (`packages/web/test/ticket02-v16-credentials-and-passthrough.browser.test.tsx`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T22:40:22.507Z] Integrated at ec83dfc via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
