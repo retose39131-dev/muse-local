@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 29 Checks (Prompt-Injection Proxy Egress Guard & Document Outline Navigation)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ v9's Spec review noted two real live-proof gaps, and v10 adds interactive Markdo
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **29/29** checks with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `report.json` records `evidence.promptInjectionProxyGuard` and `evidence.documentOutlineNavigation` plus screenshots `25-prompt-injection-proxy-guard.png` and `26-document-editor-outline.png`.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[verify-proxy-injection]` and `[verify-document-outline]` and `.agents/skills/muse-bootstrap-loop/SKILL.md` documents them under `## Hard Guards`.
-- [ ] `.agents/skills/verify-muse/` docs accurately reflect the 29-check live suite and pass `[docs-current-state]`.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **29/29** checks with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `report.json` records `evidence.promptInjectionProxyGuard` and `evidence.documentOutlineNavigation` plus screenshots `25-prompt-injection-proxy-guard.png` and `26-document-editor-outline.png`.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[verify-proxy-injection]` and `[verify-document-outline]` and `.agents/skills/muse-bootstrap-loop/SKILL.md` documents them under `## Hard Guards`.
+- [x] `.agents/skills/verify-muse/` docs accurately reflect the 29-check live suite and pass `[docs-current-state]`.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T00:31:36.221Z] Integrated at e468d34 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
