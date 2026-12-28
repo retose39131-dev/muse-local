@@ -541,23 +541,41 @@ const customProvidersPanelPath = path.join(
   REPO_ROOT,
   "packages/web/src/components/settings/custom-providers-panel.tsx",
 );
-if (!existsSync(customProvidersPanelPath)) {
+const customProviderFormPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/custom-provider-form.tsx",
+);
+if (!existsSync(customProvidersPanelPath) || !existsSync(customProviderFormPath)) {
   violations.push(
-    "[provider-header-preservation] Missing packages/web/src/components/settings/custom-providers-panel.tsx.",
+    "[provider-header-preservation] Missing packages/web/src/components/settings/custom-providers-panel.tsx or custom-provider-form.tsx.",
   );
 } else {
-  const customProvidersPanelSource = readFileSync(
-    customProvidersPanelPath,
-    "utf8",
+  const customProvidersPanelSource = stripSourceComments(
+    readFileSync(customProvidersPanelPath, "utf8"),
+  );
+  if (
+    !/import\s*\{[^}]*\bCustomProviderForm\b[^}]*\}\s*from\s*["']\.\/custom-provider-form["']/.test(
+      customProvidersPanelSource,
+    ) ||
+    !customProvidersPanelSource.includes("<CustomProviderForm")
+  ) {
+    violations.push(
+      "[provider-header-preservation] custom-providers-panel.tsx must import and render <CustomProviderForm /> from ./custom-provider-form.",
+    );
+  }
+  const customProviderFormSource = stripSourceComments(
+    readFileSync(customProviderFormPath, "utf8"),
   );
   for (const token of [
     '"custom-provider-clear-headers"',
     "<Checkbox",
     "editingHeaderNames.join",
+    "aria-busy",
+    "<Spinner",
   ]) {
-    if (!customProvidersPanelSource.includes(token)) {
+    if (!customProviderFormSource.includes(token)) {
       violations.push(
-        `[provider-header-preservation] custom-providers-panel.tsx must render the saved Vault header note and custom-provider-clear-headers <Checkbox> affordance (${token}).`,
+        `[provider-header-preservation] custom-provider-form.tsx must render the saved Vault header note and custom-provider-clear-headers <Checkbox> affordance (${token}).`,
       );
     }
   }

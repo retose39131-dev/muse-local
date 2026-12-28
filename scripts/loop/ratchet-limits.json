@@ -402,8 +402,8 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
-      "maxLines": 464,
-      "targetLines": 350,
+      "maxLines": 143,
+      "targetLines": 143,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/sentinel/email-filter.ts": {
@@ -412,13 +412,13 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/info-panels.tsx": {
-      "maxLines": 431,
-      "targetLines": 330,
+      "maxLines": 22,
+      "targetLines": 22,
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/settings-panels.tsx": {
-      "maxLines": 427,
-      "targetLines": 330,
+      "maxLines": 35,
+      "targetLines": 35,
       "ownerTicket": "15"
     },
     "packages/sandbox/src/app.ts": {
