@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Five-Module Deep Decomposition (v14 Ratchet Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -31,6 +31,9 @@ Five Control Plane modules onboarded as v14 ratchet targets (`chat/presentation.
 
 ## Acceptance Criteria
 
-- [ ] All 5 Control Plane v14 targets drop below their target line ceilings (`presentation.ts <= 300`, `artifacts/service.ts <= 300`, `artifacts/builtin-tools.ts <= 290`, `takeover-controller.ts <= 300`, `memory-distiller.ts <= 290`) with zero breaking export removals and zero circular ESM imports.
-- [ ] `scripts/loop/ratchet-limits.json` `maxLines` are tightened to exact post-split counts for all 5 files.
-- [ ] `packages/control-plane/test/ticket03-v14-backend-modules.test.ts` and all Brake 1 gates pass.
+- [x] All 5 Control Plane v14 targets drop below their target line ceilings (`presentation.ts <= 300`, `artifacts/service.ts <= 300`, `artifacts/builtin-tools.ts <= 290`, `takeover-controller.ts <= 300`, `memory-distiller.ts <= 290`) with zero breaking export removals and zero circular ESM imports.
+- [x] `scripts/loop/ratchet-limits.json` `maxLines` are tightened to exact post-split counts for all 5 files.
+- [x] `packages/control-plane/test/ticket03-v14-backend-modules.test.ts` and all Brake 1 gates pass.
+
+## Resolution
+- [2026-12-28T16:18:36.854Z] Integrated at dc1a665 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
