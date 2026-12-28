@@ -1,14 +1,12 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
-  isActiveRunStatus,
   MAIN_THREAD_ID,
   type AttachmentDto,
   type RunDto,
-  type RunKind,
   type SendMessageResponse,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { runs, runSteering } from "../db/schema.js";
+import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { NotificationService } from "../notifications/service.js";
@@ -21,6 +19,12 @@ import type { AttachmentService } from "./attachment-service.js";
 import { deriveRunTitle } from "./presentation.js";
 import { createRunEnqueuer, type RunEnqueuer } from "./run-enqueue.js";
 import {
+  createRunLifecycleOps,
+  type RunLifecycleOps,
+  type RunTerminalEvent,
+  type RunTerminalListener,
+} from "./run-lifecycle-ops.js";
+import {
   resolveRunKind,
   type RunRow,
   type RunTerminalStatus,
@@ -29,18 +33,10 @@ import type { RunStepLedger } from "./run-step-ledger.js";
 import type { TakeoverController } from "./takeover-controller.js";
 import type { ThreadStore } from "./thread-store.js";
 
-export interface RunTerminalEvent {
-  runId: string;
-  threadId: string;
-  routineId: string | null;
-  runKind: RunKind;
-  status: RunTerminalStatus;
-  error: string | null;
-  budgetKind: BudgetExceededKind | null;
-  summary: string | null;
-}
-
-export type RunTerminalListener = (event: RunTerminalEvent) => void;
+export type {
+  RunTerminalEvent,
+  RunTerminalListener,
+} from "./run-lifecycle-ops.js";
 
 type RunQueueThreadStore = Pick<
   ThreadStore,
@@ -83,48 +79,40 @@ export interface RunQueueManagerOptions {
 }
 
 /**
- * Owns Run creation/enqueueing, pause/cancel transitions, the abort-controller
- * registry, steering consumption and run-level cleanup (approval cancellation,
- * proxy-token revocation and terminal listener delivery).
+ * Owns Run enqueueing, the AbortController registry, terminal listener delivery
+ * and run-level cleanup; lifecycle transitions are delegated to run-lifecycle-ops.
  */
 export class RunQueueManager {
   private readonly db: MuseDatabase;
-  private readonly clock: () => Date;
   private readonly models: RunQueueManagerOptions["models"];
-  private readonly realtime: RealtimeHub;
   private readonly threadStore: RunQueueThreadStore;
-  private readonly runSteps: RunQueueManagerOptions["runSteps"];
   private readonly activitySummarizer: RunQueueManagerOptions["activitySummarizer"];
   private readonly attachments?: RunQueueManagerOptions["attachments"];
-  private readonly notifications?: RunQueueManagerOptions["notifications"];
   private readonly sentinel: RunQueueManagerOptions["sentinel"];
   private readonly approvals: RunQueueManagerOptions["approvals"];
-  private readonly takeover: RunQueueManagerOptions["takeover"];
   private readonly getRunRow: (runId: string) => RunRow | undefined;
   private readonly getActiveRunRow: (threadId: string) => RunRow | undefined;
   private readonly getRunDto: (runId: string) => RunDto;
-  private readonly emitRunUpdated: (runId: string) => void;
   private readonly enqueuer: RunEnqueuer;
+  private readonly lifecycle: RunLifecycleOps;
   private readonly activeControllers = new Map<string, AbortController>();
   private readonly runTerminalListeners: RunTerminalListener[] = [];
 
   constructor(options: RunQueueManagerOptions) {
     this.db = options.db;
-    this.clock = options.clock;
     this.models = options.models;
-    this.realtime = options.realtime;
     this.threadStore = options.threadStore;
-    this.runSteps = options.runSteps;
     this.activitySummarizer = options.activitySummarizer;
     this.attachments = options.attachments;
-    this.notifications = options.notifications;
     this.sentinel = options.sentinel;
     this.approvals = options.approvals;
-    this.takeover = options.takeover;
     this.getRunRow = options.getRunRow;
     this.getActiveRunRow = options.getActiveRunRow;
     this.getRunDto = options.getRunDto;
-    this.emitRunUpdated = options.emitRunUpdated;
+    this.lifecycle = createRunLifecycleOps(options, {
+      emitRunTerminal: (runId, details) => this.emitRunTerminal(runId, details),
+      abortController: (runId) => this.activeControllers.get(runId)?.abort(),
+    });
     this.enqueuer = createRunEnqueuer({
       db: options.db,
       clock: options.clock,
@@ -135,10 +123,6 @@ export class RunQueueManager {
       getRunDto: options.getRunDto,
       scheduleRun: options.scheduleRun,
     });
-  }
-
-  private nowMs(): number {
-    return this.clock().getTime();
   }
 
   registerRunTerminalListener(listener: RunTerminalListener): () => void {
@@ -320,123 +304,26 @@ export class RunQueueManager {
   }
 
   pauseRun(runId: string): RunDto {
-    return this.stopRun(runId, "paused");
+    return this.lifecycle.stopRun(runId, "paused");
   }
 
   cancelRun(runId: string): RunDto {
-    return this.stopRun(runId, "cancelled");
-  }
-
-  private stopRun(runId: string, target: "paused" | "cancelled"): RunDto {
-    const row = this.getRunRow(runId);
-    if (!row) {
-      throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
-    }
-    if (row.status === target) {
-      return this.getRunDto(runId);
-    }
-    if (
-      row.status !== "queued" &&
-      row.status !== "running" &&
-      row.status !== "waiting_approval" &&
-      row.status !== "budget_exceeded" &&
-      row.status !== "waiting_takeover"
-    ) {
-      throw new AppError(
-        409,
-        "RUN_NOT_ACTIVE",
-        `Run is already ${row.status} and cannot be ${target}`,
-      );
-    }
-    const now = this.nowMs();
-    this.db
-      .update(runs)
-      .set({ status: target, completedAt: now })
-      .where(eq(runs.id, runId))
-      .run();
-    this.takeover.onRunStopped(runId);
-    this.approvals.cancelPendingForRun(runId, now);
-    this.sentinel.revokeRunProxyToken(runId);
-    this.activeControllers.get(runId)?.abort();
-    if (target === "cancelled") {
-      this.runSteps.clear(runId);
-    }
-    const run = this.getRunDto(runId);
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: row.threadId,
-      run,
-    });
-    this.emitRunTerminal(runId, { status: target });
-    return run;
+    return this.lifecycle.stopRun(runId, "cancelled");
   }
 
   pendingSteeringCount(runId: string): number {
-    const row = this.db
-      .select({ count: sql<number>`count(*)` })
-      .from(runSteering)
-      .where(
-        and(
-          eq(runSteering.runId, runId),
-          eq(runSteering.status, "pending"),
-        ),
-      )
-      .get();
-    return Number(row?.count ?? 0);
+    return this.lifecycle.pendingSteeringCount(runId);
   }
 
   consumePendingSteering(
     runId: string,
     startStepIndex: number,
   ): { count: number; nextStepIndex: number } {
-    const pending = this.db
-      .select()
-      .from(runSteering)
-      .where(
-        and(eq(runSteering.runId, runId), eq(runSteering.status, "pending")),
-      )
-      .orderBy(asc(runSteering.id))
-      .all();
-    if (pending.length === 0) {
-      return { count: 0, nextStepIndex: startStepIndex };
-    }
-    let nextStepIndex = startStepIndex;
-    const now = this.nowMs();
-    for (const item of pending) {
-      this.db
-        .update(runSteering)
-        .set({ status: "consumed", consumedAt: now })
-        .where(eq(runSteering.id, item.id))
-        .run();
-      const step = this.runSteps.insert({
-        runId,
-        kind: "steering",
-        status: "completed",
-        provider: null,
-        model: null,
-        detail: item.content,
-        startedAt: now,
-        completedAt: now,
-      });
-      this.runSteps.emit(step);
-      nextStepIndex = step.stepIndex + 1;
-    }
-    return { count: pending.length, nextStepIndex };
+    return this.lifecycle.consumePendingSteering(runId, startStepIndex);
   }
 
   updateRunStatusPhrase(runId: string, phrase: string): void {
-    const trimmed = phrase.trim();
-    if (!trimmed) return;
-    const row = this.getRunRow(runId);
-    if (!row) return;
-    if (!isActiveRunStatus(row.status)) return;
-    if (row.statusPhrase === trimmed) return;
-    this.db
-      .update(runs)
-      .set({ statusPhrase: trimmed })
-      .where(eq(runs.id, runId))
-      .run();
-    this.emitRunUpdated(runId);
+    this.lifecycle.updateRunStatusPhrase(runId, phrase);
   }
 
   markRunBudgetExceeded(
@@ -444,43 +331,10 @@ export class RunQueueManager {
     message: string,
     budgetKind: BudgetExceededKind | null = null,
   ): void {
-    const now = this.nowMs();
-    const result = this.db
-      .update(runs)
-      .set({
-        status: "budget_exceeded",
-        error: message,
-        completedAt: now,
-      })
-      .where(and(eq(runs.id, runId), eq(runs.status, "running")))
-      .run();
-    if (result.changes > 0) {
-      this.emitRunUpdated(runId);
-      const row = this.getRunRow(runId);
-      if (row && this.notifications) {
-        this.notifications.track(
-          this.notifications.notifyBudgetExceeded({
-            runId,
-            threadId: row.threadId,
-            message,
-          }),
-        );
-      }
-      this.emitRunTerminal(runId, { status: "budget_exceeded", budgetKind });
-    }
+    this.lifecycle.markRunBudgetExceeded(runId, message, budgetKind);
   }
 
   failRun(runId: string, message: string): void {
-    const now = this.nowMs();
-    const result = this.db
-      .update(runs)
-      .set({ status: "failed", error: message, completedAt: now })
-      .where(eq(runs.id, runId))
-      .run();
-    this.emitRunUpdated(runId);
-    if (result.changes > 0) {
-      this.runSteps.clear(runId);
-      this.emitRunTerminal(runId, { status: "failed" });
-    }
+    this.lifecycle.failRun(runId, message);
   }
 }
