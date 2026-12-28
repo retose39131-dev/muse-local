@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type {
+  ConnectorListResponse,
+  McpServerListResponse,
+  ModelSettingsResponse,
+  StandInTokenDto,
+} from "@muse/shared";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/errors";
+import { useI18n } from "../lib/i18n";
+
+export function useVaultSettings() {
+  const { t } = useI18n();
+  const [models, setModels] = useState<ModelSettingsResponse | null>(null);
+  const [connectors, setConnectors] = useState<ConnectorListResponse | null>(
+    null,
+  );
+  const [mcp, setMcp] = useState<McpServerListResponse | null>(null);
+  const [tokens, setTokens] = useState<StandInTokenDto[]>([]);
+  const [label, setLabel] = useState("");
+  const [hosts, setHosts] = useState("");
+  const [scope, setScope] = useState("vault");
+  const [vaultName, setVaultName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const mountedRef = useRef(true);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const [modelResult, connectorResult, mcpResult, tokenResult] =
+        await Promise.all([
+          api.modelSettings(),
+          api.connectors(),
+          api.mcpServers(),
+          api.standInTokens(),
+        ]);
+      if (!mountedRef.current) return;
+      setModels(modelResult);
+      setConnectors(connectorResult);
+      setMcp(mcpResult);
+      setTokens(tokenResult.standInTokens);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setNotice({ kind: "error", text: errorMessage(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const createToken = useCallback(
+    async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (busyRef.current) return;
+      const allowedHosts = hosts
+        .split(/[\n,]/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (
+        !label.trim() ||
+        allowedHosts.length === 0 ||
+        !scope.trim() ||
+        !vaultName.trim()
+      ) {
+        setNotice({
+          kind: "error",
+          text: t("Label, host, Vault scope and secret name are required."),
+        });
+        return;
+      }
+      busyRef.current = true;
+      setBusy(true);
+      setNotice(null);
+      try {
+        const result = await api.createStandInToken({
+          label: label.trim(),
+          allowedHosts,
+          vaultScope: scope.trim(),
+          vaultName: vaultName.trim(),
+        });
+        if (!mountedRef.current) return;
+        setTokens((current) => [...current, result.standInToken]);
+        setLabel("");
+        setHosts("");
+        setVaultName("");
+        setNotice({
+          kind: "ok",
+          text: t(
+            "Stand-in Token created ({prefix}…). Copy it now; only the hash is stored.",
+            { prefix: result.standInToken.tokenPrefix },
+          ),
+        });
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
+      }
+    },
+    [hosts, label, scope, t, vaultName],
+  );
+
+  const deleteToken = useCallback(
+    async (token: StandInTokenDto) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      try {
+        await api.deleteStandInToken(token.id);
+        if (!mountedRef.current) return;
+        setTokens((current) => current.filter((item) => item.id !== token.id));
+        setNotice({ kind: "ok", text: t("Stand-in Token removed.") });
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
+      }
+    },
+    [t],
+  );
+
+  const maskedKeys = useMemo(() => {
+    if (!models) return [];
+    return models.providers.map((provider) => ({
+      id: provider.id,
+      label: provider.label,
+      masked: provider.keyMasked,
+      configured: provider.configured,
+    }));
+  }, [models]);
+
+  return {
+    connectors,
+    mcp,
+    tokens,
+    label,
+    setLabel,
+    hosts,
+    setHosts,
+    scope,
+    setScope,
+    vaultName,
+    setVaultName,
+    busy,
+    notice,
+    createToken,
+    deleteToken,
+    maskedKeys,
+  };
+}
