@@ -1,6 +1,6 @@
 # Ticket #02: Custom Provider Vault Header Preservation & Sentinel shadcn/ui Cleanup
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -39,7 +39,10 @@ Two concrete quality and data-integrity gaps were surfaced by our v12 dual-axis 
 
 ## Acceptance Criteria
 
-- [ ] Editing a custom provider with blank Headers omits `headers` (preserving Vault headers); checking `custom-provider-clear-headers` sends `headers: null`; entering new headers replaces them; blank `baseUrl` on edit is rejected client-side.
-- [ ] `packages/web/src/components/views/settings-view.tsx` stays `<= 203` lines; `SentinelAuditPanel` uses `<Card variant="glass" asChild>` and `ApprovalHistoryItem` expanded controls use `<Button>`.
-- [ ] All new keys are canonical English with full `zh-CN` coverage (`i18n-coverage.test.ts` and `[i18n-keys]` pass).
-- [ ] New unit/browser tests and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] Editing a custom provider with blank Headers omits `headers` (preserving Vault headers); checking `custom-provider-clear-headers` sends `headers: null`; entering new headers replaces them; blank `baseUrl` on edit is rejected client-side.
+- [x] `packages/web/src/components/views/settings-view.tsx` stays `<= 203` lines; `SentinelAuditPanel` uses `<Card variant="glass" asChild>` and `ApprovalHistoryItem` expanded controls use `<Button>`.
+- [x] All new keys are canonical English with full `zh-CN` coverage (`i18n-coverage.test.ts` and `[i18n-keys]` pass).
+- [x] New unit/browser tests and all Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T11:17:44.653Z] Integrated at 428176c via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
