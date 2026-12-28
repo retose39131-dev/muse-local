@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 37 Checks (MCP Secret Preservation + Approval History Filter & Run-Audit Jump)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/create-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -38,7 +38,10 @@ Our live dual-process verification harness (`scripts/verify-muse.mjs`) currently
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **37/37** with `pageErrors = 0`, `consoleErrors = 0`, screenshots `33-mcp-secret-preservation.png` and `34-sentinel-approval-history-filter.png`, and zero stray MCP servers left behind.
-- [ ] `[verify-mcp-secrets]` and `[verify-approval-history-filter]` guards are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs match the 37-check harness in current-state language with zero ticket-changelog wording.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **37/37** with `pageErrors = 0`, `consoleErrors = 0`, screenshots `33-mcp-secret-preservation.png` and `34-sentinel-approval-history-filter.png`, and zero stray MCP servers left behind.
+- [x] `[verify-mcp-secrets]` and `[verify-approval-history-filter]` guards are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs match the 37-check harness in current-state language with zero ticket-changelog wording.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T17:37:56.144Z] Integrated at 3dd2bad via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
