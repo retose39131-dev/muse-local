@@ -1601,5 +1601,17 @@ export const zhExtra: Record<string, string> = {
   "Take control of browser": "控制浏览器",
   "Open browser": "打开浏览器",
   "Ready": "已就绪",
-
+  "Dry-run simulator": "演练模拟器",
+  "Simulate how Sentinel would decide an action without writing audit logs or approvals.":
+    "模拟哨兵将如何裁决某项操作，不会写入审计日志或创建审批。",
+  "Action kind": "动作类型",
+  "HTTP": "HTTP",
+  "Tool": "工具",
+  "Taint context": "污点上下文",
+  "Sensitive data": "敏感数据",
+  "Simulate": "模拟",
+  "Reset": "重置",
+  "Matched policy": "匹配策略",
+  "Dry run only — no audit log entries or approvals are created.":
+    "仅演练——不会写入审计日志或创建审批。",
 };

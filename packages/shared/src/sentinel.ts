@@ -6,6 +6,14 @@ export type PolicyEffect = (typeof POLICY_EFFECTS)[number];
 export const SENTINEL_ACTION_KINDS = ["connector", "http", "tool"] as const;
 export type SentinelActionKind = (typeof SENTINEL_ACTION_KINDS)[number];
 
+export const SENTINEL_SIMULATE_TAINT_MODES = [
+  "none",
+  "sensitive_data",
+  "prompt_injection",
+] as const;
+export type SentinelSimulateTaintMode =
+  (typeof SENTINEL_SIMULATE_TAINT_MODES)[number];
+
 export const SENTINEL_REASON_CODES = [
   "connector_preset_always_ask",
   "connector_permission_effect",
@@ -125,6 +133,43 @@ export const DEFAULT_APPROVAL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
 const nullableTrimmed = (max: number) =>
   z.string().trim().max(max).nullable().optional();
+
+export const sentinelSimulateRequestSchema = z.object({
+  actionKind: z.enum(SENTINEL_ACTION_KINDS),
+  target: z.string().trim().min(1, "Target is required").max(255),
+  method: z.string().trim().min(1, "Method is required").max(64),
+  path: nullableTrimmed(500),
+  params: z.record(z.string(), z.unknown()).optional(),
+  taintMode: z.enum(SENTINEL_SIMULATE_TAINT_MODES).optional(),
+  runId: nullableTrimmed(120),
+});
+export type SentinelSimulateRequest = z.infer<
+  typeof sentinelSimulateRequestSchema
+>;
+
+export interface SentinelSimulateResponse {
+  decision: {
+    effect: PolicyEffect;
+    source: AuditSource;
+    policyId: string | null;
+    policyName: string | null;
+    reason: string;
+    reasonCode: SentinelReasonCode | null;
+    reasonParams: SentinelReasonParams | null;
+  };
+  normalizedAction: {
+    kind: SentinelActionKind;
+    target: string;
+    method: string;
+    path: string | null;
+    host: string | null;
+  };
+  taintContext: {
+    runTainted: boolean;
+    taintMode: SentinelSimulateTaintMode;
+    sources: string[];
+  };
+}
 
 export const policyCreateRequestSchema = z
   .object({

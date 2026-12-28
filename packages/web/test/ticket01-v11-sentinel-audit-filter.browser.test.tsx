@@ -334,7 +334,11 @@ describe("Ticket 01 v11 Sentinel audit posture summary and filters", () => {
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
-    expect(screen.getByText(/Prompt injection/)).toBeTruthy();
+    expect(
+      within(screen.getByTestId("sentinel-audit-summary")).getByText(
+        /Prompt injection/,
+      ),
+    ).toBeTruthy();
     for (const entry of screen.getAllByTestId("audit-entry")) {
       expect(entry.textContent ?? "").not.toMatch(CJK_RE);
     }

@@ -8,6 +8,9 @@ import {
   type AuditLogListResponse,
   type PolicyDto,
   type PolicyEffect,
+  type SentinelSimulateRequest,
+  type SentinelSimulateResponse,
+  type SentinelSimulateTaintMode,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { runs, sentinelApprovals } from "../db/schema.js";
@@ -52,6 +55,15 @@ function taskActionMatches(
   }
   return true;
 }
+
+const SIMULATED_TAINT_SOURCES: Record<
+  SentinelSimulateTaintMode,
+  readonly RunTaintSource[]
+> = {
+  none: [],
+  sensitive_data: ["private_memory"],
+  prompt_injection: ["prompt_injection_detected"],
+};
 
 export interface EvaluateAndAuditContext extends AuditContext {
   approvalId?: string | null;
@@ -142,14 +154,27 @@ export class SentinelService {
 
   evaluate(
     action: SentinelAction,
-    options: { runId?: string | null; runTainted?: boolean } = {},
+    options: {
+      runId?: string | null;
+      runTainted?: boolean;
+      runTaintSources?: readonly RunTaintSource[];
+    } = {},
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
     const taintRecord = options.runId
       ? this.taint.record(options.runId)
       : null;
-    const runTaintSources = taintRecord?.sources ?? [];
-    const runTainted = Boolean(options.runTainted || taintRecord !== null);
+    const runTaintSources = [
+      ...new Set<RunTaintSource>([
+        ...(taintRecord?.sources ?? []),
+        ...(options.runTaintSources ?? []),
+      ]),
+    ];
+    const runTainted = Boolean(
+      options.runTainted ||
+        taintRecord !== null ||
+        runTaintSources.length > 0,
+    );
     const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect
         ? { connectorDefaultEffect: this.connectorDefaultEffect }
@@ -175,6 +200,55 @@ export class SentinelService {
       };
     }
     return decision;
+  }
+
+  simulate(request: SentinelSimulateRequest): SentinelSimulateResponse {
+    const taintMode = request.taintMode ?? "none";
+    const simulatedSources = SIMULATED_TAINT_SOURCES[taintMode];
+    const persisted = request.runId ? this.taint.record(request.runId) : null;
+    const runTaintSources = [
+      ...new Set<RunTaintSource>([
+        ...(persisted?.sources ?? []),
+        ...simulatedSources,
+      ]),
+    ];
+    const runTainted = Boolean(persisted !== null || runTaintSources.length > 0);
+    const action: SentinelAction = {
+      kind: request.actionKind,
+      target: request.target,
+      method: request.method,
+      path: request.path ?? null,
+      params: request.params ?? {},
+    };
+    const normalized = normalizeAction(action);
+    const decision = this.evaluate(action, {
+      runId: request.runId ?? undefined,
+      runTainted,
+      runTaintSources,
+    });
+    return {
+      decision: {
+        effect: decision.effect,
+        source: decision.source,
+        policyId: decision.policyId,
+        policyName: decision.policyName,
+        reason: decision.reason,
+        reasonCode: decision.reasonCode ?? null,
+        reasonParams: decision.reasonParams ?? null,
+      },
+      normalizedAction: {
+        kind: normalized.kind,
+        target: normalized.target,
+        method: normalized.method,
+        path: normalized.path,
+        host: normalized.host,
+      },
+      taintContext: {
+        runTainted,
+        taintMode,
+        sources: runTaintSources,
+      },
+    };
   }
 
   private hasTaskGrant(runId: string, action: SentinelAction): boolean {

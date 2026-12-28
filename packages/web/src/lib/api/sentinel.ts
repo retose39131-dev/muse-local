@@ -10,6 +10,8 @@ import type {
   PolicyListResponse,
   PolicyResponse,
   PolicyUpdateRequest,
+  SentinelSimulateRequest,
+  SentinelSimulateResponse,
   PassthroughDomainCreateRequest,
   PassthroughDomainListResponse,
   PassthroughDomainResponse,
@@ -88,6 +90,11 @@ export const sentinelApi = {
     request<PolicyListResponse>("/api/sentinel/policies/reorder", {
       method: "POST",
       body: JSON.stringify({ ids }),
+    }),
+  simulateSentinelPolicy: (body: SentinelSimulateRequest) =>
+    request<SentinelSimulateResponse>("/api/sentinel/simulate", {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
   sentinelAudit: (filters: {
     from?: string;

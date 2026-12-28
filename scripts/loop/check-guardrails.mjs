@@ -1112,6 +1112,82 @@ if (!existsSync(sentinelRoutesPath)) {
   }
 }
 
+// 4d-sexies. Sentinel policy dry-run simulation stays validated at the HTTP seam
+// and strictly zero-side-effect in the service (Ticket 01 / principle-encode-lessons-in-structure).
+function extractBraceBody(source, marker) {
+  const start = source.indexOf(marker);
+  if (start === -1) return "";
+  const open = source.indexOf("{", start);
+  if (open === -1) return "";
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return "";
+}
+const sentinelSimulateServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/service.ts",
+);
+if (!existsSync(sharedAuditSentinelPath)) {
+  violations.push("[sentinel-simulator] Missing packages/shared/src/sentinel.ts.");
+} else {
+  const sharedSimulatorSentinelSource = stripSourceComments(
+    readFileSync(sharedAuditSentinelPath, "utf8"),
+  );
+  if (!/export\s+const\s+SENTINEL_SIMULATE_TAINT_MODES\b/.test(sharedSimulatorSentinelSource)) {
+    violations.push(
+      "[sentinel-simulator] packages/shared/src/sentinel.ts must export SENTINEL_SIMULATE_TAINT_MODES.",
+    );
+  }
+  if (!/export\s+const\s+sentinelSimulateRequestSchema\b/.test(sharedSimulatorSentinelSource)) {
+    violations.push(
+      "[sentinel-simulator] packages/shared/src/sentinel.ts must export sentinelSimulateRequestSchema.",
+    );
+  }
+}
+if (!existsSync(sentinelSimulateServicePath)) {
+  violations.push(
+    "[sentinel-simulator] Missing packages/control-plane/src/sentinel/service.ts.",
+  );
+} else {
+  const simulateServiceSource = stripSourceComments(
+    readFileSync(sentinelSimulateServicePath, "utf8"),
+  );
+  if (!/^\s*simulate\s*\(/m.test(simulateServiceSource)) {
+    violations.push(
+      "[sentinel-simulator] sentinel/service.ts must implement SentinelService.simulate().",
+    );
+  } else {
+    const simulateBody = extractBraceBody(simulateServiceSource, "simulate(");
+    if (/\baudit\.append\s*\(/.test(simulateBody)) {
+      violations.push(
+        "[sentinel-simulator] SentinelService.simulate() must stay read-only and never call audit.append().",
+      );
+    }
+  }
+}
+if (!existsSync(sentinelRoutesPath)) {
+  violations.push(
+    "[sentinel-simulator] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+  );
+} else {
+  const simulateRoutesSource = stripSourceComments(
+    readFileSync(sentinelRoutesPath, "utf8"),
+  );
+  for (const token of ["/api/sentinel/simulate", "sentinelSimulateRequestSchema"]) {
+    if (!simulateRoutesSource.includes(token)) {
+      violations.push(
+        `[sentinel-simulator] sentinel-routes.ts must expose POST /api/sentinel/simulate validated by sentinelSimulateRequestSchema (${token}).`,
+      );
+    }
+  }
+}
+
 // 4e. Sentinel failure-closed boundaries stay explicit in source:
 // run identity comes from validated server-side active runs, never an unvalidated header,
 // and loopback trust never uses an unbounded 127.* prefix match.
