@@ -4,7 +4,11 @@ import type { ArtifactDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
 import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
-import { Input } from "../ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "../ui/input-group";
 import { SegmentedControl } from "../ui/segmented-control";
 import { Spinner } from "../ui/spinner";
 
@@ -91,9 +95,14 @@ export function LibraryToolbar({
   return (
     <>
       {onSearchChange ? (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-secondary" />
-          <Input
+        <InputGroup className="w-44">
+          <InputGroupAddon
+            align="start"
+            className="pointer-events-none pl-2 text-text-secondary"
+          >
+            <Search className="size-4" aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
             data-testid="library-search"
             variant="search"
             inputSize="md"
@@ -101,9 +110,9 @@ export function LibraryToolbar({
             aria-label={searchPlaceholder ?? t("Search")}
             placeholder={searchPlaceholder ?? t("Search")}
             onChange={(event) => onSearchChange(event.target.value)}
-            className="w-44"
+            className="pl-8 pr-3"
           />
-        </div>
+        </InputGroup>
       ) : null}
       {kindFilters && kindFilters.length > 0 && onKindFilterChange ? (
         <SegmentedControl
@@ -129,7 +138,11 @@ export function LibraryToolbar({
           disabled={refreshing}
           onClick={onRefresh}
         >
-          {refreshing ? <Spinner size="sm" /> : <RefreshCw data-icon="inline-start" />}
+          {refreshing ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <RefreshCw data-icon="inline-start" />
+          )}
         </Button>
       ) : null}
       <Button

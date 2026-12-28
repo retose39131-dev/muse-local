@@ -31,14 +31,14 @@ export function SidebarOptionsMenu({
       items={[
         {
           id: "keep-panel",
-          label: t("保持显示聊天面板"),
+          label: t("Keep chat panel open"),
           testId: "side-chat-options-keep",
         },
         {
           id: "show-archived",
           label: showArchived
-            ? t("隐藏已归档的聊天")
-            : t("显示已归档的聊天"),
+            ? t("Hide archived chats")
+            : t("Show archived chats"),
           testId: "side-chat-options-archived",
         },
       ]}
@@ -69,25 +69,25 @@ export function SidebarThreadMenu({
     ? [
         {
           id: "pin",
-          label: thread.pinned ? t("取消置顶") : t("置顶"),
+          label: thread.pinned ? t("Unpin") : t("Pin"),
           icon: Pin,
           testId: "side-chat-menu-pin",
         },
         {
           id: "rename",
-          label: t("重命名"),
+          label: t("Rename"),
           icon: Pencil,
           testId: "side-chat-menu-rename",
         },
         {
           id: "archive",
-          label: thread.archived ? t("取消归档") : t("归档"),
+          label: thread.archived ? t("Unarchive") : t("Archive"),
           icon: Archive,
           testId: "side-chat-menu-archive",
         },
         {
           id: "delete",
-          label: t("删除"),
+          label: t("Delete"),
           icon: Trash2,
           danger: true,
           testId: "side-chat-menu-delete",

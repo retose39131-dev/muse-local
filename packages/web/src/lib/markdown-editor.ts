@@ -46,10 +46,16 @@ function renderInline(text: string): string {
       return safe ? `<a href="${safe}">${label}</a>` : label;
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(
+      /(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu,
+      "<strong>$1</strong>",
+    )
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-    .replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+    .replace(
+      /(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu,
+      "<em>$1</em>",
+    );
   return working.replace(
     new RegExp(`${CODE_TOKEN_PREFIX}(\\d+)${CODE_TOKEN_SUFFIX}`, "g"),
     (_match, index: string) => codeSpans[Number(index)] ?? "",
@@ -196,7 +202,8 @@ export function markdownToHtml(markdown: string): string {
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       const level = heading[1]?.length ?? 1;
-      blocks.push(`<h${level}>${renderInline(heading[2] ?? "")}</h${level}>`);
+      const content = (heading[2] ?? "").replace(/[ \t]+#+[ \t]*$/, "");
+      blocks.push(`<h${level}>${renderInline(content)}</h${level}>`);
       cursor += 1;
       continue;
     }

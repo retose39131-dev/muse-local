@@ -3,32 +3,19 @@ import {
   RequestTracker,
   buildServerRequestResponse,
   isJsonRpcRequest,
-  normalizeJsonRpcMessage,
   parseJsonRpcMessage,
   readSseEvents,
-  type JsonRpcMessage,
   type JsonRpcResponseMessage,
   type McpRequestOptions,
   type McpTransport,
-  type ParsedSseEvent,
 } from "./protocol.js";
-import { buildHeaders, type HttpTransportOptions } from "./http-transport.js";
+import {
+  buildHeaders,
+  parseSseMessages,
+  type HttpTransportOptions,
+} from "./http-transport-shared.js";
 
-export function parseSseMessages(event: ParsedSseEvent): JsonRpcMessage[] {
-  if (!event.data.trim()) return [];
-  try {
-    const parsed: unknown = JSON.parse(event.data);
-    if (Array.isArray(parsed)) {
-      return parsed
-        .map((item) => normalizeJsonRpcMessage(item))
-        .filter((item): item is JsonRpcMessage => item !== null);
-    }
-    const message = normalizeJsonRpcMessage(parsed);
-    return message ? [message] : [];
-  } catch {
-    return [];
-  }
-}
+export { parseSseMessages };
 
 /**
  * Legacy MCP HTTP+SSE transport: a long-lived GET stream announces a POST
@@ -60,12 +47,9 @@ export class LegacySseTransport implements McpTransport {
   }
 
   private streamHeaders(): Headers {
-    const headers = new Headers();
-    for (const [key, value] of Object.entries(this.baseHeaders)) {
-      headers.set(key, value);
-    }
-    if (!headers.has("accept")) headers.set("accept", "text/event-stream");
-    return headers;
+    return buildHeaders(this.baseHeaders, {
+      accept: "text/event-stream",
+    });
   }
 
   async open(): Promise<void> {

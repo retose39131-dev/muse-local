@@ -5,67 +5,55 @@ import { ConfirmDialog } from "../ui/confirm-dialog";
 import { EmptyState } from "../ui/empty-state";
 import { SelectionToolbar } from "../ui/selection-toolbar";
 import { Skeleton } from "../ui/skeleton";
+import { useArtifactHtml, useArtifactSnippet } from "../../hooks/use-artifact-preview";
 import { useLibrary, type LibraryFilter } from "../../hooks/use-library";
 import { useI18n } from "../../lib/i18n";
 import { ArtifactPreviewModal } from "../artifact-preview";
-import {
-  SystemFilesWorkspace,
-  type SystemFilesWorkspaceProps,
-} from "./system-files-workspace";
+import { SystemFilesWorkspace, type SystemFilesWorkspaceProps } from "./system-files-workspace";
 import { WorkspaceHeader } from "../common/workspace-header";
-import { ArtifactGridCard } from "../library/artifact-grid-card";
-import {
-  LibraryToolbar,
-  sortArtifacts,
-  type LibrarySortMode,
-} from "../library/library-toolbar";
+import { ArtifactGridCard, type ArtifactGridCardProps } from "../library/artifact-grid-card";
+import { LibraryToolbar, sortArtifacts, type LibrarySortMode } from "../library/library-toolbar";
 
 export type { LibraryFilter };
 
 const CREATE_SPACE_LIBRARY_PROMPT =
-  "请在我的资源库中创建一个新的空间（Space），并直接调用 create_space 工具发布到资源库的「空间」。";
+  "Create a new Space in my Library and call create_space directly to publish it under Spaces.";
 
 const LIBRARY_SECTIONS: Record<
   LibraryFilter,
   { title: string; createLabel: string; prompt: string }
 > = {
-  all: {
-    title: "All artifacts",
-    createLabel: "Create space",
-    prompt: CREATE_SPACE_LIBRARY_PROMPT,
-  },
-  web: {
-    title: "Spaces",
-    createLabel: "Create space",
-    prompt: CREATE_SPACE_LIBRARY_PROMPT,
-  },
+  all: { title: "All artifacts", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+  web: { title: "Spaces", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
   documents: {
     title: "Documents",
     createLabel: "Create document",
     prompt:
-      "请在我的资源库中创建一份新的文档（Document），并直接调用 create_document 工具发布一份 Markdown 文档到资源库的「文档」。",
+      "Create a new Document in my Library and call create_document directly to publish a Markdown document under Documents.",
   },
   images: {
     title: "Images",
     createLabel: "Create image",
-    prompt: "请在我的资源库中创建一张新的图片，并发布到资源库的「图片」。",
+    prompt: "Create a new image in my Library and publish it under Images.",
   },
   videos: {
     title: "Videos",
     createLabel: "Create video",
-    prompt: "请在我的资源库中创建一个新的视频，并发布到资源库的「视频」。",
+    prompt: "Create a new video in my Library and publish it under Videos.",
   },
   podcasts: {
     title: "Podcasts",
     createLabel: "Create podcast",
-    prompt: "请在我的资源库中创建一个新的播客，并发布到资源库的「播客」。",
+    prompt: "Create a new podcast in my Library and publish it under Podcasts.",
   },
-  system: {
-    title: "System files",
-    createLabel: "Create space",
-    prompt: CREATE_SPACE_LIBRARY_PROMPT,
-  },
+  system: { title: "System files", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
 };
+
+function LibraryArtifactItem(props: Omit<ArtifactGridCardProps, "snippet" | "htmlPreview">) {
+  const snippet = useArtifactSnippet(props.artifact);
+  const htmlPreview = useArtifactHtml(props.artifact);
+  return <ArtifactGridCard {...props} snippet={snippet} htmlPreview={htmlPreview} />;
+}
 
 export function LibraryView({
   filter = "all",
@@ -200,7 +188,7 @@ export function LibraryView({
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {sortedVisible.map((artifact) => (
-                <ArtifactGridCard
+                <LibraryArtifactItem
                   key={artifact.id}
                   artifact={artifact}
                   onOpen={() => {

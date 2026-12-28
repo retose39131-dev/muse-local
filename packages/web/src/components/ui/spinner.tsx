@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -10,17 +11,23 @@ const spinnerSizeClasses: Record<SpinnerSize, string> = {
   lg: "size-[18px]",
 };
 
-export function Spinner({
-  className,
-  size = "md",
-}: {
-  className?: string;
+export interface SpinnerProps
+  extends Omit<ComponentProps<typeof Loader2>, "size"> {
   size?: SpinnerSize;
-}) {
+}
+
+export function Spinner({ className, size, ...props }: SpinnerProps) {
+  const sizeClass =
+    size !== undefined
+      ? spinnerSizeClasses[size]
+      : "data-icon" in props
+        ? undefined
+        : spinnerSizeClasses.md;
   return (
     <Loader2
       aria-hidden="true"
-      className={cn(spinnerSizeClasses[size], "animate-spin", className)}
+      className={cn(sizeClass, "animate-spin", className)}
+      {...props}
     />
   );
 }

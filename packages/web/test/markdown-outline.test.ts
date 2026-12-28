@@ -101,4 +101,44 @@ describe("extractMarkdownOutline", () => {
       "Alt Image",
     ]);
   });
+
+  it("preserves snake_case and backtick identifiers without stripping internal underscores", () => {
+    const markdown = [
+      "## Use `sandbox_run_command` helper",
+      "### prompt_injection_egress_requires_approval",
+      "## `a_b_c` and _italic_ word",
+    ].join("\n");
+
+    expect(extractMarkdownOutline(markdown).map((item) => item.text)).toEqual([
+      "Use sandbox_run_command helper",
+      "prompt_injection_egress_requires_approval",
+      "a_b_c and italic word",
+    ]);
+  });
+
+  it("does not treat inline triple-backtick code spans as unclosed code fences", () => {
+    const markdown = [
+      "# Intro",
+      "",
+      "```inline code```",
+      "",
+      "## Real Section",
+      "### Sub Section",
+    ].join("\n");
+
+    expect(extractMarkdownOutline(markdown).map((item) => item.text)).toEqual([
+      "Intro",
+      "Real Section",
+      "Sub Section",
+    ]);
+  });
+
+  it("counts occurrence by exact text separately from slug deduplication", () => {
+    const markdown = ["# Foo-Bar", "## Foo Bar", "## Foo Bar"].join("\n");
+    expect(extractMarkdownOutline(markdown)).toEqual([
+      { id: "foo-bar", level: 1, text: "Foo-Bar", line: 1, occurrence: 0 },
+      { id: "foo-bar-2", level: 2, text: "Foo Bar", line: 2, occurrence: 0 },
+      { id: "foo-bar-3", level: 2, text: "Foo Bar", line: 3, occurrence: 1 },
+    ]);
+  });
 });

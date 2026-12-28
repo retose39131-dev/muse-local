@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { Plus } from "lucide-react";
-import type { ActiveRunSummary, RunStatus, ThreadDto } from "@muse/shared";
+import type { ActiveRunSummary, ThreadDto } from "@muse/shared";
 import { activeRunPhrase } from "../../lib/activity-status";
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
@@ -17,32 +17,6 @@ export function displayTitle(
   const title = thread.title?.trim();
   if (!title || title === "New side chat") return t("New side chat");
   return title;
-}
-
-export function activeRunLabel(
-  status: RunStatus,
-  t: (s: string) => string,
-): string {
-  switch (status) {
-    case "queued":
-      return t("Queued");
-    case "running":
-      return t("Running");
-    case "waiting_approval":
-      return t("Waiting approval");
-    case "waiting_takeover":
-      return t("Waiting takeover");
-    case "budget_exceeded":
-      return t("Budget exceeded");
-    case "paused":
-      return t("Paused");
-    case "completed":
-      return t("Completed");
-    case "failed":
-      return t("Failed");
-    case "cancelled":
-      return t("Cancelled");
-  }
 }
 
 export interface SidebarThreadListProps {
@@ -145,7 +119,7 @@ export function SidebarThreadList({
           variant="ghost"
           size="sm"
           onClick={() => onShowArchivedChange(false)}
-          className="h-auto rounded-none px-0 text-subheadline text-text-secondary hover:bg-transparent hover:text-text-primary"
+          className="h-auto rounded-none px-0 text-subheadline"
         >
           {t("Side chats")}
         </Button>

@@ -212,13 +212,13 @@
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/mcp/http-transport.ts": {
-      "maxLines": 79,
-      "targetLines": 79,
+      "maxLines": 10,
+      "targetLines": 10,
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 252,
-      "targetLines": 252,
+      "maxLines": 240,
+      "targetLines": 240,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
@@ -262,7 +262,7 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
-      "maxLines": 516,
+      "maxLines": 477,
       "targetLines": 320,
       "ownerTicket": "11"
     },

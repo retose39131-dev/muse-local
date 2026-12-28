@@ -1,9 +1,12 @@
+import type { RefObject } from "react";
 import { Heading1, Heading2, Heading3, ListTree } from "lucide-react";
 import type { MarkdownHeadingItem } from "../../lib/markdown-outline";
 import { cn } from "../../lib/utils";
 import { AnchoredPopover } from "../ui/anchored-popover";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
+
+export const DOCUMENT_OUTLINE_POPOVER_WIDTH = 300;
 
 const HEADING_ICONS = {
   1: Heading1,
@@ -19,6 +22,7 @@ const LEVEL_INDENT_CLASSES = {
 
 export interface DocumentOutlinePopoverProps {
   position: { x: number; y: number } | null;
+  triggerRef?: RefObject<HTMLElement | null>;
   headings: MarkdownHeadingItem[];
   title: string;
   emptyTitle: string;
@@ -33,6 +37,7 @@ export interface DocumentOutlinePopoverProps {
  */
 export function DocumentOutlinePopover({
   position,
+  triggerRef,
   headings,
   title,
   emptyTitle,
@@ -43,7 +48,8 @@ export function DocumentOutlinePopover({
   return (
     <AnchoredPopover
       position={position}
-      width={300}
+      triggerRef={triggerRef}
+      width={DOCUMENT_OUTLINE_POPOVER_WIDTH}
       onClose={onClose}
       testId="document-outline-popover"
       role="dialog"

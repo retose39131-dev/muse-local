@@ -12,22 +12,44 @@ function normalizedLines(markdown: string): { lines: string[]; starts: number[] 
   return { lines, starts };
 }
 
+function visibleNodeText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const element = node as HTMLElement;
+  if (element.tagName.toLowerCase() === "img") {
+    return element.getAttribute("alt") ?? "";
+  }
+  return [...element.childNodes].map(visibleNodeText).join("");
+}
+
+function headingVisibleText(element: HTMLElement): string {
+  return visibleNodeText(element).replace(/\s+/g, " ").trim();
+}
+
 /**
  * Scrolls to and focuses the heading element in the visual editor that matches
- * the selected outline item. Duplicate titles resolve by `occurrence`.
+ * the selected outline item. Duplicate titles resolve by exact-text `occurrence`.
  */
 export function focusVisualOutlineHeading(
   surface: HTMLElement,
   outline: MarkdownHeadingItem[],
   heading: MarkdownHeadingItem,
 ): HTMLElement | null {
-  const headings = [...surface.querySelectorAll<HTMLElement>("h1,h2,h3")];
+  const headings = [...surface.querySelectorAll<HTMLElement>("h1,h2,h3")].filter(
+    (element) => !element.closest("blockquote"),
+  );
   const sameText = headings.filter(
-    (element) => (element.textContent ?? "").trim() === heading.text,
+    (element) => headingVisibleText(element) === heading.text,
   );
   const outlineIndex = outline.findIndex((item) => item.id === heading.id);
+  const textOccurrence =
+    outlineIndex >= 0
+      ? outline
+          .slice(0, outlineIndex)
+          .filter((item) => item.text === heading.text).length
+      : heading.occurrence;
   const target =
-    sameText[heading.occurrence] ??
+    sameText[textOccurrence] ??
     (outlineIndex >= 0 ? headings[outlineIndex] : undefined) ??
     null;
   if (!target) return null;

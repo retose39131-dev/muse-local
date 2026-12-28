@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode, type RefObject } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
 
@@ -6,6 +6,7 @@ export interface AnchoredPopoverProps {
   position: { x: number; y: number } | null;
   width: number;
   onClose: () => void;
+  triggerRef?: RefObject<HTMLElement | null>;
   testId?: string;
   role?: string;
   ariaLabel?: string;
@@ -21,6 +22,7 @@ export function AnchoredPopover({
   position,
   width,
   onClose,
+  triggerRef,
   testId,
   role,
   ariaLabel,
@@ -71,6 +73,12 @@ export function AnchoredPopover({
           style={{ width }}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => {
+            const target = event.target as Node | null;
+            if (target && triggerRef?.current?.contains(target)) {
+              event.preventDefault();
+            }
+          }}
           onEscapeKeyDown={(event) => event.stopPropagation()}
           className={cn(
             "muse-backdrop-in bg-fill-blur-thick text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]",

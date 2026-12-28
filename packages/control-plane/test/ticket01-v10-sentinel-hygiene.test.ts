@@ -461,4 +461,54 @@ describe("Ticket 01 v10 query hygiene", () => {
       fixture.handle.close();
     }
   });
+
+  it("fails safe to tainted_egress_requires_approval on unknown non-injection sources and reads taint once per evaluate()", () => {
+    const handle = openDatabase({ dbPath: ":memory:" });
+    try {
+      const sentinel = new SentinelService(handle.db);
+      const recordSpy = vi.spyOn(sentinel.taint, "record");
+      const sourcesSpy = vi.spyOn(sentinel.taint, "sources");
+      const isTaintedSpy = vi.spyOn(sentinel.taint, "isTainted");
+
+      sentinel.markRunTainted("run-single-read", "prompt_injection_detected");
+      const decision = sentinel.evaluate(
+        {
+          kind: "http",
+          target: "example.com",
+          method: "GET",
+          path: "/check",
+          params: {},
+        },
+        { runId: "run-single-read" },
+      );
+
+      expect(decision.reasonCode).toBe("prompt_injection_egress_requires_approval");
+      expect(recordSpy).toHaveBeenCalledTimes(1);
+      expect(sourcesSpy).not.toHaveBeenCalled();
+      expect(isTaintedSpy).not.toHaveBeenCalled();
+
+      const unknownSourceDecision = evaluatePolicy(
+        {
+          kind: "http",
+          target: "example.com",
+          method: "GET",
+          path: "/check",
+          params: {},
+        },
+        [],
+        {
+          runTainted: true,
+          runTaintSources: [
+            "prompt_injection_detected",
+            "future_sensitive_source",
+          ],
+        },
+      );
+      expect(unknownSourceDecision.reasonCode).toBe(
+        "tainted_egress_requires_approval",
+      );
+    } finally {
+      handle.close();
+    }
+  });
 });

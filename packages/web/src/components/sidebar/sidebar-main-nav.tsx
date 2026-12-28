@@ -1,10 +1,9 @@
 import { Activity } from "lucide-react";
 import type { ActiveRunSummary } from "@muse/shared";
-import { activeRunPhrase } from "../../lib/activity-status";
+import { activeRunLabel, activeRunPhrase } from "../../lib/activity-status";
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
-import { cn } from "../../lib/utils";
-import { activeRunLabel } from "./sidebar-thread-list";
+import { Button } from "../ui/button";
 
 export interface SidebarMainNavProps {
   activeView: ViewId;
@@ -20,25 +19,19 @@ export function SidebarMainNav({
   onSelectMain,
 }: SidebarMainNavProps) {
   const { t } = useI18n();
+  const isActive = activeView === "main" && activeThreadId === "main";
   const mainRunPhrase = mainRun ? activeRunPhrase(mainRun) : null;
   return (
     <div className="mt-1 flex flex-col gap-0.5">
-      <button
+      <Button
         type="button"
+        variant={isActive ? "secondary" : "ghost"}
+        size="default"
         data-testid="nav-main"
         data-active-run={mainRun ? "true" : "false"}
         onClick={onSelectMain}
-        aria-current={
-          activeView === "main" && activeThreadId === "main"
-            ? "page"
-            : undefined
-        }
-        className={cn(
-          "flex h-9 w-full items-center gap-2 rounded-12 px-2 text-left text-subheadline-medium transition-colors duration-150",
-          activeView === "main" && activeThreadId === "main"
-            ? "bg-fill-secondary-elevated text-text-primary"
-            : "text-text-primary hover:bg-fill-secondary",
-        )}
+        aria-current={isActive ? "page" : undefined}
+        className="h-9 w-full justify-start gap-2 rounded-12 px-2 text-left text-subheadline-medium text-text-primary"
       >
         <span className="truncate">{t("Main chat")}</span>
         {mainRun ? (
@@ -60,7 +53,7 @@ export function SidebarMainNav({
             </span>
           </span>
         ) : null}
-      </button>
+      </Button>
     </div>
   );
 }

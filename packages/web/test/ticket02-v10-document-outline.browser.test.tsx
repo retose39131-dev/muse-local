@@ -422,4 +422,66 @@ describe("Ticket 02 v10 DocumentEditor outline (TOC) and locale cleanup", () => 
     expect(popover.getAttribute("aria-label")).toBe("Document outline");
     expect(popover.textContent ?? "").not.toMatch(CJK_RE);
   });
+
+  it("toggles the outline closed on a real pointerdown + click without immediately reopening, and closes on menu or source switch", async () => {
+    renderDocumentEditor();
+    const toggle = screen.getByTestId("document-toggle-outline");
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle);
+    await screen.findByTestId("document-outline-popover");
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(screen.queryByTestId("document-outline-popover")).toBeNull(),
+    );
+
+    fireEvent.click(toggle);
+    await screen.findByTestId("document-outline-popover");
+    fireEvent.click(screen.getByTestId("document-more-menu"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("document-outline-popover")).toBeNull(),
+    );
+  });
+
+  it("jumps accurately with blockquoted headings, slug collisions, snake_case code, closing hashes, and images", async () => {
+    const markdown = [
+      "> # Quoted Heading",
+      "",
+      "# Foo-Bar",
+      "",
+      "## Foo Bar",
+      "",
+      "## Use `sandbox_run_command` helper",
+      "",
+      "## Title ##",
+      "",
+      "### ![Alt](https://example.com/a.png) Logo",
+    ].join("\n");
+    renderDocumentEditor({ markdown });
+    const surface = screen.getByTestId("document-editor-content");
+    const realHeadings = Array.from(
+      surface.querySelectorAll("h1,h2,h3"),
+    ).filter((element) => !element.closest("blockquote"));
+
+    const selectItem = async (label: string) => {
+      fireEvent.click(screen.getByTestId("document-toggle-outline"));
+      const items = await screen.findAllByTestId("document-outline-item");
+      const item = items.find((el) => el.textContent?.trim() === label);
+      expect(item, `outline item ${label}`).toBeTruthy();
+      fireEvent.click(item!);
+    };
+
+    await selectItem("Foo Bar");
+    await waitFor(() => expect(document.activeElement).toBe(realHeadings[1]));
+
+    await selectItem("Use sandbox_run_command helper");
+    await waitFor(() => expect(document.activeElement).toBe(realHeadings[2]));
+
+    await selectItem("Title");
+    await waitFor(() => expect(document.activeElement).toBe(realHeadings[3]));
+
+    await selectItem("Alt Logo");
+    await waitFor(() => expect(document.activeElement).toBe(realHeadings[4]));
+  });
 });

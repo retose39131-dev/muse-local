@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import type { LibraryFilter } from "../views/library-view";
 import { useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 
 interface SidebarLibraryNavProps {
@@ -36,12 +35,7 @@ export function SidebarLibraryNav({
       size="default"
       data-testid={testId}
       onClick={() => onLibraryFilterChange(id)}
-      className={cn(
-        "h-9 w-full justify-start gap-2 rounded-12 px-2 text-body-muse",
-        libraryFilter === id
-          ? "bg-fill-secondary-elevated text-text-primary"
-          : "text-text-primary hover:bg-fill-secondary",
-      )}
+      className="h-9 w-full justify-start gap-2 rounded-12 px-2 text-body-muse"
     >
       <Icon data-icon="inline-start" strokeWidth={1.7} />
       <span className="truncate">{t(label)}</span>
@@ -67,22 +61,7 @@ export function SidebarLibraryNav({
         {libraryItem("podcasts", "Podcasts", Mic, "library-filter-podcasts")}
       </div>
       <div className="mt-auto pt-3">
-        <Button
-          type="button"
-          variant={libraryFilter === "system" ? "secondary" : "ghost"}
-          size="default"
-          data-testid="library-system-files"
-          onClick={() => onLibraryFilterChange("system")}
-          className={cn(
-            "h-9 w-full justify-start gap-2 rounded-12 px-2 text-body-muse",
-            libraryFilter === "system"
-              ? "bg-fill-secondary-elevated text-text-primary"
-              : "text-text-primary hover:bg-fill-secondary",
-          )}
-        >
-          <FolderOpen data-icon="inline-start" strokeWidth={1.7} />
-          {t("System files")}
-        </Button>
+        {libraryItem("system", "System files", FolderOpen, "library-system-files")}
       </div>
     </>
   );

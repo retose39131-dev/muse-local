@@ -23,7 +23,7 @@ import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
 import { Textarea } from "../ui/textarea";
 import { DocumentEditableSurface } from "./document-editable-surface";
-import { DocumentOutlinePopover } from "./document-outline-popover";
+import { DOCUMENT_OUTLINE_POPOVER_WIDTH, DocumentOutlinePopover } from "./document-outline-popover";
 import { EditorToolbar } from "./editor-toolbar";
 
 interface SelectionQuote {
@@ -102,18 +102,17 @@ export function DocumentEditor({
   };
 
   const toggleOutline = () => {
-    if (outlinePosition) {
-      setOutlinePosition(null);
-      return;
-    }
+    if (outlinePosition) return setOutlinePosition(null);
     setMenuPosition(null);
     const rect = outlineButtonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setOutlinePosition({ x: Math.max(8, rect.right - 300), y: rect.bottom + 6 });
+    if (rect) {
+      setOutlinePosition({ x: Math.max(8, rect.right - DOCUMENT_OUTLINE_POPOVER_WIDTH), y: rect.bottom + 6 });
+    }
   };
 
   const toggleSource = () => {
     if (showSource) setVisualRevision((revision) => revision + 1);
+    setOutlinePosition(null);
     setSelectionQuote(null);
     setShowSource(!showSource);
   };
@@ -256,53 +255,14 @@ export function DocumentEditor({
   };
 
   const menuItems: FloatingMenuItem[] = [
-    {
-      id: "source",
-      label: showSource ? t("Hide source") : t("View source"),
-      testId: "document-menu-source",
-    },
-    {
-      id: "copy",
-      label: copied ? t("Copied") : t("Copy"),
-      testId: "document-menu-copy",
-      separatorBefore: true,
-    },
-    {
-      id: "download",
-      label: t("Download"),
-      testId: "document-menu-download",
-    },
-    {
-      id: "pdf",
-      label: t("Download as PDF"),
-      testId: "document-menu-pdf",
-    },
-    {
-      id: "print",
-      label: t("Print"),
-      testId: "document-menu-print",
-    },
-    {
-      id: "save",
-      label: t("Save"),
-      icon: Save,
-      testId: "document-menu-save",
-      separatorBefore: true,
-    },
-    {
-      id: "revert",
-      label: t("Revert"),
-      testId: "document-menu-revert",
-      disabled: !dirty,
-    },
-    {
-      id: "delete",
-      label: t("Delete"),
-      danger: true,
-      disabled: !canDelete,
-      testId: "document-menu-delete",
-      separatorBefore: true,
-    },
+    { id: "source", label: showSource ? t("Hide source") : t("View source"), testId: "document-menu-source" },
+    { id: "copy", label: copied ? t("Copied") : t("Copy"), testId: "document-menu-copy", separatorBefore: true },
+    { id: "download", label: t("Download"), testId: "document-menu-download" },
+    { id: "pdf", label: t("Download as PDF"), testId: "document-menu-pdf" },
+    { id: "print", label: t("Print"), testId: "document-menu-print" },
+    { id: "save", label: t("Save"), icon: Save, testId: "document-menu-save", separatorBefore: true },
+    { id: "revert", label: t("Revert"), testId: "document-menu-revert", disabled: !dirty },
+    { id: "delete", label: t("Delete"), danger: true, disabled: !canDelete, testId: "document-menu-delete", separatorBefore: true },
   ];
 
   const statusLabel = saving ? t("Saving…") : dirty ? t("Unsaved") : t("Saved");
@@ -390,9 +350,9 @@ export function DocumentEditor({
             size={36}
             testId="document-more-menu"
             onClick={() => {
+              setOutlinePosition(null);
               const rect = moreButtonRef.current?.getBoundingClientRect();
-              if (!rect) return;
-              setMenuPosition({ x: rect.right - 224, y: rect.bottom + 6 });
+              if (rect) setMenuPosition({ x: rect.right - 224, y: rect.bottom + 6 });
             }}
           />
           <IconButton
@@ -405,6 +365,7 @@ export function DocumentEditor({
         </div>
         <DocumentOutlinePopover
           position={outlinePosition}
+          triggerRef={outlineButtonRef}
           headings={outline}
           title={t("Document outline")}
           emptyTitle={t("No headings in this document")}

@@ -11,9 +11,9 @@ import {
   buildHeaders,
   matchResponse,
   parseJsonResponseText,
+  parseSseMessages,
   type HttpTransportOptions,
-} from "./http-transport.js";
-import { parseSseMessages } from "./legacy-sse-transport.js";
+} from "./http-transport-shared.js";
 
 /**
  * MCP Streamable HTTP transport: JSON-RPC requests are POSTed to a single

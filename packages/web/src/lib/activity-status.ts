@@ -7,6 +7,7 @@ import {
 } from "@muse/shared";
 import type {
   ActiveRunSummary,
+  RunStatus,
   RunStepDetailDto,
   RunStepDto,
   SubagentDto,
@@ -51,6 +52,32 @@ export function statusPhraseForSubagent(subagent: SubagentDto): string | null {
   if (subagent.statusPhrase?.trim()) return subagent.statusPhrase.trim();
   if (subagent.status !== "running") return null;
   return `${subagent.label}：正在处理…`;
+}
+
+export function activeRunLabel(
+  status: RunStatus,
+  t: (s: string) => string,
+): string {
+  switch (status) {
+    case "queued":
+      return t("Queued");
+    case "running":
+      return t("Running");
+    case "waiting_approval":
+      return t("Waiting approval");
+    case "waiting_takeover":
+      return t("Waiting takeover");
+    case "budget_exceeded":
+      return t("Budget exceeded");
+    case "paused":
+      return t("Paused");
+    case "completed":
+      return t("Completed");
+    case "failed":
+      return t("Failed");
+    case "cancelled":
+      return t("Cancelled");
+  }
 }
 
 export function activeRunPhrase(run: ActiveRunSummary): string {

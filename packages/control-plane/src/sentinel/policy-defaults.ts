@@ -382,19 +382,13 @@ function isTrustedLoopbackHost(host: string): boolean {
   );
 }
 
-const SENSITIVE_RUN_TAINT_SOURCES = [
-  "protected_system_file",
-  "private_memory",
-  "email_content",
-] as const;
-
 export function taintedEgressReasonCode(
   runTaintSources: readonly string[] | undefined,
 ): SentinelReasonCode {
   const sources = runTaintSources ?? [];
   const injectionOnly =
-    sources.includes("prompt_injection_detected") &&
-    !SENSITIVE_RUN_TAINT_SOURCES.some((source) => sources.includes(source));
+    sources.length > 0 &&
+    sources.every((source) => source === "prompt_injection_detected");
   return injectionOnly
     ? "prompt_injection_egress_requires_approval"
     : "tainted_egress_requires_approval";

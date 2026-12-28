@@ -6,19 +6,29 @@ export interface MarkdownHeadingItem {
   occurrence: number;
 }
 
-const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})/;
+const FENCE_OPEN_RE = /^\s{0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)/;
 const ATX_HEADING_RE = /^(#{1,3})[ \t]+(.+?)[ \t]*$/;
+const CODE_PLACEHOLDER_PREFIX = "\uE000OUTLINE_CODE_";
+const CODE_PLACEHOLDER_SUFFIX = "\uE001";
 
 function stripInlineMarkdown(raw: string): string {
-  let text = raw;
+  const codeSpans: string[] = [];
+  let text = raw.replace(/`([^`]+)`/g, (_match, code: string) => {
+    const index = codeSpans.length;
+    codeSpans.push(code);
+    return `${CODE_PLACEHOLDER_PREFIX}${index}${CODE_PLACEHOLDER_SUFFIX}`;
+  });
   text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-  text = text.replace(/`([^`]+)`/g, "$1");
   text = text.replace(/\*\*([^*]+)\*\*/g, "$1");
-  text = text.replace(/__([^_]+)__/g, "$1");
+  text = text.replace(/(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu, "$1");
   text = text.replace(/~~([^~]+)~~/g, "$1");
   text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1$2");
-  text = text.replace(/(^|[^_])_([^_\n]+)_/g, "$1$2");
+  text = text.replace(/(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu, "$1");
+  text = text.replace(
+    new RegExp(`${CODE_PLACEHOLDER_PREFIX}(\\d+)${CODE_PLACEHOLDER_SUFFIX}`, "g"),
+    (_match, index: string) => codeSpans[Number(index)] ?? "",
+  );
   return text.replace(/\s+/g, " ").trim();
 }
 
@@ -45,6 +55,7 @@ export function extractMarkdownOutline(markdown: string): MarkdownHeadingItem[] 
   const lines = markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const headings: MarkdownHeadingItem[] = [];
   const slugCounts = new Map<string, number>();
+  const textCounts = new Map<string, number>();
   const usedIds = new Set<string>();
   let fenceMarker: string | null = null;
 
@@ -56,8 +67,9 @@ export function extractMarkdownOutline(markdown: string): MarkdownHeadingItem[] 
       continue;
     }
     const fence = line.match(FENCE_OPEN_RE);
-    if (fence && fence[1]) {
-      fenceMarker = fence[1];
+    const marker = fence?.[1] ?? fence?.[2];
+    if (marker) {
+      fenceMarker = marker;
       continue;
     }
 
@@ -69,11 +81,13 @@ export function extractMarkdownOutline(markdown: string): MarkdownHeadingItem[] 
     if (!text) continue;
 
     const slug = slugifyHeading(text);
-    const occurrence = slugCounts.get(slug) ?? 0;
-    slugCounts.set(slug, occurrence + 1);
+    const slugOccurrence = slugCounts.get(slug) ?? 0;
+    slugCounts.set(slug, slugOccurrence + 1);
+    const occurrence = textCounts.get(text) ?? 0;
+    textCounts.set(text, occurrence + 1);
 
-    let id = occurrence === 0 ? slug : `${slug}-${occurrence + 1}`;
-    let suffix = occurrence + 2;
+    let id = slugOccurrence === 0 ? slug : `${slug}-${slugOccurrence + 1}`;
+    let suffix = slugOccurrence + 2;
     while (usedIds.has(id)) {
       id = `${slug}-${suffix}`;
       suffix += 1;

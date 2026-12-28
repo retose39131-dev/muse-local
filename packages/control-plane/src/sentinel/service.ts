@@ -145,13 +145,11 @@ export class SentinelService {
     options: { runId?: string | null; runTainted?: boolean } = {},
   ): PolicyDecision {
     const presets = this.securitySettings.getPresets();
-    const runTaintSources = options.runId
-      ? this.taint.sources(options.runId)
-      : [];
-    const runTainted = Boolean(
-      options.runTainted ||
-        (options.runId && this.taint.isTainted(options.runId)),
-    );
+    const taintRecord = options.runId
+      ? this.taint.record(options.runId)
+      : null;
+    const runTaintSources = taintRecord?.sources ?? [];
+    const runTainted = Boolean(options.runTainted || taintRecord !== null);
     const decision = evaluatePolicy(action, this.policies.list(), {
       ...(this.connectorDefaultEffect
         ? { connectorDefaultEffect: this.connectorDefaultEffect }

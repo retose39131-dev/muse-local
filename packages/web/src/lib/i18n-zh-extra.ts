@@ -1542,4 +1542,18 @@ export const zhExtra: Record<string, string> = {
   "No headings in this document": "此文档暂无标题",
   "Add # headings to jump between sections.": "添加 # 标题后可在各章节间快速跳转。",
 
+  // Sidebar menu & library prompt canonical English keys
+  "Keep chat panel open": "保持显示聊天面板",
+  "Hide archived chats": "隐藏已归档的聊天",
+  "Show archived chats": "显示已归档的聊天",
+  "Unpin": "取消置顶",
+  "Pin": "置顶",
+  "Unarchive": "取消归档",
+  "Archive": "归档",
+  "Create a new Space in my Library and call create_space directly to publish it under Spaces.": "请在我的资源库中创建一个新的空间（Space），并直接调用 create_space 工具发布到资源库的「空间」。",
+  "Create a new Document in my Library and call create_document directly to publish a Markdown document under Documents.": "请在我的资源库中创建一份新的文档（Document），并直接调用 create_document 工具发布一份 Markdown 文档到资源库的「文档」。",
+  "Create a new image in my Library and publish it under Images.": "请在我的资源库中创建一张新的图片，并发布到资源库的「图片」。",
+  "Create a new video in my Library and publish it under Videos.": "请在我的资源库中创建一个新的视频，并发布到资源库的「视频」。",
+  "Create a new podcast in my Library and publish it under Podcasts.": "请在我的资源库中创建一个新的播客，并发布到资源库的「播客」。",
+
 };

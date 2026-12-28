@@ -10,9 +10,10 @@ import {
 } from "@simplewebauthn/server";
 import type { PasskeyDeviceType, PasskeyDto } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { passkeys } from "../db/schema.js";
+import { owners, passkeys } from "../db/schema.js";
 import { AppError } from "../errors.js";
-import type { OwnerRecord } from "./service.js";
+
+type OwnerRecord = typeof owners.$inferSelect;
 
 const OWNER_ID = 1;
 const PASSKEY_CHALLENGE_TTL_MS = 5 * 60 * 1000;

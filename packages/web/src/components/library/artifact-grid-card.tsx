@@ -1,6 +1,5 @@
 import { Download, Eye, FileText, Film, Music2, Trash2 } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
-import { useArtifactHtml, useArtifactSnippet } from "../../hooks/use-artifact-preview";
 import { useContextMenu } from "../../hooks/use-context-menu";
 import { artifactKindIcon } from "../../lib/artifact-icons";
 import { isHtmlArtifact } from "../../lib/artifacts";
@@ -23,6 +22,8 @@ export function formatDate(iso: string): string {
 
 export interface ArtifactGridCardProps {
   artifact: ArtifactDto;
+  snippet?: string | null;
+  htmlPreview?: string | null;
   onOpen: () => void;
   onDelete: () => void;
   deleting: boolean;
@@ -33,6 +34,8 @@ export interface ArtifactGridCardProps {
 
 export function ArtifactGridCard({
   artifact,
+  snippet = null,
+  htmlPreview = null,
   onOpen,
   onDelete,
   deleting,
@@ -41,9 +44,7 @@ export function ArtifactGridCard({
   onToggleSelect,
 }: ArtifactGridCardProps) {
   const { t } = useI18n();
-  const snippet = useArtifactSnippet(artifact);
   const isHtml = isHtmlArtifact(artifact);
-  const htmlPreview = useArtifactHtml(artifact);
   const menu = useContextMenu();
   const KindIcon = artifactKindIcon(artifact.kind);
 
@@ -102,9 +103,9 @@ export function ArtifactGridCard({
               data-testid="library-artifact-card-open"
               disabled={selecting}
               onClick={onOpen}
-              aria-label={`${t("preview")} ${artifact.title}`}
+              aria-label={`${t("Preview")} ${artifact.title}`}
               title={`${t("Preview")} ${artifact.title}`}
-              className="absolute right-2 top-2 z-10 bg-fill-blur-thick shadow-elevation-1 backdrop-blur-[36px] hover:bg-fill-primary"
+              className="absolute right-2 top-2 z-10 shadow-elevation-1 backdrop-blur-[36px]"
             >
               <Eye data-icon="inline-start" />
             </Button>
@@ -117,7 +118,7 @@ export function ArtifactGridCard({
           data-testid="library-artifact-card-open"
           disabled={selecting}
           onClick={onOpen}
-          className="block h-auto w-full shrink whitespace-normal rounded-none bg-transparent p-0 text-left hover:bg-transparent"
+          className="block h-auto w-full shrink whitespace-normal rounded-none p-0 text-left"
         >
           <div
             className={cn(
@@ -179,7 +180,7 @@ export function ArtifactGridCard({
               <div className="flex flex-col items-center gap-1.5 text-text-tertiary">
                 <FileText className="size-9" strokeWidth={1.4} />
                 <span className="text-[10.5px] uppercase tracking-[0.14em]">
-                  {artifact.kind}
+                  {t(ARTIFACT_KIND_LABELS[artifact.kind])}
                 </span>
               </div>
             )}
@@ -195,7 +196,7 @@ export function ArtifactGridCard({
           variant="ghost"
           disabled={selecting}
           onClick={onOpen}
-          className="h-auto min-w-0 flex-1 flex-col items-start gap-0 rounded-none bg-transparent p-0 text-left hover:bg-transparent"
+          className="h-auto min-w-0 flex-1 flex-col items-start gap-0 rounded-none p-0 text-left"
         >
           <span className="block max-w-full truncate text-footnote-medium text-text-primary">
             {artifact.title}

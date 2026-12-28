@@ -247,6 +247,9 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     expect(onSendPrompt).toHaveBeenCalledWith(
       expect.stringContaining("create_document"),
     );
+    expect(String(onSendPrompt.mock.calls[0]?.[0] ?? "")).not.toMatch(
+      /[\u3400-\u9fff]/,
+    );
   });
 });
 
@@ -378,7 +381,10 @@ describe("Ticket 04 v10 Sidebar extracted header, library nav and thread list", 
     expect(props.onRenameThread).toHaveBeenCalledWith("side-1", "新甜点计划");
 
     fireEvent.click(screen.getByTestId("side-chat-more"));
-    fireEvent.click(await screen.findByTestId("side-chat-menu-pin"));
+    const pinItem = await screen.findByTestId("side-chat-menu-pin");
+    expect(pinItem.textContent).toContain("Unpin");
+    expect(pinItem.textContent).not.toMatch(/[\u3400-\u9fff]/);
+    fireEvent.click(pinItem);
     expect(props.onTogglePinThread).toHaveBeenCalledWith("side-1", false);
 
     fireEvent.click(screen.getByTestId("side-chat-more"));
@@ -414,7 +420,10 @@ describe("Ticket 04 v10 Sidebar extracted header, library nav and thread list", 
     expect(props.onShowArchivedChange).toHaveBeenCalledWith(false);
 
     fireEvent.click(screen.getByTestId("side-chat-options"));
-    fireEvent.click(await screen.findByTestId("side-chat-options-keep"));
+    const keepItem = await screen.findByTestId("side-chat-options-keep");
+    expect(keepItem.textContent).toContain("Keep chat panel open");
+    expect(keepItem.textContent).not.toMatch(/[\u3400-\u9fff]/);
+    fireEvent.click(keepItem);
     expect(props.onKeepPanelOpenChange).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByTestId("side-chat-options"));
     fireEvent.click(await screen.findByTestId("side-chat-options-archived"));
