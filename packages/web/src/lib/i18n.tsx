@@ -368,7 +368,8 @@ export const zhTranslations: Record<string, string> = {
   ...zhExtra,
 };
 
-type Vars = Record<string, string | number>;
+export type Vars = Record<string, string | number>;
+export type Translate = (text: string, vars?: Vars) => string;
 
 export function translateText(
   locale: Locale,

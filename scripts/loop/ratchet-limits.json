@@ -282,17 +282,17 @@
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-model-providers.ts": {
-      "maxLines": 490,
+      "maxLines": 177,
       "targetLines": 340,
       "ownerTicket": "12"
     },
     "packages/web/src/components/settings/permissions/permissions-detail-pages.tsx": {
-      "maxLines": 489,
+      "maxLines": 36,
       "targetLines": 340,
       "ownerTicket": "12"
     },
     "packages/web/src/components/views/goals-view.tsx": {
-      "maxLines": 477,
+      "maxLines": 246,
       "targetLines": 320,
       "ownerTicket": "12"
     },
@@ -307,7 +307,7 @@
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-routines.ts": {
-      "maxLines": 468,
+      "maxLines": 280,
       "targetLines": 320,
       "ownerTicket": "12"
     },

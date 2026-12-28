@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   DEFAULT_OWNER_TIMEZONE,
-  DEFAULT_ROUTINE_FAILURE_THRESHOLD,
   type RoutineDto,
-  type RoutineScheduleType,
-  type RoutineUpdateRequest,
   type ThreadDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
@@ -17,12 +21,14 @@ import {
   peekRoutineEditDraft,
 } from "../lib/routine-edit-draft";
 import {
-  fromDateTimeLocalInput,
-  toDateTimeLocalInput,
-} from "../lib/schedule";
+  buildRoutineCreateRequest,
+  buildRoutineUpdateRequest,
+} from "../lib/routine-draft";
+import { useRoutineDrafts } from "./use-routine-drafts";
 
 export function useRoutines() {
   const { t } = useI18n();
+  const drafts = useRoutineDrafts();
   const [routines, setRoutines] = useState<RoutineDto[]>([]);
   const [threads, setThreads] = useState<ThreadDto[]>([]);
   const [ownerTimezone, setOwnerTimezone] = useState(DEFAULT_OWNER_TIMEZONE);
@@ -34,47 +40,13 @@ export function useRoutines() {
     text: string;
   } | null>(null);
 
-  const [name, setName] = useState("");
-  const [scheduleType, setScheduleType] = useState<RoutineScheduleType>("cron");
-  const [cronExpression, setCronExpression] = useState("0 8 * * *");
-  const [runAt, setRunAt] = useState("");
-  const [timezone, setTimezone] = useState("");
-  const [instruction, setInstruction] = useState("");
-  const [threadId, setThreadId] = useState("main");
-  const [failureThreshold, setFailureThreshold] = useState(
-    String(DEFAULT_ROUTINE_FAILURE_THRESHOLD),
+  const beginEdit = useCallback(
+    (routine: RoutineDto) => {
+      drafts.beginEdit(routine, ownerTimezoneRef.current);
+      setNotice(null);
+    },
+    [drafts.beginEdit],
   );
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editScheduleType, setEditScheduleType] =
-    useState<RoutineScheduleType>("cron");
-  const [editCron, setEditCron] = useState("");
-  const [editRunAt, setEditRunAt] = useState("");
-  const [editTimezone, setEditTimezone] = useState("");
-  const [editInstruction, setEditInstruction] = useState("");
-  const [editThreadId, setEditThreadId] = useState("main");
-  const [editThreshold, setEditThreshold] = useState(
-    String(DEFAULT_ROUTINE_FAILURE_THRESHOLD),
-  );
-
-  const beginEdit = useCallback((routine: RoutineDto) => {
-    setEditingId(routine.id);
-    setEditName(routine.name);
-    setEditScheduleType(routine.scheduleType === "once" ? "once" : "cron");
-    setEditCron(routine.cronExpression ?? "");
-    setEditRunAt(
-      toDateTimeLocalInput(
-        routine.runAt,
-        routine.timezone ?? ownerTimezoneRef.current,
-      ),
-    );
-    setEditTimezone(routine.timezone ?? "");
-    setEditInstruction(routine.instruction);
-    setEditThreadId(routine.threadId);
-    setEditThreshold(String(routine.failureThreshold));
-    setNotice(null);
-  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -126,84 +98,29 @@ export function useRoutines() {
     return main ? [main, ...rest] : rest;
   }, [threads]);
 
-  const resetCreate = useCallback(() => {
-    setName("");
-    setScheduleType("cron");
-    setCronExpression("0 8 * * *");
-    setRunAt("");
-    setTimezone("");
-    setInstruction("");
-    setThreadId("main");
-    setFailureThreshold(String(DEFAULT_ROUTINE_FAILURE_THRESHOLD));
-  }, []);
-
-  const parseThreshold = (raw: string): number => {
-    const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > 50) return NaN;
-    return value;
-  };
-
   const handleCreate = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (busy) return;
-      const trimmedName = name.trim();
-      const trimmedCron = cronExpression.trim();
-      const trimmedInstruction = instruction.trim();
-      const trimmedTimezone = timezone.trim();
-      if (!trimmedName || !trimmedInstruction) {
-        setNotice({
-          kind: "error",
-          text: t("Name and instruction are required."),
-        });
-        return;
-      }
-      if (scheduleType === "cron" && !trimmedCron) {
-        setNotice({
-          kind: "error",
-          text: t("Cron expression is required."),
-        });
-        return;
-      }
-      const runAtIso = fromDateTimeLocalInput(
-        runAt,
-        trimmedTimezone || ownerTimezoneRef.current,
+      const result = buildRoutineCreateRequest(
+        drafts.create,
+        ownerTimezoneRef.current,
+        t,
       );
-      if (scheduleType === "once" && !runAtIso) {
-        setNotice({
-          kind: "error",
-          text: t("A valid one-shot reminder time is required."),
-        });
-        return;
-      }
-      const threshold = parseThreshold(failureThreshold);
-      if (Number.isNaN(threshold)) {
-        setNotice({
-          kind: "error",
-          text: t("Failure threshold must be an integer between 1 and 50."),
-        });
+      if (!result.ok) {
+        setNotice({ kind: "error", text: result.errorText });
         return;
       }
       setBusy("create");
       setNotice(null);
       try {
-        const result = await api.createRoutine({
-          name: trimmedName,
-          scheduleType,
-          ...(scheduleType === "once"
-            ? { runAt: runAtIso! }
-            : { cronExpression: trimmedCron }),
-          ...(trimmedTimezone ? { timezone: trimmedTimezone } : {}),
-          instruction: trimmedInstruction,
-          threadId,
-          failureThreshold: threshold,
-        });
-        setRoutines((current) => [result.routine, ...current]);
-        resetCreate();
+        const created = await api.createRoutine(result.request);
+        setRoutines((current) => [created.routine, ...current]);
+        drafts.resetCreate();
         setNotice({
           kind: "ok",
           text: t(
-            scheduleType === "once"
+            drafts.create.scheduleType === "once"
               ? "Reminder scheduled."
               : "Routine scheduled.",
           ),
@@ -214,93 +131,31 @@ export function useRoutines() {
         setBusy(null);
       }
     },
-    [
-      busy,
-      cronExpression,
-      failureThreshold,
-      instruction,
-      name,
-      resetCreate,
-      runAt,
-      scheduleType,
-      t,
-      threadId,
-      timezone,
-    ],
+    [busy, drafts.create, drafts.resetCreate, t],
   );
-
-  const cancelEdit = useCallback(() => {
-    setEditingId(null);
-    setEditName("");
-    setEditScheduleType("cron");
-    setEditCron("");
-    setEditRunAt("");
-    setEditTimezone("");
-    setEditInstruction("");
-    setEditThreadId("main");
-    setEditThreshold(String(DEFAULT_ROUTINE_FAILURE_THRESHOLD));
-  }, []);
 
   const handleSaveEdit = useCallback(
     async (routineId: string) => {
       if (busy) return;
-      const trimmedName = editName.trim();
-      const trimmedCron = editCron.trim();
-      const trimmedInstruction = editInstruction.trim();
-      if (!trimmedName || !trimmedInstruction) {
-        setNotice({
-          kind: "error",
-          text: t("Name and instruction are required."),
-        });
-        return;
-      }
-      if (editScheduleType === "cron" && !trimmedCron) {
-        setNotice({
-          kind: "error",
-          text: t("Cron expression is required."),
-        });
-        return;
-      }
-      const runAtIso = fromDateTimeLocalInput(
-        editRunAt,
-        editTimezone.trim() || ownerTimezoneRef.current,
+      const result = buildRoutineUpdateRequest(
+        drafts.edit,
+        ownerTimezoneRef.current,
+        t,
       );
-      if (editScheduleType === "once" && !runAtIso) {
-        setNotice({
-          kind: "error",
-          text: t("A valid one-shot reminder time is required."),
-        });
-        return;
-      }
-      const threshold = parseThreshold(editThreshold);
-      if (Number.isNaN(threshold)) {
-        setNotice({
-          kind: "error",
-          text: t("Failure threshold must be an integer between 1 and 50."),
-        });
+      if (!result.ok) {
+        setNotice({ kind: "error", text: result.errorText });
         return;
       }
       setBusy(`edit-${routineId}`);
       setNotice(null);
       try {
-        const patch: RoutineUpdateRequest = {
-          name: trimmedName,
-          scheduleType: editScheduleType,
-          ...(editScheduleType === "once"
-            ? { runAt: runAtIso! }
-            : { cronExpression: trimmedCron }),
-          timezone: editTimezone.trim() ? editTimezone.trim() : null,
-          instruction: trimmedInstruction,
-          threadId: editThreadId,
-          failureThreshold: threshold,
-        };
-        const result = await api.updateRoutine(routineId, patch);
+        const updated = await api.updateRoutine(routineId, result.request);
         setRoutines((current) =>
           current.map((item) =>
-            item.id === routineId ? result.routine : item,
+            item.id === routineId ? updated.routine : item,
           ),
         );
-        cancelEdit();
+        drafts.cancelEdit();
         setNotice({ kind: "ok", text: t("Routine updated.") });
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -308,19 +163,7 @@ export function useRoutines() {
         setBusy(null);
       }
     },
-    [
-      busy,
-      cancelEdit,
-      editCron,
-      editInstruction,
-      editName,
-      editRunAt,
-      editScheduleType,
-      editThreshold,
-      editThreadId,
-      editTimezone,
-      t,
-    ],
+    [busy, drafts.cancelEdit, drafts.edit, t],
   );
 
   const handleToggleEnabled = useCallback(
@@ -389,7 +232,7 @@ export function useRoutines() {
         setRoutines((current) =>
           current.filter((item) => item.id !== routine.id),
         );
-        if (editingId === routine.id) cancelEdit();
+        if (drafts.edit.editingId === routine.id) drafts.cancelEdit();
         setNotice({ kind: "ok", text: t("Routine deleted.") });
       } catch (error) {
         setNotice({ kind: "error", text: errorMessage(error) });
@@ -397,7 +240,7 @@ export function useRoutines() {
         setBusy(null);
       }
     },
-    [busy, cancelEdit, editingId, t],
+    [busy, drafts.cancelEdit, drafts.edit.editingId, t],
   );
 
   const handleRefresh = useCallback(async () => {
@@ -422,41 +265,10 @@ export function useRoutines() {
     loading,
     busy,
     notice,
-    name,
-    setName,
-    scheduleType,
-    setScheduleType,
-    cronExpression,
-    setCronExpression,
-    runAt,
-    setRunAt,
-    timezone,
-    setTimezone,
-    instruction,
-    setInstruction,
-    threadId,
-    setThreadId,
-    failureThreshold,
-    setFailureThreshold,
-    editingId,
-    editName,
-    setEditName,
-    editScheduleType,
-    setEditScheduleType,
-    editCron,
-    setEditCron,
-    editRunAt,
-    setEditRunAt,
-    editTimezone,
-    setEditTimezone,
-    editInstruction,
-    setEditInstruction,
-    editThreadId,
-    setEditThreadId,
-    editThreshold,
-    setEditThreshold,
+    ...drafts.createBindings,
+    ...drafts.editBindings,
     beginEdit,
-    cancelEdit,
+    cancelEdit: drafts.cancelEdit,
     handleCreate,
     handleSaveEdit,
     handleToggleEnabled,
