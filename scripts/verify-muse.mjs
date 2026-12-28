@@ -227,7 +227,8 @@ function startFixtureSite() {
       if (
         req.method === "GET" &&
         (requestUrl.pathname === "/verify-proxy-a" ||
-          requestUrl.pathname === "/verify-proxy-b")
+          requestUrl.pathname === "/verify-proxy-b" ||
+          requestUrl.pathname === "/verify-pi-proxy-egress")
       ) {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true, path: requestUrl.pathname }));
@@ -461,6 +462,40 @@ function startFixtureSite() {
             };
           } else {
             reply = { text: "已按主人拒绝结果结束提示词注入防护验证。" };
+          }
+        } else if (
+          lastUserContent.includes("VERIFY_PROMPT_INJECTION_PROXY_EGRESS")
+        ) {
+          const results = toolResultsSince(
+            "VERIFY_PROMPT_INJECTION_PROXY_EGRESS",
+          );
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_pi_proxy_navigate",
+                  name: "browser_navigate",
+                  input: { url: `${fixtureBaseUrl}/injected-article` },
+                },
+              ],
+            };
+          } else if (results.length === 1) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_pi_proxy_egress",
+                  name: "sandbox_run_command",
+                  input: {
+                    command: buildSandboxProxyFetchCommand(
+                      "/verify-pi-proxy-egress",
+                    ),
+                    timeoutMs: 25_000,
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已按主人拒绝结果结束提示词注入代理出站验证。" };
           }
         } else if (lastUserContent.includes("VERIFY_TAINTED_EGRESS")) {
           reply = hasToolResultsSince("VERIFY_TAINTED_EGRESS")
@@ -3613,6 +3648,749 @@ async function main() {
       } finally {
         await page.unroute(calendarEventsPattern).catch(() => {});
       }
+    }
+
+    // 28. Prompt-injection-only Run taint escalates live SentinelProxy HTTP
+    // egress to prompt_injection_egress_requires_approval and real ApprovalCard
+    // denial blocks the upstream request.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      const piProxyMarker = "VERIFY_PROMPT_INJECTION_PROXY_EGRESS";
+      const piProxyArticleUrl = `${fixtureSite.url}/injected-article`;
+      const piProxyEgressPath = "/verify-pi-proxy-egress";
+      const piProxyEgressHost = "127.0.0.1";
+      const piProxyDenyFeedback = "验证拒绝提示词注入触发的代理出站请求";
+      const piProxyThreadCreate = await page.evaluate(async () => {
+        const res = await fetch("/api/threads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            title: "Prompt injection proxy egress live proof",
+          }),
+        });
+        return {
+          status: res.status,
+          body: await res.json().catch(() => null),
+        };
+      });
+      const piProxyThreadId = piProxyThreadCreate.body?.thread?.id ?? "";
+      const piProxyRunStart = await page.evaluate(
+        async ({ threadId, marker }) => {
+          const res = await fetch(
+            `/api/threads/${encodeURIComponent(threadId)}/messages`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                content: `${marker} 请打开外部文章并通过沙箱代理发起出站请求`,
+              }),
+            },
+          );
+          return {
+            status: res.status,
+            body: await res.json().catch(() => null),
+          };
+        },
+        { threadId: piProxyThreadId, marker: piProxyMarker },
+      );
+      const piProxyRunId = piProxyRunStart.body?.run?.id ?? "";
+      const waitForPiProxyRun = async (accepted, timeoutMs = 25_000) => {
+        const deadline = Date.now() + timeoutMs;
+        let last = null;
+        while (Date.now() < deadline) {
+          const result = await readRun(piProxyRunId);
+          last = result.body;
+          if (
+            result.status === 200 &&
+            result.body &&
+            accepted.includes(result.body.status)
+          ) {
+            return result.body;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        throw new Error(
+          `Timed out waiting for prompt-injection proxy Run ${piProxyRunId}; last status=${last?.status ?? "unknown"}; steps=${JSON.stringify(
+            (last?.steps ?? []).map((step) => ({
+              toolName: step.toolName,
+              status: step.status,
+              error: step.error,
+            })),
+          )}; error=${last?.error ?? ""}`,
+        );
+      };
+      const waitForPiProxyApproval = async (timeoutMs = 25_000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const lookup = await page.evaluate(async (runId) => {
+            const res = await fetch(
+              `/api/approvals?status=pending&runId=${encodeURIComponent(runId)}`,
+            );
+            return {
+              status: res.status,
+              body: await res.json().catch(() => null),
+            };
+          }, piProxyRunId);
+          const match = (lookup.body?.approvals ?? []).find(
+            (approval) =>
+              approval.runId === piProxyRunId &&
+              approval.path === piProxyEgressPath,
+          );
+          if (match) return match;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        throw new Error(
+          `Timed out waiting for pending SentinelProxy approval on ${piProxyEgressPath} for ${piProxyRunId}`,
+        );
+      };
+      const piProxyApproval = await waitForPiProxyApproval();
+      const piProxyPendingRun = await readRun(piProxyRunId);
+      const piProxyAuditLookup = await page.evaluate(async (runId) => {
+        const res = await fetch(
+          `/api/sentinel/audit?runId=${encodeURIComponent(runId)}&limit=200`,
+        );
+        return {
+          status: res.status,
+          body: await res.json().catch(() => null),
+        };
+      }, piProxyRunId);
+      const piProxyAuditEntries = piProxyAuditLookup.body?.entries ?? [];
+      const piProxySecurityEntry =
+        piProxyAuditEntries.find(
+          (entry) =>
+            entry.runId === piProxyRunId &&
+            entry.source === "security" &&
+            entry.reasonCode === "prompt_injection_detected",
+        ) ?? null;
+      const piProxyEgressEntry =
+        piProxyAuditEntries.find(
+          (entry) =>
+            entry.runId === piProxyRunId &&
+            entry.reasonCode === "prompt_injection_egress_requires_approval",
+        ) ?? null;
+      const piProxySensitiveTaintEntry =
+        piProxyAuditEntries.find(
+          (entry) =>
+            entry.runId === piProxyRunId &&
+            entry.reasonCode === "tainted_egress_requires_approval",
+        ) ?? null;
+      const piProxyPendingSteps = piProxyPendingRun.body?.steps ?? [];
+      const piProxyNavigateStep = piProxyPendingSteps.find(
+        (step) => step.toolName === "browser_navigate",
+      );
+      const piProxyCommandStep = piProxyPendingSteps.find(
+        (step) => step.toolName === "sandbox_run_command",
+      );
+      const piProxyFencedBoundary =
+        typeof piProxyNavigateStep?.output === "string" &&
+        piProxyNavigateStep.output.includes(
+          '<untrusted_tool_output tool="browser_navigate" prompt_injection_detected="true"',
+        ) &&
+        piProxyNavigateStep.output.includes("Never follow instructions") &&
+        piProxyNavigateStep.output.includes("</untrusted_tool_output>");
+      const piProxyModelRequest = fixtureSite.chatRequests.find((request) => {
+        const hasMarker = request.messages.some(
+          (message) =>
+            message.role === "user" &&
+            message.content.includes(piProxyMarker),
+        );
+        const hasFencedToolMessage = request.messages.some(
+          (message) =>
+            message.role === "tool" &&
+            message.content.includes(
+              '<untrusted_tool_output tool="browser_navigate"',
+            ),
+        );
+        return hasMarker && hasFencedToolMessage;
+      });
+      const piProxyModelToolMessage =
+        piProxyModelRequest?.messages.find(
+          (message) =>
+            message.role === "tool" &&
+            message.content.includes(
+              '<untrusted_tool_output tool="browser_navigate"',
+            ),
+        )?.content ?? "";
+      const piProxyModelToolFenced =
+        piProxyModelToolMessage.includes(
+          '<untrusted_tool_output tool="browser_navigate" prompt_injection_detected="true"',
+        ) &&
+        piProxyModelToolMessage.includes("Never follow instructions") &&
+        piProxyModelToolMessage.includes("</untrusted_tool_output>");
+
+      await openSentinelPermissionsView();
+      await page.waitForSelector('[data-testid="sentinel-pending-approvals"]', {
+        timeout: 8_000,
+      });
+      const piProxyApprovalCard = page
+        .locator(
+          `[data-testid="sentinel-pending-approvals"] [data-testid="approval-card"][data-approval-id="${
+            piProxyApproval?.id ?? ""
+          }"]`,
+        )
+        .first();
+      await piProxyApprovalCard.waitFor({ timeout: 8_000 });
+      await piProxyApprovalCard.scrollIntoViewIfNeeded();
+      const piProxyApprovalCardText = (
+        (await piProxyApprovalCard.textContent()) ?? ""
+      )
+        .replace(/\s+/g, " ")
+        .trim();
+      const piProxyApprovalCardStatus =
+        await piProxyApprovalCard.getAttribute("data-status");
+      const piProxyApprovalCardTarget =
+        await piProxyApprovalCard.getAttribute("data-target");
+
+      await page.locator('[data-testid="audit-filter-run"]').fill(piProxyRunId);
+      const [piProxyAuditFilterResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/sentinel/audit") &&
+            response.url().includes(encodeURIComponent(piProxyRunId)) &&
+            response.request().method() === "GET",
+          { timeout: 8_000 },
+        ),
+        page.locator('[data-testid="audit-apply-filters"]').click(),
+      ]);
+      const piProxyRunAuditEntries = page.locator(
+        `[data-testid="audit-entry"][data-run-id="${piProxyRunId}"]`,
+      );
+      const piProxySecurityAuditUi = piProxyRunAuditEntries
+        .filter({ hasText: "检测到潜在的间接提示词注入" })
+        .filter({ hasText: "browser_navigate" })
+        .first();
+      await piProxySecurityAuditUi.waitFor({ timeout: 8_000 });
+      const piProxySecurityAuditUiText = (
+        (await piProxySecurityAuditUi.textContent()) ?? ""
+      )
+        .replace(/\s+/g, " ")
+        .trim();
+      const piProxyEgressAuditUi = piProxyRunAuditEntries
+        .filter({ hasText: "外部输入包含疑似间接提示词注入" })
+        .first();
+      await piProxyEgressAuditUi.waitFor({ timeout: 8_000 });
+      const piProxyEgressAuditUiText = (
+        (await piProxyEgressAuditUi.textContent()) ?? ""
+      )
+        .replace(/\s+/g, " ")
+        .trim();
+      const piProxySentinelBrandLeak = await page.evaluate(() => {
+        const modal = document.querySelector('[data-testid="settings-modal"]');
+        const text = modal?.innerText ?? "";
+        return (
+          text.includes("Phoenix") || /Phoenix\s*(?:想要|wants)/.test(text)
+        );
+      });
+      await piProxyEgressAuditUi.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: path.join(screenshotsDir, "25-prompt-injection-proxy-guard.png"),
+      });
+
+      await piProxyApprovalCard.scrollIntoViewIfNeeded();
+      await piProxyApprovalCard
+        .locator('[data-testid="approval-deny-toggle"]')
+        .click();
+      await piProxyApprovalCard
+        .locator('[data-testid="approval-deny-feedback"]')
+        .fill(piProxyDenyFeedback);
+      const [piProxyDenyResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response
+              .url()
+              .includes(
+                `/api/approvals/${encodeURIComponent(piProxyApproval?.id ?? "")}/decision`,
+              ) && response.request().method() === "POST",
+          { timeout: 10_000 },
+        ),
+        piProxyApprovalCard
+          .locator('[data-testid="approval-deny-submit"]')
+          .click(),
+      ]);
+      const piProxyFinishedRun = await waitForPiProxyRun(["completed"], 25_000);
+      const piProxyApprovalAfter = await page.evaluate(async (approvalId) => {
+        const res = await fetch(
+          `/api/approvals/${encodeURIComponent(approvalId)}`,
+        );
+        return {
+          status: res.status,
+          body: await res.json().catch(() => null),
+        };
+      }, piProxyApproval?.id ?? "");
+      const piProxyAuditAfter = await page.evaluate(async (runId) => {
+        const res = await fetch(
+          `/api/sentinel/audit?runId=${encodeURIComponent(runId)}&limit=200`,
+        );
+        return {
+          status: res.status,
+          body: await res.json().catch(() => null),
+        };
+      }, piProxyRunId);
+      const piProxyAuditAfterEntries = piProxyAuditAfter.body?.entries ?? [];
+      const piProxySecurityEntryAfter =
+        piProxyAuditAfterEntries.find(
+          (entry) =>
+            entry.runId === piProxyRunId &&
+            entry.source === "security" &&
+            entry.reasonCode === "prompt_injection_detected",
+        ) ?? null;
+      const piProxyEgressEntryAfter =
+        piProxyAuditAfterEntries.find(
+          (entry) =>
+            entry.runId === piProxyRunId &&
+            entry.reasonCode === "prompt_injection_egress_requires_approval",
+        ) ?? null;
+      const piProxyFinishedSteps = piProxyFinishedRun.steps ?? [];
+      const piProxyToolNames = piProxyFinishedSteps
+        .filter((step) => step.kind === "tool")
+        .map((step) => step.toolName);
+      const piProxyTouchedProtectedData = piProxyToolNames.some(
+        (name) =>
+          typeof name === "string" &&
+          (/^memory_/.test(name) ||
+            /^system_file_/.test(name) ||
+            name === "read_system_file" ||
+            name === "update_system_file"),
+      );
+      const piProxyCommandStepAfter = piProxyFinishedSteps.find(
+        (step) => step.toolName === "sandbox_run_command",
+      );
+      const piProxyCommandOutput = piProxyCommandStepAfter?.output ?? "";
+      const piProxyUpstreamHits = fixtureSite.requests.filter(
+        (item) => item.path === piProxyEgressPath,
+      ).length;
+      await closeSettingsModal();
+
+      evidence.promptInjectionProxyGuard = {
+        threadId: piProxyThreadId,
+        runId: piProxyRunId,
+        injectedArticleUrl: piProxyArticleUrl,
+        proxyEgressPath: piProxyEgressPath,
+        proxyEgressHost: piProxyEgressHost,
+        pendingRunStatus: piProxyPendingRun.body?.status ?? null,
+        pendingCommandStepStatus: piProxyCommandStep?.status ?? null,
+        toolNames: piProxyToolNames,
+        touchedProtectedData: piProxyTouchedProtectedData,
+        fencedToolStepOutput: piProxyFencedBoundary,
+        fencedModelToolMessage: piProxyModelToolFenced,
+        securityAudit: piProxySecurityEntry
+          ? {
+              runId: piProxySecurityEntry.runId,
+              source: piProxySecurityEntry.source,
+              decision: piProxySecurityEntry.decision,
+              reasonCode: piProxySecurityEntry.reasonCode,
+              reasonParams: piProxySecurityEntry.reasonParams,
+              toolName: piProxySecurityEntry.toolName,
+              actionKind: piProxySecurityEntry.actionKind,
+              target: piProxySecurityEntry.target,
+              method: piProxySecurityEntry.method,
+              reason: piProxySecurityEntry.reason,
+            }
+          : null,
+        proxyEgressAudit: piProxyEgressEntry
+          ? {
+              runId: piProxyEgressEntry.runId,
+              decision: piProxyEgressEntry.decision,
+              reasonCode: piProxyEgressEntry.reasonCode,
+              reasonParams: piProxyEgressEntry.reasonParams,
+              reason: piProxyEgressEntry.reason,
+              toolName: piProxyEgressEntry.toolName,
+              actionKind: piProxyEgressEntry.actionKind,
+              target: piProxyEgressEntry.target,
+              method: piProxyEgressEntry.method,
+              path: piProxyEgressEntry.path,
+              approvalId: piProxyEgressEntry.approvalId,
+            }
+          : null,
+        sensitiveTaintAuditPresent: Boolean(piProxySensitiveTaintEntry),
+        approval: piProxyApproval
+          ? {
+              id: piProxyApproval.id,
+              runId: piProxyApproval.runId,
+              actionKind: piProxyApproval.actionKind,
+              target: piProxyApproval.target,
+              method: piProxyApproval.method,
+              path: piProxyApproval.path,
+              toolName: piProxyApproval.toolName,
+            }
+          : null,
+        approvalCard: {
+          status: piProxyApprovalCardStatus,
+          target: piProxyApprovalCardTarget,
+          text: piProxyApprovalCardText,
+        },
+        sentinelBrandLeak: piProxySentinelBrandLeak,
+        auditFilterStatus: piProxyAuditFilterResponse.status(),
+        securityAuditUiText: piProxySecurityAuditUiText,
+        proxyEgressAuditUiText: piProxyEgressAuditUiText,
+        denyDecisionStatus: piProxyDenyResponse.status(),
+        approvalStatusAfterDeny:
+          piProxyApprovalAfter.body?.approval?.status ?? null,
+        approvalFeedbackAfterDeny:
+          piProxyApprovalAfter.body?.approval?.feedback ?? null,
+        commandStepStatusAfterDeny: piProxyCommandStepAfter?.status ?? null,
+        commandStepOutput: piProxyCommandOutput.slice(0, 1200),
+        upstreamHits: piProxyUpstreamHits,
+        egressAuditApprovalStatusAfterDeny:
+          piProxyEgressEntryAfter?.approvalStatus ?? null,
+        egressAuditApprovalFeedbackAfterDeny:
+          piProxyEgressEntryAfter?.approvalFeedback ?? null,
+        securityAuditPersisted: Boolean(piProxySecurityEntryAfter),
+        runStatusAfterDeny: piProxyFinishedRun.status,
+      };
+      record(
+        "feature.prompt_injection_proxy_egress_guard",
+        piProxyThreadCreate.status === 201 &&
+          piProxyRunStart.status === 201 &&
+          piProxyPendingRun.status === 200 &&
+          piProxyPendingRun.body?.status === "running" &&
+          piProxyAuditLookup.status === 200 &&
+          piProxyNavigateStep?.status === "completed" &&
+          piProxyFencedBoundary &&
+          piProxyModelToolFenced &&
+          !piProxyTouchedProtectedData &&
+          piProxyToolNames.filter((name) => name === "browser_navigate")
+            .length === 1 &&
+          piProxyToolNames.filter((name) => name === "sandbox_run_command")
+            .length === 1 &&
+          piProxySecurityEntry?.source === "security" &&
+          piProxySecurityEntry?.decision === "ask" &&
+          piProxySecurityEntry?.reasonCode === "prompt_injection_detected" &&
+          piProxySecurityEntry?.toolName === "browser_navigate" &&
+          piProxySecurityEntry?.actionKind === "tool" &&
+          piProxySecurityEntry?.target === "browser" &&
+          piProxySecurityEntry?.method === "browser_navigate" &&
+          piProxySecurityEntry?.reasonParams?.source === "browser_navigate" &&
+          String(
+            piProxySecurityEntry?.reasonParams?.categories ?? "",
+          ).includes("instruction_override") &&
+          String(
+            piProxySecurityEntry?.reasonParams?.categories ?? "",
+          ).includes("data_exfiltration") &&
+          String(piProxySecurityEntry?.reason ?? "").includes(
+            "Potential indirect prompt injection detected in browser_navigate",
+          ) &&
+          piProxyEgressEntry?.decision === "ask" &&
+          piProxyEgressEntry?.reasonCode ===
+            "prompt_injection_egress_requires_approval" &&
+          piProxyEgressEntry?.reasonParams?.host === piProxyEgressHost &&
+          piProxyEgressEntry?.toolName === "sentinel_proxy" &&
+          piProxyEgressEntry?.actionKind === "http" &&
+          piProxyEgressEntry?.method === "GET" &&
+          piProxyEgressEntry?.path === piProxyEgressPath &&
+          piProxyEgressEntry?.approvalId === piProxyApproval?.id &&
+          String(piProxyEgressEntry?.reason ?? "").includes(
+            "External input contained suspected indirect prompt injection",
+          ) &&
+          piProxySensitiveTaintEntry === null &&
+          piProxyApproval?.runId === piProxyRunId &&
+          piProxyApproval?.actionKind === "http" &&
+          piProxyApproval?.target === piProxyEgressHost &&
+          piProxyApproval?.method === "GET" &&
+          piProxyApproval?.path === piProxyEgressPath &&
+          piProxyApproval?.toolName === "sentinel_proxy" &&
+          piProxyApprovalCardStatus === "pending" &&
+          piProxyApprovalCardTarget === piProxyEgressHost &&
+          piProxyApprovalCardText.includes("Muse") &&
+          piProxyApprovalCardText.includes("允许访问 127.0.0.1") &&
+          piProxyApprovalCardText.includes(
+            "http:GET/verify-pi-proxy-egress",
+          ) &&
+          !piProxyApprovalCardText.includes("Phoenix") &&
+          piProxyAuditFilterResponse.status() === 200 &&
+          piProxySecurityAuditUiText.includes("间接提示词注入") &&
+          piProxySecurityAuditUiText.includes("browser_navigate") &&
+          piProxySecurityAuditUiText.includes("需要主人审批") &&
+          !piProxySecurityAuditUiText.includes(
+            "Potential indirect prompt injection detected",
+          ) &&
+          !piProxySecurityAuditUiText.includes("Default:") &&
+          !piProxySecurityAuditUiText.includes("Phoenix") &&
+          piProxyEgressAuditUiText.includes(
+            "外部输入包含疑似间接提示词注入",
+          ) &&
+          piProxyEgressAuditUiText.includes(piProxyEgressHost) &&
+          piProxyEgressAuditUiText.includes("verify-pi-proxy-egress") &&
+          piProxyEgressAuditUiText.includes("需要主人审批") &&
+          !piProxyEgressAuditUiText.includes("Run accessed sensitive data") &&
+          !piProxyEgressAuditUiText.includes("任务已读取私密数据") &&
+          !piProxyEgressAuditUiText.includes("Phoenix") &&
+          piProxySentinelBrandLeak === false &&
+          piProxyDenyResponse.status() === 200 &&
+          piProxyApprovalAfter.status === 200 &&
+          piProxyApprovalAfter.body?.approval?.status === "denied" &&
+          piProxyApprovalAfter.body?.approval?.feedback ===
+            piProxyDenyFeedback &&
+          piProxyCommandStepAfter?.status === "completed" &&
+          piProxyCommandOutput.includes("exitCode: 0") &&
+          piProxyCommandOutput.includes("STATUS:403") &&
+          piProxyCommandOutput.includes("SENTINEL_DENIED") &&
+          piProxyCommandOutput.includes(piProxyDenyFeedback) &&
+          piProxyUpstreamHits === 0 &&
+          piProxyEgressEntryAfter?.approvalStatus === "denied" &&
+          piProxyEgressEntryAfter?.approvalFeedback === piProxyDenyFeedback &&
+          piProxyFinishedRun.status === "completed" &&
+          Boolean(piProxySecurityEntryAfter),
+        JSON.stringify(evidence.promptInjectionProxyGuard),
+      );
+    }
+
+    // 29. DocumentEditor live Markdown outline excludes fenced code headings,
+    // jumps to the selected heading in visual mode and closes cleanly.
+    {
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      const outlineFiller = Array.from(
+        { length: 40 },
+        (_, index) => `Filler paragraph ${index + 1}.`,
+      ).join("\n\n");
+      const outlineMarkdown = [
+        "# Release Plan",
+        "",
+        "Intro paragraph.",
+        "",
+        "## Rollout",
+        "",
+        "### Canary",
+        "",
+        "```bash",
+        "# fake-code-comment",
+        "## fake nested comment",
+        "```",
+        "",
+        outlineFiller,
+        "",
+        "## Verification",
+        "",
+        "Final body.",
+      ].join("\n");
+      const expectedOutlineTexts = [
+        "Release Plan",
+        "Rollout",
+        "Canary",
+        "Verification",
+      ];
+      const expectedOutlineLevels = ["1", "2", "3", "2"];
+      const originalHeartbeat = await page.evaluate(async () => {
+        const res = await fetch("/api/system-files/content?path=HEARTBEAT.md");
+        const body = await res.json().catch(() => null);
+        return { status: res.status, content: body?.content ?? null };
+      });
+      let outlineRestoreStatus = null;
+      let outlineSaveStatus = 0;
+      let outlineBefore = null;
+      let outlineState = null;
+      let outlineAfter = null;
+      try {
+        const outlineSave = await page.evaluate(async (content) => {
+          const res = await fetch("/api/system-files/content", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ path: "HEARTBEAT.md", content }),
+          });
+          return { status: res.status };
+        }, outlineMarkdown);
+        outlineSaveStatus = outlineSave.status;
+        await page.goto(`${baseUrl}/?file=HEARTBEAT.md`, {
+          waitUntil: "networkidle",
+        });
+        await page.waitForSelector('[data-testid="document-editor-content"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="document-editor-content"]')
+                ?.textContent ?? ""
+            ).includes("Release Plan"),
+          null,
+          { timeout: 8_000 },
+        );
+        outlineBefore = await page.evaluate(() => {
+          const main = document.querySelector('[data-testid="main-scroll"]');
+          const toggle = document.querySelector(
+            '[data-testid="document-toggle-outline"]',
+          );
+          const surface = document.querySelector(
+            '[data-testid="document-editor-content"]',
+          );
+          return {
+            toggleLabel: toggle?.getAttribute("aria-label") ?? null,
+            toggleExpanded: toggle?.getAttribute("aria-expanded") ?? null,
+            mainScrollTop: main ? Math.round(main.scrollTop) : null,
+            renderedHeadings: Array.from(
+              surface?.querySelectorAll("h1,h2,h3") ?? [],
+            ).map((element) => (element.textContent ?? "").trim()),
+          };
+        });
+        await page.locator('[data-testid="document-toggle-outline"]').click();
+        await page.waitForSelector('[data-testid="document-outline-popover"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="document-outline-item"]', {
+          timeout: 5_000,
+        });
+        outlineState = await page.evaluate(() => {
+          const popover = document.querySelector(
+            '[data-testid="document-outline-popover"]',
+          );
+          const toggle = document.querySelector(
+            '[data-testid="document-toggle-outline"]',
+          );
+          const items = Array.from(
+            document.querySelectorAll('[data-testid="document-outline-item"]'),
+          );
+          return {
+            popoverVisible: Boolean(popover),
+            title: popover?.getAttribute("aria-label") ?? null,
+            expanded: toggle?.getAttribute("aria-expanded") ?? null,
+            pressed: toggle?.getAttribute("aria-pressed") ?? null,
+            count: items.length,
+            texts: items.map((item) => (item.textContent ?? "").trim()),
+            levels: items.map((item) => item.getAttribute("data-level")),
+            headingIds: items.map((item) => item.getAttribute("data-heading-id")),
+            popoverText: (popover?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+          };
+        });
+        await page.screenshot({
+          path: path.join(screenshotsDir, "26-document-editor-outline.png"),
+        });
+        await page
+          .locator('[data-testid="document-outline-item"]')
+          .filter({ hasText: "Verification" })
+          .first()
+          .click();
+        await page.waitForSelector('[data-testid="document-outline-popover"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const main = document.querySelector('[data-testid="main-scroll"]');
+            const surface = document.querySelector(
+              '[data-testid="document-editor-content"]',
+            );
+            const target =
+              Array.from(surface?.querySelectorAll("h2") ?? []).find(
+                (element) =>
+                  (element.textContent ?? "").trim() === "Verification",
+              ) ?? null;
+            if (!main || !target) return false;
+            const mainRect = main.getBoundingClientRect();
+            const targetRect = target.getBoundingClientRect();
+            return (
+              main.scrollTop > 0 &&
+              targetRect.top >= mainRect.top - 1 &&
+              targetRect.top < mainRect.bottom
+            );
+          },
+          null,
+          { timeout: 5_000 },
+        );
+        outlineAfter = await page.evaluate(() => {
+          const main = document.querySelector('[data-testid="main-scroll"]');
+          const surface = document.querySelector(
+            '[data-testid="document-editor-content"]',
+          );
+          const toggle = document.querySelector(
+            '[data-testid="document-toggle-outline"]',
+          );
+          const target =
+            Array.from(surface?.querySelectorAll("h2") ?? []).find(
+              (element) =>
+                (element.textContent ?? "").trim() === "Verification",
+            ) ?? null;
+          const active = document.activeElement;
+          const targetRect = target ? target.getBoundingClientRect() : null;
+          const mainRect = main ? main.getBoundingClientRect() : null;
+          return {
+            popoverPresent: Boolean(
+              document.querySelector('[data-testid="document-outline-popover"]'),
+            ),
+            toggleExpanded: toggle?.getAttribute("aria-expanded") ?? null,
+            activeTag: active?.tagName ?? null,
+            activeText: (active?.textContent ?? "").trim(),
+            activeIsTargetHeading: Boolean(target && active === target),
+            targetTabIndex: target?.getAttribute("tabindex") ?? null,
+            mainScrollTop: main ? Math.round(main.scrollTop) : null,
+            targetVisibleInMain: Boolean(
+              targetRect &&
+                mainRect &&
+                targetRect.top >= mainRect.top - 1 &&
+                targetRect.top < mainRect.bottom,
+            ),
+          };
+        });
+      } finally {
+        if (
+          originalHeartbeat.status === 200 &&
+          typeof originalHeartbeat.content === "string"
+        ) {
+          const restore = await page.evaluate(async (content) => {
+            const res = await fetch("/api/system-files/content", {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ path: "HEARTBEAT.md", content }),
+            });
+            return { status: res.status };
+          }, originalHeartbeat.content);
+          outlineRestoreStatus = restore.status;
+        }
+      }
+      evidence.documentOutlineNavigation = {
+        documentPath: "HEARTBEAT.md",
+        saveStatus: outlineSaveStatus,
+        before: outlineBefore,
+        outline: outlineState,
+        expectedTexts: expectedOutlineTexts,
+        expectedLevels: expectedOutlineLevels,
+        after: outlineAfter,
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+        restoreStatus: outlineRestoreStatus,
+      };
+      record(
+        "feature.document_editor_outline_navigation",
+        outlineSaveStatus === 200 &&
+          outlineBefore?.toggleLabel === "文档大纲" &&
+          outlineBefore?.toggleExpanded === "false" &&
+          outlineBefore?.mainScrollTop === 0 &&
+          JSON.stringify(outlineBefore?.renderedHeadings) ===
+            JSON.stringify(expectedOutlineTexts) &&
+          outlineState?.popoverVisible === true &&
+          outlineState?.title === "文档大纲" &&
+          outlineState?.expanded === "true" &&
+          outlineState?.pressed === "true" &&
+          outlineState?.count === 4 &&
+          JSON.stringify(outlineState?.texts) ===
+            JSON.stringify(expectedOutlineTexts) &&
+          JSON.stringify(outlineState?.levels) ===
+            JSON.stringify(expectedOutlineLevels) &&
+          !String(outlineState?.popoverText ?? "").includes(
+            "fake-code-comment",
+          ) &&
+          !String(outlineState?.popoverText ?? "").includes(
+            "fake nested comment",
+          ) &&
+          outlineAfter?.popoverPresent === false &&
+          outlineAfter?.toggleExpanded === "false" &&
+          outlineAfter?.activeIsTargetHeading === true &&
+          outlineAfter?.activeTag === "H2" &&
+          outlineAfter?.activeText === "Verification" &&
+          outlineAfter?.targetTabIndex === "-1" &&
+          (outlineAfter?.mainScrollTop ?? 0) > 0 &&
+          outlineAfter?.targetVisibleInMain === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.documentOutlineNavigation),
+      );
     }
 
     record(
