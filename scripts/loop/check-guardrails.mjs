@@ -1020,6 +1020,93 @@ if (!/\baudit\s*:\s*this\.sentinel\.audit\b/.test(orchestratorSourceForPi)) {
   );
 }
 
+// 4d-quinquies. Sentinel audit filtering and posture summary stay validated at the
+// HTTP seam and SQL-aggregated instead of loading every row into JavaScript
+// (Ticket 01 / principle-encode-lessons-in-structure).
+const sharedAuditSentinelPath = path.join(
+  REPO_ROOT,
+  "packages/shared/src/sentinel.ts",
+);
+const sentinelAuditServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/audit-service.ts",
+);
+const sentinelRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/sentinel-routes.ts",
+);
+if (!existsSync(sharedAuditSentinelPath)) {
+  violations.push("[sentinel-audit-filter] Missing packages/shared/src/sentinel.ts.");
+} else {
+  const sharedAuditSentinelSource = readFileSync(
+    sharedAuditSentinelPath,
+    "utf8",
+  );
+  if (!/export\s+const\s+AUDIT_SOURCES\b/.test(sharedAuditSentinelSource)) {
+    violations.push(
+      "[sentinel-audit-filter] packages/shared/src/sentinel.ts must export AUDIT_SOURCES for validated audit source filtering.",
+    );
+  }
+  if (!/export\s+interface\s+AuditLogSummaryDto\b/.test(sharedAuditSentinelSource)) {
+    violations.push(
+      "[sentinel-audit-filter] packages/shared/src/sentinel.ts must export AuditLogSummaryDto for audit posture counts.",
+    );
+  }
+}
+if (!existsSync(sentinelAuditServicePath)) {
+  violations.push(
+    "[sentinel-audit-filter] Missing packages/control-plane/src/sentinel/audit-service.ts.",
+  );
+} else {
+  const auditServiceSource = readFileSync(sentinelAuditServicePath, "utf8");
+  for (const token of [
+    "query.source",
+    "query.reasonCode",
+    "eq(sentinelAuditLogs.source",
+    "eq(sentinelAuditLogs.reasonCode",
+    "count(*)",
+    "sum(case when",
+    "promptInjection",
+  ]) {
+    if (!auditServiceSource.includes(token)) {
+      violations.push(
+        `[sentinel-audit-filter] sentinel/audit-service.ts must keep audit filtering and SQL posture aggregation (${token}).`,
+      );
+    }
+  }
+  if (/\.all\(\)\s*\.length/.test(auditServiceSource)) {
+    violations.push(
+      "[sentinel-audit-filter] sentinel/audit-service.ts must compute audit totals with SQL count(*) aggregation instead of loading rows via .all().length.",
+    );
+  }
+}
+if (!existsSync(sentinelRoutesPath)) {
+  violations.push(
+    "[sentinel-audit-filter] Missing packages/control-plane/src/http/routes/sentinel-routes.ts.",
+  );
+} else {
+  const sentinelRoutesSource = readFileSync(sentinelRoutesPath, "utf8");
+  for (const token of [
+    "AUDIT_SOURCES",
+    "SENTINEL_REASON_CODES",
+    "VALIDATION_ERROR",
+  ]) {
+    if (!sentinelRoutesSource.includes(token)) {
+      violations.push(
+        `[sentinel-audit-filter] sentinel-routes.ts must validate audit filters (${token}).`,
+      );
+    }
+  }
+  if (
+    !/query\(\s*["']source["']\s*\)/.test(sentinelRoutesSource) ||
+    !/query\(\s*["']reasonCode["']\s*\)/.test(sentinelRoutesSource)
+  ) {
+    violations.push(
+      "[sentinel-audit-filter] GET /api/sentinel/audit must read source and reasonCode query parameters.",
+    );
+  }
+}
+
 // 4e. Sentinel failure-closed boundaries stay explicit in source:
 // run identity comes from validated server-side active runs, never an unvalidated header,
 // and loopback trust never uses an unbounded 127.* prefix match.
