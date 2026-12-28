@@ -287,6 +287,86 @@ function startFixtureSite() {
 </html>`);
         return;
       }
+      if (requestUrl.pathname === "/mcp") {
+        if (req.method === "DELETE") {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        if (req.method === "POST") {
+          const raw = await readRequestText(req);
+          let rpc = {};
+          try {
+            rpc = raw ? JSON.parse(raw) : {};
+          } catch {
+            res.writeHead(400, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: null,
+                error: { code: -32700, message: "Parse error" },
+              }),
+            );
+            return;
+          }
+          const isNotification =
+            !Object.prototype.hasOwnProperty.call(rpc, "id") ||
+            rpc.id === undefined ||
+            rpc.method === "notifications/initialized";
+          if (isNotification) {
+            res.writeHead(202, { "mcp-session-id": "verify-mcp-session" });
+            res.end();
+            return;
+          }
+          if (rpc.method === "initialize") {
+            res.writeHead(200, {
+              "content-type": "application/json",
+              "mcp-session-id": "verify-mcp-session",
+            });
+            res.end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: rpc.id,
+                result: {
+                  protocolVersion: "2025-03-26",
+                  capabilities: { tools: {} },
+                  serverInfo: { name: "muse-verify-mcp", version: "1.0.0" },
+                },
+              }),
+            );
+            return;
+          }
+          if (rpc.method === "tools/list") {
+            res.writeHead(200, {
+              "content-type": "application/json",
+              "mcp-session-id": "verify-mcp-session",
+            });
+            res.end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: rpc.id,
+                result: { tools: [] },
+              }),
+            );
+            return;
+          }
+          res.writeHead(200, {
+            "content-type": "application/json",
+            "mcp-session-id": "verify-mcp-session",
+          });
+          res.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: rpc.id,
+              error: {
+                code: -32601,
+                message: `Method not found: ${String(rpc.method ?? "")}`,
+              },
+            }),
+          );
+          return;
+        }
+      }
       if (req.method === "GET" && requestUrl.pathname === "/v1/models") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(
@@ -6676,6 +6756,787 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.customProviderHeaderPreservation),
+      );
+    }
+
+    // 36. MCP Connector Vault secret preservation on edit: create a temporary
+    // remote HTTP MCP server against the harness's JSON-RPC /mcp endpoint with
+    // an encrypted Vault auth header, rename it leaving headers blank to prove
+    // headerNames and header delivery survive, explicitly clear headers via
+    // mcp-clear-headers to prove headerNames becomes [] and the header stops
+    // being sent, and delete the temporary MCP server in a finally guard.
+    {
+      const mcpInitialName = "Verify MCP Secrets";
+      const mcpRenamedName = "Verify MCP Secrets Preserved";
+      const mcpEndpointUrl = `${fixtureSite.url}/mcp`;
+      const mcpHeaderName = "X-Verify-Mcp-Token";
+      const mcpHeaderValue = "mcp-secret-42";
+      const mcpHeaderKey = mcpHeaderName.toLowerCase();
+      const readMcpState = (serverId) =>
+        page.evaluate(
+          async ({ targetServerId, secretValue }) => {
+            const res = await fetch("/api/connectors/mcp");
+            const rawText = await res.text();
+            let body = null;
+            try {
+              body = rawText ? JSON.parse(rawText) : null;
+            } catch {
+              body = null;
+            }
+            const servers = Array.isArray(body?.servers) ? body.servers : [];
+            const sanitizeServer = (server) => ({
+              id: server.id,
+              name: server.name,
+              transport: server.transport,
+              url: server.url ?? null,
+              status: server.status ?? null,
+              lastError: server.lastError ?? null,
+              headerNames: Array.isArray(server.headerNames)
+                ? server.headerNames
+                : [],
+              envNames: Array.isArray(server.envNames) ? server.envNames : [],
+              enabled: Boolean(server.enabled),
+            });
+            const target = servers.find(
+              (server) => server.id === targetServerId,
+            );
+            return {
+              status: res.status,
+              plaintextLeaked: rawText.includes(secretValue),
+              serverCount: servers.length,
+              servers: servers.map(sanitizeServer),
+              target: target ? sanitizeServer(target) : null,
+            };
+          },
+          { targetServerId: serverId, secretValue: mcpHeaderValue },
+        );
+      let mcpServerId = null;
+      let mcpCleanup = null;
+      let mcpCapture = null;
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const mcpBefore = await readMcpState(null);
+        const mcpBeforeCount = mcpBefore.serverCount;
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-connectors"]').click();
+        await page.waitForSelector('[data-testid="mcp-connector-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="mcp-server-form"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="mcp-server-list"]', {
+          timeout: 8_000,
+        });
+
+        const fixtureReqStartCreate = fixtureSite.requests.length;
+        await page
+          .locator('[data-testid="mcp-name-input"]')
+          .fill(mcpInitialName);
+        await page
+          .locator('[data-testid="mcp-transport-select"]')
+          .selectOption("http");
+        await page.locator('[data-testid="mcp-url-input"]').fill(mcpEndpointUrl);
+        await page
+          .locator('[data-testid="mcp-headers-input"]')
+          .fill(`${mcpHeaderName}: ${mcpHeaderValue}`);
+        const [createMcpResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/connectors/mcp") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="mcp-submit"]').click(),
+        ]);
+        const createMcpBody = await createMcpResponse.json().catch(() => null);
+        mcpServerId = createMcpBody?.server?.id ?? null;
+        if (!mcpServerId) {
+          throw new Error(
+            "POST /api/connectors/mcp did not return a server id",
+          );
+        }
+        const serverCard = page.locator(
+          `[data-testid="mcp-server-card"][data-server-id="${mcpServerId}"]`,
+        );
+        await serverCard.waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForFunction(
+          (id) =>
+            document
+              .querySelector(
+                `[data-testid="mcp-server-card"][data-server-id="${id}"]`,
+              )
+              ?.getAttribute("data-status") === "connected",
+          mcpServerId,
+          { timeout: 8_000 },
+        );
+        const mcpAfterCreate = await readMcpState(mcpServerId);
+        const createHeaderBadgeText = (
+          (await serverCard
+            .locator('[data-testid="mcp-vault-header-names"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        const createMcpPosts = fixtureSite.requests
+          .slice(fixtureReqStartCreate)
+          .filter((item) => item.method === "POST" && item.path === "/mcp");
+        const secretHeaderDeliveredOnCreate =
+          createMcpPosts.length > 0 &&
+          createMcpPosts.some(
+            (item) => item.headers?.[mcpHeaderKey] === mcpHeaderValue,
+          );
+
+        await serverCard.locator('[data-testid="mcp-server-edit"]').click();
+        await page.waitForSelector('[data-testid="mcp-clear-headers"]', {
+          timeout: 5_000,
+        });
+        const mcpEditState = await page.evaluate(
+          ({ headerName, secretValue }) => {
+            const form = document.querySelector(
+              '[data-testid="mcp-server-form"]',
+            );
+            const isVisible = (el) => {
+              if (!el) return false;
+              const rect = el.getBoundingClientRect();
+              const style = getComputedStyle(el);
+              return (
+                rect.width > 0 &&
+                rect.height > 0 &&
+                style.display !== "none" &&
+                style.visibility !== "hidden"
+              );
+            };
+            const note = Array.from(form?.querySelectorAll("p") ?? []).find(
+              (el) => (el.textContent ?? "").includes(headerName),
+            );
+            const checkbox = document.querySelector(
+              '[data-testid="mcp-clear-headers"]',
+            );
+            const nameInput = document.querySelector(
+              '[data-testid="mcp-name-input"]',
+            );
+            const headersInput = document.querySelector(
+              '[data-testid="mcp-headers-input"]',
+            );
+            const noteText = (note?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim();
+            return {
+              formEditing: form?.getAttribute("data-editing") ?? null,
+              savedHeaderNoteVisible: isVisible(note),
+              savedHeaderNoteText: noteText,
+              savedHeaderNoteLeaksSecret: noteText.includes(secretValue),
+              clearCheckboxVisible: isVisible(checkbox),
+              clearCheckboxChecked:
+                checkbox?.getAttribute("aria-checked") ?? null,
+              clearCheckboxDisabled: checkbox?.hasAttribute("disabled") ?? null,
+              nameValue:
+                nameInput instanceof HTMLInputElement ? nameInput.value : null,
+              headersValue:
+                headersInput instanceof HTMLTextAreaElement
+                  ? headersInput.value
+                  : null,
+            };
+          },
+          { headerName: mcpHeaderName, secretValue: mcpHeaderValue },
+        );
+
+        await page
+          .locator('[data-testid="mcp-name-input"]')
+          .fill(mcpRenamedName);
+        const fixtureReqStartPreserve = fixtureSite.requests.length;
+        const [preserveMcpResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/connectors/mcp/${encodeURIComponent(mcpServerId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="mcp-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          ({ id, renamedLabel }) => {
+            const card = document.querySelector(
+              `[data-testid="mcp-server-card"][data-server-id="${id}"]`,
+            );
+            const title = (card?.querySelector("h3")?.textContent ?? "").trim();
+            return (
+              title === renamedLabel &&
+              card?.getAttribute("data-status") === "connected" &&
+              !document.querySelector('[data-testid="mcp-clear-headers"]')
+            );
+          },
+          { id: mcpServerId, renamedLabel: mcpRenamedName },
+          { timeout: 8_000 },
+        );
+        const mcpAfterPreserve = await readMcpState(mcpServerId);
+        const preservedHeaderBadgeText = (
+          (await serverCard
+            .locator('[data-testid="mcp-vault-header-names"]')
+            .textContent()) ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        const preserveMcpPosts = fixtureSite.requests
+          .slice(fixtureReqStartPreserve)
+          .filter((item) => item.method === "POST" && item.path === "/mcp");
+        const secretHeaderDeliveredAfterPreserve =
+          preserveMcpPosts.length > 0 &&
+          preserveMcpPosts.some(
+            (item) => item.headers?.[mcpHeaderKey] === mcpHeaderValue,
+          );
+        await serverCard.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(screenshotsDir, "33-mcp-secret-preservation.png"),
+        });
+
+        await serverCard.locator('[data-testid="mcp-server-edit"]').click();
+        const clearMcpCheckbox = page.locator(
+          '[data-testid="mcp-clear-headers"]',
+        );
+        await clearMcpCheckbox.waitFor({ state: "visible", timeout: 5_000 });
+        const preClearChecked =
+          await clearMcpCheckbox.getAttribute("aria-checked");
+        await clearMcpCheckbox.click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="mcp-clear-headers"]')
+              ?.getAttribute("aria-checked") === "true",
+          null,
+          { timeout: 5_000 },
+        );
+        const fixtureReqStartClear = fixtureSite.requests.length;
+        const [clearMcpResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/connectors/mcp/${encodeURIComponent(mcpServerId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="mcp-submit"]').click(),
+        ]);
+        await page.waitForFunction(
+          (id) => {
+            const card = document.querySelector(
+              `[data-testid="mcp-server-card"][data-server-id="${id}"]`,
+            );
+            return (
+              card?.getAttribute("data-status") === "connected" &&
+              !document.querySelector('[data-testid="mcp-clear-headers"]')
+            );
+          },
+          mcpServerId,
+          { timeout: 8_000 },
+        );
+        const mcpAfterClear = await readMcpState(mcpServerId);
+        const clearedHeaderBadgeCount = await serverCard
+          .locator('[data-testid="mcp-vault-header-names"]')
+          .count();
+        const clearMcpPosts = fixtureSite.requests
+          .slice(fixtureReqStartClear)
+          .filter((item) => item.method === "POST" && item.path === "/mcp");
+        const secretHeaderAbsentAfterClear =
+          clearMcpPosts.length > 0 &&
+          clearMcpPosts.every(
+            (item) => item.headers?.[mcpHeaderKey] === undefined,
+          );
+
+        mcpCapture = {
+          initialName: mcpInitialName,
+          renamedName: mcpRenamedName,
+          endpointUrl: mcpEndpointUrl,
+          headerName: mcpHeaderName,
+          mcpBeforeCount,
+          create: {
+            responseStatus: createMcpResponse.status(),
+            serverId: mcpServerId,
+            server: mcpAfterCreate.target,
+            plaintextLeaked: mcpAfterCreate.plaintextLeaked,
+            headerBadgeText: createHeaderBadgeText,
+            headerBadgeLeaksSecret:
+              createHeaderBadgeText.includes(mcpHeaderValue),
+            mcpPostCount: createMcpPosts.length,
+            secretHeaderDeliveredOnCreate,
+          },
+          edit: mcpEditState,
+          preserve: {
+            responseStatus: preserveMcpResponse.status(),
+            server: mcpAfterPreserve.target,
+            plaintextLeaked: mcpAfterPreserve.plaintextLeaked,
+            headerBadgeText: preservedHeaderBadgeText,
+            headerBadgeLeaksSecret:
+              preservedHeaderBadgeText.includes(mcpHeaderValue),
+            mcpPostCount: preserveMcpPosts.length,
+            secretHeaderDeliveredAfterPreserve,
+          },
+          clear: {
+            preClearChecked,
+            responseStatus: clearMcpResponse.status(),
+            server: mcpAfterClear.target,
+            plaintextLeaked: mcpAfterClear.plaintextLeaked,
+            clearedHeaderBadgeCount,
+            mcpPostCount: clearMcpPosts.length,
+            secretHeaderAbsentAfterClear,
+          },
+        };
+      } finally {
+        try {
+          mcpCleanup = await page.evaluate(
+            async ({ serverId, tempNames }) => {
+              const readServers = async () => {
+                const res = await fetch("/api/connectors/mcp");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  servers: Array.isArray(body?.servers) ? body.servers : [],
+                };
+              };
+              const before = await readServers();
+              const targets = before.servers.filter(
+                (server) =>
+                  server.id === serverId || tempNames.includes(server.name),
+              );
+              const deleted = [];
+              for (const server of targets) {
+                const res = await fetch(
+                  `/api/connectors/mcp/${encodeURIComponent(server.id)}`,
+                  { method: "DELETE" },
+                );
+                deleted.push({
+                  id: server.id,
+                  name: server.name,
+                  status: res.status,
+                });
+              }
+              const after = await readServers();
+              const remainingTemp = after.servers.filter(
+                (server) =>
+                  server.id === serverId || tempNames.includes(server.name),
+              );
+              return {
+                status: after.status,
+                deleted,
+                remainingServerCount: after.servers.length,
+                remainingTempCount: remainingTemp.length,
+                remainingServerNames: after.servers.map(
+                  (server) => server.name,
+                ),
+              };
+            },
+            {
+              serverId: mcpServerId,
+              tempNames: [mcpInitialName, mcpRenamedName],
+            },
+          );
+        } catch (cleanupError) {
+          mcpCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Keep cleanup best-effort so any original failure still surfaces.
+        }
+      }
+      evidence.mcpVaultSecretPreservation = {
+        ...mcpCapture,
+        cleanup: mcpCleanup,
+        screenshot: "screenshots/33-mcp-secret-preservation.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.mcp_vault_secret_preservation",
+        mcpCapture !== null &&
+          mcpCapture.create.responseStatus === 201 &&
+          mcpCapture.create.serverId === mcpServerId &&
+          mcpCapture.create.server?.status === "connected" &&
+          mcpCapture.create.server?.lastError === null &&
+          JSON.stringify(mcpCapture.create.server?.headerNames) ===
+            JSON.stringify([mcpHeaderName]) &&
+          !mcpCapture.create.plaintextLeaked &&
+          mcpCapture.create.headerBadgeText.includes(mcpHeaderName) &&
+          !mcpCapture.create.headerBadgeLeaksSecret &&
+          mcpCapture.create.secretHeaderDeliveredOnCreate &&
+          mcpCapture.edit.formEditing === "true" &&
+          mcpCapture.edit.savedHeaderNoteVisible &&
+          mcpCapture.edit.savedHeaderNoteText.includes(mcpHeaderName) &&
+          !mcpCapture.edit.savedHeaderNoteLeaksSecret &&
+          mcpCapture.edit.clearCheckboxVisible &&
+          mcpCapture.edit.clearCheckboxChecked === "false" &&
+          mcpCapture.edit.clearCheckboxDisabled === false &&
+          mcpCapture.edit.nameValue === mcpInitialName &&
+          mcpCapture.edit.headersValue === "" &&
+          mcpCapture.preserve.responseStatus === 200 &&
+          mcpCapture.preserve.server?.name === mcpRenamedName &&
+          mcpCapture.preserve.server?.status === "connected" &&
+          JSON.stringify(mcpCapture.preserve.server?.headerNames) ===
+            JSON.stringify([mcpHeaderName]) &&
+          !mcpCapture.preserve.plaintextLeaked &&
+          mcpCapture.preserve.headerBadgeText.includes(mcpHeaderName) &&
+          !mcpCapture.preserve.headerBadgeLeaksSecret &&
+          mcpCapture.preserve.secretHeaderDeliveredAfterPreserve &&
+          mcpCapture.clear.preClearChecked === "false" &&
+          mcpCapture.clear.responseStatus === 200 &&
+          mcpCapture.clear.server?.name === mcpRenamedName &&
+          mcpCapture.clear.server?.status === "connected" &&
+          JSON.stringify(mcpCapture.clear.server?.headerNames) === "[]" &&
+          !mcpCapture.clear.plaintextLeaked &&
+          mcpCapture.clear.clearedHeaderBadgeCount === 0 &&
+          mcpCapture.clear.secretHeaderAbsentAfterClear &&
+          mcpCleanup?.status === 200 &&
+          mcpCleanup?.error === undefined &&
+          mcpCleanup?.remainingTempCount === 0 &&
+          mcpCleanup?.remainingServerCount === mcpCapture.mcpBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.mcpVaultSecretPreservation),
+      );
+    }
+
+    // 37. Sentinel approval history filtering and Run-audit jump: open
+    // Settings -> Permissions (Sentinel), verify the 4 approval history filter
+    // buttons, filter to denied historical approvals (including the denied
+    // prompt-injection proxy egress approval), expand it and click
+    // approval-history-view-audit to filter the audit log to that Run's runId,
+    // capture screenshot 34, and reset both filters cleanly.
+    {
+      const targetApprovalId =
+        evidence.promptInjectionProxyGuard?.approval?.id ?? null;
+      const targetRunId =
+        evidence.promptInjectionProxyGuard?.approval?.runId ?? null;
+      const readApprovalHistoryDom = () =>
+        page.evaluate(() => {
+          const items = Array.from(
+            document.querySelectorAll('[data-testid="approval-history-item"]'),
+          ).map((el) => ({
+            id: el.getAttribute("data-approval-id") ?? "",
+            decision: el.getAttribute("data-decision") ?? "",
+          }));
+          const isVisible = (el) => {
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return (
+              rect.width > 0 &&
+              rect.height > 0 &&
+              style.display !== "none" &&
+              style.visibility !== "hidden"
+            );
+          };
+          const buttons = {};
+          for (const tab of ["all", "approved", "denied", "revocable"]) {
+            const btn = document.querySelector(
+              `[data-testid="approval-history-filter-${tab}"]`,
+            );
+            buttons[tab] = {
+              visible: isVisible(btn),
+              pressed: btn?.getAttribute("aria-pressed") ?? null,
+              text: (btn?.textContent ?? "").replace(/\s+/g, " ").trim(),
+            };
+          }
+          return { items, buttons };
+        });
+
+      let historyCapture = null;
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await openSentinelPermissionsView();
+        await page.waitForSelector('[data-testid="sentinel-approval-history"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="audit-list"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="approval-history-item"]', {
+          timeout: 8_000,
+        });
+
+        const baselineApi = await page.evaluate(async () => {
+          const [approvalsRes, auditRes] = await Promise.all([
+            fetch("/api/approvals?status=all"),
+            fetch("/api/sentinel/audit"),
+          ]);
+          const approvalsBody = await approvalsRes.json().catch(() => null);
+          const auditBody = await auditRes.json().catch(() => null);
+          const approvals = Array.isArray(approvalsBody?.approvals)
+            ? approvalsBody.approvals
+            : [];
+          return {
+            approvalsStatus: approvalsRes.status,
+            historyCount: approvals.filter((item) => item.status !== "pending")
+              .length,
+            deniedCount: approvals.filter(
+              (item) =>
+                item.status === "denied" ||
+                item.status === "expired" ||
+                item.status === "cancelled",
+            ).length,
+            auditStatus: auditRes.status,
+            auditTotal:
+              typeof auditBody?.total === "number" ? auditBody.total : null,
+          };
+        });
+
+        const initialDom = await readApprovalHistoryDom();
+        await page
+          .locator('[data-testid="approval-history-filter-denied"]')
+          .click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="approval-history-filter-denied"]')
+              ?.getAttribute("aria-pressed") === "true",
+          null,
+          { timeout: 5_000 },
+        );
+        const deniedDom = await readApprovalHistoryDom();
+        const targetCard = page.locator(
+          `[data-testid="approval-history-item"][data-approval-id="${targetApprovalId}"]`,
+        );
+        const targetCardVisible = targetApprovalId
+          ? await targetCard.isVisible()
+          : false;
+
+        await targetCard.locator('[data-testid="approval-history-toggle"]').click();
+        const viewAuditBtn = targetCard.locator(
+          '[data-testid="approval-history-view-audit"]',
+        );
+        await viewAuditBtn.waitFor({ state: "visible", timeout: 5_000 });
+        const targetExpanded = await targetCard
+          .locator('[data-testid="approval-history-toggle"]')
+          .getAttribute("aria-expanded");
+
+        const [runAuditResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) => {
+              if (response.request().method() !== "GET") return false;
+              const url = new URL(response.url());
+              return (
+                url.pathname === "/api/sentinel/audit" &&
+                url.searchParams.get("runId") === targetRunId
+              );
+            },
+            { timeout: 8_000 },
+          ),
+          viewAuditBtn.click(),
+        ]);
+        const runAuditBody = await runAuditResponse.json().catch(() => null);
+        const runAuditEntries = Array.isArray(runAuditBody?.entries)
+          ? runAuditBody.entries
+          : [];
+
+        await page.waitForFunction(
+          ({ expectedRunId, expectedCount }) => {
+            const input = document.querySelector(
+              '[data-testid="audit-filter-run-id"]',
+            );
+            const entries = Array.from(
+              document.querySelectorAll('[data-testid="audit-entry"]'),
+            );
+            return (
+              input instanceof HTMLInputElement &&
+              input.value === expectedRunId &&
+              entries.length === expectedCount &&
+              entries.every(
+                (el) => el.getAttribute("data-run-id") === expectedRunId,
+              )
+            );
+          },
+          { expectedRunId: targetRunId, expectedCount: runAuditEntries.length },
+          { timeout: 8_000 },
+        );
+
+        const filteredAuditDom = await page.evaluate(() => {
+          const input = document.querySelector(
+            '[data-testid="audit-filter-run-id"]',
+          );
+          const resetBtn = document.querySelector(
+            '[data-testid="audit-reset-filters"]',
+          );
+          const entries = Array.from(
+            document.querySelectorAll('[data-testid="audit-entry"]'),
+          ).map((el) => ({
+            runId: el.getAttribute("data-run-id") ?? "",
+            reasonCode: el.getAttribute("data-reason-code") ?? "",
+            decision: el.getAttribute("data-decision") ?? "",
+          }));
+          return {
+            runIdValue: input instanceof HTMLInputElement ? input.value : null,
+            resetVisible: Boolean(resetBtn),
+            entries,
+          };
+        });
+
+        await page
+          .locator('[data-testid="audit-filter-run-id"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "34-sentinel-approval-history-filter.png",
+          ),
+        });
+
+        const [resetAuditResponse] = await Promise.all([
+          page.waitForResponse(
+            (response) => {
+              if (response.request().method() !== "GET") return false;
+              const url = new URL(response.url());
+              return (
+                url.pathname === "/api/sentinel/audit" &&
+                !url.searchParams.get("runId")
+              );
+            },
+            { timeout: 8_000 },
+          ),
+          page.locator('[data-testid="audit-reset-filters"]').click(),
+        ]);
+        const resetAuditBody = await resetAuditResponse
+          .json()
+          .catch(() => null);
+        await page.waitForFunction(
+          () => {
+            const input = document.querySelector(
+              '[data-testid="audit-filter-run-id"]',
+            );
+            return input instanceof HTMLInputElement && input.value === "";
+          },
+          null,
+          { timeout: 5_000 },
+        );
+        await page
+          .locator('[data-testid="approval-history-filter-all"]')
+          .click();
+        await page.waitForFunction(
+          (expectedCount) => {
+            const allBtn = document.querySelector(
+              '[data-testid="approval-history-filter-all"]',
+            );
+            const items = document.querySelectorAll(
+              '[data-testid="approval-history-item"]',
+            );
+            return (
+              allBtn?.getAttribute("aria-pressed") === "true" &&
+              items.length === expectedCount
+            );
+          },
+          initialDom.items.length,
+          { timeout: 5_000 },
+        );
+        const restoredDom = await readApprovalHistoryDom();
+
+        historyCapture = {
+          targetApprovalId,
+          targetRunId,
+          baselineApi,
+          initialButtons: initialDom.buttons,
+          allCount: initialDom.items.length,
+          deniedButtons: deniedDom.buttons,
+          deniedCount: deniedDom.items.length,
+          deniedDecisions: deniedDom.items.map((item) => item.decision),
+          targetCardVisible,
+          targetExpanded,
+          runAuditStatus: runAuditResponse.status(),
+          runAuditEntryCount: runAuditEntries.length,
+          runAuditAllMatchRunId:
+            runAuditEntries.length > 0 &&
+            runAuditEntries.every((entry) => entry.runId === targetRunId),
+          filteredAuditDom,
+          resetAuditStatus: resetAuditResponse.status(),
+          resetAuditTotal:
+            typeof resetAuditBody?.total === "number"
+              ? resetAuditBody.total
+              : null,
+          restoredCount: restoredDom.items.length,
+          restoredAllPressed: restoredDom.buttons.all.pressed,
+        };
+      } finally {
+        await closeSettingsModal().catch(() => {});
+      }
+
+      evidence.sentinelApprovalHistoryFilterAndRunJump = {
+        ...historyCapture,
+        screenshot: "screenshots/34-sentinel-approval-history-filter.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sentinel_approval_history_filter_and_run_jump",
+        historyCapture !== null &&
+          Boolean(historyCapture.targetApprovalId) &&
+          Boolean(historyCapture.targetRunId) &&
+          historyCapture.baselineApi.approvalsStatus === 200 &&
+          historyCapture.baselineApi.auditStatus === 200 &&
+          historyCapture.baselineApi.auditTotal !== null &&
+          historyCapture.initialButtons.all.visible &&
+          historyCapture.initialButtons.all.pressed === "true" &&
+          historyCapture.initialButtons.approved.visible &&
+          historyCapture.initialButtons.approved.pressed === "false" &&
+          historyCapture.initialButtons.denied.visible &&
+          historyCapture.initialButtons.denied.pressed === "false" &&
+          historyCapture.initialButtons.revocable.visible &&
+          historyCapture.initialButtons.revocable.pressed === "false" &&
+          historyCapture.allCount === historyCapture.baselineApi.historyCount &&
+          historyCapture.deniedButtons.denied.pressed === "true" &&
+          historyCapture.deniedCount >= 1 &&
+          historyCapture.deniedCount ===
+            historyCapture.baselineApi.deniedCount &&
+          (historyCapture.allCount === historyCapture.deniedCount ||
+            historyCapture.deniedCount < historyCapture.allCount) &&
+          historyCapture.deniedDecisions.every((decision) =>
+            ["denied", "expired", "cancelled"].includes(decision),
+          ) &&
+          historyCapture.targetCardVisible &&
+          historyCapture.targetExpanded === "true" &&
+          historyCapture.runAuditStatus === 200 &&
+          historyCapture.runAuditAllMatchRunId &&
+          historyCapture.filteredAuditDom.runIdValue ===
+            historyCapture.targetRunId &&
+          historyCapture.filteredAuditDom.resetVisible &&
+          historyCapture.filteredAuditDom.entries.length ===
+            historyCapture.runAuditEntryCount &&
+          historyCapture.filteredAuditDom.entries.every(
+            (entry) => entry.runId === historyCapture.targetRunId,
+          ) &&
+          historyCapture.resetAuditStatus === 200 &&
+          historyCapture.resetAuditTotal ===
+            historyCapture.baselineApi.auditTotal &&
+          historyCapture.restoredAllPressed === "true" &&
+          historyCapture.restoredCount === historyCapture.allCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sentinelApprovalHistoryFilterAndRunJump),
       );
     }
 
