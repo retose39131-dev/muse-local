@@ -442,23 +442,23 @@
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
-      "maxLines": 417,
-      "targetLines": 310,
+      "maxLines": 140,
+      "targetLines": 140,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
-      "maxLines": 415,
-      "targetLines": 310,
+      "maxLines": 260,
+      "targetLines": 260,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-settings-panels.ts": {
-      "maxLines": 412,
-      "targetLines": 310,
+      "maxLines": 4,
+      "targetLines": 4,
       "ownerTicket": "16"
     },
     "packages/web/src/lib/markdown-editor.ts": {
-      "maxLines": 412,
-      "targetLines": 310,
+      "maxLines": 192,
+      "targetLines": 192,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/policy-defaults.ts": {

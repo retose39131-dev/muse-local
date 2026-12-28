@@ -6,24 +6,16 @@ import {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { translateError } from "../lib/i18n";
 import { normalizeSystemFilePath } from "../lib/deep-link";
-import { downloadTextFile, triggerDownload } from "../lib/download";
 import { useRealtimeEvents } from "./use-realtime-events";
+import {
+  mapSandboxEntriesToSystemFiles,
+  sortEntries,
+  useSystemFileMutations,
+  type DeleteSystemFileTarget,
+} from "./use-system-file-mutations";
 
-function sortEntries(entries: SystemFileEntryDto[]): SystemFileEntryDto[] {
-  return [...entries].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-export interface DeleteSystemFileTarget {
-  name: string;
-  path: string;
-  kind: "file" | "directory";
-  isCore: boolean;
-}
+export { sortEntries, type DeleteSystemFileTarget };
 
 export interface SystemFilesController {
   entries: SystemFileEntryDto[];
@@ -58,20 +50,18 @@ export function useSystemFiles(): SystemFilesController {
   const [folderHistory, setFolderHistory] = useState<string[]>(["."]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeEntry, setActiveEntry] = useState<SystemFileEntryDto | null>(null);
+  const [activeEntry, setActiveEntry] = useState<SystemFileEntryDto | null>(
+    null,
+  );
   const [documentState, setDocumentState] =
     useState<SystemFileContentResponse | null>(null);
-  const [draft, setDraftState] = useState("");
-  const [savedContent, setSavedContent] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [revision, setRevision] = useState(0);
   const mountedRef = useRef(true);
   const documentRef = useRef<SystemFileContentResponse | null>(null);
-  const dirtyRef = useRef(false);
+  const openSeqRef = useRef(0);
 
   const folderPath = folderHistory[folderHistory.length - 1] ?? ".";
 
-  const applyContent = useCallback((content: SystemFileContentResponse) => {
+  const syncDocumentState = useCallback((content: SystemFileContentResponse) => {
     setActiveEntry({
       name: content.name,
       path: content.path,
@@ -83,9 +73,14 @@ export function useSystemFiles(): SystemFilesController {
       isCore: content.isCore,
     });
     setDocumentState(content);
-    setDraftState(content.isBinary ? "" : content.content);
-    setSavedContent(content.isBinary ? "" : content.content);
-    setRevision((value) => value + 1);
+    documentRef.current = content;
+  }, []);
+
+  const clearActiveDocument = useCallback(() => {
+    openSeqRef.current += 1;
+    setActiveEntry(null);
+    setDocumentState(null);
+    documentRef.current = null;
   }, []);
 
   const refresh = useCallback(async () => {
@@ -98,20 +93,9 @@ export function useSystemFiles(): SystemFilesController {
       } else {
         const result = await api.sandboxFiles(folderPath);
         if (!mountedRef.current) return;
-        const mapped: SystemFileEntryDto[] = result.entries.map((entry) => {
-          const isDirectory = entry.kind === "directory";
-          return {
-            name: entry.name,
-            path: folderPath === "." ? entry.name : `${folderPath}/${entry.name}`,
-            kind: isDirectory ? "directory" : "file",
-            size: isDirectory ? null : entry.size,
-            updatedAt: null,
-            description: isDirectory ? "Sandbox 工作区目录" : null,
-            editable: !isDirectory,
-            isCore: false,
-          };
-        });
-        setEntries(sortEntries(mapped));
+        setEntries(
+          sortEntries(mapSandboxEntriesToSystemFiles(folderPath, result.entries)),
+        );
       }
       setError(null);
     } catch (caught) {
@@ -130,206 +114,87 @@ export function useSystemFiles(): SystemFilesController {
     };
   }, [refresh]);
 
-  const openPath = useCallback(async (filePath: string): Promise<boolean> => {
-    const normalized = normalizeSystemFilePath(filePath);
-    if (!normalized) return false;
-    setActiveEntry({
-      name: normalized.split("/").pop() || normalized,
-      path: normalized,
-      kind: "file",
-      size: null,
-      updatedAt: null,
-      description: null,
-      editable: true,
-      isCore: isSystemFileName(normalized),
-    });
-    setError(null);
-    setDocumentState(null);
-    try {
-      const content = await api.systemFileContent(normalized);
-      if (!mountedRef.current) return false;
-      applyContent(content);
-      return true;
-    } catch (caught) {
-      if (!mountedRef.current) return false;
-      setActiveEntry(null);
-      setError(errorMessage(caught));
-      return false;
-    }
-  }, [applyContent]);
+  useEffect(() => {
+    documentRef.current = documentState;
+  }, [documentState]);
 
-  const openEntry = useCallback(async (entry: SystemFileEntryDto) => {
-    if (entry.kind === "directory") return;
-    await openPath(entry.path);
-  }, [openPath]);
+  const mutations = useSystemFileMutations({
+    documentState,
+    entries,
+    folderPath,
+    error,
+    mountedRef,
+    documentRef,
+    syncDocumentState,
+    clearActiveDocument,
+    setDocumentState,
+    setError,
+    refresh,
+  });
 
-  const openFolder = useCallback(async (entry: SystemFileEntryDto) => {
-    const next = entry.path;
-    setFolderHistory((current) => [...current, next]);
-    setActiveEntry(null);
-    setDocumentState(null);
-  }, []);
+  const { applyContent, resetDraft, dirtyRef } = mutations;
+
+  const openPath = useCallback(
+    async (filePath: string): Promise<boolean> => {
+      const normalized = normalizeSystemFilePath(filePath);
+      if (!normalized) return false;
+      const seq = ++openSeqRef.current;
+      setActiveEntry({
+        name: normalized.split("/").pop() || normalized,
+        path: normalized,
+        kind: "file",
+        size: null,
+        updatedAt: null,
+        description: null,
+        editable: true,
+        isCore: isSystemFileName(normalized),
+      });
+      setError(null);
+      setDocumentState(null);
+      documentRef.current = null;
+      try {
+        const content = await api.systemFileContent(normalized);
+        if (!mountedRef.current || openSeqRef.current !== seq) return false;
+        applyContent(content);
+        return true;
+      } catch (caught) {
+        if (!mountedRef.current || openSeqRef.current !== seq) return false;
+        setActiveEntry(null);
+        setError(errorMessage(caught));
+        return false;
+      }
+    },
+    [applyContent],
+  );
+
+  const openEntry = useCallback(
+    async (entry: SystemFileEntryDto) => {
+      if (entry.kind === "directory") return;
+      await openPath(entry.path);
+    },
+    [openPath],
+  );
+
+  const openFolder = useCallback(
+    async (entry: SystemFileEntryDto) => {
+      setFolderHistory((current) => [...current, entry.path]);
+      clearActiveDocument();
+    },
+    [clearActiveDocument],
+  );
 
   const browseUp = useCallback(async () => {
     setFolderHistory((current) =>
       current.length > 1 ? current.slice(0, -1) : current,
     );
-    setActiveEntry(null);
-    setDocumentState(null);
-  }, []);
+    clearActiveDocument();
+  }, [clearActiveDocument]);
 
   const closeDocument = useCallback(() => {
-    setActiveEntry(null);
-    setDocumentState(null);
-    setDraftState("");
-    setSavedContent("");
+    clearActiveDocument();
+    resetDraft();
     setError(null);
-  }, []);
-
-  const setDraft = useCallback((content: string) => {
-    setDraftState(content);
-    setError(null);
-  }, []);
-
-  const isEditing = Boolean(
-    documentState && !documentState.isBinary && documentState.editable,
-  );
-  const dirty = isEditing && draft !== savedContent;
-  const canDelete = Boolean(documentState && !documentState.isCore);
-
-  useEffect(() => {
-    documentRef.current = documentState;
-  }, [documentState]);
-
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
-
-  const save = useCallback(async (): Promise<boolean> => {
-    if (!documentState || documentState.isBinary || !documentState.editable) {
-      return false;
-    }
-    if (saving) return false;
-    const targetPath = documentState.path;
-    const contentToSave = draft;
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = await api.saveSystemFileContent(targetPath, contentToSave);
-      if (!mountedRef.current || documentRef.current?.path !== targetPath) {
-        return false;
-      }
-      setDocumentState(saved);
-      setSavedContent(contentToSave);
-      setSaving(false);
-      return true;
-    } catch (caught) {
-      if (!mountedRef.current || documentRef.current?.path !== targetPath) {
-        return false;
-      }
-      setError(errorMessage(caught));
-      setSaving(false);
-      return false;
-    }
-  }, [documentState, draft, saving]);
-
-  const createFile = useCallback(
-    async (fileName: string): Promise<boolean> => {
-      const trimmed = fileName.trim();
-      if (!trimmed) {
-        setError(translateError("File name is required"));
-        return false;
-      }
-      if (/[\\/]|\.\./.test(trimmed)) {
-        setError(translateError("File names cannot contain path separators"));
-        return false;
-      }
-      if (isSystemFileName(trimmed)) {
-        setError(
-          translateError(
-            "Core System Files already exist and cannot be recreated",
-          ),
-        );
-        return false;
-      }
-      const targetPath =
-        folderPath === "." ? trimmed : `${folderPath}/${trimmed}`;
-      if (entries.some((entry) => entry.path === targetPath)) {
-        setError(translateError("A file with this name already exists"));
-        return false;
-      }
-      setError(null);
-      try {
-        const saved = await api.saveSystemFileContent(targetPath, "");
-        if (!mountedRef.current) return false;
-        applyContent(saved);
-        await refresh();
-        return true;
-      } catch (caught) {
-        if (!mountedRef.current) return false;
-        setError(errorMessage(caught));
-        return false;
-      }
-    },
-    [applyContent, entries, folderPath, refresh],
-  );
-
-  const revert = useCallback(() => {
-    setDraftState(savedContent);
-    setRevision((value) => value + 1);
-  }, [savedContent]);
-
-  const download = useCallback(() => {
-    if (!documentState) return;
-    if (documentState.isCore) {
-      downloadTextFile(
-        documentState.name,
-        draft,
-        `${documentState.mimeType || "text/markdown"};charset=utf-8`,
-      );
-    } else {
-      triggerDownload(
-        api.sandboxFileRawUrl(documentState.path, true),
-        documentState.name,
-      );
-    }
-  }, [documentState, draft]);
-
-  const remove = useCallback(async (): Promise<boolean> => {
-    if (!documentState || documentState.isCore) return false;
-    setError(null);
-    try {
-      await api.deleteSandboxFile(documentState.path);
-      if (!mountedRef.current) return false;
-      setActiveEntry(null);
-      setDocumentState(null);
-      await refresh();
-      return true;
-    } catch (caught) {
-      if (!mountedRef.current) return false;
-      setError(errorMessage(caught));
-      return false;
-    }
-  }, [documentState, refresh]);
-
-  const removeEntry = useCallback(async (entry: DeleteSystemFileTarget): Promise<boolean> => {
-    if (entry.isCore || entry.kind === "directory") return false;
-    setError(null);
-    try {
-      await api.deleteSandboxFile(entry.path);
-      if (!mountedRef.current) return false;
-      if (documentState?.path === entry.path) {
-        setActiveEntry(null);
-        setDocumentState(null);
-      }
-      await refresh();
-      return true;
-    } catch (caught) {
-      if (!mountedRef.current) return false;
-      setError(errorMessage(caught));
-      return false;
-    }
-  }, [documentState?.path, refresh]);
+  }, [clearActiveDocument, resetDraft]);
 
   useRealtimeEvents(["system_file.updated"], (event) => {
     const path = typeof event.path === "string" ? event.path : null;
@@ -337,24 +202,17 @@ export function useSystemFiles(): SystemFilesController {
     void refresh();
     const current = documentRef.current;
     if (!current || current.path !== path || dirtyRef.current) return;
+    const seq = openSeqRef.current;
     void api
       .systemFileContent(path)
       .then((content) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || openSeqRef.current !== seq) return;
         applyContent(content);
       })
       .catch(() => undefined);
   });
 
-  useEffect(() => {
-    if (!dirty || saving || error) return;
-    const timer = window.setTimeout(() => {
-      void save();
-    }, 1_500);
-    return () => window.clearTimeout(timer);
-  }, [dirty, saving, error, save]);
-
-  const memo = useMemo(
+  return useMemo(
     () => ({
       entries,
       folderPath,
@@ -362,24 +220,24 @@ export function useSystemFiles(): SystemFilesController {
       error,
       activeEntry,
       document: documentState,
-      draft,
-      dirty,
-      saving,
-      revision,
-      isEditing,
-      canDelete,
-      setDraft,
+      draft: mutations.draft,
+      dirty: mutations.dirty,
+      saving: mutations.saving,
+      revision: mutations.revision,
+      isEditing: mutations.isEditing,
+      canDelete: mutations.canDelete,
+      setDraft: mutations.setDraft,
       openEntry,
       openPath,
       openFolder,
       browseUp,
       closeDocument,
-      save,
-      revert,
-      download,
-      createFile,
-      remove,
-      removeEntry,
+      save: mutations.save,
+      revert: mutations.revert,
+      download: mutations.download,
+      createFile: mutations.createFile,
+      remove: mutations.remove,
+      removeEntry: mutations.removeEntry,
       refresh,
     }),
     [
@@ -389,26 +247,13 @@ export function useSystemFiles(): SystemFilesController {
       error,
       activeEntry,
       documentState,
-      draft,
-      dirty,
-      saving,
-      revision,
-      isEditing,
-      canDelete,
-      setDraft,
+      mutations,
       openEntry,
       openPath,
       openFolder,
       browseUp,
       closeDocument,
-      save,
-      revert,
-      download,
-      createFile,
-      remove,
-      removeEntry,
       refresh,
     ],
   );
-  return memo;
 }
