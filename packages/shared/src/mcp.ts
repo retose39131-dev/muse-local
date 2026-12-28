@@ -78,8 +78,8 @@ export const mcpServerUpdateRequestSchema = z
     url: mcpUrlSchema.nullable().optional(),
     command: mcpCommandSchema.nullable().optional(),
     args: mcpArgsSchema.optional(),
-    headers: secretRecordSchema.optional(),
-    env: secretRecordSchema.optional(),
+    headers: secretRecordSchema.nullable().optional(),
+    env: secretRecordSchema.nullable().optional(),
     enabled: z.boolean().optional(),
   })
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), {

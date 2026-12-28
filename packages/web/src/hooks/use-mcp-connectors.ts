@@ -3,82 +3,17 @@ import type { McpServerDto, McpTransportKind } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { translateError, useI18n } from "../lib/i18n";
+import {
+  buildMcpServerCreateRequest,
+  buildMcpServerUpdateRequest,
+  validateMcpServerDraft,
+} from "../lib/mcp-connector-draft";
 
-export function parseHeadersInput(raw: string): Record<string, string> {
-  const trimmed = raw.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(translateError("Headers JSON must be an object"));
-    }
-    const result: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value !== "string") {
-        throw new Error(translateError("Header {key} must be a string", { key }));
-      }
-      result[key] = value;
-    }
-    return result;
-  }
-  const result: Record<string, string> = {};
-  for (const line of trimmed.split("\n")) {
-    const separator = line.indexOf(":");
-    if (separator === -1) continue;
-    const key = line.slice(0, separator).trim();
-    const value = line.slice(separator + 1).trim();
-    if (key) result[key] = value;
-  }
-  return result;
-}
-
-export function parseEnvInput(raw: string): Record<string, string> {
-  const trimmed = raw.trim();
-  if (!trimmed) return {};
-  if (trimmed.startsWith("{")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(translateError("Environment JSON must be an object"));
-    }
-    const result: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value !== "string") {
-        throw new Error(
-          translateError("Environment value for {key} must be a string", {
-            key,
-          }),
-        );
-      }
-      result[key] = value;
-    }
-    return result;
-  }
-  const result: Record<string, string> = {};
-  for (const line of trimmed.split("\n")) {
-    const separator = line.indexOf("=");
-    if (separator === -1) continue;
-    const key = line.slice(0, separator).trim();
-    const value = line.slice(separator + 1);
-    if (key) result[key] = value;
-  }
-  return result;
-}
-
-export function parseArgsInput(raw: string): string[] {
-  const trimmed = raw.trim();
-  if (!trimmed) return [];
-  if (trimmed.startsWith("[")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
-      throw new Error(translateError("Arguments JSON must be an array of strings"));
-    }
-    return parsed as string[];
-  }
-  return trimmed
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-}
+export {
+  parseMcpArgsInput as parseArgsInput,
+  parseMcpEnvInput as parseEnvInput,
+  parseMcpHeadersInput as parseHeadersInput,
+} from "../lib/mcp-connector-draft";
 
 export function mcpEffectLabel(effect: "allow" | "ask" | "deny"): string {
   return effect === "allow" ? "Allow" : effect === "ask" ? "Ask" : "Deny";
@@ -98,10 +33,24 @@ export function useMcpConnectors() {
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<McpTransportKind>("http");
   const [url, setUrl] = useState("");
-  const [headersText, setHeadersText] = useState("");
+  const [headersText, setHeadersTextState] = useState("");
   const [command, setCommand] = useState("");
   const [argsText, setArgsText] = useState("");
-  const [envText, setEnvText] = useState("");
+  const [envText, setEnvTextState] = useState("");
+  const [editingHeaderNames, setEditingHeaderNames] = useState<string[]>([]);
+  const [editingEnvNames, setEditingEnvNames] = useState<string[]>([]);
+  const [clearHeaders, setClearHeaders] = useState(false);
+  const [clearEnv, setClearEnv] = useState(false);
+
+  const setHeadersText = useCallback((value: string) => {
+    setHeadersTextState(value);
+    if (value.trim().length > 0) setClearHeaders(false);
+  }, []);
+
+  const setEnvText = useCallback((value: string) => {
+    setEnvTextState(value);
+    if (value.trim().length > 0) setClearEnv(false);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -131,10 +80,14 @@ export function useMcpConnectors() {
     setName("");
     setTransport("http");
     setUrl("");
-    setHeadersText("");
+    setHeadersTextState("");
     setCommand("");
     setArgsText("");
-    setEnvText("");
+    setEnvTextState("");
+    setEditingHeaderNames([]);
+    setEditingEnvNames([]);
+    setClearHeaders(false);
+    setClearEnv(false);
   }, []);
 
   const beginEdit = useCallback((server: McpServerDto) => {
@@ -142,10 +95,14 @@ export function useMcpConnectors() {
     setName(server.name);
     setTransport(server.transport);
     setUrl(server.url ?? "");
-    setHeadersText("");
+    setHeadersTextState("");
     setCommand(server.command ?? "");
     setArgsText(server.args.join("\n"));
-    setEnvText("");
+    setEnvTextState("");
+    setEditingHeaderNames(server.headerNames);
+    setEditingEnvNames(server.envNames);
+    setClearHeaders(false);
+    setClearEnv(false);
     setNotice(null);
   }, []);
 
@@ -159,29 +116,30 @@ export function useMcpConnectors() {
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (busy) return;
+      const validation = validateMcpServerDraft(
+        {
+          name,
+          transport,
+          url,
+          headersText,
+          command,
+          argsText,
+          envText,
+          clearHeaders,
+          clearEnv,
+        },
+        t,
+      );
+      if (!validation.ok) {
+        setNotice({ kind: "error", text: validation.errorText });
+        return;
+      }
       setBusy("create");
       setNotice(null);
       try {
-        const trimmedName = name.trim();
-        if (!trimmedName) {
-          throw new Error(translateError("Name is required."));
-        }
-        const payload =
-          transport === "stdio"
-            ? {
-                name: trimmedName,
-                transport,
-                command: command.trim(),
-                args: parseArgsInput(argsText),
-                env: parseEnvInput(envText),
-              }
-            : {
-                name: trimmedName,
-                transport,
-                url: url.trim(),
-                headers: parseHeadersInput(headersText),
-              };
-        const result = await api.createMcpServer(payload);
+        const result = await api.createMcpServer(
+          buildMcpServerCreateRequest(validation),
+        );
         upsertServer(result.server);
         resetForm();
         setNotice({
@@ -208,6 +166,8 @@ export function useMcpConnectors() {
     [
       argsText,
       busy,
+      clearEnv,
+      clearHeaders,
       command,
       envText,
       headersText,
@@ -224,28 +184,32 @@ export function useMcpConnectors() {
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (busy || !editingId) return;
+      const validation = validateMcpServerDraft(
+        {
+          editingId,
+          name,
+          transport,
+          url,
+          headersText,
+          command,
+          argsText,
+          envText,
+          clearHeaders,
+          clearEnv,
+        },
+        t,
+      );
+      if (!validation.ok) {
+        setNotice({ kind: "error", text: validation.errorText });
+        return;
+      }
       setBusy("update");
       setNotice(null);
       try {
-        const trimmedName = name.trim();
-        if (!trimmedName) {
-          throw new Error(translateError("Name is required."));
-        }
-        const base = { name: trimmedName, transport };
-        const payload =
-          transport === "stdio"
-            ? {
-                ...base,
-                command: command.trim(),
-                args: parseArgsInput(argsText),
-                ...(envText.trim() ? { env: parseEnvInput(envText) } : {}),
-              }
-            : {
-                ...base,
-                url: url.trim(),
-                ...(headersText.trim() ? { headers: parseHeadersInput(headersText) } : {}),
-              };
-        const result = await api.updateMcpServer(editingId, payload);
+        const result = await api.updateMcpServer(
+          editingId,
+          buildMcpServerUpdateRequest(validation),
+        );
         upsertServer(result.server);
         setEditingId(null);
         resetForm();
@@ -262,6 +226,8 @@ export function useMcpConnectors() {
     [
       argsText,
       busy,
+      clearEnv,
+      clearHeaders,
       command,
       editingId,
       envText,
@@ -429,6 +395,12 @@ export function useMcpConnectors() {
     setArgsText,
     envText,
     setEnvText,
+    editingHeaderNames,
+    editingEnvNames,
+    clearHeaders,
+    setClearHeaders,
+    clearEnv,
+    setClearEnv,
     load,
     beginEdit,
     cancelEdit,
