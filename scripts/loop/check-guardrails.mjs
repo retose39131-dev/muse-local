@@ -691,6 +691,30 @@ if (existsSync(verifyMusePath)) {
     }
   }
   for (const token of [
+    "feature.prompt_injection_proxy_egress_guard",
+    "prompt_injection_egress_requires_approval",
+    "verify-pi-proxy-egress",
+    "25-prompt-injection-proxy-guard.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-proxy-injection] scripts/verify-muse.mjs must prove prompt-injection-triggered live SentinelProxy egress approval denial (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "feature.document_editor_outline_navigation",
+    "document-toggle-outline",
+    "document-outline-item",
+    "26-document-editor-outline.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-document-outline] scripts/verify-muse.mjs must prove DocumentEditor outline navigation excluding fenced code headings (${token}).`,
+      );
+    }
+  }
+  for (const token of [
     "feature.drawer_calendar_agenda_view",
     "**/api/connectors/calendar/events*",
     "drawer-tools-tab-calendar",
