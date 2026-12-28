@@ -1,6 +1,6 @@
 # Ticket #02: Sentinel Approval History Filtering, Run-Audit Jump & shadcn/ui Cleanup
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -47,7 +47,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `SentinelApprovalsPanel` renders `approval-history-filter-{all,approved,denied,revocable}` with counts, uses `<Card variant="glass">`, and wires `approval-history-view-audit` to filter the Sentinel audit log by `runId`.
-- [ ] `SystemFilesWorkspace` binary preview header uses `<Button>` primitives and dialogs expose `aria-busy` + `<Spinner data-icon="inline-start" />`.
-- [ ] All controlled files stay within their ratchet ceilings (`sentinel-view.tsx <= 162`, `use-sentinel.ts <= 502`, `system-files-workspace.tsx <= 447`).
-- [ ] Zero forbidden `Rule` terminology, zero direct API calls in components, full `i18n-coverage.test.ts` compliance, and all Brake 1 gates pass.
+- [x] `SentinelApprovalsPanel` renders `approval-history-filter-{all,approved,denied,revocable}` with counts, uses `<Card variant="glass">`, and wires `approval-history-view-audit` to filter the Sentinel audit log by `runId`.
+- [x] `SystemFilesWorkspace` binary preview header uses `<Button>` primitives and dialogs expose `aria-busy` + `<Spinner data-icon="inline-start" />`.
+- [x] All controlled files stay within their ratchet ceilings (`sentinel-view.tsx <= 162`, `use-sentinel.ts <= 502`, `system-files-workspace.tsx <= 447`).
+- [x] Zero forbidden `Rule` terminology, zero direct API calls in components, full `i18n-coverage.test.ts` compliance, and all Brake 1 gates pass.
+
+## Resolution
+- [2026-12-28T14:52:43.919Z] Integrated at ce2adf7 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
