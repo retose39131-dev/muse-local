@@ -1,13 +1,10 @@
-import { and, eq } from "drizzle-orm";
-import {
-  formatSentinelReason,
-  SENTINEL_PROXY_TOOL_NAME,
-  type ApprovalDecisionRequest,
-  type ApprovalDecisionScope,
-  type ApprovalDto,
-  type ApprovalRevokeResponse,
-  type BudgetRelaxRequest,
-  type RunDto,
+import { eq } from "drizzle-orm";
+import type {
+  ApprovalDecisionRequest,
+  ApprovalDto,
+  ApprovalRevokeResponse,
+  BudgetRelaxRequest,
+  RunDto,
 } from "@muse/shared";
 import type { AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
@@ -15,45 +12,17 @@ import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
-import {
-  normalizeAction,
-  type SentinelAction,
-} from "../sentinel/policy.js";
-import {
-  buildProxyActionFromParams,
-  proxyApprovalParamsSchema,
-} from "../sentinel/proxy-params.js";
 import type {
   BudgetExceededKind,
   UsageService,
 } from "../usage/service.js";
+import {
+  applyBudgetRelaxation,
+  resolveApprovalDecision,
+  revokeApprovalPolicyEffects,
+} from "./approval-decision-effects.js";
 import { createAbortError } from "./run-model.js";
 import type { RunRow, RunTerminalStatus } from "./run-model.js";
-
-function isProxyApprovalRecord(approval: ApprovalDto): boolean {
-  return (
-    approval.toolName === SENTINEL_PROXY_TOOL_NAME &&
-    approval.actionKind === "http"
-  );
-}
-
-function approvalToAction(approval: ApprovalDto): SentinelAction {
-  const params = approval.editedParams ?? approval.params;
-  if (isProxyApprovalRecord(approval)) {
-    try {
-      return buildProxyActionFromParams(params);
-    } catch {
-      // Fall back to the stored HTTP summary below.
-    }
-  }
-  return {
-    kind: approval.actionKind,
-    target: approval.target,
-    method: approval.method,
-    path: approval.path,
-    params,
-  };
-}
 
 export interface ApprovalCoordinatorOptions {
   db: MuseDatabase;
@@ -219,110 +188,14 @@ export class ApprovalCoordinator {
         `Approval ${approvalId} has expired`,
       );
     }
-
-    if (request.action === "deny") {
-      const updated = this.sentinel.approvals.decide(approvalId, {
-        status: "denied",
-        feedback: request.feedback.trim(),
-        remember: false,
-        decidedAt: now,
-      });
-      this.publishApprovalDecision(updated);
-      return updated;
-    }
-
-    const isProxyApproval = isProxyApprovalRecord(existing);
-    const tool = isProxyApproval
-      ? undefined
-      : this.tools.get(existing.toolName);
-    let effectiveParams = existing.params;
-    let status: "approved" | "edited" = "approved";
-    const legacyRemember = request.remember ?? false;
-
-    if (request.action === "edit_approve") {
-      if (tool) {
-        const validation = this.tools.validate(existing.toolName, request.params);
-        if (!validation.ok) {
-          throw new AppError(
-            400,
-            "INVALID_APPROVAL_PARAMS",
-            "Modified parameters failed validation",
-            { issues: validation.issues },
-          );
-        }
-        effectiveParams = validation.data;
-        status = "edited";
-      } else if (isProxyApproval) {
-        const parsed = proxyApprovalParamsSchema.safeParse({
-          ...existing.params,
-          ...request.params,
-        });
-        if (!parsed.success) {
-          throw new AppError(
-            400,
-            "INVALID_APPROVAL_PARAMS",
-            "Modified parameters failed validation",
-            {
-              issues: parsed.error.issues.map((issue) => ({
-                path: issue.path.join("."),
-                message: issue.message,
-              })),
-            },
-          );
-        }
-        effectiveParams = parsed.data;
-        status = "edited";
-      } else {
-        throw new AppError(
-          409,
-          "TOOL_UNAVAILABLE",
-          `Tool ${existing.toolName} is not available to validate modified parameters`,
-        );
-      }
-    }
-
-    const action = tool
-      ? tool.buildAction(effectiveParams)
-      : isProxyApproval
-        ? buildProxyActionFromParams(effectiveParams)
-        : approvalToAction(existing);
-    const scope: ApprovalDecisionScope =
-      request.scope ?? (legacyRemember ? "always" : "once");
-    if (scope === "task" && existing.runId === null) {
-      throw new AppError(
-        400,
-        "TASK_SCOPE_REQUIRES_RUN",
-        "Allow for this task requires an approval bound to a Run",
-      );
-    }
-
-    let policyId: string | null = null;
-    if (scope === "always") {
-      const policy = this.sentinel.policies.rememberAllowRule(action);
-      policyId = policy.id;
-    } else if (scope === "site") {
-      this.sentinel.policies.assertRememberable(action, "site");
-      const site =
-        normalizeAction(action).host ??
-        (existing.site ? existing.site.toLowerCase() : null);
-      if (!site) {
-        throw new AppError(
-          400,
-          "SITE_SCOPE_UNAVAILABLE",
-          "Allow for this site requires an action targeting a website host",
-        );
-      }
-      const policy = this.sentinel.policies.rememberSiteAllowRule(site);
-      policyId = policy.id;
-    }
-
+    const patch = resolveApprovalDecision({
+      sentinel: this.sentinel,
+      tools: this.tools,
+      approval: existing,
+      request,
+    });
     const updated = this.sentinel.approvals.decide(approvalId, {
-      status,
-      editedParams: status === "edited" ? effectiveParams : null,
-      feedback: null,
-      remember: scope !== "once",
-      decisionScope: scope,
-      policyId,
+      ...patch,
       decidedAt: now,
     });
     this.publishApprovalDecision(updated);
@@ -349,40 +222,13 @@ export class ApprovalCoordinator {
         `Approval ${approvalId} did not create a persistent Policy`,
       );
     }
-    const policy = this.sentinel.policies.get(approval.policyId);
-    let revoked = false;
-    if (policy) {
-      this.sentinel.policies.delete(approval.policyId);
-      revoked = true;
-    }
-    const now = this.nowMs();
-    const action = approvalToAction(approval);
-    this.sentinel.audit.append(
-      action,
-      {
-        effect: "deny",
-        source: "rule",
-        policyId: approval.policyId,
-        policyName: policy?.name ?? "Revoked Policy",
-        reason: formatSentinelReason("owner_revoked_policy", {
-          policyId: approval.policyId,
-          approvalId: approval.id,
-        }),
-        reasonCode: "owner_revoked_policy",
-        reasonParams: {
-          policyId: approval.policyId,
-          approvalId: approval.id,
-        },
-      },
-      {
-        threadId: approval.threadId,
-        runId: approval.runId,
-        toolCallId: approval.toolCallId,
-        toolName: approval.toolName,
-        approvalId: approval.id,
-        createdAt: now,
-      },
-    );
+    const policyId = approval.policyId;
+    const { revoked } = revokeApprovalPolicyEffects({
+      sentinel: this.sentinel,
+      approval,
+      policyId,
+      now: this.nowMs(),
+    });
     const refreshed = this.sentinel.approvals.get(approvalId) ?? approval;
     this.realtime.broadcast({
       type: "approval.updated",
@@ -392,7 +238,7 @@ export class ApprovalCoordinator {
     });
     return {
       approval: refreshed,
-      policyId: approval.policyId,
+      policyId,
       revoked,
     };
   }
@@ -456,12 +302,13 @@ export class ApprovalCoordinator {
         `Run ${runId} is ${row.status} and does not need a budget relaxation`,
       );
     }
-    this.usage.relaxRunBudget(runId, request, this.clock());
-    this.db
-      .update(runs)
-      .set({ status: "queued", error: null, completedAt: null })
-      .where(and(eq(runs.id, runId), eq(runs.status, "budget_exceeded")))
-      .run();
+    applyBudgetRelaxation({
+      db: this.db,
+      usage: this.usage,
+      clock: this.clock,
+      runId,
+      request,
+    });
     const run = this.toRunDto(this.getRunRow(runId) ?? row);
     this.realtime.broadcast({
       type: "run.updated",

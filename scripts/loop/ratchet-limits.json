@@ -277,7 +277,7 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
-      "maxLines": 496,
+      "maxLines": 343,
       "targetLines": 360,
       "ownerTicket": "12"
     },
@@ -297,12 +297,12 @@
       "ownerTicket": "12"
     },
     "packages/control-plane/src/chat/tool-call-coordinator.ts": {
-      "maxLines": 474,
+      "maxLines": 304,
       "targetLines": 320,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/sentinel/security-settings-service.ts": {
-      "maxLines": 469,
+      "maxLines": 186,
       "targetLines": 320,
       "ownerTicket": "12"
     },
@@ -312,7 +312,7 @@
       "ownerTicket": "12"
     },
     "packages/control-plane/src/sentinel/certificate-authority.ts": {
-      "maxLines": 464,
+      "maxLines": 218,
       "targetLines": 320,
       "ownerTicket": "12"
     }
