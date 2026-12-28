@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane 3-Engine Deep Decomposition & `run-queue-manager.ts` Enqueue Deduplication
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -36,7 +36,10 @@ In addition, `packages/control-plane/src/chat/run-queue-manager.ts` (673 lines) 
 
 ## Acceptance Criteria
 
-- [ ] Line counts meet targets with exact updated `maxLines` in `scripts/loop/ratchet-limits.json`: `google-oauth.ts <= 340`, `notifications/store.ts <= 320`, `tool-execution.ts <= 320`, and `run-queue-manager.ts <= 490`.
-- [ ] Zero breaking export removals and zero circular ESM imports among extracted modules.
-- [ ] `[sentinel-prompt-injection]` and all other guards in `check:guardrails` pass unchanged.
-- [ ] `packages/control-plane/test/ticket03-v11-backend-modules.test.ts` verifies all four seams through public APIs; all Brake 1 gates pass.
+- [x] Line counts meet targets with exact updated `maxLines` in `scripts/loop/ratchet-limits.json`: `google-oauth.ts <= 340`, `notifications/store.ts <= 320`, `tool-execution.ts <= 320`, and `run-queue-manager.ts <= 490`.
+- [x] Zero breaking export removals and zero circular ESM imports among extracted modules.
+- [x] `[sentinel-prompt-injection]` and all other guards in `check:guardrails` pass unchanged.
+- [x] `packages/control-plane/test/ticket03-v11-backend-modules.test.ts` verifies all four seams through public APIs; all Brake 1 gates pass.
+
+## Resolution
+- [2026-12-28T04:42:42.547Z] Integrated at 8e319ef via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
