@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-28T06:55:00Z	plan	Fast-forward merged feat/bootstrap-v11 into main (623fbae) and authored muse-bootstrap-v12 3-wave 6-ticket graph	Per .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, and .agents/skills/show-me-your-work/SKILL.md, start each bootstrap wave from merged main with traceable vertical slices.	.scratch/muse-bootstrap-v12/spec.md, commit 623fbae	ready
