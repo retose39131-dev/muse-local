@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 35 Checks (Audit Replay/Export + Custom Provider Header Preservation Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,7 +32,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **35/35** checks with `pageErrors: []`, `consoleErrors: []`, `evidence.sentinelAuditReplayAndExport`, `evidence.customProviderHeaderPreservation`, and screenshots `31-sentinel-audit-replay-export.png` and `32-custom-provider-headers-preserved.png`.
-- [ ] `[verify-audit-replay-export]` and `[verify-provider-headers]` guards exist in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs match source and pass `[docs-current-state]` and `[guard-doc-sync]`.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **35/35** checks with `pageErrors: []`, `consoleErrors: []`, `evidence.sentinelAuditReplayAndExport`, `evidence.customProviderHeaderPreservation`, and screenshots `31-sentinel-audit-replay-export.png` and `32-custom-provider-headers-preserved.png`.
+- [x] `[verify-audit-replay-export]` and `[verify-provider-headers]` guards exist in `scripts/loop/check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs match source and pass `[docs-current-state]` and `[guard-doc-sync]`.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T12:53:23.136Z] Integrated at 5ca56c0 via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
