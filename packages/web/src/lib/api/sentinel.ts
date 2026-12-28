@@ -15,6 +15,7 @@ import type {
   PassthroughDomainCreateRequest,
   PassthroughDomainListResponse,
   PassthroughDomainResponse,
+  PassthroughDomainUpdateRequest,
   StandInTokenCreateRequest,
   StandInTokenListResponse,
   StandInTokenResponse,
@@ -91,6 +92,17 @@ export const sentinelApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  updatePassthroughDomain: (
+    passthroughId: string,
+    body: PassthroughDomainUpdateRequest,
+  ) =>
+    request<PassthroughDomainResponse>(
+      `/api/sentinel/passthrough/${encodeURIComponent(passthroughId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
   deletePassthroughDomain: (passthroughId: string) =>
     request<void>(
       `/api/sentinel/passthrough/${encodeURIComponent(passthroughId)}`,

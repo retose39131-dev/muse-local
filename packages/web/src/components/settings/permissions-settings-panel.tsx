@@ -2,9 +2,7 @@ import { useRef, useState } from "react";
 import { usePermissionsSettings } from "../../hooks/use-settings-panels";
 import { useI18n } from "../../lib/i18n";
 import type { SettingsTab } from "./settings-modal";
-import {
-  PermissionsPanelFrame,
-} from "./permissions/permissions-detail-page";
+import { PermissionsPanelFrame } from "./permissions/permissions-detail-page";
 import {
   PermissionsDetailView,
   type PermissionsDetailCallbacks,
@@ -27,22 +25,8 @@ export function PermissionsSettingsPanel({
   onOpenLibrary?: () => void;
 } = {}) {
   const { t } = useI18n();
-  const {
-    connectorDefault,
-    networkDefault,
-    groups,
-    loading,
-    domains,
-    domainDraft,
-    setDomainDraft,
-    busy,
-    notice,
-    setConnector,
-    setNetwork,
-    addDomain,
-    deleteDomain,
-    refreshOverview,
-  } = usePermissionsSettings();
+  const permissions = usePermissionsSettings();
+  const { connectorDefault, networkDefault, groups, loading, notice, setConnector, setNetwork, refreshOverview } = permissions;
   const [detail, setDetail] = useState<PermissionDetailId | null>(null);
   const [editor, setEditor] = useState<PolicyEditorState | null>(null);
   const prefillNonceRef = useRef(0);
@@ -62,10 +46,11 @@ export function PermissionsSettingsPanel({
     websiteItems: websitesGroup?.items ?? [],
     spaceItems: spacesGroup?.items ?? [],
     routineItems: routinesGroup?.items ?? [],
-    domains,
-    domainDraft,
-    busy,
-    notice,
+    domains: permissions.domains,
+    domainDraft: permissions.domainDraft,
+    domainDescriptionDraft: permissions.domainDescriptionDraft,
+    busy: permissions.busy,
+    notice: permissions.notice,
     domainInputRef,
   };
   const managementRows = buildManagementRows(t, {
@@ -129,9 +114,11 @@ export function PermissionsSettingsPanel({
       onOpenTab,
       onOpenLibrary,
       onOpenPolicyEditor: openPolicyEditor,
-      onDomainDraftChange: setDomainDraft,
-      onAddDomain: () => void addDomain(),
-      onDeleteDomain: (id) => void deleteDomain(id),
+      onDomainDraftChange: permissions.setDomainDraft,
+      onDomainDescriptionDraftChange: permissions.setDomainDescriptionDraft,
+      onAddDomain: () => void permissions.addDomain(),
+      onToggleDomain: (domain, enabled) => void permissions.toggleDomain(domain, enabled),
+      onDeleteDomain: (id) => void permissions.deleteDomain(id),
     };
     return (
       <PermissionsPanelFrame>

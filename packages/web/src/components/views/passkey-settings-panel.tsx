@@ -1,6 +1,8 @@
 import { Check, Fingerprint, KeyRound, Pencil, ShieldCheck, Trash2, X } from "lucide-react";
 import { usePasskeys } from "../../hooks/use-passkeys";
 import { AlertBanner } from "../ui/alert-banner";
+import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { Skeleton } from "../ui/skeleton";
 import { translateError, useI18n, localeCode } from "../../lib/i18n";
@@ -76,7 +78,7 @@ export function PasskeySettingsPanel() {
         </h2>
       </div>
 
-      <div className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
+      <Card variant="glass" className="mt-3 p-4">
         <div className="flex flex-wrap items-start gap-3">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <KeyRound className="size-4.5" />
@@ -91,26 +93,29 @@ export function PasskeySettingsPanel() {
               )}
             </p>
           </div>
-          <span
+          <Badge
+            tone="outline"
+            size="md"
             data-testid="passkey-count"
-            className="inline-flex items-center gap-1.5 rounded-full border border-fill-divider bg-fill-primary px-2.5 py-1 text-[11px] font-medium text-text-secondary"
+            className="bg-fill-primary"
           >
-            <ShieldCheck className="size-3.5 text-text-success" />
+            <ShieldCheck className="text-text-success" />
             {t("{count} registered", { count: passkeys.length })}
-          </span>
+          </Badge>
         </div>
 
         {!supported ? (
-          <p
-            data-testid="passkey-https-note"
-            className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] px-3 py-2 text-[11.5px] leading-5 text-text-warning"
+          <AlertBanner
+            tone="warning"
+            testId="passkey-https-note"
+            className="mt-3"
           >
             {originIssue
               ? t(originIssue)
               : t(
                   "This browser does not expose WebAuthn. Use a modern browser over HTTPS or localhost.",
                 )}
-          </p>
+          </AlertBanner>
         ) : null}
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -131,14 +136,15 @@ export function PasskeySettingsPanel() {
             type="button"
             size="sm"
             data-testid="passkey-register-submit"
+            aria-busy={registering}
             disabled={registering || !supported}
             onClick={() => void handleRegister()}
             className="h-10 rounded-xl px-3.5"
           >
             {registering ? (
-              <Spinner size="sm" />
+              <Spinner data-icon="inline-start" />
             ) : (
-              <Fingerprint className="size-3.5" />
+              <Fingerprint data-icon="inline-start" />
             )}
             {t(registering ? "Waiting for authenticator…" : "Register Passkey")}
           </Button>
@@ -198,11 +204,12 @@ export function PasskeySettingsPanel() {
                           size="icon"
                           data-testid="passkey-rename-save"
                           aria-label={t("Save Passkey name")}
+                          aria-busy={renaming}
                           disabled={renaming || !renameDraft.trim()}
                           onClick={() => void commitRename(passkey)}
                           className="size-8 rounded-lg"
                         >
-                          <Check className="size-3.5" />
+                          <Check />
                         </Button>
                         <Button
                           type="button"
@@ -213,7 +220,7 @@ export function PasskeySettingsPanel() {
                           onClick={() => setEditingId(null)}
                           className="size-8 rounded-lg"
                         >
-                          <X className="size-3.5" />
+                          <X />
                         </Button>
                       </div>
                     ) : (
@@ -263,7 +270,7 @@ export function PasskeySettingsPanel() {
                         onClick={() => startRename(passkey)}
                         className="size-8 rounded-lg"
                       >
-                        <Pencil className="size-3.5" />
+                        <Pencil />
                       </Button>
                       <Button
                         type="button"
@@ -272,14 +279,15 @@ export function PasskeySettingsPanel() {
                         data-testid="passkey-delete"
                         aria-label={`${t("Remove")} ${passkey.name}`}
                         title={t("Remove Passkey")}
+                        aria-busy={deleting}
                         disabled={deleting}
                         onClick={() => void handleDelete(passkey)}
                         className="size-8 rounded-lg text-text-secondary hover:text-text-destructive"
                       >
                         {deleting ? (
-                          <Spinner size="sm" />
+                          <Spinner data-icon="inline-start" />
                         ) : (
-                          <Trash2 className="size-3.5" />
+                          <Trash2 />
                         )}
                       </Button>
                     </div>
@@ -289,7 +297,7 @@ export function PasskeySettingsPanel() {
             })
           )}
         </div>
-      </div>
+      </Card>
     </section>
   );
 }

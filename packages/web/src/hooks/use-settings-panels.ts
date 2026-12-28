@@ -9,7 +9,6 @@ import {
   type ConnectorListResponse,
   type McpServerListResponse,
   type ModelSettingsResponse,
-  type PassthroughDomainDto,
   type PermissionOverviewGroup,
   type PermissionPresetValue,
   type StandInTokenDto,
@@ -17,6 +16,7 @@ import {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import { usePassthroughDomains } from "./use-passthrough-domains";
 
 export function useBrowserSettings() {
   const { t } = useI18n();
@@ -255,8 +255,6 @@ export function usePermissionsSettings() {
     useState<PermissionPresetValue>("partial");
   const [groups, setGroups] = useState<PermissionOverviewGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [domains, setDomains] = useState<PassthroughDomainDto[]>([]);
-  const [domainDraft, setDomainDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
@@ -271,6 +269,12 @@ export function usePermissionsSettings() {
       setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
+
+  const passthrough = usePassthroughDomains({
+    onMutated: loadOverview,
+    onNotice: setNotice,
+  });
+  const { setDomains } = passthrough;
 
   useEffect(() => {
     let cancelled = false;
@@ -298,7 +302,7 @@ export function usePermissionsSettings() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setDomains]);
 
   const setConnector = useCallback(
     async (value: PermissionPresetValue) => {
@@ -355,57 +359,26 @@ export function usePermissionsSettings() {
     } finally {
       setBusy(false);
     }
-  }, [busy, loadOverview, t]);
-
-  const addDomain = useCallback(async () => {
-    const domain = domainDraft.trim();
-    if (!domain || busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.createPassthroughDomain({ domain });
-      setDomains((current) => [...current, result.passthroughDomain]);
-      setDomainDraft("");
-      await loadOverview();
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, domainDraft, loadOverview]);
-
-  const deleteDomain = useCallback(
-    async (id: string) => {
-      if (busy) return;
-      setBusy(true);
-      try {
-        await api.deletePassthroughDomain(id);
-        setDomains((current) => current.filter((item) => item.id !== id));
-        await loadOverview();
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [busy, loadOverview],
-  );
+  }, [busy, loadOverview, setDomains, t]);
 
   return {
     connectorDefault,
     networkDefault,
     groups,
     loading,
-    domains,
-    domainDraft,
-    setDomainDraft,
-    busy,
+    domains: passthrough.domains,
+    domainDraft: passthrough.domainDraft,
+    setDomainDraft: passthrough.setDomainDraft,
+    domainDescriptionDraft: passthrough.domainDescriptionDraft,
+    setDomainDescriptionDraft: passthrough.setDomainDescriptionDraft,
+    busy: busy || passthrough.busy,
     notice,
     setConnector,
     setNetwork,
     resetDefaults,
     refreshOverview: loadOverview,
-    addDomain,
-    deleteDomain,
+    addDomain: passthrough.addDomain,
+    toggleDomain: passthrough.toggleDomain,
+    deleteDomain: passthrough.deleteDomain,
   };
 }

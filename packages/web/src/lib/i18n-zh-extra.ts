@@ -1664,4 +1664,14 @@ export const zhExtra: Record<string, string> = {
   "Matched policy": "匹配策略",
   "Dry run only — no audit log entries or approvals are created.":
     "仅演练——不会写入审计日志或创建审批。",
+  "Copy password": "复制密码",
+  "Password copied to clipboard.": "密码已复制到剪贴板。",
+  "Clipboard copy is unavailable in this browser.":
+    "当前浏览器不支持剪贴板复制。",
+  "Optional description": "可选说明",
+  "Direct network description": "直连网络说明",
+  "Disable passthrough for {domain}": "暂停 {domain} 的直连放行",
+  "Enable passthrough for {domain}": "启用 {domain} 的直连放行",
+  "Passthrough domain enabled.": "已启用直连网络域名。",
+  "Passthrough domain paused.": "已暂停直连网络域名。",
 };

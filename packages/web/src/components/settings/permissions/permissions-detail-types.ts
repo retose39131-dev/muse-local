@@ -17,6 +17,7 @@ export interface PermissionsDetailData {
   routineItems: PermissionOverviewItem[];
   domains: PassthroughDomainDto[];
   domainDraft: string;
+  domainDescriptionDraft?: string;
   busy: boolean;
   notice: PermissionNotice | null;
   domainInputRef: RefObject<HTMLInputElement | null>;
@@ -32,6 +33,8 @@ export interface PermissionsDetailCallbacks {
     policyId?: string,
   ) => void;
   onDomainDraftChange: (value: string) => void;
+  onDomainDescriptionDraftChange?: (value: string) => void;
   onAddDomain: () => void;
+  onToggleDomain?: (domain: PassthroughDomainDto, enabled: boolean) => void;
   onDeleteDomain: (id: string) => void;
 }
