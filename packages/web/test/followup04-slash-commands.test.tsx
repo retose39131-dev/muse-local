@@ -158,6 +158,9 @@ describe("Ticket 04 SlashCommandMenu presentational component", () => {
     expect(items[1]!.textContent).toContain("会话");
     expect(items[2]!.textContent).toContain("视图");
     fireEvent.mouseEnter(items[2]!);
+    expect(onHover).not.toHaveBeenCalled();
+    fireEvent.mouseMove(items[2]!, { clientX: 20, clientY: 20 });
+    fireEvent.mouseMove(items[2]!, { clientX: 32, clientY: 24 });
     expect(onHover).toHaveBeenCalledWith(2);
     fireEvent.click(items[2]!);
     expect(onSelect).toHaveBeenCalledWith(2);
