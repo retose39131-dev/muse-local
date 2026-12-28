@@ -2559,6 +2559,10 @@ const sentinelSimulateServicePath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/sentinel/service.ts",
 );
+const sentinelSimulatorHelperPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/sentinel-simulator.ts",
+);
 if (!existsSync(sharedAuditSentinelPath)) {
   violations.push("[sentinel-simulator] Missing packages/shared/src/sentinel.ts.");
 } else {
@@ -2600,6 +2604,23 @@ if (!existsSync(sentinelSimulateServicePath)) {
       violations.push(
         `[sentinel-simulator] SentinelService.simulate() must stay read-only and never invoke mutating call ${forbiddenMatch[0].trim()}.`,
       );
+    }
+    if (simulateBody.includes("runPolicySimulation(")) {
+      if (!existsSync(sentinelSimulatorHelperPath)) {
+        violations.push(
+          "[sentinel-simulator] Missing packages/control-plane/src/sentinel/sentinel-simulator.ts delegated by SentinelService.simulate().",
+        );
+      } else {
+        const simulatorHelperSource = stripSourceComments(
+          readFileSync(sentinelSimulatorHelperPath, "utf8"),
+        );
+        const helperForbiddenMatch = forbiddenMutationRe.exec(simulatorHelperSource);
+        if (helperForbiddenMatch) {
+          violations.push(
+            `[sentinel-simulator] sentinel-simulator.ts must stay read-only and never invoke mutating call ${helperForbiddenMatch[0].trim()}.`,
+          );
+        }
+      }
     }
   }
 }
