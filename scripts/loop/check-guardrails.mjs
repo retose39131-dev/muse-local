@@ -442,6 +442,102 @@ for (const file of componentFiles) {
   }
 }
 
+// 4a-ter-bis. Custom Provider edits preserve Vault-encrypted headers unless the
+// Owner explicitly clears or replaces them (Ticket 02 /
+// principle-encode-lessons-in-structure).
+const modelProvidersDraftPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/model-providers-draft.ts",
+);
+if (!existsSync(modelProvidersDraftPath)) {
+  violations.push(
+    "[provider-header-preservation] Missing packages/web/src/lib/model-providers-draft.ts.",
+  );
+} else {
+  const draftSource = stripSourceComments(
+    readFileSync(modelProvidersDraftPath, "utf8"),
+  );
+  const validateBody = extractMethodBody(
+    draftSource,
+    /^\s*export\s+function\s+validateCustomProviderDraft\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  if (!validateBody) {
+    violations.push(
+      "[provider-header-preservation] model-providers-draft.ts must implement validateCustomProviderDraft().",
+    );
+  } else if (
+    !/if\s*\(\s*input\.editingProviderId\s*\)\s*\{\s*if\s*\(\s*!name\s*\|\|\s*!baseUrl\s*\)/.test(
+      validateBody,
+    )
+  ) {
+    violations.push(
+      "[provider-header-preservation] validateCustomProviderDraft() must require non-empty name and baseUrl while editing a provider.",
+    );
+  }
+  const updateBody = extractMethodBody(
+    draftSource,
+    /^\s*export\s+function\s+buildCustomProviderUpdateRequest\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  const compactUpdate = updateBody.replace(/\s+/g, "");
+  if (
+    !updateBody ||
+    !compactUpdate.includes(
+      "validated.hasHeaders?{headers:validated.headers}:validated.clearHeaders?{headers:null}:{}",
+    )
+  ) {
+    violations.push(
+      "[provider-header-preservation] buildCustomProviderUpdateRequest() must omit headers on blank input to preserve Vault headers, send headers: null only when clearHeaders is true, and send the parsed map when headers are entered.",
+    );
+  }
+}
+const customProviderStorePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/llm/custom-provider-store.ts",
+);
+if (!existsSync(customProviderStorePath)) {
+  violations.push(
+    "[provider-header-preservation] Missing packages/control-plane/src/llm/custom-provider-store.ts.",
+  );
+} else {
+  const storeSource = stripSourceComments(
+    readFileSync(customProviderStorePath, "utf8"),
+  );
+  const storeUpdateBody = extractMethodBody(
+    storeSource,
+    /^\s*update\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  if (!/request\.headers\s*!==\s*undefined/.test(storeUpdateBody)) {
+    violations.push(
+      "[provider-header-preservation] CustomProviderStore.update() must treat request.headers !== undefined (omitted preserves, null clears) as the Vault header seam.",
+    );
+  }
+}
+const customProvidersPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/custom-providers-panel.tsx",
+);
+if (!existsSync(customProvidersPanelPath)) {
+  violations.push(
+    "[provider-header-preservation] Missing packages/web/src/components/settings/custom-providers-panel.tsx.",
+  );
+} else {
+  const customProvidersPanelSource = readFileSync(
+    customProvidersPanelPath,
+    "utf8",
+  );
+  for (const token of [
+    '"custom-provider-clear-headers"',
+    "<Checkbox",
+    "editingHeaderNames.join",
+  ]) {
+    if (!customProvidersPanelSource.includes(token)) {
+      violations.push(
+        `[provider-header-preservation] custom-providers-panel.tsx must render the saved Vault header note and custom-provider-clear-headers <Checkbox> affordance (${token}).`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
