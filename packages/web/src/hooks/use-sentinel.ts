@@ -13,15 +13,7 @@ import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 
-const EMPTY_AUDIT_FILTERS = {
-  decision: "",
-  source: "",
-  reasonCode: "",
-  target: "",
-  runId: "",
-  from: "",
-  to: "",
-};
+const EMPTY_AUDIT_FILTERS = { decision: "", source: "", reasonCode: "", target: "", runId: "", from: "", to: "" };
 
 export interface PolicyFormState {
   name: string;
@@ -352,6 +344,13 @@ export function useSentinel() {
     void loadAudit(nextFilters);
   }, [loadAudit]);
 
+  // Jump from a historical Approval into the Sentinel audit stream for that Run.
+  const handleFilterAuditByRun = useCallback((runId: string) => {
+    const nextFilters = { ...EMPTY_AUDIT_FILTERS, runId };
+    setFilters(nextFilters);
+    void loadAudit(nextFilters);
+  }, [loadAudit]);
+
   const handleExportAudit = useCallback(
     async (format: SentinelAuditExportFormat) => {
       if (exportingRef.current) return;
@@ -494,6 +493,7 @@ export function useSentinel() {
     handleApplyFilters,
     handleQuickFilterSource,
     handleResetFilters,
+    handleFilterAuditByRun,
     handleExportAudit,
     handleDecideApproval,
     handleRevokeApproval,
