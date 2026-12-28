@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ Decompose all 4 Control Plane v16 targets into cohesive, acyclic deep modules wi
 
 ## Acceptance Criteria
 
-- [ ] All 4 Control Plane v16 targets drop cleanly to `<= 300` lines (`artifact-tool-helpers.ts`, `policy-defaults.ts`, `browser-tool-handlers.ts`, `sentinel/service.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
-- [ ] Zero breaking export removals and zero circular ESM imports among extracted modules.
-- [ ] All Sentinel security invariants (`[sentinel-loopback]`, `[sentinel-simulator]`, fail-safe `taintedEgressReasonCode`, task-scoped edited-parameter grant matching) remain intact and guardrail-enforced.
-- [ ] Behavior unit tests in `packages/control-plane/test/ticket03-v16-control-plane-modules.test.ts` cover every extracted deep module and assert acyclic ESM imports.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Control Plane v16 targets drop cleanly to `<= 300` lines (`artifact-tool-helpers.ts`, `policy-defaults.ts`, `browser-tool-handlers.ts`, `sentinel/service.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
+- [x] Zero breaking export removals and zero circular ESM imports among extracted modules.
+- [x] All Sentinel security invariants (`[sentinel-loopback]`, `[sentinel-simulator]`, fail-safe `taintedEgressReasonCode`, task-scoped edited-parameter grant matching) remain intact and guardrail-enforced.
+- [x] Behavior unit tests in `packages/control-plane/test/ticket03-v16-control-plane-modules.test.ts` cover every extracted deep module and assert acyclic ESM imports.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-28T23:10:04.163Z] Integrated at 0aa631b via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
