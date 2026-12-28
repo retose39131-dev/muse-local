@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 31 Checks (Sentinel Security Filter & English Locale Parity Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -33,8 +33,11 @@ v11 introduces live Sentinel security-event filtering & SQL posture summary (Tic
 
 ## Acceptance Criteria
 
-- [ ] `pnpm build && pnpm run verify:muse` passes **31/31** checks with `pageErrors = 0` and `consoleErrors = 0`.
-- [ ] `report.json` records `evidence.sentinelSecurityFilter` and `evidence.englishLocaleParity` plus screenshots `27-sentinel-security-filter.png` and `28-english-locale-parity.png`.
-- [ ] `scripts/loop/check-guardrails.mjs` enforces `[verify-sentinel-filter]` and `[verify-en-locale]` and `.agents/skills/muse-bootstrap-loop/SKILL.md` documents them under `## Hard Guards`.
-- [ ] `.agents/skills/verify-muse/` docs accurately reflect the 31-check live suite and pass `[docs-current-state]`.
-- [ ] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+- [x] `pnpm build && pnpm run verify:muse` passes **31/31** checks with `pageErrors = 0` and `consoleErrors = 0`.
+- [x] `report.json` records `evidence.sentinelSecurityFilter` and `evidence.englishLocaleParity` plus screenshots `27-sentinel-security-filter.png` and `28-english-locale-parity.png`.
+- [x] `scripts/loop/check-guardrails.mjs` enforces `[verify-sentinel-filter]` and `[verify-en-locale]` and `.agents/skills/muse-bootstrap-loop/SKILL.md` documents them under `## Hard Guards`.
+- [x] `.agents/skills/verify-muse/` docs accurately reflect the 31-check live suite and pass `[docs-current-state]`.
+- [x] All Brake 1 gates (`typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, `check:traceability`) pass.
+
+## Resolution
+- [2026-12-28T05:49:02.396Z] Integrated at 783b7ba via opencode-go/deepseek-v4.1-flash (max); Brake 1 gates & Brake 2 dual-axis review passed.
