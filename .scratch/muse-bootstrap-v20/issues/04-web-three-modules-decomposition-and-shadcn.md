@@ -1,6 +1,6 @@
 # Ticket #04: Web Three-Module Deep Decomposition (v20 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v20/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -27,7 +27,10 @@ Deeply decompose the remaining 3 Web modules onboarded as v20 ratchet targets to
 
 ## Acceptance Criteria
 
-- [ ] `use-feed.ts`, `google-oauth-card.tsx`, and `data-controls-panel.tsx` are all `<= 260` lines with zero breaking export removals and zero circular ESM imports.
-- [ ] All extracted presentational components strictly obey `[isolation]`, `[shadcn-button-icon]`, `[shadcn-field-group]`, and preserve every existing `data-testid`.
-- [ ] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 3 Web targets (`<= 260`), and updated guardrails remain strict across extracted files.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `use-feed.ts`, `google-oauth-card.tsx`, and `data-controls-panel.tsx` are all `<= 260` lines with zero breaking export removals and zero circular ESM imports.
+- [x] All extracted presentational components strictly obey `[isolation]`, `[shadcn-button-icon]`, `[shadcn-field-group]`, and preserve every existing `data-testid`.
+- [x] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 3 Web targets (`<= 260`), and updated guardrails remain strict across extracted files.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T13:15:05.584Z] Integrated at b51c199 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
