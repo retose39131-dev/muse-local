@@ -1,47 +1,23 @@
 import { useState } from "react";
-import { ExternalLink, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import type { FeedPostDto } from "@muse/shared";
 import { useFeed } from "../../hooks/use-feed";
 import { AlertBanner } from "../ui/alert-banner";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { DialogHeader } from "../ui/dialog-header";
 import { EmptyState } from "../ui/empty-state";
+import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
+import { IconButton } from "../ui/icon-button";
 import { MarkdownContent } from "../ui/markdown-content";
-import { ModalDialog } from "../ui/modal-dialog";
-import { useI18n, localeCode } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { DockedDiscussionPane } from "../common/docked-discussion-pane";
 import { FeedGuidanceDialog } from "../common/feed-guidance-dialog";
 import { FeedPost } from "../common/feed-post";
+import { FeedPostMeta, formatFeedPostTime } from "../common/feed-post-meta";
+import { FeedWhyDialog } from "../common/feed-why-dialog";
 import { WorkspaceHeader } from "../common/workspace-header";
-import {
-  FloatingMenu,
-  menuPositionFromTrigger,
-} from "../ui/floating-menu";
-import { IconButton } from "../ui/icon-button";
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(localeCode(), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function urlHost(raw: string): string {
-  try {
-    return new URL(raw).hostname;
-  } catch {
-    return raw;
-  }
-}
 
 export function FeedView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     promptDraft,
     setPromptDraft,
@@ -71,30 +47,6 @@ export function FeedView() {
     post: FeedPostDto;
     position: { x: number; y: number };
   } | null>(null);
-
-  const renderPostMeta = (post: FeedPostDto) => (
-    <>
-      {post.source ? <Badge tone="outline">{post.source}</Badge> : null}
-      {post.category ? <Badge tone="accent">{post.category}</Badge> : null}
-      {post.tags.map((tag) => (
-        <Badge key={tag} tone="neutral">
-          #{tag}
-        </Badge>
-      ))}
-      {post.url ? (
-        <a
-          data-testid="feed-post-link"
-          href={post.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex max-w-full items-center gap-1 text-caption-1 text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
-        >
-          <ExternalLink className="size-3 shrink-0" aria-hidden />
-          <span className="truncate">{urlHost(post.url)}</span>
-        </a>
-      ) : null}
-    </>
-  );
 
   return (
     <div data-testid="feed-view" className="flex min-h-full w-full">
@@ -170,8 +122,15 @@ export function FeedView() {
                     testId="feed-post-content"
                   />
                 }
-                meta={renderPostMeta(post)}
-                timeLabel={formatTime(post.createdAt)}
+                meta={
+                  <FeedPostMeta
+                    source={post.source}
+                    category={post.category}
+                    tags={post.tags}
+                    url={post.url}
+                  />
+                }
+                timeLabel={formatFeedPostTime(post.createdAt, locale)}
                 authorHandle={post.source ? `@${post.source}` : "@muse"}
                 liked={post.liked}
                 likeLabel={t("Like")}
@@ -208,115 +167,14 @@ export function FeedView() {
         saveLabel={t("Save")}
       />
 
-      {why ? (
-        <ModalDialog
-          title={t("Why I created this")}
-          size="md"
-          onClose={closeWhy}
-          testId="feed-why-dialog"
-          panelClassName="max-w-[512px] p-6"
-        >
-          <DialogHeader
-            title={t("Why I created this")}
-            closeLabel={t("Close")}
-            onClose={closeWhy}
-            closeTestId="feed-why-close"
-          />
-          <p className="mt-2 text-body-muse text-text-secondary">
-            {why.post.title}
-          </p>
-          {why.loading ? (
-            <p className="mt-4 text-footnote text-text-secondary">
-              {t("Loading…")}
-            </p>
-          ) : why.error ? (
-            <AlertBanner tone="error" className="mt-4">
-              {why.error}
-            </AlertBanner>
-          ) : why.provenance ? (
-            <div className="mt-4 flex flex-col gap-3">
-              <p
-                data-testid="feed-why-explanation"
-                className="rounded-16 bg-fill-secondary p-3 text-body-muse text-text-primary"
-              >
-                {why.provenance.explanation}
-              </p>
-              <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-2 text-footnote">
-                {why.provenance.source ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Source")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.source}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.category ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Category")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.category}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.tags.length > 0 ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Tags")}</dt>
-                    <dd className="flex flex-wrap gap-1">
-                      {why.provenance.tags.map((tag) => (
-                        <Badge key={tag} tone="neutral">
-                          #{tag}
-                        </Badge>
-                      ))}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.routineName ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Routine")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.routineName}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.goalTitle ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Goal")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.goalTitle}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.runTitle ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Run")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.runTitle}
-                    </dd>
-                  </>
-                ) : null}
-                {why.provenance.threadTitle ? (
-                  <>
-                    <dt className="text-text-secondary">{t("Thread")}</dt>
-                    <dd className="text-text-primary">
-                      {why.provenance.threadTitle}
-                    </dd>
-                  </>
-                ) : null}
-              </dl>
-              <div className="mt-1 flex justify-end">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={closeWhy}
-                  className="h-9"
-                >
-                  {t("Close")}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </ModalDialog>
-      ) : null}
+      <FeedWhyDialog
+        open={why !== null}
+        postTitle={why?.post.title ?? ""}
+        provenance={why?.provenance ?? null}
+        loading={why?.loading ?? false}
+        error={why?.error ?? null}
+        onClose={closeWhy}
+      />
 
       <FloatingMenu
         position={menu?.position ?? null}

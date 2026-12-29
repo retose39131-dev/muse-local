@@ -567,8 +567,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/components/sentinel/sentinel-audit-panel.tsx": {
-      "maxLines": 367,
-      "targetLines": 260,
+      "maxLines": 152,
+      "targetLines": 152,
       "ownerTicket": "19"
     },
     "packages/control-plane/src/http/routes/sandbox-routes.ts": {
@@ -587,13 +587,13 @@
       "ownerTicket": "19"
     },
     "packages/web/src/components/views/feed-view.tsx": {
-      "maxLines": 351,
-      "targetLines": 260,
+      "maxLines": 209,
+      "targetLines": 209,
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-custom-model-providers.ts": {
-      "maxLines": 348,
-      "targetLines": 260,
+      "maxLines": 241,
+      "targetLines": 241,
       "ownerTicket": "19"
     }
   },

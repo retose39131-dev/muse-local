@@ -5,11 +5,94 @@ import {
   type CustomProviderUpdateRequest,
   type ModelRole,
   type ModelSettingsResponse,
+  type ProviderStatus,
+  type ProviderTestResponse,
 } from "@muse/shared";
-import { type Translate } from "./i18n";
+import { translateError, type Translate } from "./i18n";
 import { parseVaultHeadersInput } from "./vault-headers";
 
 export { parseVaultHeadersInput as parseHeadersInput } from "./vault-headers";
+
+export type ModelSettingsNotice = {
+  kind: "ok" | "error";
+  text: string;
+} | null;
+
+export interface CustomProviderFormState {
+  editingProviderId: string | null;
+  name: string;
+  protocol: CustomProviderProtocol;
+  baseUrl: string;
+  apiKey: string;
+  headersInput: string;
+  editingHeaderNames: string[];
+  clearHeaders: boolean;
+}
+
+export const EMPTY_CUSTOM_PROVIDER_FORM: CustomProviderFormState = {
+  editingProviderId: null,
+  name: "",
+  protocol: "openai-compatible",
+  baseUrl: "",
+  apiKey: "",
+  headersInput: "",
+  editingHeaderNames: [],
+  clearHeaders: false,
+};
+
+export function customProviderToFormState(
+  provider: ProviderStatus,
+): CustomProviderFormState {
+  return {
+    editingProviderId: provider.id,
+    name: provider.label,
+    protocol:
+      provider.protocol === "anthropic-compatible"
+        ? "anthropic-compatible"
+        : "openai-compatible",
+    baseUrl: provider.baseUrl ?? "",
+    apiKey: "",
+    headersInput: "",
+    editingHeaderNames: [...provider.headerNames],
+    clearHeaders: false,
+  };
+}
+
+export function applyCustomHeadersInput(
+  state: CustomProviderFormState,
+  headersInput: string,
+): CustomProviderFormState {
+  return {
+    ...state,
+    headersInput,
+    clearHeaders: headersInput.trim().length > 0 ? false : state.clearHeaders,
+  };
+}
+
+export function formatProviderTestNotice(
+  providerLabel: string,
+  result: ProviderTestResponse,
+  t: Translate,
+): NonNullable<ModelSettingsNotice> {
+  if (result.ok) {
+    return {
+      kind: "ok",
+      text: t('Connection test succeeded for "{name}" ({latency}ms).', {
+        name: providerLabel,
+        latency: result.latencyMs,
+      }),
+    };
+  }
+  return {
+    kind: "error",
+    text: t('Connection test failed for "{name}": {detail}', {
+      name: providerLabel,
+      detail: result.detail
+        ? translateError(result.detail)
+        : t("unknown error"),
+    }),
+  };
+}
 
 export type RouteDraft = { provider: string; model: string };
 

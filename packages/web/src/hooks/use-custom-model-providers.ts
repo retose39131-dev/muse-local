@@ -2,17 +2,20 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { CustomProviderProtocol, ProviderStatus } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import {
+  EMPTY_CUSTOM_PROVIDER_FORM,
+  applyCustomHeadersInput,
   buildCustomProviderCreateRequest,
   buildCustomProviderUpdateRequest,
+  customProviderToFormState,
+  formatProviderTestNotice,
   validateCustomProviderDraft,
+  type CustomProviderFormState,
+  type ModelSettingsNotice,
 } from "../lib/model-providers-draft";
 
-export type ModelSettingsNotice = {
-  kind: "ok" | "error";
-  text: string;
-} | null;
+export type { ModelSettingsNotice };
 
 export function useCustomModelProviders({
   load,
@@ -23,184 +26,118 @@ export function useCustomModelProviders({
 }) {
   const { t } = useI18n();
   const mountedRef = useRef(true);
+  const busyRef = useRef<string | null>(null);
+  const testingRef = useRef<string | null>(null);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
-  const [editingProviderId, setEditingProviderId] = useState<string | null>(
-    null,
-  );
-  const [customName, setCustomName] = useState("");
-  const [customProtocol, setCustomProtocol] =
-    useState<CustomProviderProtocol>("openai-compatible");
-  const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const [customApiKey, setCustomApiKey] = useState("");
-  const [customHeaders, setCustomHeadersState] = useState("");
-  const [editingHeaderNames, setEditingHeaderNames] = useState<string[]>([]);
-  const [clearCustomHeaders, setClearCustomHeaders] = useState(false);
+
+  const [form, setForm] = useState<CustomProviderFormState>(EMPTY_CUSTOM_PROVIDER_FORM);
   const [customBusy, setCustomBusy] = useState<string | null>(null);
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
 
-  const setCustomHeaders = useCallback((value: string) => {
-    setCustomHeadersState(value);
-    if (value.trim().length > 0) setClearCustomHeaders(false);
-  }, []);
+  const setCustomName = useCallback((name: string) => setForm((c) => ({ ...c, name })), []);
+  const setCustomProtocol = useCallback((protocol: CustomProviderProtocol) => setForm((c) => ({ ...c, protocol })), []);
+  const setCustomBaseUrl = useCallback((baseUrl: string) => setForm((c) => ({ ...c, baseUrl })), []);
+  const setCustomApiKey = useCallback((apiKey: string) => setForm((c) => ({ ...c, apiKey })), []);
+  const setCustomHeaders = useCallback((headersInput: string) => setForm((c) => applyCustomHeadersInput(c, headersInput)), []);
+  const setClearCustomHeaders = useCallback((clearHeaders: boolean) => setForm((c) => ({ ...c, clearHeaders })), []);
 
-  const resetCustomForm = useCallback(() => {
-    setEditingProviderId(null);
-    setCustomName("");
-    setCustomProtocol("openai-compatible");
-    setCustomBaseUrl("");
-    setCustomApiKey("");
-    setCustomHeadersState("");
-    setEditingHeaderNames([]);
-    setClearCustomHeaders(false);
-  }, []);
+  const resetCustomForm = useCallback(() => setForm(EMPTY_CUSTOM_PROVIDER_FORM), []);
+  const beginEditCustom = useCallback(
+    (provider: ProviderStatus) => {
+      setForm(customProviderToFormState(provider));
+      setNotice(null);
+    },
+    [setNotice],
+  );
 
-  const beginEditCustom = useCallback((provider: ProviderStatus) => {
-    setEditingProviderId(provider.id);
-    setCustomName(provider.label);
-    setCustomProtocol(
-      provider.protocol === "anthropic-compatible"
-        ? "anthropic-compatible"
-        : "openai-compatible",
-    );
-    setCustomBaseUrl(provider.baseUrl ?? "");
-    setCustomApiKey("");
-    setCustomHeadersState("");
-    setEditingHeaderNames(provider.headerNames);
-    setClearCustomHeaders(false);
-    setNotice(null);
-  }, [setNotice]);
+  const runBusyAction = useCallback(
+    async (busyKey: string, action: () => Promise<void>) => {
+      if (busyRef.current) return;
+      busyRef.current = busyKey;
+      setCustomBusy(busyKey);
+      setNotice(null);
+      try {
+        await action();
+      } catch (error) {
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+      } finally {
+        busyRef.current = null;
+        if (mountedRef.current) setCustomBusy(null);
+      }
+    },
+    [setNotice],
+  );
 
   const handleCustomSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (customBusy) return;
-      const validation = validateCustomProviderDraft(
-        {
-          editingProviderId,
-          name: customName,
-          baseUrl: customBaseUrl,
-          apiKey: customApiKey,
-          headersInput: customHeaders,
-          clearHeaders: clearCustomHeaders,
-        },
-        t,
-      );
+      if (busyRef.current) return;
+      const validation = validateCustomProviderDraft(form, t);
       if (!validation.ok) {
         setNotice({ kind: "error", text: validation.errorText });
         return;
       }
-      setCustomBusy("save");
-      setNotice(null);
-      try {
-        if (editingProviderId) {
-          const result = await api.updateCustomProvider(
-            editingProviderId,
-            buildCustomProviderUpdateRequest(validation, customProtocol),
-          );
-          if (!mountedRef.current) return;
-          const loaded = await load();
-          if (!mountedRef.current) return;
-          resetCustomForm();
-          if (loaded) {
-            setNotice({
-              kind: "ok",
-              text: t('Custom provider "{name}" updated.', {
-                name: result.provider.label,
-              }),
-            });
-          }
-        } else {
-          const result = await api.createCustomProvider(
-            buildCustomProviderCreateRequest(validation, customProtocol),
-          );
-          if (!mountedRef.current) return;
-          const loaded = await load();
-          if (!mountedRef.current) return;
-          resetCustomForm();
-          if (loaded) {
-            setNotice({
-              kind: "ok",
-              text: t('Custom provider "{name}" added.', {
-                name: result.provider.label,
-              }),
-            });
-          }
+      await runBusyAction("save", async () => {
+        const result = form.editingProviderId
+          ? await api.updateCustomProvider(
+              form.editingProviderId,
+              buildCustomProviderUpdateRequest(validation, form.protocol),
+            )
+          : await api.createCustomProvider(
+              buildCustomProviderCreateRequest(validation, form.protocol),
+            );
+        if (!mountedRef.current) return;
+        const loaded = await load();
+        if (!mountedRef.current) return;
+        resetCustomForm();
+        if (loaded) {
+          setNotice({
+            kind: "ok",
+            text: t(
+              form.editingProviderId
+                ? 'Custom provider "{name}" updated.'
+                : 'Custom provider "{name}" added.',
+              { name: result.provider.label },
+            ),
+          });
         }
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        if (mountedRef.current) setCustomBusy(null);
-      }
+      });
     },
-    [
-      clearCustomHeaders,
-      customApiKey,
-      customBaseUrl,
-      customBusy,
-      customHeaders,
-      customName,
-      customProtocol,
-      editingProviderId,
-      load,
-      resetCustomForm,
-      setNotice,
-      t,
-    ],
+    [form, load, resetCustomForm, runBusyAction, setNotice, t],
   );
 
   const handleCustomTest = useCallback(
     async (provider: ProviderStatus) => {
-      if (customBusy) return;
-      setCustomBusy(`test:${provider.id}`);
-      setNotice(null);
+      if (busyRef.current || testingRef.current) return;
+      testingRef.current = provider.id;
       try {
-        const result = await api.testProvider(provider.id);
-        if (!mountedRef.current) return;
-        setNotice({
-          kind: result.ok ? "ok" : "error",
-          text: result.ok
-            ? t('Connection test succeeded for "{name}" ({latency}ms).', {
-                name: provider.label,
-                latency: result.latencyMs,
-              })
-            : t('Connection test failed for "{name}": {detail}', {
-                name: provider.label,
-                detail: result.detail
-                  ? translateError(result.detail)
-                  : t("unknown error"),
-              }),
+        await runBusyAction(`test:${provider.id}`, async () => {
+          const result = await api.testProvider(provider.id);
+          if (!mountedRef.current) return;
+          setNotice(formatProviderTestNotice(provider.label, result, t));
         });
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
       } finally {
-        if (mountedRef.current) setCustomBusy(null);
+        testingRef.current = null;
       }
     },
-    [customBusy, setNotice, t],
+    [runBusyAction, setNotice, t],
   );
 
   const handleCustomFetchModels = useCallback(
     async (provider: ProviderStatus) => {
-      if (customBusy) return;
-      setCustomBusy(`fetch:${provider.id}`);
-      setNotice(null);
-      try {
+      await runBusyAction(`fetch:${provider.id}`, async () => {
         const result = await api.fetchProviderModels(provider.id);
         for (const model of result.models) {
+          if (!mountedRef.current) return;
           await api.addProviderModel(provider.id, model);
         }
         if (!mountedRef.current) return;
-        const loaded = await load();
-        if (mountedRef.current && loaded) {
+        if (await load() && mountedRef.current) {
           setNotice({
             kind: "ok",
             text: t("Fetched {count} models for {provider}.", {
@@ -209,66 +146,38 @@ export function useCustomModelProviders({
             }),
           });
         }
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        if (mountedRef.current) setCustomBusy(null);
-      }
+      });
     },
-    [customBusy, load, setNotice, t],
+    [load, runBusyAction, setNotice, t],
   );
 
   const handleCustomDelete = useCallback(
     async (provider: ProviderStatus) => {
-      if (customBusy) return;
-      setCustomBusy(`delete:${provider.id}`);
-      setNotice(null);
-      try {
+      await runBusyAction(`delete:${provider.id}`, async () => {
         await api.deleteProvider(provider.id);
         if (!mountedRef.current) return;
-        if (editingProviderId === provider.id) resetCustomForm();
-        const loaded = await load();
-        if (mountedRef.current && loaded) {
+        if (form.editingProviderId === provider.id) resetCustomForm();
+        if (await load() && mountedRef.current) {
           setNotice({
             kind: "ok",
-            text: t('Custom provider "{name}" deleted.', {
-              name: provider.label,
-            }),
+            text: t('Custom provider "{name}" deleted.', { name: provider.label }),
           });
         }
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        if (mountedRef.current) setCustomBusy(null);
-      }
+      });
     },
-    [
-      customBusy,
-      editingProviderId,
-      load,
-      resetCustomForm,
-      setNotice,
-      t,
-    ],
+    [form.editingProviderId, load, resetCustomForm, runBusyAction, setNotice, t],
   );
 
   const handleAddModel = useCallback(
     async (provider: ProviderStatus) => {
-      if (customBusy) return;
+      if (busyRef.current) return;
       const model = (modelDrafts[provider.id] ?? "").trim();
       if (!model) return;
-      setCustomBusy(`model:${provider.id}`);
-      setNotice(null);
-      try {
+      await runBusyAction(`model:${provider.id}`, async () => {
         await api.addProviderModel(provider.id, model);
         if (!mountedRef.current) return;
         setModelDrafts((current) => ({ ...current, [provider.id]: "" }));
-        const loaded = await load();
-        if (mountedRef.current && loaded) {
+        if (await load() && mountedRef.current) {
           setNotice({
             kind: "ok",
             text: t('Model "{model}" added to {provider}.', {
@@ -277,27 +186,17 @@ export function useCustomModelProviders({
             }),
           });
         }
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        if (mountedRef.current) setCustomBusy(null);
-      }
+      });
     },
-    [customBusy, load, modelDrafts, setNotice, t],
+    [load, modelDrafts, runBusyAction, setNotice, t],
   );
 
   const handleRemoveModel = useCallback(
     async (provider: ProviderStatus, model: string) => {
-      if (customBusy) return;
-      setCustomBusy(`model:${provider.id}`);
-      setNotice(null);
-      try {
+      await runBusyAction(`model:${provider.id}`, async () => {
         await api.removeProviderModel(provider.id, model);
         if (!mountedRef.current) return;
-        const loaded = await load();
-        if (mountedRef.current && loaded) {
+        if (await load() && mountedRef.current) {
           setNotice({
             kind: "ok",
             text: t('Model "{model}" removed from {provider}.', {
@@ -306,31 +205,25 @@ export function useCustomModelProviders({
             }),
           });
         }
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        if (mountedRef.current) setCustomBusy(null);
-      }
+      });
     },
-    [customBusy, load, setNotice, t],
+    [load, runBusyAction, setNotice, t],
   );
 
   return {
-    editingProviderId,
-    customName,
+    editingProviderId: form.editingProviderId,
+    customName: form.name,
     setCustomName,
-    customProtocol,
+    customProtocol: form.protocol,
     setCustomProtocol,
-    customBaseUrl,
+    customBaseUrl: form.baseUrl,
     setCustomBaseUrl,
-    customApiKey,
+    customApiKey: form.apiKey,
     setCustomApiKey,
-    customHeaders,
+    customHeaders: form.headersInput,
     setCustomHeaders,
-    editingHeaderNames,
-    clearCustomHeaders,
+    editingHeaderNames: form.editingHeaderNames,
+    clearCustomHeaders: form.clearHeaders,
     setClearCustomHeaders,
     customBusy,
     modelDrafts,
