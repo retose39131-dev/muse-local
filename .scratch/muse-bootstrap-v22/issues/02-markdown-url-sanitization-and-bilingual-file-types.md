@@ -1,6 +1,6 @@
 # Ticket #02: Strict Markdown URL/Image Sanitization, Bilingual System File Type Labels & Keyboard Focus-Visible A11y
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v22/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -34,7 +34,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `sanitize-url.ts` strictly validates Markdown href and image URLs with `new URL()`, rejecting control chars and non-HTTP image schemes; `inline.tsx` uses both (`inline.tsx <= 323` lines).
-- [ ] `system-file-row.tsx` localizes all file type labels in `zh-CN` & `en`, exposes `data-testid="system-file-type"`, adds `focus-visible:` ring, and marks decorative icons `aria-hidden="true"`.
-- [ ] `[markdown-url-and-file-row-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `sanitize-url.ts` strictly validates Markdown href and image URLs with `new URL()`, rejecting control chars and non-HTTP image schemes; `inline.tsx` uses both (`inline.tsx <= 323` lines).
+- [x] `system-file-row.tsx` localizes all file type labels in `zh-CN` & `en`, exposes `data-testid="system-file-type"`, adds `focus-visible:` ring, and marks decorative icons `aria-hidden="true"`.
+- [x] `[markdown-url-and-file-row-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-29T19:38:30.199Z] Integrated at 3f47346 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
