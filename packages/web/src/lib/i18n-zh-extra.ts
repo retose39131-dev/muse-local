@@ -1203,6 +1203,7 @@ export const zhExtra: Record<string, string> = {
   "One-time": "一次",
   "Owner timezone ({timezone})": "主人时区（{timezone}）",
   "Schedule type": "调度类型",
+  "Routine cadence": "常规任务频率",
   "Cron": "Cron",
   "Evaluated in {timezone}": "按 {timezone} 计算",
   "Reminder time": "提醒时间",
