@@ -1,6 +1,6 @@
 # Ticket #01: Vault/Credentials `Cache-Control: no-store`, Stand-in Input Validation & Vault/Passkey Hook Concurrency
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v19/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,8 +25,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `GET/POST/PUT/DELETE /api/credentials*`, `POST /api/credentials/:credentialId/reveal`, and `GET/POST/DELETE /api/sentinel/standin-tokens*` all return `Cache-Control: no-store`.
-- [ ] `StandInTokenService.create()` rejects whitespace-only `label`, `vaultScope`, or `vaultName` with HTTP 400 `VALIDATION_ERROR`.
-- [ ] `useVaultSettings` and `usePasskeys` enforce StrictMode-safe `mountedRef`, `loadSeqRef`, and synchronous `busyRef`; `VaultSettingsPanel` renders `{notice.text}` without double-translation and exposes `aria-busy` on active delete.
-- [ ] `[vault-passkey-security]` is enforced by `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+- [x] `GET/POST/PUT/DELETE /api/credentials*`, `POST /api/credentials/:credentialId/reveal`, and `GET/POST/DELETE /api/sentinel/standin-tokens*` all return `Cache-Control: no-store`.
+- [x] `StandInTokenService.create()` rejects whitespace-only `label`, `vaultScope`, or `vaultName` with HTTP 400 `VALIDATION_ERROR`.
+- [x] `useVaultSettings` and `usePasskeys` enforce StrictMode-safe `mountedRef`, `loadSeqRef`, and synchronous `busyRef`; `VaultSettingsPanel` renders `{notice.text}` without double-translation and exposes `aria-busy` on active delete.
+- [x] `[vault-passkey-security]` is enforced by `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+
+## Resolution
+- [2026-12-29T08:11:24.834Z] Integrated at a18467e via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
