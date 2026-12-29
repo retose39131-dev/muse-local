@@ -595,6 +595,46 @@
       "maxLines": 241,
       "targetLines": 241,
       "ownerTicket": "19"
+    },
+    "packages/web/src/hooks/use-feed.ts": {
+      "maxLines": 352,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/control-plane/src/notifications/payload-builder.ts": {
+      "maxLines": 345,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/control-plane/src/system-files/service.ts": {
+      "maxLines": 345,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/control-plane/src/heartbeat/service.ts": {
+      "maxLines": 342,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/shared/src/chat.ts": {
+      "maxLines": 342,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/web/src/components/connectors/google-oauth-card.tsx": {
+      "maxLines": 342,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/control-plane/src/chat/tool-call-resolution.ts": {
+      "maxLines": 341,
+      "targetLines": 260,
+      "ownerTicket": "20"
+    },
+    "packages/web/src/components/settings/data-controls-panel.tsx": {
+      "maxLines": 339,
+      "targetLines": 260,
+      "ownerTicket": "20"
     }
   },
   "rawHexAllowlist": {
