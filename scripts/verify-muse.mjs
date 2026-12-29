@@ -616,6 +616,26 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成活跃内容产物安全头发布验证。" };
           }
+        } else if (
+          lastUserContent.includes("VERIFY_MARKDOWN_ARTIFACT_SECURITY")
+        ) {
+          const results = toolResultsSince("VERIFY_MARKDOWN_ARTIFACT_SECURITY");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_publish_markdown_security",
+                  name: "publish_artifact",
+                  input: {
+                    path: "verify-v22-markdown-security.md",
+                    title: "Verify v22 Markdown Security Artifact",
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已完成 Markdown 安全产物发布验证。" };
+          }
         } else {
           reply = { text: "verify-muse fixture response" };
         }
@@ -13836,6 +13856,820 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.systemFilesBilingualAndSingleNotice),
+      );
+    }
+
+    // 52. Remaining sensitive API Cache-Control: no-store coverage (including
+    // 4xx error responses), atomic custom PNG avatar upload/invalid replacement
+    // preservation, safe avatar response headers, and clean preset restoration.
+    {
+      const hasNoStore = (headers) => {
+        const value = headers["cache-control"] ?? "";
+        return value.toLowerCase().includes("no-store");
+      };
+      const sensitiveGetPaths = [
+        "/api/system/overview",
+        "/api/system/activity",
+        "/api/usage/overview",
+        "/api/usage/budgets",
+        "/api/usage/records",
+        "/api/settings/assistant",
+        "/api/assistant/profile",
+        "/api/assistant/soul",
+        "/api/settings/owner",
+        "/api/heartbeat/settings",
+        "/api/system-files",
+        "/api/browser/state",
+      ];
+      const validPngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      const validPngBytes = Buffer.from(validPngBase64, "base64");
+      const validPngDataUrl = `data:image/png;base64,${validPngBase64}`;
+      const invalidSvgDataUrl =
+        "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+
+      let initialProfile = null;
+      let sensitiveProbesCapture = [];
+      let errorProbesCapture = [];
+      let uploadCapture = null;
+      let initialAvatarCapture = null;
+      let invalidReplaceCapture = null;
+      let preservedAvatarCapture = null;
+      let uiCapture = null;
+      let restoreCapture = null;
+
+      try {
+        sensitiveProbesCapture = [];
+        for (const probePath of sensitiveGetPaths) {
+          const probeRes = await context.request.get(`${baseUrl}${probePath}`);
+          const probeBody =
+            probePath === "/api/settings/assistant"
+              ? await probeRes.json().catch(() => null)
+              : null;
+          if (probePath === "/api/settings/assistant" && probeBody?.profile) {
+            initialProfile = {
+              name: probeBody.profile.name,
+              locale: probeBody.profile.locale,
+              avatarPreset: probeBody.profile.avatar?.preset ?? "phoenix",
+            };
+          }
+          sensitiveProbesCapture.push({
+            path: probePath,
+            status: probeRes.status(),
+            noStore: hasNoStore(probeRes.headers()),
+          });
+        }
+        if (!initialProfile) {
+          throw new Error(
+            "Failed to snapshot initial profile from GET /api/settings/assistant",
+          );
+        }
+
+        const resetErrRes = await context.request.post(
+          `${baseUrl}/api/data/reset`,
+          { data: { confirmation: "WRONG_CONFIRM_V22" } },
+        );
+        const resetErrBody = await resetErrRes.json().catch(() => null);
+        const fileErrRes = await context.request.get(
+          `${baseUrl}/api/sandbox/files/content`,
+        );
+        const fileErrBody = await fileErrRes.json().catch(() => null);
+        errorProbesCapture = [
+          {
+            path: "/api/data/reset",
+            status: resetErrRes.status(),
+            errorCode: resetErrBody?.error?.code ?? null,
+            noStore: hasNoStore(resetErrRes.headers()),
+          },
+          {
+            path: "/api/sandbox/files/content",
+            status: fileErrRes.status(),
+            errorCode: fileErrBody?.error?.code ?? null,
+            noStore: hasNoStore(fileErrRes.headers()),
+          },
+        ];
+
+        const uploadRes = await context.request.put(
+          `${baseUrl}/api/settings/assistant`,
+          { data: { avatarDataUrl: validPngDataUrl } },
+        );
+        const uploadBody = await uploadRes.json().catch(() => null);
+        uploadCapture = {
+          status: uploadRes.status(),
+          noStore: hasNoStore(uploadRes.headers()),
+          avatarKind: uploadBody?.profile?.avatar?.kind ?? null,
+          avatarUrl: uploadBody?.profile?.avatar?.url ?? null,
+        };
+
+        const checkAvatarHeaders = (headers, bodyBytes) => {
+          const contentType = (headers["content-type"] ?? "").toLowerCase();
+          const nosniff = headers["x-content-type-options"] ?? null;
+          const csp = headers["content-security-policy"] ?? null;
+          const noStore = hasNoStore(headers);
+          const bytesExact = Buffer.compare(bodyBytes, validPngBytes) === 0;
+          return {
+            contentTypeOk: contentType.startsWith("image/png"),
+            nosniff,
+            csp,
+            noStore,
+            byteLength: bodyBytes.byteLength,
+            bytesExact,
+            ok:
+              contentType.startsWith("image/png") &&
+              nosniff === "nosniff" &&
+              csp === "sandbox; default-src 'none'" &&
+              noStore === true &&
+              bytesExact === true,
+          };
+        };
+
+        const avatarRes = await context.request.get(
+          `${baseUrl}/api/assistant/avatar`,
+        );
+        const avatarBytes = await avatarRes.body();
+        initialAvatarCapture = {
+          status: avatarRes.status(),
+          ...checkAvatarHeaders(avatarRes.headers(), avatarBytes),
+        };
+
+        const invalidReplaceRes = await context.request.put(
+          `${baseUrl}/api/settings/assistant`,
+          { data: { avatarDataUrl: invalidSvgDataUrl } },
+        );
+        const invalidReplaceBody = await invalidReplaceRes
+          .json()
+          .catch(() => null);
+        invalidReplaceCapture = {
+          status: invalidReplaceRes.status(),
+          errorCode: invalidReplaceBody?.error?.code ?? null,
+          noStore: hasNoStore(invalidReplaceRes.headers()),
+        };
+
+        const preservedAvatarRes = await context.request.get(
+          `${baseUrl}/api/assistant/avatar`,
+        );
+        const preservedAvatarBytes = await preservedAvatarRes.body();
+        preservedAvatarCapture = {
+          status: preservedAvatarRes.status(),
+          ...checkAvatarHeaders(
+            preservedAvatarRes.headers(),
+            preservedAvatarBytes,
+          ),
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="floating-assistant-avatar"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="floating-assistant-avatar"]').click();
+        await page.waitForSelector('[data-testid="assistant-drawer"]', {
+          timeout: 8_000,
+        });
+        const customImgSelector =
+          '[data-testid="assistant-drawer-header"] [data-testid="assistant-avatar"][data-avatar-kind="custom"] img';
+        await page.waitForSelector(customImgSelector, { timeout: 8_000 });
+        await page.waitForFunction(
+          (sel) => {
+            const img = document.querySelector(sel);
+            return (
+              img instanceof HTMLImageElement &&
+              img.complete &&
+              img.naturalWidth > 0 &&
+              img.naturalHeight > 0
+            );
+          },
+          customImgSelector,
+          { timeout: 8_000 },
+        );
+        uiCapture = await page.evaluate((sel) => {
+          const img = document.querySelector(sel);
+          const wrapper = img?.closest('[data-testid="assistant-avatar"]');
+          return {
+            avatarKind: wrapper?.getAttribute("data-avatar-kind") ?? null,
+            src: img?.getAttribute("src") ?? null,
+            complete: img instanceof HTMLImageElement ? img.complete : false,
+            naturalWidth:
+              img instanceof HTMLImageElement ? img.naturalWidth : 0,
+            naturalHeight:
+              img instanceof HTMLImageElement ? img.naturalHeight : 0,
+          };
+        }, customImgSelector);
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "50-avatar-atomicity-and-remaining-no-store.png",
+          ),
+        });
+      } finally {
+        try {
+          if (
+            (await page.locator('[data-testid="assistant-drawer-close"]').count()) >
+            0
+          ) {
+            await page.locator('[data-testid="assistant-drawer-close"]').click();
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+        try {
+          const targetName = initialProfile?.name ?? "Muse";
+          const targetLocale = initialProfile?.locale ?? "zh-CN";
+          const targetPreset = initialProfile?.avatarPreset ?? "phoenix";
+          const restoreRes = await context.request.put(
+            `${baseUrl}/api/settings/assistant`,
+            {
+              data: {
+                name: targetName,
+                locale: targetLocale,
+                avatarPreset: targetPreset,
+              },
+            },
+          );
+          const restoreBody = await restoreRes.json().catch(() => null);
+          const verifyProfileRes = await context.request.get(
+            `${baseUrl}/api/settings/assistant`,
+          );
+          const verifyProfileBody = await verifyProfileRes
+            .json()
+            .catch(() => null);
+          const verifyAvatarRes = await context.request.get(
+            `${baseUrl}/api/assistant/avatar`,
+          );
+          const verifyAvatarBody = await verifyAvatarRes
+            .json()
+            .catch(() => null);
+          restoreCapture = {
+            putStatus: restoreRes.status(),
+            putNoStore: hasNoStore(restoreRes.headers()),
+            putAvatarKind: restoreBody?.profile?.avatar?.kind ?? null,
+            putAvatarPreset: restoreBody?.profile?.avatar?.preset ?? null,
+            getProfileStatus: verifyProfileRes.status(),
+            getProfileNoStore: hasNoStore(verifyProfileRes.headers()),
+            getAvatarKind: verifyProfileBody?.profile?.avatar?.kind ?? null,
+            getAvatarPreset: verifyProfileBody?.profile?.avatar?.preset ?? null,
+            getAvatarStatus: verifyAvatarRes.status(),
+            getAvatarErrorCode: verifyAvatarBody?.error?.code ?? null,
+            getAvatarNoStore: hasNoStore(verifyAvatarRes.headers()),
+            targetPreset,
+          };
+        } catch (restoreError) {
+          restoreCapture = {
+            error:
+              restoreError instanceof Error
+                ? restoreError.message
+                : String(restoreError),
+          };
+        }
+      }
+
+      evidence.avatarAtomicityAndRemainingNoStore = {
+        sensitiveProbes: sensitiveProbesCapture,
+        errorProbes: errorProbesCapture,
+        upload: uploadCapture,
+        initialAvatar: initialAvatarCapture,
+        invalidReplace: invalidReplaceCapture,
+        preservedAvatar: preservedAvatarCapture,
+        ui: uiCapture,
+        restore: restoreCapture,
+        screenshot: "screenshots/50-avatar-atomicity-and-remaining-no-store.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.avatar_atomicity_and_remaining_no_store",
+        sensitiveProbesCapture.length === sensitiveGetPaths.length &&
+          sensitiveProbesCapture.every(
+            (probe) => probe.status === 200 && probe.noStore === true,
+          ) &&
+          errorProbesCapture.length === 2 &&
+          errorProbesCapture.every(
+            (probe) =>
+              probe.status === 400 &&
+              probe.errorCode === "VALIDATION_ERROR" &&
+              probe.noStore === true,
+          ) &&
+          uploadCapture?.status === 200 &&
+          uploadCapture?.noStore === true &&
+          uploadCapture?.avatarKind === "custom" &&
+          typeof uploadCapture?.avatarUrl === "string" &&
+          uploadCapture.avatarUrl.startsWith("/api/assistant/avatar") &&
+          initialAvatarCapture?.status === 200 &&
+          initialAvatarCapture?.ok === true &&
+          invalidReplaceCapture?.status === 400 &&
+          invalidReplaceCapture?.errorCode === "VALIDATION_ERROR" &&
+          invalidReplaceCapture?.noStore === true &&
+          preservedAvatarCapture?.status === 200 &&
+          preservedAvatarCapture?.ok === true &&
+          uiCapture?.avatarKind === "custom" &&
+          uiCapture?.complete === true &&
+          uiCapture?.naturalWidth > 0 &&
+          uiCapture?.naturalHeight > 0 &&
+          restoreCapture?.error === undefined &&
+          restoreCapture?.putStatus === 200 &&
+          restoreCapture?.putNoStore === true &&
+          restoreCapture?.putAvatarKind === "preset" &&
+          restoreCapture?.putAvatarPreset === restoreCapture?.targetPreset &&
+          restoreCapture?.getProfileStatus === 200 &&
+          restoreCapture?.getProfileNoStore === true &&
+          restoreCapture?.getAvatarKind === "preset" &&
+          restoreCapture?.getAvatarPreset === restoreCapture?.targetPreset &&
+          restoreCapture?.getAvatarStatus === 404 &&
+          restoreCapture?.getAvatarErrorCode === "AVATAR_NOT_FOUND" &&
+          restoreCapture?.getAvatarNoStore === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.avatarAtomicityAndRemainingNoStore),
+      );
+    }
+
+    // 53. Live Markdown URL/image sanitization in Library Artifact preview
+    // and bilingual System Files file-type labels (zh-CN / zero-CJK en).
+    {
+      const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+      const sandboxMdPath = "verify-v22-markdown-security.md";
+      const artifactTitle = "Verify v22 Markdown Security Artifact";
+      const tempThreadTitle = "Verify v22 Markdown Security Thread";
+      const markdownPayload = [
+        "# Muse v22 Markdown Security Proof",
+        "",
+        "Clean prose for live Markdown preview verification.",
+        "",
+        "- Safe HTTPS: [safe-https](https://example.com/muse-v22-safe)",
+        "- Safe mailto: [safe-mailto](mailto:owner@example.com)",
+        "- Unsafe JS: [bad-js](javascript:alert(1))",
+        "- Unsafe ctrl: [bad-ctrl](ht\ttp://evil.example/ctrl)",
+        "- Unsafe mailto img: ![bad-mailto-img](mailto:evil@example.com)",
+        "",
+      ].join("\n");
+
+      const openSystemFilesPanel = async () => {
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="library-system-files"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="system-files-browser"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="system-file-row"][data-path="SOUL.md"]',
+          { timeout: 8_000 },
+        );
+      };
+
+      let tempThreadId = null;
+      let createdArtifactId = null;
+      let publishCapture = null;
+      let markdownPreviewCapture = null;
+      let zhTypesCapture = null;
+      let enTypesCapture = null;
+      let restoreLocaleCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        const writeMdRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          { data: { path: sandboxMdPath, content: markdownPayload } },
+        );
+        if (writeMdRes.status() !== 200) {
+          throw new Error(
+            `Failed to write Markdown security fixture: status=${writeMdRes.status()}`,
+          );
+        }
+
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: tempThreadTitle },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        tempThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !tempThreadId) {
+          throw new Error(
+            `Failed to create temporary thread for Markdown security check: status=${threadRes.status()}`,
+          );
+        }
+
+        const startRunRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/messages`,
+          {
+            data: {
+              content:
+                "VERIFY_MARKDOWN_ARTIFACT_SECURITY 发布 Markdown 安全验证产物",
+            },
+          },
+        );
+        const startRunBody = await startRunRes.json().catch(() => null);
+        const runId = startRunBody?.run?.id ?? null;
+        if (startRunRes.status() !== 201 || !runId) {
+          throw new Error(
+            `Failed to start Markdown security verification Run: status=${startRunRes.status()}`,
+          );
+        }
+
+        const runDeadline = Date.now() + 25_000;
+        let lastRun = null;
+        while (Date.now() < runDeadline) {
+          const pollRes = await context.request.get(
+            `${baseUrl}/api/runs/${encodeURIComponent(runId)}`,
+          );
+          lastRun = await pollRes.json().catch(() => null);
+          if (pollRes.status() === 200 && lastRun?.status === "completed") {
+            break;
+          }
+          if (
+            pollRes.status() === 200 &&
+            (lastRun?.status === "failed" ||
+              lastRun?.status === "waiting_approval")
+          ) {
+            throw new Error(
+              `Markdown security verification Run entered ${lastRun.status}: error=${lastRun?.error ?? ""}`,
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        if (lastRun?.status !== "completed") {
+          throw new Error(
+            `Timed out waiting for Markdown security Run ${runId}; last status=${lastRun?.status ?? "unknown"}`,
+          );
+        }
+
+        const artifactsRes = await context.request.get(
+          `${baseUrl}/api/artifacts`,
+        );
+        const artifactsBody = await artifactsRes.json().catch(() => null);
+        const artifactsList = Array.isArray(artifactsBody?.artifacts)
+          ? artifactsBody.artifacts
+          : [];
+        const matchedArtifact = artifactsList.find(
+          (item) => item.title === artifactTitle,
+        );
+        createdArtifactId = matchedArtifact?.id ?? null;
+        if (
+          artifactsRes.status() !== 200 ||
+          !createdArtifactId ||
+          matchedArtifact?.kind !== "markdown"
+        ) {
+          throw new Error(
+            `Published Markdown Artifact "${artifactTitle}" not found with kind="markdown" in GET /api/artifacts`,
+          );
+        }
+        publishCapture = {
+          runId,
+          runStatus: lastRun.status,
+          publishedToolStepCompleted: (lastRun?.steps ?? []).some(
+            (step) =>
+              step.toolName === "publish_artifact" &&
+              step.status === "completed",
+          ),
+          artifactId: createdArtifactId,
+          artifactKind: matchedArtifact.kind,
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "zh-CN",
+          null,
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="library-filter-documents"]').click();
+        const cardSelector = `[data-testid="library-artifact-card"][data-artifact-id="${createdArtifactId}"]`;
+        await page.waitForSelector(cardSelector, { timeout: 10_000 });
+        await page
+          .locator(`${cardSelector} [data-testid="library-artifact-card-open"]`)
+          .click();
+        await page.waitForSelector('[data-testid="artifact-preview-modal"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="artifact-preview-markdown"]',
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector(
+          '[data-testid="artifact-preview-markdown"] [data-testid="markdown-link"]',
+          { timeout: 8_000 },
+        );
+
+        markdownPreviewCapture = await page.evaluate(() => {
+          const root = document.querySelector(
+            '[data-testid="artifact-preview-markdown"]',
+          );
+          if (!root) return null;
+          const safeLinks = Array.from(
+            root.querySelectorAll('[data-testid="markdown-link"]'),
+          ).map((el) => ({
+            text: (el.textContent ?? "").trim(),
+            href: el.getAttribute("href"),
+            target: el.getAttribute("target"),
+            rel: el.getAttribute("rel"),
+          }));
+          const allAnchorHrefs = Array.from(root.querySelectorAll("a")).map(
+            (el) => el.getAttribute("href") ?? "",
+          );
+          const unsafeLinks = Array.from(
+            root.querySelectorAll('[data-testid="markdown-unsafe-link"]'),
+          ).map((el) => (el.textContent ?? "").trim());
+          const unsafeImages = Array.from(
+            root.querySelectorAll('[data-testid="markdown-unsafe-image"]'),
+          ).map((el) => (el.textContent ?? "").trim());
+          const imgs = Array.from(root.querySelectorAll("img")).map(
+            (el) => el.getAttribute("src") ?? "",
+          );
+          return {
+            safeLinks,
+            allAnchorHrefs,
+            unsafeLinks,
+            unsafeImages,
+            imgCount: imgs.length,
+            mailtoImgCount: imgs.filter((src) =>
+              src.toLowerCase().startsWith("mailto:"),
+            ).length,
+            prosePresent: (root.textContent ?? "").includes(
+              "Clean prose for live Markdown preview verification.",
+            ),
+          };
+        });
+
+        await page.locator('[data-testid="artifact-preview-close"]').click();
+        await page.waitForSelector('[data-testid="artifact-preview-modal"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+
+        await openSystemFilesPanel();
+        const zhTypes = await page.evaluate(() => {
+          const soulCell = document.querySelector(
+            '[data-testid="system-file-row"][data-path="SOUL.md"] [data-testid="system-file-type"]',
+          );
+          const allCells = Array.from(
+            document.querySelectorAll('[data-testid="system-file-type"]'),
+          ).map((el) => (el.textContent ?? "").trim());
+          return {
+            soulType: (soulCell?.textContent ?? "").trim(),
+            allCells,
+            hasBareEnglishText: allCells.includes("Text"),
+          };
+        });
+        zhTypesCapture = {
+          lang: await page.evaluate(() => document.documentElement.lang),
+          ...zhTypes,
+        };
+
+        await page.evaluate(() =>
+          window.localStorage.setItem("muse.locale", "en"),
+        );
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "en",
+          null,
+          { timeout: 8_000 },
+        );
+        await openSystemFilesPanel();
+        const enTypes = await page.evaluate(() => {
+          const soulCell = document.querySelector(
+            '[data-testid="system-file-row"][data-path="SOUL.md"] [data-testid="system-file-type"]',
+          );
+          const allCells = Array.from(
+            document.querySelectorAll('[data-testid="system-file-type"]'),
+          ).map((el) => (el.textContent ?? "").trim());
+          return {
+            soulType: (soulCell?.textContent ?? "").trim(),
+            allCells,
+          };
+        });
+        const soulRowEn = page.locator(
+          '[data-testid="system-file-row"][data-path="SOUL.md"]',
+        );
+        await soulRowEn.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "51-markdown-security-and-file-types-bilingual.png",
+          ),
+        });
+        enTypesCapture = {
+          lang: await page.evaluate(() => document.documentElement.lang),
+          ...enTypes,
+          allNonEmpty: enTypes.allCells.every((label) => label.length > 0),
+          zeroCjkInTypeCells: enTypes.allCells.every(
+            (label) => !CJK_RE.test(label),
+          ),
+        };
+      } finally {
+        try {
+          if (
+            (await page
+              .locator('[data-testid="artifact-preview-modal"]')
+              .count()) > 0
+          ) {
+            await page.locator('[data-testid="artifact-preview-close"]').click();
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+        try {
+          await page.evaluate(() =>
+            window.localStorage.setItem("muse.locale", "zh-CN"),
+          );
+          await page.reload({ waitUntil: "networkidle" });
+          await page.waitForFunction(
+            () => document.documentElement.lang === "zh-CN",
+            null,
+            { timeout: 8_000 },
+          );
+          restoreLocaleCapture = await page.evaluate(() => ({
+            stored: window.localStorage.getItem("muse.locale"),
+            lang: document.documentElement.lang,
+          }));
+        } catch (restoreError) {
+          restoreLocaleCapture = {
+            error:
+              restoreError instanceof Error
+                ? restoreError.message
+                : String(restoreError),
+          };
+        }
+
+        let artifactCleanup = null;
+        let sandboxCleanup = null;
+        let threadCleanup = null;
+        try {
+          const listRes = await context.request.get(`${baseUrl}/api/artifacts`);
+          const listBody = await listRes.json().catch(() => null);
+          const items = Array.isArray(listBody?.artifacts)
+            ? listBody.artifacts
+            : [];
+          for (const item of items) {
+            if (item.id === createdArtifactId || item.title === artifactTitle) {
+              await context.request.delete(
+                `${baseUrl}/api/artifacts/${encodeURIComponent(item.id)}`,
+              );
+            }
+          }
+          const afterRes = await context.request.get(
+            `${baseUrl}/api/artifacts`,
+          );
+          const afterBody = await afterRes.json().catch(() => null);
+          const afterItems = Array.isArray(afterBody?.artifacts)
+            ? afterBody.artifacts
+            : [];
+          artifactCleanup = {
+            status: afterRes.status(),
+            remainingTempArtifactCount: afterItems.filter(
+              (item) =>
+                item.id === createdArtifactId || item.title === artifactTitle,
+            ).length,
+          };
+        } catch (cleanupError) {
+          artifactCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        try {
+          const delRes = await context.request.delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(sandboxMdPath)}`,
+          );
+          const verifyRes = await context.request.get(
+            `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(sandboxMdPath)}`,
+          );
+          sandboxCleanup = {
+            deleteStatus: delRes.status(),
+            getAfterStatus: verifyRes.status(),
+          };
+        } catch (cleanupError) {
+          sandboxCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        if (tempThreadId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}`,
+            );
+            const listRes = await context.request.get(
+              `${baseUrl}/api/threads?archived=all`,
+            );
+            const listBody = await listRes.json().catch(() => null);
+            const threads = Array.isArray(listBody?.threads)
+              ? listBody.threads
+              : [];
+            threadCleanup = {
+              deleteStatus: delRes.status(),
+              listStatus: listRes.status(),
+              remainingTempThreadCount: threads.filter(
+                (item) =>
+                  item.id === tempThreadId || item.title === tempThreadTitle,
+              ).length,
+            };
+          } catch (cleanupError) {
+            threadCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        } else {
+          threadCleanup = { skipped: true };
+        }
+
+        cleanupCapture = {
+          artifact: artifactCleanup,
+          sandboxFile: sandboxCleanup,
+          thread: threadCleanup,
+        };
+      }
+
+      evidence.markdownUrlSanitizationAndFileTypesBilingual = {
+        publish: publishCapture,
+        markdownPreview: markdownPreviewCapture,
+        zhTypes: zhTypesCapture,
+        enTypes: enTypesCapture,
+        restoreLocale: restoreLocaleCapture,
+        cleanup: cleanupCapture,
+        screenshot:
+          "screenshots/51-markdown-security-and-file-types-bilingual.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      const safeLinks = markdownPreviewCapture?.safeLinks ?? [];
+      const allAnchorHrefs = markdownPreviewCapture?.allAnchorHrefs ?? [];
+      const unsafeLinks = markdownPreviewCapture?.unsafeLinks ?? [];
+      const unsafeImages = markdownPreviewCapture?.unsafeImages ?? [];
+      record(
+        "feature.markdown_url_sanitization_and_file_types_bilingual",
+        publishCapture?.runStatus === "completed" &&
+          publishCapture?.publishedToolStepCompleted === true &&
+          publishCapture?.artifactKind === "markdown" &&
+          safeLinks.length === 2 &&
+          safeLinks[0]?.href === "https://example.com/muse-v22-safe" &&
+          safeLinks[1]?.href === "mailto:owner@example.com" &&
+          safeLinks.every(
+            (link) =>
+              link.target === "_blank" &&
+              link.rel === "noopener noreferrer",
+          ) &&
+          allAnchorHrefs.length === 2 &&
+          allAnchorHrefs.every(
+            (href) =>
+              href.startsWith("https:") || href.startsWith("mailto:"),
+          ) &&
+          unsafeLinks.length === 2 &&
+          unsafeLinks[0] === "bad-js" &&
+          unsafeLinks[1] === "bad-ctrl" &&
+          unsafeImages.length === 1 &&
+          unsafeImages[0] === "bad-mailto-img" &&
+          markdownPreviewCapture?.imgCount === 0 &&
+          markdownPreviewCapture?.mailtoImgCount === 0 &&
+          markdownPreviewCapture?.prosePresent === true &&
+          zhTypesCapture?.lang === "zh-CN" &&
+          zhTypesCapture?.soulType === "文本" &&
+          zhTypesCapture?.hasBareEnglishText === false &&
+          enTypesCapture?.lang === "en" &&
+          enTypesCapture?.soulType === "Text" &&
+          enTypesCapture?.allNonEmpty === true &&
+          enTypesCapture?.zeroCjkInTypeCells === true &&
+          restoreLocaleCapture?.error === undefined &&
+          restoreLocaleCapture?.stored === "zh-CN" &&
+          restoreLocaleCapture?.lang === "zh-CN" &&
+          cleanupCapture?.artifact?.error === undefined &&
+          cleanupCapture?.artifact?.status === 200 &&
+          cleanupCapture?.artifact?.remainingTempArtifactCount === 0 &&
+          cleanupCapture?.sandboxFile?.error === undefined &&
+          cleanupCapture?.sandboxFile?.deleteStatus === 204 &&
+          cleanupCapture?.sandboxFile?.getAfterStatus === 404 &&
+          cleanupCapture?.thread?.error === undefined &&
+          cleanupCapture?.thread?.deleteStatus === 204 &&
+          cleanupCapture?.thread?.listStatus === 200 &&
+          cleanupCapture?.thread?.remainingTempThreadCount === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.markdownUrlSanitizationAndFileTypesBilingual),
       );
     }
 

@@ -5929,6 +5929,139 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check52StartIdx = check51EndIdx;
+  const check52MarkerIdx =
+    check52StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.avatar_atomicity_and_remaining_no_store"',
+          check52StartIdx,
+        );
+  const check52EndIdx =
+    check52MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.avatarAtomicityAndRemainingNoStore)",
+          check52MarkerIdx,
+        );
+  const check52Block =
+    check52StartIdx !== -1 && check52MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check52StartIdx,
+          check52EndIdx === -1 ? check52MarkerIdx + 200 : check52EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.avatar_atomicity_and_remaining_no_store",
+    "avatarAtomicityAndRemainingNoStore",
+    "50-avatar-atomicity-and-remaining-no-store.png",
+    "/api/system/overview",
+    "/api/system/activity",
+    "/api/usage/overview",
+    "/api/usage/budgets",
+    "/api/usage/records",
+    "/api/settings/assistant",
+    "/api/assistant/profile",
+    "/api/assistant/soul",
+    "/api/settings/owner",
+    "/api/heartbeat/settings",
+    "/api/system-files",
+    "/api/browser/state",
+    "/api/data/reset",
+    "/api/sandbox/files/content",
+    "VALIDATION_ERROR",
+    "/api/assistant/avatar",
+    "data:image/svg+xml;base64,",
+    "nosniff",
+    "sandbox; default-src 'none'",
+    "no-store",
+    "assistant-avatar",
+    "finally",
+  ]) {
+    if (!check52Block.includes(token)) {
+      violations.push(
+        `[verify-avatar-no-store] scripts/verify-muse.mjs Check 52 must prove remaining sensitive API no-store coverage, 4xx no-store probes, invalid avatar preservation, safe headers, and restoration (${token}).`,
+      );
+    }
+  }
+  const check52FinallyIdx = check52Block.lastIndexOf("finally");
+  const check52FinallyBlock =
+    check52FinallyIdx === -1 ? "" : check52Block.slice(check52FinallyIdx);
+  for (const cleanupToken of [
+    "/api/settings/assistant",
+    "avatarPreset",
+    "/api/assistant/avatar",
+  ]) {
+    if (!check52FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-avatar-no-store] scripts/verify-muse.mjs Check 52 finally block must restore the original preset profile and verify /api/assistant/avatar restoration (${cleanupToken}).`,
+      );
+    }
+  }
+  const check53StartIdx = check52EndIdx;
+  const check53MarkerIdx =
+    check53StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.markdown_url_sanitization_and_file_types_bilingual"',
+          check53StartIdx,
+        );
+  const check53EndIdx =
+    check53MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.markdownUrlSanitizationAndFileTypesBilingual)",
+          check53MarkerIdx,
+        );
+  const check53Block =
+    check53StartIdx !== -1 && check53MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check53StartIdx,
+          check53EndIdx === -1 ? check53MarkerIdx + 200 : check53EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.markdown_url_sanitization_and_file_types_bilingual",
+    "markdownUrlSanitizationAndFileTypesBilingual",
+    "51-markdown-security-and-file-types-bilingual.png",
+    "https://example.com/muse-v22-safe",
+    "mailto:owner@example.com",
+    "javascript:alert(1)",
+    "mailto:evil@example.com",
+    "artifact-preview-markdown",
+    "markdown-link",
+    "markdown-unsafe-link",
+    "markdown-unsafe-image",
+    "system-file-type",
+    "SOUL.md",
+    "文本",
+    "Text",
+    "muse.locale",
+    "zh-CN",
+    "en",
+    "finally",
+  ]) {
+    if (!check53Block.includes(token)) {
+      violations.push(
+        `[verify-markdown-file-types] scripts/verify-muse.mjs Check 53 must prove live Markdown URL/image sanitization and bilingual System Files type labels with cleanup (${token}).`,
+      );
+    }
+  }
+  const check53FinallyIdx = check53Block.lastIndexOf("finally");
+  const check53FinallyBlock =
+    check53FinallyIdx === -1 ? "" : check53Block.slice(check53FinallyIdx);
+  for (const cleanupToken of [
+    "zh-CN",
+    "/api/artifacts/",
+    "/api/sandbox/files",
+    "/api/threads/",
+  ]) {
+    if (!check53FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-markdown-file-types] scripts/verify-muse.mjs Check 53 finally block must restore zh-CN and clean up temporary Artifact, Sandbox file, and Thread (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
