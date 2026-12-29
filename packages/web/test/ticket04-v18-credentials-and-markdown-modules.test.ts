@@ -7,20 +7,13 @@ import { LocaleProvider } from "../src/lib/i18n";
 import {
   EMPTY_WEBSITE_CREDENTIAL_FORM,
   INITIAL_CREDENTIAL_EDITOR_STATE,
-  advanceRevealEpoch,
-  applyCredentialCreated,
-  applyCredentialDeleted,
   applyCredentialSaved,
-  applyCredentialUpdated,
   buildWebsiteCredentialDraft,
-  cancelRevealTimer,
   copyCredentialPassword,
   createEditCredentialForm,
   omitRevealedCredential,
   openEditorForCredential,
   scheduleRevealTimer,
-  setEditorField,
-  toggleEditorPasswordVisibility,
 } from "../src/lib/website-credential-draft";
 import { parseMarkdownBlocks } from "../src/lib/markdown/parse";
 import {
@@ -154,40 +147,24 @@ describe("Ticket 04 v18 website-credential-draft module", () => {
     });
   });
 
-  it("applies immutable credential list transitions and preserves reference when hiding absent revealed id", () => {
-    const second: WebsiteCredentialDto = { ...CREDENTIAL, id: "cred-2", name: "Two" };
-    const created = applyCredentialCreated([CREDENTIAL], second);
-    expect(created).toEqual([CREDENTIAL, second]);
-
-    const updated = applyCredentialUpdated(created, {
-      ...second,
-      name: "Two Updated",
-    });
-    expect(updated.map((item) => item.name)).toEqual(["Example", "Two Updated"]);
-
-    const deleted = applyCredentialDeleted(updated, CREDENTIAL.id);
-    expect(deleted.map((item) => item.id)).toEqual(["cred-2"]);
-
-    const revealed = { "cred-1": "pw-1" };
-    expect(omitRevealedCredential(revealed, "absent")).toBe(revealed);
-    expect(omitRevealedCredential(revealed, "cred-1")).toEqual({});
-
-    expect(applyCredentialSaved([CREDENTIAL], second, "create")).toEqual([
-      CREDENTIAL,
-      second,
-    ]);
-    expect(
-      applyCredentialSaved(
-        [CREDENTIAL, second],
-        { ...second, name: "Two Saved" },
-        "update",
-      ).map((item) => item.name),
-    ).toEqual(["Example", "Two Saved"]);
-  });
-
-  it("manages editor state transitions, reveal epochs and expiry timers", () => {
+  it("applies credential list saves, preserves reference when hiding absent revealed id, and expires reveal timers", () => {
     vi.useFakeTimers();
     try {
+      const second: WebsiteCredentialDto = { ...CREDENTIAL, id: "cred-2", name: "Two" };
+      const created = applyCredentialSaved([CREDENTIAL], second, "create");
+      expect(created).toEqual([CREDENTIAL, second]);
+
+      const updated = applyCredentialSaved(
+        created,
+        { ...second, name: "Two Updated" },
+        "update",
+      );
+      expect(updated.map((item) => item.name)).toEqual(["Example", "Two Updated"]);
+
+      const revealed = { "cred-1": "pw-1" };
+      expect(omitRevealedCredential(revealed, "absent")).toBe(revealed);
+      expect(omitRevealedCredential(revealed, "cred-1")).toEqual({});
+
       const edited = openEditorForCredential(CREDENTIAL);
       expect(edited).toEqual({
         form: {
@@ -199,25 +176,14 @@ describe("Ticket 04 v18 website-credential-draft module", () => {
         editingId: CREDENTIAL.id,
         showFormPassword: false,
       });
-      const updated = toggleEditorPasswordVisibility(
-        setEditorField(edited, "name", "Renamed"),
-      );
-      expect(updated.form.name).toBe("Renamed");
-      expect(updated.showFormPassword).toBe(true);
       expect(INITIAL_CREDENTIAL_EDITOR_STATE.editingId).toBeNull();
-
-      const epochs = new Map<string, number>();
-      expect(advanceRevealEpoch(epochs, "cred-1")).toBe(1);
-      expect(advanceRevealEpoch(epochs, "cred-1")).toBe(2);
 
       const timers = new Map<string, ReturnType<typeof setTimeout>>();
       const onExpire = vi.fn();
       scheduleRevealTimer(timers, "cred-1", 500, onExpire);
-      cancelRevealTimer(timers, "cred-1");
+      scheduleRevealTimer(timers, "cred-1", 0, onExpire);
       vi.advanceTimersByTime(600);
       expect(onExpire).not.toHaveBeenCalled();
-
-      scheduleRevealTimer(timers, "cred-1", 0, onExpire);
       expect(timers.size).toBe(0);
 
       scheduleRevealTimer(timers, "cred-1", 500, onExpire);

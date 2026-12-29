@@ -10887,6 +10887,7 @@ async function main() {
           singleRevokeCapture?.remainingOtherRows === 1 &&
           sessionBAfterSingleRevoke?.status === 401 &&
           sessionCAfterSingleRevoke?.status === 200 &&
+          sessionCAfterSingleRevoke?.authenticated === true &&
           bulkRevokeCapture?.status === 200 &&
           bulkRevokeCapture?.cacheControl.toLowerCase().includes("no-store") &&
           typeof bulkRevokeCapture?.revoked === "number" &&
@@ -11100,7 +11101,9 @@ async function main() {
               response.request().method() === "POST",
             { timeout: 10_000 },
           ),
-          confirmBar.locator("button").last().click(),
+          confirmBar
+            .locator("button", { hasText: /清除 Cookie|Clear cookies/i })
+            .click(),
         ]);
         const clearBody = await clearRes.json().catch(() => null);
 

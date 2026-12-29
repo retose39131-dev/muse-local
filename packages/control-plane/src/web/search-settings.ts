@@ -201,10 +201,13 @@ export class SearchSettingsService {
     query: string,
     options: { provider?: SearchProvider; maxResults?: number } = {},
   ): { host: string; method: "GET" | "POST"; path: string; url: string } {
-    const config = this.resolveConfig(options.provider);
+    const row = this.getRow();
+    const provider =
+      options.provider ??
+      (isSearchProvider(row.provider) ? row.provider : "duckduckgo");
     return buildSearchActionPreview({
-      provider: config.provider,
-      searxngUrl: config.searxngUrl,
+      provider,
+      searxngUrl: row.searxngUrl,
       query,
       maxResults: options.maxResults,
     });

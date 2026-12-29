@@ -1902,15 +1902,15 @@ if (!existsSync(authRoutesGuardPath)) {
   for (const [label, sigRe] of [
     [
       "GET /api/auth/status",
-      /app\.get\(\s*["']\/api\/auth\/status["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+      /app\.get\(\s*["']\/api\/auth\/status["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
     ],
     [
       "GET /api/auth/me",
-      /app\.get\(\s*["']\/api\/auth\/me["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+      /app\.get\(\s*["']\/api\/auth\/me["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
     ],
     [
       "GET /api/auth/sessions",
-      /app\.get\(\s*["']\/api\/auth\/sessions["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+      /app\.get\(\s*["']\/api\/auth\/sessions["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
     ],
   ]) {
     const body = extractMethodBody(authRoutesSource, sigRe);
@@ -1922,7 +1922,7 @@ if (!existsSync(authRoutesGuardPath)) {
   }
   const bulkRevokeBody = extractMethodBody(
     authRoutesSource,
-    /app\.delete\(\s*["']\/api\/auth\/sessions["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+    /app\.delete\(\s*["']\/api\/auth\/sessions["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
   );
   if (!bulkRevokeBody || !bulkRevokeBody.includes("revokeOtherSessions")) {
     violations.push(
@@ -1939,7 +1939,7 @@ if (!existsSync(authRoutesGuardPath)) {
   }
   const singleRevokeBody = extractMethodBody(
     authRoutesSource,
-    /app\.delete\(\s*["']\/api\/auth\/sessions\/:sessionId["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+    /app\.delete\(\s*["']\/api\/auth\/sessions\/:sessionId["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
   );
   if (
     !singleRevokeBody ||
@@ -4301,6 +4301,31 @@ function collectModuleValueBindings(sf, excludeName = null) {
   return bindings;
 }
 
+function unwrapTsExpression(expr) {
+  let cur = expr;
+  while (cur) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isTypeAssertionExpression(cur)
+    ) {
+      cur = cur.expression;
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
+const PLAYWRIGHT_EVAL_METHODS = new Set([
+  "evaluate",
+  "evaluateHandle",
+  "evaluateAll",
+  "addInitScript",
+]);
+
 function collectRelativeValueImports(sf) {
   const imports = new Map();
   for (const stmt of sf.statements) {
@@ -4318,7 +4343,9 @@ function collectRelativeValueImports(sf) {
       imports.set(clause.name.text, { spec, importedName: "default" });
     }
     const named = clause.namedBindings;
-    if (named && ts.isNamedImports(named)) {
+    if (named && ts.isNamespaceImport(named)) {
+      imports.set(named.name.text, { spec, importedName: "*" });
+    } else if (named && ts.isNamedImports(named)) {
       for (const element of named.elements) {
         if (element.isTypeOnly) continue;
         const importedName = element.propertyName
@@ -4410,6 +4437,7 @@ function isInScopeStack(name, scopeStack) {
 function findCapturedOuterBindings(fnNode, outerBindings) {
   const captured = new Set();
   const scopeStack = [];
+  let regularThisDepth = 0;
 
   const visit = (node) => {
     if (!node) return;
@@ -4424,6 +4452,8 @@ function findCapturedOuterBindings(fnNode, outerBindings) {
       ts.isSetAccessorDeclaration(node) ||
       ts.isConstructorDeclaration(node)
     ) {
+      const bindsOwnThis = !ts.isArrowFunction(node);
+      if (bindsOwnThis) regularThisDepth += 1;
       const fnScope = new Set();
       if (
         (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
@@ -4447,6 +4477,7 @@ function findCapturedOuterBindings(fnNode, outerBindings) {
         }
       }
       scopeStack.pop();
+      if (bindsOwnThis) regularThisDepth -= 1;
       return;
     }
 
@@ -4493,6 +4524,13 @@ function findCapturedOuterBindings(fnNode, outerBindings) {
       return;
     }
 
+    if (node.kind === ts.SyntaxKind.ThisKeyword) {
+      if (regularThisDepth === 0) {
+        captured.add("this");
+      }
+      return;
+    }
+
     if (ts.isIdentifier(node)) {
       if (
         isValueReferenceIdentifier(node) &&
@@ -4511,8 +4549,118 @@ function findCapturedOuterBindings(fnNode, outerBindings) {
   return [...captured].sort();
 }
 
-function findExportedCallbackNode(sf, exportedName) {
+function findLocalCallbackInStatements(statements, localName) {
+  for (const stmt of statements ?? []) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === localName) {
+      return stmt;
+    }
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.name.text === localName && decl.initializer) {
+          const unwrapped = unwrapTsExpression(decl.initializer);
+          if (
+            unwrapped &&
+            (ts.isArrowFunction(unwrapped) || ts.isFunctionExpression(unwrapped))
+          ) {
+            return unwrapped;
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findExportedCallbackTarget(
+  sf,
+  exportedName,
+  fileKey,
+  getSf,
+  resolveFn,
+  visited = new Set(),
+) {
+  const visitKey = `${fileKey}::${exportedName}`;
+  if (visited.has(visitKey)) return null;
+  visited.add(visitKey);
+
+  const importMap = collectRelativeValueImports(sf);
+
   for (const stmt of sf.statements) {
+    if (exportedName === "default" && ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
+      const unwrapped = unwrapTsExpression(stmt.expression);
+      if (
+        unwrapped &&
+        (ts.isArrowFunction(unwrapped) || ts.isFunctionExpression(unwrapped))
+      ) {
+        return { targetSf: sf, targetFile: fileKey, fnNode: unwrapped };
+      }
+      if (unwrapped && ts.isIdentifier(unwrapped)) {
+        const localFn = findLocalCallbackInStatements(sf.statements, unwrapped.text);
+        if (localFn) return { targetSf: sf, targetFile: fileKey, fnNode: localFn };
+        const imp = importMap.get(unwrapped.text);
+        if (imp && imp.importedName !== "*") {
+          const nextFile = resolveFn(fileKey, imp.spec);
+          const nextSf = nextFile ? getSf(nextFile) : null;
+          if (nextFile && nextSf) {
+            return findExportedCallbackTarget(
+              nextSf,
+              imp.importedName,
+              nextFile,
+              getSf,
+              resolveFn,
+              visited,
+            );
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly) {
+      const clause = stmt.exportClause;
+      if (clause && ts.isNamedExports(clause)) {
+        for (const el of clause.elements) {
+          if (el.isTypeOnly || el.name.text !== exportedName) continue;
+          const localOrSourceName = el.propertyName ? el.propertyName.text : el.name.text;
+          if (stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+            const spec = stmt.moduleSpecifier.text;
+            if (!spec.startsWith(".")) continue;
+            const nextFile = resolveFn(fileKey, spec);
+            const nextSf = nextFile ? getSf(nextFile) : null;
+            if (nextFile && nextSf) {
+              return findExportedCallbackTarget(
+                nextSf,
+                localOrSourceName,
+                nextFile,
+                getSf,
+                resolveFn,
+                visited,
+              );
+            }
+          } else {
+            const localFn = findLocalCallbackInStatements(sf.statements, localOrSourceName);
+            if (localFn) return { targetSf: sf, targetFile: fileKey, fnNode: localFn };
+            const imp = importMap.get(localOrSourceName);
+            if (imp && imp.importedName !== "*") {
+              const nextFile = resolveFn(fileKey, imp.spec);
+              const nextSf = nextFile ? getSf(nextFile) : null;
+              if (nextFile && nextSf) {
+                return findExportedCallbackTarget(
+                  nextSf,
+                  imp.importedName,
+                  nextFile,
+                  getSf,
+                  resolveFn,
+                  visited,
+                );
+              }
+            }
+          }
+        }
+      }
+      continue;
+    }
+
     const isExported = Boolean(
       stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
     );
@@ -4525,18 +4673,18 @@ function findExportedCallbackNode(sf, exportedName) {
         (exportedName === "default" && isDefault) ||
         stmt.name?.text === exportedName
       ) {
-        return stmt;
+        return { targetSf: sf, targetFile: fileKey, fnNode: stmt };
       }
     } else if (ts.isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
-        if (
-          ts.isIdentifier(decl.name) &&
-          decl.name.text === exportedName &&
-          decl.initializer &&
-          (ts.isArrowFunction(decl.initializer) ||
-            ts.isFunctionExpression(decl.initializer))
-        ) {
-          return decl.initializer;
+        if (ts.isIdentifier(decl.name) && decl.name.text === exportedName && decl.initializer) {
+          const unwrapped = unwrapTsExpression(decl.initializer);
+          if (
+            unwrapped &&
+            (ts.isArrowFunction(unwrapped) || ts.isFunctionExpression(unwrapped))
+          ) {
+            return { targetSf: sf, targetFile: fileKey, fnNode: unwrapped };
+          }
         }
       }
     }
@@ -4544,26 +4692,24 @@ function findExportedCallbackNode(sf, exportedName) {
   return null;
 }
 
-function findLocalCallbackNode(sf, localName) {
-  for (const stmt of sf.statements) {
-    if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === localName) {
-      return stmt;
-    }
-    if (ts.isVariableStatement(stmt)) {
+function collectDirectCallbackBindings(statements, outerBindings, targetMap) {
+  for (const stmt of statements ?? []) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      targetMap.set(stmt.name.text, { fnNode: stmt, outerBindings });
+    } else if (ts.isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
-        if (
-          ts.isIdentifier(decl.name) &&
-          decl.name.text === localName &&
-          decl.initializer &&
-          (ts.isArrowFunction(decl.initializer) ||
-            ts.isFunctionExpression(decl.initializer))
-        ) {
-          return decl.initializer;
+        if (ts.isIdentifier(decl.name) && decl.initializer) {
+          const unwrapped = unwrapTsExpression(decl.initializer);
+          if (
+            unwrapped &&
+            (ts.isArrowFunction(unwrapped) || ts.isFunctionExpression(unwrapped))
+          ) {
+            targetMap.set(decl.name.text, { fnNode: unwrapped, outerBindings });
+          }
         }
       }
     }
   }
-  return null;
 }
 
 function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
@@ -4593,14 +4739,22 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
     const moduleBindings = collectModuleValueBindings(sf);
     const importMap = collectRelativeValueImports(sf);
     const enclosingScopes = [];
+    const enclosingFnBindings = [];
 
-    const unionOuter = (excludeName = null) => {
+    const unionOuter = () => {
       const merged = new Set(moduleBindings);
       for (const scope of enclosingScopes) {
         for (const name of scope) merged.add(name);
       }
-      if (excludeName) merged.delete(excludeName);
       return merged;
+    };
+
+    const lookupScopedCallback = (name) => {
+      for (let i = enclosingFnBindings.length - 1; i >= 0; i -= 1) {
+        const found = enclosingFnBindings[i].get(name);
+        if (found) return found;
+      }
+      return null;
     };
 
     const walk = (node) => {
@@ -4609,55 +4763,105 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
       if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === "evaluate" &&
+        PLAYWRIGHT_EVAL_METHODS.has(node.expression.name.text) &&
         node.arguments.length > 0
       ) {
-        const arg0 = node.arguments[0];
-        if (ts.isArrowFunction(arg0) || ts.isFunctionExpression(arg0)) {
+        const methodName = node.expression.name.text;
+        const rawArg0 = node.arguments[0];
+        const arg0 = unwrapTsExpression(rawArg0);
+        const line =
+          sf.getLineAndCharacterOfPosition(rawArg0.getStart(sf)).line + 1;
+        if (arg0 && (ts.isArrowFunction(arg0) || ts.isFunctionExpression(arg0))) {
           const captured = findCapturedOuterBindings(arg0, unionOuter());
           if (captured.length > 0) {
-            const line =
-              sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1;
             issues.push(
-              `${entryFile}:${line} inline page.evaluate() callback captures outer binding(s): ${captured.join(", ")}`,
+              `${entryFile}:${line} inline page.${methodName}() callback captures outer binding(s): ${captured.join(", ")}`,
             );
           }
-        } else if (ts.isIdentifier(arg0)) {
+        } else if (arg0 && ts.isIdentifier(arg0)) {
           const localName = arg0.text;
-          const localFn = findLocalCallbackNode(sf, localName);
-          if (localFn) {
+          const scopedCallback = lookupScopedCallback(localName);
+          if (scopedCallback) {
             const captured = findCapturedOuterBindings(
-              localFn,
-              collectModuleValueBindings(sf, localName),
+              scopedCallback.fnNode,
+              scopedCallback.outerBindings,
             );
             if (captured.length > 0) {
-              const line =
-                sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1;
               issues.push(
-                `${entryFile}:${line} page.evaluate(${localName}) callback captures outer binding(s): ${captured.join(", ")}`,
+                `${entryFile}:${line} page.${methodName}(${localName}) local callback captures outer binding(s): ${captured.join(", ")}`,
               );
             }
           } else {
-            const imp = importMap.get(localName);
-            if (imp) {
-              const targetFile = resolveFn(entryFile, imp.spec);
-              const targetSf = targetFile ? getSf(targetFile) : null;
-              const targetFn = targetSf
-                ? findExportedCallbackNode(targetSf, imp.importedName)
-                : null;
-              if (targetSf && targetFn) {
-                const captured = findCapturedOuterBindings(
-                  targetFn,
-                  collectModuleValueBindings(targetSf, imp.importedName),
+            const topLevelFn = findLocalCallbackInStatements(sf.statements, localName);
+            if (topLevelFn) {
+              const captured = findCapturedOuterBindings(
+                topLevelFn,
+                collectModuleValueBindings(sf),
+              );
+              if (captured.length > 0) {
+                issues.push(
+                  `${entryFile}:${line} page.${methodName}(${localName}) callback captures outer binding(s): ${captured.join(", ")}`,
                 );
-                if (captured.length > 0) {
-                  const line =
-                    sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line +
-                    1;
-                  issues.push(
-                    `${entryFile}:${line} page.evaluate(${localName}) references ${targetFile} callback capturing outer binding(s): ${captured.join(", ")}`,
+              }
+            } else {
+              const imp = importMap.get(localName);
+              if (imp && imp.importedName !== "*") {
+                const targetFile = resolveFn(entryFile, imp.spec);
+                const targetSf = targetFile ? getSf(targetFile) : null;
+                const resolved =
+                  targetFile && targetSf
+                    ? findExportedCallbackTarget(
+                        targetSf,
+                        imp.importedName,
+                        targetFile,
+                        getSf,
+                        resolveFn,
+                      )
+                    : null;
+                if (resolved) {
+                  const captured = findCapturedOuterBindings(
+                    resolved.fnNode,
+                    collectModuleValueBindings(resolved.targetSf),
                   );
+                  if (captured.length > 0) {
+                    issues.push(
+                      `${entryFile}:${line} page.${methodName}(${localName}) references ${resolved.targetFile} callback capturing outer binding(s): ${captured.join(", ")}`,
+                    );
+                  }
                 }
+              }
+            }
+          }
+        } else if (
+          arg0 &&
+          ts.isPropertyAccessExpression(arg0) &&
+          ts.isIdentifier(arg0.expression)
+        ) {
+          const nsName = arg0.expression.text;
+          const memberName = arg0.name.text;
+          const imp = importMap.get(nsName);
+          if (imp && imp.importedName === "*") {
+            const targetFile = resolveFn(entryFile, imp.spec);
+            const targetSf = targetFile ? getSf(targetFile) : null;
+            const resolved =
+              targetFile && targetSf
+                ? findExportedCallbackTarget(
+                    targetSf,
+                    memberName,
+                    targetFile,
+                    getSf,
+                    resolveFn,
+                  )
+                : null;
+            if (resolved) {
+              const captured = findCapturedOuterBindings(
+                resolved.fnNode,
+                collectModuleValueBindings(resolved.targetSf),
+              );
+              if (captured.length > 0) {
+                issues.push(
+                  `${entryFile}:${line} page.${methodName}(${nsName}.${memberName}) references ${resolved.targetFile} callback capturing outer binding(s): ${captured.join(", ")}`,
+                );
               }
             }
           }
@@ -4687,7 +4891,17 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
           collectDirectBlockBindings(node.body, fnScope);
         }
         enclosingScopes.push(fnScope);
+        const fnCallbacks = new Map();
+        if (node.body && ts.isBlock(node.body)) {
+          collectDirectCallbackBindings(
+            node.body.statements,
+            unionOuter(),
+            fnCallbacks,
+          );
+        }
+        enclosingFnBindings.push(fnCallbacks);
         ts.forEachChild(node, walk);
+        enclosingFnBindings.pop();
         enclosingScopes.pop();
         return;
       }
@@ -4702,6 +4916,41 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
           }
         }
         enclosingScopes.push(blockScope);
+        const blockCallbacks = new Map();
+        if (ts.isBlock(node)) {
+          collectDirectCallbackBindings(
+            node.statements,
+            unionOuter(),
+            blockCallbacks,
+          );
+        } else {
+          for (const clause of node.clauses) {
+            collectDirectCallbackBindings(
+              clause.statements,
+              unionOuter(),
+              blockCallbacks,
+            );
+          }
+        }
+        enclosingFnBindings.push(blockCallbacks);
+        ts.forEachChild(node, walk);
+        enclosingFnBindings.pop();
+        enclosingScopes.pop();
+        return;
+      }
+
+      if (
+        ts.isForStatement(node) ||
+        ts.isForInStatement(node) ||
+        ts.isForOfStatement(node)
+      ) {
+        const loopScope = new Set();
+        if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+          for (const decl of node.initializer.declarations) {
+            collectBindingNames(decl.name, loopScope);
+          }
+        }
+        enclosingScopes.push(loopScope);
         ts.forEachChild(node, walk);
         enclosingScopes.pop();
         return;
@@ -4826,6 +5075,104 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
       },
       expectCount: 1,
     },
+    {
+      name: "invalid inline callback capturing enclosing for..of loop variable",
+      files: {
+        "entry.ts": [
+          "export async function run(page: any, selectors: string[]) {",
+          "  for (const sel of selectors) {",
+          "    await page.evaluate(() => document.querySelector(sel));",
+          "  }",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid function-local callback variable capturing enclosing parameter",
+      files: {
+        "entry.ts": [
+          "export async function run(page: any, secret: string) {",
+          "  const fn = () => secret.length;",
+          "  return page.evaluate(fn);",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid anonymous arrow self-reference in serialized callback",
+      files: {
+        "entry.ts": [
+          "const evalFn = (n: number): number => (n > 0 ? evalFn(n - 1) : 0);",
+          "export async function run(page: any) { return page.evaluate(evalFn, 2); }",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid export-list re-export and cast-wrapped callback capturing outer const",
+      files: {
+        "inner.ts": [
+          'const KEY = "k";',
+          "const rawEval = () => KEY;",
+          "export { rawEval as evalFn };",
+        ].join("\n"),
+        "barrel.ts": 'export { evalFn } from "./inner.js";',
+        "entry.ts": [
+          'import { evalFn } from "./barrel.js";',
+          "export async function run(page: any) { return page.evaluate((evalFn as never)); }",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid default export arrow and namespace import capturing outer const",
+      files: {
+        "def.ts": [
+          "const SECRET = 1;",
+          "export default () => SECRET;",
+        ].join("\n"),
+        "ns.ts": [
+          "const FLAG = true;",
+          "export const probe = () => FLAG;",
+        ].join("\n"),
+        "entry.ts": [
+          'import defEval from "./def.js";',
+          'import * as ns from "./ns.js";',
+          "export async function run(page: any) {",
+          "  await page.evaluateHandle(defEval);",
+          "  return page.addInitScript(ns.probe);",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 2,
+    },
+    {
+      name: "invalid lexical this captured inside inline arrow callback",
+      files: {
+        "entry.ts": [
+          "export class Runner {",
+          "  helper() { return 1; }",
+          "  run(page: any) { return page.evaluate(() => this.helper()); }",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "valid named function self-recursion and own this inside function expression",
+      files: {
+        "entry.ts": [
+          "export async function run(page: any) {",
+          "  function walkDom(n: number): number { return n > 0 ? walkDom(n - 1) : 0; }",
+          "  await page.evaluate(walkDom, 2);",
+          "  return page.evaluate(function () { return Boolean(this); });",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
   ];
   const virtualRoot = "/__virtual_eval__";
   for (const fixture of evalFixtures) {
@@ -4897,6 +5244,9 @@ function checkVerifyDocSync({
   const docIssues = [];
   const expectedCheckCount = expectedCheckIds.length;
 
+  const expectedCheckIdSet = new Set(expectedCheckIds);
+  const expectedEvidenceKeySet = new Set(expectedEvidenceKeys);
+
   for (const id of expectedCheckIds) {
     if (!verifySkillText.includes(`\`${id}\``)) {
       docIssues.push(
@@ -4904,10 +5254,26 @@ function checkVerifyDocSync({
       );
     }
   }
+  for (const match of verifySkillText.matchAll(
+    /`((?:doctor|seed|parity|feature|runtime)\.[a-z0-9._-]+)`/g,
+  )) {
+    if (!expectedCheckIdSet.has(match[1])) {
+      docIssues.push(
+        `.agents/skills/verify-muse/SKILL.md references stale/unknown check ID \`${match[1]}\`.`,
+      );
+    }
+  }
   for (const key of expectedEvidenceKeys) {
     if (!verifySkillText.includes(`evidence.${key}`)) {
       docIssues.push(
         `.agents/skills/verify-muse/SKILL.md is missing evidence key evidence.${key}.`,
+      );
+    }
+  }
+  for (const match of verifySkillText.matchAll(/\bevidence\.([A-Za-z0-9_]+)\b/g)) {
+    if (!expectedEvidenceKeySet.has(match[1])) {
+      docIssues.push(
+        `.agents/skills/verify-muse/SKILL.md references stale/unknown evidence key evidence.${match[1]}.`,
       );
     }
   }
@@ -5024,6 +5390,22 @@ function checkVerifyDocSync({
           "Live checks (2 total): `a.one`, `b.two`. evidence.alpha.",
       },
     ],
+    [
+      "stale unknown check ID in verify skill",
+      {
+        ...baseArgs,
+        verifySkillText:
+          "Live checks (2 total): `a.one`, `b.two`, `feature.deleted_check`. evidence.alpha, evidence.beta.",
+      },
+    ],
+    [
+      "stale unknown evidence key in verify skill",
+      {
+        ...baseArgs,
+        verifySkillText:
+          "Live checks (2 total): `a.one`, `b.two`. evidence.alpha, evidence.beta, evidence.deletedKey.",
+      },
+    ],
   ];
   for (const [label, fixture] of staleCheckCases) {
     if (checkVerifyDocSync(fixture).length === 0) {
@@ -5054,7 +5436,7 @@ function checkVerifyDocSync({
     existsSync(verifyFeaturesDir) &&
     existsSync(loopSkillDocPath)
   ) {
-    const vmSource = readFileSync(verifyMusePath, "utf8");
+    const vmSource = stripSourceComments(readFileSync(verifyMusePath, "utf8"));
     const staticCheckIds = [
       ...vmSource.matchAll(/\brecord\(\s*["']([a-z0-9._-]+)["']/g),
     ].map((m) => m[1]);

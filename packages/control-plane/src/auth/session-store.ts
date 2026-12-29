@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, lte, ne } from "drizzle-orm";
+import { and, eq, gt, lte, ne } from "drizzle-orm";
 import type { OwnerSessionDto } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { owners, sessions } from "../db/schema.js";
@@ -147,18 +147,34 @@ export class OwnerSessionStore {
   }
 
   revokeOthers(currentToken: string): number {
-    this.cleanupExpired();
+    if (!currentToken) return 0;
     const currentId = hashSessionToken(currentToken);
-    const result = this.db
-      .delete(sessions)
-      .where(and(eq(sessions.ownerId, OWNER_ID), ne(sessions.id, currentId)))
-      .run();
-    for (const id of this.sessionUserAgents.keys()) {
-      if (id !== currentId) {
-        this.sessionUserAgents.delete(id);
+    const now = this.nowMs();
+    return this.db.transaction(() => {
+      this.cleanupExpired();
+      const activeCurrent = this.db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.id, currentId),
+            eq(sessions.ownerId, OWNER_ID),
+            gt(sessions.expiresAt, now),
+          ),
+        )
+        .get();
+      if (!activeCurrent) return 0;
+      const result = this.db
+        .delete(sessions)
+        .where(and(eq(sessions.ownerId, OWNER_ID), ne(sessions.id, currentId)))
+        .run();
+      for (const id of this.sessionUserAgents.keys()) {
+        if (id !== currentId) {
+          this.sessionUserAgents.delete(id);
+        }
       }
-    }
-    return result.changes;
+      return result.changes;
+    });
   }
 
   cleanupExpired(): void {

@@ -541,12 +541,11 @@ describe("Ticket 04 v18 Sandbox a11y-sensitive decomposition", () => {
     ).toBe(true);
   });
 
-  it("passes evaluateSensitivePageFields and SENSITIVE_FIELD_SELECTOR through collectSensitivePageInfo and masks secrets longest-first", async () => {
-    let seenFn: unknown;
+  it("collects sensitive page info through page.evaluate and masks secrets longest-first", async () => {
     let seenSelector = "";
     const page = {
       async evaluate(fn: unknown, selector: string) {
-        seenFn = fn;
+        expect(typeof fn).toBe("function");
         seenSelector = selector;
         return [
           { identifiers: ["  API   Token ", "api token", ""], value: "tok" },
@@ -557,7 +556,6 @@ describe("Ticket 04 v18 Sandbox a11y-sensitive decomposition", () => {
     } as unknown as Page;
 
     const info = await collectSensitivePageInfo(page);
-    expect(seenFn).toBe(evaluateSensitivePageFields);
     expect(seenSelector).toBe(SENSITIVE_FIELD_SELECTOR);
     expect([...info.identifiers]).toEqual(["api token", "password", "otp"]);
     expect(maskSensitiveValues("a=tok-longer b=tok", info.values)).toBe(

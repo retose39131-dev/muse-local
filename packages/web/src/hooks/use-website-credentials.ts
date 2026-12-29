@@ -6,17 +6,12 @@ import { useI18n } from "../lib/i18n";
 import {
   EMPTY_WEBSITE_CREDENTIAL_FORM,
   INITIAL_CREDENTIAL_EDITOR_STATE,
-  advanceRevealEpoch,
-  applyCredentialDeleted,
   applyCredentialSaved,
   buildWebsiteCredentialDraft,
-  cancelRevealTimer,
   copyCredentialPassword,
   omitRevealedCredential,
   openEditorForCredential,
   scheduleRevealTimer,
-  setEditorField,
-  toggleEditorPasswordVisibility,
   type WebsiteCredentialEditorState,
   type WebsiteCredentialFormState,
   type WebsiteCredentialNotice,
@@ -24,7 +19,9 @@ import {
 
 export { EMPTY_WEBSITE_CREDENTIAL_FORM, type WebsiteCredentialFormState };
 export const DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS = 30_000;
-export interface UseWebsiteCredentialsOptions { revealTimeoutMs?: number; }
+export interface UseWebsiteCredentialsOptions {
+  revealTimeoutMs?: number;
+}
 
 export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}) {
   const revealTimeoutMs = options.revealTimeoutMs ?? DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS;
@@ -50,8 +47,12 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
   const revealTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const hideRevealed = useCallback((id: string) => {
-    advanceRevealEpoch(revealEpochsRef.current, id);
-    cancelRevealTimer(revealTimersRef.current, id);
+    revealEpochsRef.current.set(id, (revealEpochsRef.current.get(id) ?? 0) + 1);
+    const timer = revealTimersRef.current.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      revealTimersRef.current.delete(id);
+    }
     revealedRef.current = omitRevealedCredential(revealedRef.current, id);
     if (mountedRef.current) {
       setRevealed((current) => omitRevealedCredential(current, id));
@@ -93,11 +94,17 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
   }, []);
 
   const setField = useCallback((field: keyof WebsiteCredentialFormState, value: string) => {
-    setEditor((current) => setEditorField(current, field, value));
+    setEditor((current) => ({
+      ...current,
+      form: { ...current.form, [field]: value },
+    }));
   }, []);
   const resetForm = useCallback(() => setEditor(INITIAL_CREDENTIAL_EDITOR_STATE), []);
   const toggleShowFormPassword = useCallback(() => {
-    setEditor(toggleEditorPasswordVisibility);
+    setEditor((current) => ({
+      ...current,
+      showFormPassword: !current.showFormPassword,
+    }));
   }, []);
 
   const runBusyAction = useCallback(async (action: () => Promise<void>) => {
@@ -172,7 +179,9 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
         loadSeqRef.current += 1;
         setLoading(false);
         hideRevealed(credential.id);
-        setCredentials((current) => applyCredentialDeleted(current, credential.id));
+        setCredentials((current) =>
+          current.filter((item) => item.id !== credential.id),
+        );
         if (editor.editingId === credential.id) resetForm();
         setNotice({ kind: "ok", text: t("Website credential deleted.") });
       });
@@ -187,7 +196,8 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
         return;
       }
       if (revealingRef.current) return;
-      const epoch = advanceRevealEpoch(revealEpochsRef.current, credential.id);
+      const epoch = (revealEpochsRef.current.get(credential.id) ?? 0) + 1;
+      revealEpochsRef.current.set(credential.id, epoch);
       revealingRef.current = credential.id;
       setRevealingId(credential.id);
       setNotice(null);
@@ -212,7 +222,7 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
   const copyPassword = useCallback(
     async (credential: WebsiteCredentialDto) => {
       if (copyingRef.current) return;
-      if (!navigator.clipboard?.writeText) {
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
         setNotice({ kind: "error", text: t("Clipboard copy is unavailable in this browser.") });
         return;
       }

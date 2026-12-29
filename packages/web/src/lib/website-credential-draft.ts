@@ -60,14 +60,6 @@ export function createEditCredentialForm(
   };
 }
 
-export function setEditorField(
-  state: WebsiteCredentialEditorState,
-  field: keyof WebsiteCredentialFormState,
-  value: string,
-): WebsiteCredentialEditorState {
-  return { ...state, form: { ...state.form, [field]: value } };
-}
-
 export function openEditorForCredential(
   credential: WebsiteCredentialDto,
 ): WebsiteCredentialEditorState {
@@ -76,12 +68,6 @@ export function openEditorForCredential(
     editingId: credential.id,
     showFormPassword: false,
   };
-}
-
-export function toggleEditorPasswordVisibility(
-  state: WebsiteCredentialEditorState,
-): WebsiteCredentialEditorState {
-  return { ...state, showFormPassword: !state.showFormPassword };
 }
 
 /**
@@ -117,55 +103,14 @@ export function buildWebsiteCredentialDraft(
   };
 }
 
-export function applyCredentialCreated(
-  current: readonly WebsiteCredentialDto[],
-  created: WebsiteCredentialDto,
-): WebsiteCredentialDto[] {
-  return [...current, created];
-}
-
-export function applyCredentialUpdated(
-  current: readonly WebsiteCredentialDto[],
-  updated: WebsiteCredentialDto,
-): WebsiteCredentialDto[] {
-  return current.map((item) => (item.id === updated.id ? updated : item));
-}
-
-export function applyCredentialDeleted(
-  current: readonly WebsiteCredentialDto[],
-  id: string,
-): WebsiteCredentialDto[] {
-  return current.filter((item) => item.id !== id);
-}
-
 export function applyCredentialSaved(
   current: readonly WebsiteCredentialDto[],
   saved: WebsiteCredentialDto,
   mode: "create" | "update",
 ): WebsiteCredentialDto[] {
   return mode === "update"
-    ? applyCredentialUpdated(current, saved)
-    : applyCredentialCreated(current, saved);
-}
-
-export function advanceRevealEpoch(
-  epochs: Map<string, number>,
-  id: string,
-): number {
-  const next = (epochs.get(id) ?? 0) + 1;
-  epochs.set(id, next);
-  return next;
-}
-
-export function cancelRevealTimer(
-  timers: Map<string, ReturnType<typeof setTimeout>>,
-  id: string,
-): void {
-  const timer = timers.get(id);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    timers.delete(id);
-  }
+    ? current.map((item) => (item.id === saved.id ? saved : item))
+    : [...current, saved];
 }
 
 export function scheduleRevealTimer(
@@ -174,7 +119,11 @@ export function scheduleRevealTimer(
   timeoutMs: number,
   onExpire: () => void,
 ): void {
-  cancelRevealTimer(timers, id);
+  const existing = timers.get(id);
+  if (existing !== undefined) {
+    clearTimeout(existing);
+    timers.delete(id);
+  }
   if (timeoutMs <= 0) return;
   const timer = setTimeout(() => {
     timers.delete(id);

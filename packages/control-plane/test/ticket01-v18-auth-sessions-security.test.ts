@@ -313,6 +313,21 @@ describe("Ticket 01 v18 auth session security and bulk revocation", () => {
         .prepare("select count(*) as cnt from sessions")
         .get() as { cnt: number };
       expect(countRow.cnt).toBe(1);
+
+      // Direct service guard: empty or invalid token must refuse to delete active Owner sessions.
+      expect(cp.auth.revokeOtherSessions("")).toBe(0);
+      expect(cp.auth.revokeOtherSessions("non-existent-session-token")).toBe(0);
+      const countAfterInvalid = cp.sqlite
+        .prepare("select count(*) as cnt from sessions")
+        .get() as { cnt: number };
+      expect(countAfterInvalid.cnt).toBe(1);
+
+      // Auth middleware enforces Cache-Control: no-store across all /api/auth/* routes including passkeys.
+      const passkeysRes = await fetch(`${server.url}/api/auth/passkeys`, {
+        headers: { cookie: cookieA },
+      });
+      expect(passkeysRes.status).toBe(200);
+      expect(passkeysRes.headers.get("cache-control")).toBe("no-store");
     } finally {
       await server.close();
       cp.close();

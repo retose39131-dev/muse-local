@@ -242,6 +242,22 @@ describe("Ticket 02 v18 useBrowserSettings per-key concurrency and lifecycle har
     expect(result.current.values.visit).toBe("allow");
     expect(result.current.notice?.kind).toBe("error");
     expect(result.current.notice?.text).toContain("second failed");
+
+    // Scenario D: seq 7 ("ask") is slow and seq 8 ("deny") fails first -> when seq 7 resolves later, UI syncs to server-confirmed "ask".
+    act(() => {
+      void result.current.setPermission("visit", "ask");
+      void result.current.setPermission("visit", "deny");
+    });
+    await act(async () => {
+      seqPuts[7]!.reject(new Error("latest rejected"));
+    });
+    expect(result.current.values.visit).toBe("allow");
+    await act(async () => {
+      seqPuts[6]!.resolve(
+        jsonResponse({ permissions: { ...INITIAL_PERMS, visit: "ask" } }),
+      );
+    });
+    expect(result.current.values.visit).toBe("ask");
   });
 
   it("preserves mutated keys when a stale initial GET resolves late while applying untouched keys", async () => {
@@ -446,11 +462,28 @@ describe("Ticket 02 v18 usePermissionsSettings lifecycle and reset race hardenin
           presets: { connectorDefault: "partial", networkDefault: "never" },
         }),
       );
-      initialDomains.resolve(jsonResponse({ passthroughDomains: [] }));
+      initialDomains.resolve(
+        jsonResponse({
+          passthroughDomains: [
+            {
+              id: "dom-1",
+              domain: "docs.example.com",
+              description: "Docs",
+              enabled: true,
+              createdAt: "2026-12-29T00:00:00.000Z",
+              updatedAt: "2026-12-29T00:00:00.000Z",
+            },
+          ],
+        }),
+      );
       initialOverview.resolve(jsonResponse({ groups: [] }));
     });
+    // Mutated connectorDefault stays "always", while untouched sibling networkDefault & passthroughDomains hydrate cleanly.
     expect(result.current.connectorDefault).toBe("always");
-    expect(result.current.networkDefault).toBe("partial");
+    expect(result.current.networkDefault).toBe("never");
+    expect(result.current.domains.map((d) => d.domain)).toEqual([
+      "docs.example.com",
+    ]);
     expect(result.current.loading).toBe(false);
 
     // Late initial Promise.all rejection after setNetwork resolves.
@@ -734,6 +767,63 @@ describe("Ticket 02 v18 usePermissionsSettings lifecycle and reset race hardenin
     expect(result.current.connectorDefault).toBe("partial");
     expect(result.current.notice?.kind).toBe("error");
     expect(result.current.notice?.text).toContain("second failed");
+
+    // Earlier seq resolves AFTER later seq rejects -> UI reconciles with server-confirmed "always".
+    act(() => {
+      void result.current.setConnector("always");
+      void result.current.setConnector("never");
+    });
+    await act(async () => {
+      puts[3]!.reject(new Error("newer preset failed"));
+    });
+    expect(result.current.connectorDefault).toBe("partial");
+    await act(async () => {
+      puts[2]!.resolve(
+        jsonResponse({
+          presets: { connectorDefault: "always", networkDefault: "partial" },
+        }),
+      );
+    });
+    expect(result.current.connectorDefault).toBe("always");
+  });
+
+  it("clears loading when resetDefaults() rejects while initial load is still in flight", async () => {
+    const initialPresets = deferred<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input);
+        const method = init.method ?? "GET";
+        if (url === "/api/settings/permission-presets" && method === "GET") {
+          return initialPresets.promise;
+        }
+        if (url === "/api/sentinel/passthrough" && method === "GET") {
+          return initialPresets.promise;
+        }
+        if (url === "/api/settings/permissions-overview") {
+          return initialPresets.promise;
+        }
+        if (url === "/api/settings/permissions/reset" && method === "POST") {
+          return Promise.resolve(
+            jsonResponse(
+              { error: { code: "INTERNAL", message: "reset failed" } },
+              500,
+            ),
+          );
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    const { result } = renderHook(() => usePermissionsSettings(), { wrapper });
+    expect(result.current.loading).toBe(true);
+    await act(async () => {
+      await result.current.resetDefaults();
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.busy).toBe(false);
+    expect(result.current.notice?.kind).toBe("error");
+    expect(result.current.notice?.text).toContain("reset failed");
   });
 
   it("works under React StrictMode, deduplicates same-tick resetDefaults(), and suppresses post-unmount updates", async () => {

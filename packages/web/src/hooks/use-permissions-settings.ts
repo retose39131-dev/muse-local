@@ -26,8 +26,10 @@ export function usePermissionsSettings() {
   const networkSeqRef = useRef(0);
   const connectorCommittedRef = useRef<PermissionPresetValue>("partial");
   const connectorCommittedSeqRef = useRef(0);
+  const connectorRolledBackSeqRef = useRef(0);
   const networkCommittedRef = useRef<PermissionPresetValue>("partial");
   const networkCommittedSeqRef = useRef(0);
+  const networkRolledBackSeqRef = useRef(0);
 
   const loadOverview = useCallback(async () => {
     const seq = ++overviewSeqRef.current;
@@ -59,16 +61,31 @@ export function usePermissionsSettings() {
           api.permissionsOverview(),
         ]);
         if (!mountedRef.current || loadSeq !== loadSeqRef.current) return;
-        connectorCommittedRef.current = presets.presets.connectorDefault;
-        networkCommittedRef.current = presets.presets.networkDefault;
-        setConnectorDefault(presets.presets.connectorDefault);
-        setNetworkDefault(presets.presets.networkDefault);
+        if (connectorCommittedSeqRef.current === 0) {
+          connectorCommittedRef.current = presets.presets.connectorDefault;
+        }
+        if (connectorSeqRef.current === 0) {
+          setConnectorDefault(presets.presets.connectorDefault);
+        }
+        if (networkCommittedSeqRef.current === 0) {
+          networkCommittedRef.current = presets.presets.networkDefault;
+        }
+        if (networkSeqRef.current === 0) {
+          setNetworkDefault(presets.presets.networkDefault);
+        }
         setDomains(domainResult.passthroughDomains);
         if (overviewSeq === overviewSeqRef.current) {
           setGroups(overview.groups);
         }
       } catch (error) {
-        if (!mountedRef.current || loadSeq !== loadSeqRef.current) return;
+        if (
+          !mountedRef.current ||
+          loadSeq !== loadSeqRef.current ||
+          connectorSeqRef.current > 0 ||
+          networkSeqRef.current > 0
+        ) {
+          return;
+        }
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
         if (mountedRef.current && loadSeq === loadSeqRef.current) {
@@ -83,29 +100,56 @@ export function usePermissionsSettings() {
     };
   }, [setDomains]);
 
-  const setConnector = useCallback(
-    async (value: PermissionPresetValue) => {
-      loadSeqRef.current += 1;
-      const seq = ++connectorSeqRef.current;
-      setConnectorDefault(value);
+  const updatePreset = useCallback(
+    async (
+      target: "connector" | "network",
+      value: PermissionPresetValue,
+    ) => {
+      const isConnector = target === "connector";
+      const seqRef = isConnector ? connectorSeqRef : networkSeqRef;
+      const committedRef = isConnector
+        ? connectorCommittedRef
+        : networkCommittedRef;
+      const committedSeqRef = isConnector
+        ? connectorCommittedSeqRef
+        : networkCommittedSeqRef;
+      const rolledBackSeqRef = isConnector
+        ? connectorRolledBackSeqRef
+        : networkRolledBackSeqRef;
+      const setPresetState = isConnector
+        ? setConnectorDefault
+        : setNetworkDefault;
+
+      const seq = ++seqRef.current;
+      rolledBackSeqRef.current = 0;
+      setPresetState(value);
       setNotice(null);
       try {
-        const result = await api.updatePermissionPresets({
-          connectorDefault: value,
-        });
+        const result = await api.updatePermissionPresets(
+          isConnector ? { connectorDefault: value } : { networkDefault: value },
+        );
         if (!mountedRef.current) return;
-        const confirmed = result.presets.connectorDefault;
-        if (seq > connectorCommittedSeqRef.current) {
-          connectorCommittedSeqRef.current = seq;
-          connectorCommittedRef.current = confirmed;
+        const confirmed = isConnector
+          ? result.presets.connectorDefault
+          : result.presets.networkDefault;
+        const isNewerCommit = seq > committedSeqRef.current;
+        if (isNewerCommit) {
+          committedSeqRef.current = seq;
+          committedRef.current = confirmed;
         }
-        if (seq !== connectorSeqRef.current) return;
-        setConnectorDefault(confirmed);
+        if (
+          seq === seqRef.current ||
+          (isNewerCommit && rolledBackSeqRef.current === seqRef.current)
+        ) {
+          setPresetState(confirmed);
+        }
+        if (seq !== seqRef.current) return;
         setLoading(false);
         await loadOverview();
       } catch (error) {
-        if (!mountedRef.current || seq !== connectorSeqRef.current) return;
-        setConnectorDefault(connectorCommittedRef.current);
+        if (!mountedRef.current || seq !== seqRef.current) return;
+        rolledBackSeqRef.current = seq;
+        setPresetState(committedRef.current);
         setLoading(false);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
@@ -113,34 +157,14 @@ export function usePermissionsSettings() {
     [loadOverview],
   );
 
+  const setConnector = useCallback(
+    (value: PermissionPresetValue) => updatePreset("connector", value),
+    [updatePreset],
+  );
+
   const setNetwork = useCallback(
-    async (value: PermissionPresetValue) => {
-      loadSeqRef.current += 1;
-      const seq = ++networkSeqRef.current;
-      setNetworkDefault(value);
-      setNotice(null);
-      try {
-        const result = await api.updatePermissionPresets({
-          networkDefault: value,
-        });
-        if (!mountedRef.current) return;
-        const confirmed = result.presets.networkDefault;
-        if (seq > networkCommittedSeqRef.current) {
-          networkCommittedSeqRef.current = seq;
-          networkCommittedRef.current = confirmed;
-        }
-        if (seq !== networkSeqRef.current) return;
-        setNetworkDefault(confirmed);
-        setLoading(false);
-        await loadOverview();
-      } catch (error) {
-        if (!mountedRef.current || seq !== networkSeqRef.current) return;
-        setNetworkDefault(networkCommittedRef.current);
-        setLoading(false);
-        setNotice({ kind: "error", text: errorMessage(error) });
-      }
-    },
-    [loadOverview],
+    (value: PermissionPresetValue) => updatePreset("network", value),
+    [updatePreset],
   );
 
   const resetDefaults = useCallback(async () => {
@@ -151,6 +175,8 @@ export function usePermissionsSettings() {
     loadSeqRef.current += 1;
     const resetConnectorSeq = ++connectorSeqRef.current;
     const resetNetworkSeq = ++networkSeqRef.current;
+    connectorRolledBackSeqRef.current = 0;
+    networkRolledBackSeqRef.current = 0;
     try {
       const result = await api.resetPermissions();
       if (!mountedRef.current) return;
@@ -175,7 +201,10 @@ export function usePermissionsSettings() {
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
       busyRef.current = false;
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+        setLoading(false);
+      }
     }
   }, [loadOverview, setDomains, t]);
 

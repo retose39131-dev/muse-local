@@ -162,7 +162,7 @@ export function BrowserSettingsPanel() {
               testId="browser-settings-notice"
               className="mt-3"
             >
-              {t(notice.text)}
+              {notice.text}
             </AlertBanner>
           ) : null}
         </CardContent>

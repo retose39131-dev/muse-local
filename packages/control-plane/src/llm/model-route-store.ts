@@ -94,48 +94,52 @@ export class ModelRouteStore {
       throw new AppError(400, "VALIDATION_ERROR", "API key is required");
     }
     const now = this.nowMs();
-    this.vault.putSecret(PROVIDER_SECRET_SCOPE, provider, trimmed);
-    this.db
-      .insert(providerSettings)
-      .values({
-        provider,
-        keyLast4: trimmed.slice(-4),
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: providerSettings.provider,
-        set: { keyLast4: trimmed.slice(-4), updatedAt: now },
-      })
-      .run();
+    this.db.transaction(() => {
+      this.vault.putSecret(PROVIDER_SECRET_SCOPE, provider, trimmed);
+      this.db
+        .insert(providerSettings)
+        .values({
+          provider,
+          keyLast4: trimmed.slice(-4),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: providerSettings.provider,
+          set: { keyLast4: trimmed.slice(-4), updatedAt: now },
+        })
+        .run();
 
-    for (const role of MODEL_ROLES) {
-      const existing = this.db
-        .select({ role: modelRoutes.role })
-        .from(modelRoutes)
-        .where(eq(modelRoutes.role, role))
-        .get();
-      if (!existing) {
-        this.db
-          .insert(modelRoutes)
-          .values({
-            role,
-            provider,
-            model: MODEL_CATALOG[provider].defaultModel,
-            updatedAt: now,
-          })
-          .run();
+      for (const role of MODEL_ROLES) {
+        const existing = this.db
+          .select({ role: modelRoutes.role })
+          .from(modelRoutes)
+          .where(eq(modelRoutes.role, role))
+          .get();
+        if (!existing) {
+          this.db
+            .insert(modelRoutes)
+            .values({
+              role,
+              provider,
+              model: MODEL_CATALOG[provider].defaultModel,
+              updatedAt: now,
+            })
+            .run();
+        }
       }
-    }
+    });
   }
 
   deleteProviderKey(providerRaw: string): void {
     const provider = assertBuiltinProvider(providerRaw);
-    this.vault.deleteSecret(PROVIDER_SECRET_SCOPE, provider);
-    this.db
-      .delete(providerSettings)
-      .where(eq(providerSettings.provider, provider))
-      .run();
+    this.db.transaction(() => {
+      this.vault.deleteSecret(PROVIDER_SECRET_SCOPE, provider);
+      this.db
+        .delete(providerSettings)
+        .where(eq(providerSettings.provider, provider))
+        .run();
+    });
   }
 
   getRoute(role: ModelRole): ModelRouteStatus {

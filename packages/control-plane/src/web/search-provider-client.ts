@@ -133,7 +133,9 @@ export function parseSearchSettingsUpdate(
           `Conflicting apiKey and ${provider}ApiKey values cannot be submitted together`,
         );
       }
-      rawKeyUpdates.push([provider, request.apiKey]);
+      if (normalizedSpecific === undefined) {
+        rawKeyUpdates.push([provider, request.apiKey]);
+      }
     } else {
       throw new AppError(
         400,

@@ -13,6 +13,7 @@ import { goals, routines } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import {
   deleteLinkedGoalRoutine,
+  isGoalStatus,
   reconcileGoalRoutineOnCreate,
   reconcileGoalRoutineOnUpdate,
   toGoalDto,
@@ -141,7 +142,9 @@ export class GoalService {
         : existing.description;
     const nextKind = request.kind ?? existing.kind;
     const nextCategory = request.category ?? existing.category;
-    const nextStatus = request.status ?? existing.status;
+    const nextStatus: GoalStatus =
+      request.status ??
+      (isGoalStatus(existing.status) ? existing.status : "active");
     const nextCheckInCron =
       request.checkInCron !== undefined
         ? request.checkInCron?.trim() || null

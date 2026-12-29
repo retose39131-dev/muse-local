@@ -42,6 +42,9 @@ export function useBrowserSettings() {
   const committedSeqRef = useRef<Record<BrowserPermissionKey, number>>(
     createZeroPermSeq(),
   );
+  const rolledBackSeqRef = useRef<Record<BrowserPermissionKey, number>>(
+    createZeroPermSeq(),
+  );
   const committedRef = useRef<BrowserPermissionMatrix>({
     ...BROWSER_PERMISSION_DEFAULTS,
   });
@@ -99,6 +102,7 @@ export function useBrowserSettings() {
   const setPermission = useCallback(
     async (key: BrowserPermissionKey, value: BrowserPermissionEffect) => {
       const seq = ++permSeqRef.current[key];
+      rolledBackSeqRef.current[key] = 0;
       setValues((current) => ({ ...current, [key]: value }));
       setNotice(null);
       try {
@@ -106,14 +110,21 @@ export function useBrowserSettings() {
         const result = await api.updateBrowserPermissions(patch);
         if (!mountedRef.current) return;
         const confirmed = result.permissions[key];
-        if (seq > committedSeqRef.current[key]) {
+        const isNewerCommit = seq > committedSeqRef.current[key];
+        if (isNewerCommit) {
           committedSeqRef.current[key] = seq;
           committedRef.current[key] = confirmed;
         }
-        if (seq !== permSeqRef.current[key]) return;
-        setValues((current) => ({ ...current, [key]: confirmed }));
+        if (
+          seq === permSeqRef.current[key] ||
+          (isNewerCommit &&
+            rolledBackSeqRef.current[key] === permSeqRef.current[key])
+        ) {
+          setValues((current) => ({ ...current, [key]: confirmed }));
+        }
       } catch (error) {
         if (!mountedRef.current || seq !== permSeqRef.current[key]) return;
+        rolledBackSeqRef.current[key] = seq;
         const fallback = committedRef.current[key];
         setValues((current) => ({ ...current, [key]: fallback }));
         setNotice({ kind: "error", text: errorMessage(error) });

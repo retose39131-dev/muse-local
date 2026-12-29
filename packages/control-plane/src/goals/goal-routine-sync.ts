@@ -35,7 +35,7 @@ function isCategory(value: string): value is GoalCategory {
   return (GOAL_CATEGORIES as readonly string[]).includes(value);
 }
 
-function isStatus(value: string): value is GoalStatus {
+export function isGoalStatus(value: string): value is GoalStatus {
   return (GOAL_STATUSES as readonly string[]).includes(value);
 }
 
@@ -57,7 +57,7 @@ export function toGoalDto(row: GoalRow): GoalDto {
     description: row.description,
     kind: isKind(row.kind) ? row.kind : "goal",
     category: isCategory(row.category) ? row.category : "other",
-    status: isStatus(row.status) ? row.status : "active",
+    status: isGoalStatus(row.status) ? row.status : "active",
     checkInCron: row.checkInCron,
     routineId: row.routineId,
     progress: row.progress ?? 0,
@@ -183,7 +183,7 @@ export function reconcileGoalRoutineOnUpdate(
   input: {
     title: string;
     description: string | null;
-    status: string;
+    status: GoalStatus;
     checkInCron: string | null;
     previousRoutineId: string | null;
     nextRoutineId: string | null;
