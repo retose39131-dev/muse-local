@@ -19,6 +19,7 @@ export interface PermissionsDetailData {
   domainDraft: string;
   domainDescriptionDraft?: string;
   busy: boolean;
+  addingDomain?: boolean;
   notice: PermissionNotice | null;
   domainInputRef: RefObject<HTMLInputElement | null>;
 }

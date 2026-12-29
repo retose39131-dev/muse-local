@@ -125,6 +125,7 @@ export function AntiNoiseSettingsCard({
               type="submit"
               size="sm"
               data-testid="anti-noise-save"
+              aria-busy={saving}
               disabled={saving}
             >
               {saving ? (

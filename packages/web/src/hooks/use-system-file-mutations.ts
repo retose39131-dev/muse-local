@@ -42,7 +42,7 @@ export function mapSandboxEntriesToSystemFiles(
       kind: isDirectory ? "directory" : "file",
       size: isDirectory ? null : entry.size,
       updatedAt: null,
-      description: isDirectory ? "Sandbox 工作区目录" : null,
+      description: isDirectory ? translateError("Sandbox workspace directory") : null,
       editable: !isDirectory,
       isCore: false,
     };
@@ -106,6 +106,7 @@ export function useSystemFileMutations({
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const mutatingRef = useRef(false);
   const dirtyRef = useRef(false);
 
   const isEditing = Boolean(
@@ -231,30 +232,36 @@ export function useSystemFileMutations({
   }, [documentState, draft]);
 
   const remove = useCallback(async (): Promise<boolean> => {
-    if (!documentState || documentState.isCore) return false;
+    if (!documentState || documentState.isCore || mutatingRef.current) return false;
+    mutatingRef.current = true;
     setError(null);
     try {
       await api.deleteSandboxFile(documentState.path);
       if (!mountedRef.current) return false;
       clearActiveDocument();
+      resetDraft();
       await refresh();
       return true;
     } catch (caught) {
       if (!mountedRef.current) return false;
       setError(errorMessage(caught));
       return false;
+    } finally {
+      mutatingRef.current = false;
     }
-  }, [clearActiveDocument, documentState, mountedRef, refresh, setError]);
+  }, [clearActiveDocument, documentState, mountedRef, refresh, resetDraft, setError]);
 
   const removeEntry = useCallback(
     async (entry: DeleteSystemFileTarget): Promise<boolean> => {
-      if (entry.isCore || entry.kind === "directory") return false;
+      if (entry.isCore || entry.kind === "directory" || mutatingRef.current) return false;
+      mutatingRef.current = true;
       setError(null);
       try {
         await api.deleteSandboxFile(entry.path);
         if (!mountedRef.current) return false;
         if (documentRef.current?.path === entry.path) {
           clearActiveDocument();
+          resetDraft();
         }
         await refresh();
         return true;
@@ -262,9 +269,11 @@ export function useSystemFileMutations({
         if (!mountedRef.current) return false;
         setError(errorMessage(caught));
         return false;
+      } finally {
+        mutatingRef.current = false;
       }
     },
-    [clearActiveDocument, documentRef, mountedRef, refresh, setError],
+    [clearActiveDocument, documentRef, mountedRef, refresh, resetDraft, setError],
   );
 
   useEffect(() => {

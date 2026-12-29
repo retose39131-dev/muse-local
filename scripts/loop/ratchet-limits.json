@@ -447,8 +447,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
-      "maxLines": 260,
-      "targetLines": 260,
+      "maxLines": 232,
+      "targetLines": 232,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-settings-panels.ts": {

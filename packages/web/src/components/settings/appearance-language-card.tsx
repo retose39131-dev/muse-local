@@ -1,7 +1,7 @@
 import { Globe2, Monitor, Moon, Sun } from "lucide-react";
 import { useI18n, type Locale } from "../../lib/i18n";
 import { ACCENT_OPTIONS, type AccentColor, type Theme } from "../../lib/theme";
-import { Card, CardTitle } from "../ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { ColorSwatchPicker } from "../ui/color-swatch-picker";
 import { SectionLabel } from "../ui/form-field";
 import { SegmentedControl } from "../ui/segmented-control";
@@ -28,10 +28,10 @@ export function AppearanceLanguageCard({
 
   return (
     <>
-      <Card variant="grouped" className="p-4">
-        <div className="flex items-center gap-2">
+      <Card variant="grouped">
+        <CardHeader className="flex-row items-center gap-2 p-2.5">
           <Globe2 className="size-4 text-text-secondary" aria-hidden="true" />
-          <CardTitle className="text-[13.5px]">{t("Language")}</CardTitle>
+          <CardTitle>{t("Language")}</CardTitle>
           <SegmentedControl<Locale>
             size="sm"
             className="ml-auto w-[180px]"
@@ -51,12 +51,13 @@ export function AppearanceLanguageCard({
               },
             ]}
           />
-        </div>
+        </CardHeader>
       </Card>
 
       <section className="flex flex-col gap-2">
         <SectionLabel>{t("Appearance")}</SectionLabel>
-        <Card variant="grouped" className="flex flex-col gap-4 p-4">
+        <Card variant="grouped">
+          <CardContent className="flex flex-col gap-4 p-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[13.5px] font-semibold text-text-primary">
               {t("Mode")}
@@ -106,6 +107,7 @@ export function AppearanceLanguageCard({
               }))}
             />
           </div>
+          </CardContent>
         </Card>
       </section>
     </>

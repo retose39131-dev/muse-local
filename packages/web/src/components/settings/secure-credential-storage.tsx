@@ -297,6 +297,7 @@ export function SecureCredentialStorage({
                     icon={Pencil}
                     label={t("Edit")}
                     testId="website-credential-edit"
+                    disabled={busy}
                     onClick={() => onEdit(credential)}
                   />
                   <IconButton

@@ -105,6 +105,7 @@ export function BuiltinProviderKeysPanel({
                       <Button
                         type="button"
                         size="sm"
+                        aria-busy={busy}
                         disabled={busy}
                         onClick={() => void handleSaveKey(provider.id)}
                         className="h-8 rounded-lg"

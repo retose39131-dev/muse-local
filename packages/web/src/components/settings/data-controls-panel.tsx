@@ -156,7 +156,7 @@ export function DataControlsPanel({
                   </Button>
                   <Button asChild variant="secondary" size="sm">
                     <label className="cursor-pointer">
-                      <FileJson className="size-3.5" />
+                      <FileJson data-icon="inline-start" />
                       {t("Choose file")}
                       <input
                         type="file"

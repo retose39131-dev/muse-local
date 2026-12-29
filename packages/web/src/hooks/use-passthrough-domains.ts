@@ -23,6 +23,7 @@ export function usePassthroughDomains(
   const [domainDraft, setDomainDraft] = useState("");
   const [domainDescriptionDraft, setDomainDescriptionDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<PassthroughNotice | null>(null);
 
   const mountedRef = useRef(true);
@@ -50,6 +51,7 @@ export function usePassthroughDomains(
     if (!domain || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setAdding(true);
     reportNotice(null);
     try {
       const result = await api.createPassthroughDomain({
@@ -65,7 +67,10 @@ export function usePassthroughDomains(
       reportNotice({ kind: "error", text: errorMessage(error) });
     } finally {
       busyRef.current = false;
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current) {
+        setAdding(false);
+        setBusy(false);
+      }
     }
   }, [domainDescriptionDraft, domainDraft, onMutated, reportNotice]);
 
@@ -133,6 +138,7 @@ export function usePassthroughDomains(
     domainDescriptionDraft,
     setDomainDescriptionDraft,
     busy,
+    adding,
     notice,
     addDomain,
     toggleDomain,

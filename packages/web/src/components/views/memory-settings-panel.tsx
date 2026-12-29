@@ -91,14 +91,15 @@ export function MemorySettingsPanel() {
               type="button"
               size="sm"
               data-testid="memory-auto-extract-toggle"
+              aria-busy={busy === "toggle"}
               disabled={busy !== null}
               onClick={() => void handleToggleAuto()}
               className="ml-auto h-8 rounded-lg"
             >
               {busy === "toggle" ? (
-                <Spinner size="sm" />
+                <Spinner data-icon="inline-start" />
               ) : (
-                <RefreshCw className="size-3.5" />
+                <RefreshCw data-icon="inline-start" />
               )}
               {t(settings.autoExtract ? "Disable" : "Enable")}
             </Button>
@@ -159,14 +160,15 @@ export function MemorySettingsPanel() {
               type="button"
               size="sm"
               data-testid="memory-embedding-save"
+              aria-busy={busy === "embedding"}
               disabled={busy !== null}
               onClick={() => void handleSaveEmbedding()}
               className="ml-auto h-8 rounded-lg"
             >
               {busy === "embedding" ? (
-                <Spinner size="sm" />
+                <Spinner data-icon="inline-start" />
               ) : (
-                <Save className="size-3.5" />
+                <Save data-icon="inline-start" />
               )}
               {t("Save embedding")}
             </Button>

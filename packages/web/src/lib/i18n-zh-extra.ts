@@ -1192,6 +1192,8 @@ export const zhExtra: Record<string, string> = {
   "Empty or [NO_ACTION] check-ins never send notifications.": "空清单或 [NO_ACTION] 巡检不会发送通知。",
   "Owner timezone": "主人时区",
   "Cron schedules and quiet hours are evaluated in your local IANA timezone instead of UTC.": "Cron 计划与静默时段均按主人本地 IANA 时区计算，而非仅使用 UTC。",
+  "Routine schedules and quiet hours are evaluated in your local IANA timezone instead of UTC.": "常规任务计划与静默时段均按主人本地 IANA 时区计算，而非仅使用 UTC。",
+  "Sandbox workspace directory": "沙箱工作区目录",
   "Loading timezone…": "正在加载时区…",
   "IANA timezone": "IANA 时区",
   "For example Asia/Shanghai, Europe/London or America/New_York.": "例如 Asia/Shanghai、Europe/London 或 America/New_York。",

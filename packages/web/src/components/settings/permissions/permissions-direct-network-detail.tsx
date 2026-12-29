@@ -25,6 +25,7 @@ export function DirectNetworkDetail({
   callbacks: PermissionsDetailCallbacks;
 }) {
   const { t } = useI18n();
+  const adding = data.addingDomain ?? false;
   return (
     <PermissionDetailPage
       title={t("Direct network protocol")}
@@ -73,11 +74,11 @@ export function DirectNetworkDetail({
               type="submit"
               size="sm"
               aria-label={t("Add")}
-              aria-busy={data.busy}
+              aria-busy={adding}
               data-testid="passthrough-domain-add"
               disabled={data.busy || !data.domainDraft.trim()}
             >
-              {data.busy ? <Spinner data-icon="inline-start" /> : null}
+              {adding ? <Spinner data-icon="inline-start" /> : null}
               {t("Add")}
             </Button>
           </form>

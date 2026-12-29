@@ -316,15 +316,91 @@ describe("Ticket 02 v16 useWebsiteCredentials hardening", () => {
     expect(result.current.notice?.kind).toBe("error");
     expect(result.current.notice?.text).toContain("Clipboard denied");
 
-    // Missing clipboard API surfaces localized error notice
+    // Missing clipboard API surfaces localized error notice WITHOUT fetching plaintext reveal
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: undefined,
     });
+    const unrevealedCred: WebsiteCredentialDto = {
+      ...CREDENTIAL,
+      id: "cred-unrevealed",
+    };
+    const revealCallsBeforeMissingClipboard = revealCalls;
     await act(async () => {
-      await result.current.copyPassword(CREDENTIAL);
+      await result.current.copyPassword(unrevealedCred);
     });
     expect(result.current.notice?.kind).toBe("error");
+    expect(revealCalls).toBe(revealCallsBeforeMissingClipboard);
+  });
+
+  it("drops stale in-flight reveal responses after edit/delete and stale initial GET after create", async () => {
+    const initialLoadGate = deferred<Response>();
+    const revealGate = deferred<Response>();
+    const createdCred: WebsiteCredentialDto = {
+      ...CREDENTIAL,
+      id: "cred-created",
+      name: "Created First",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/credentials" && method === "GET") {
+          return initialLoadGate.promise;
+        }
+        if (url === "/api/credentials" && method === "POST") {
+          return Promise.resolve(jsonResponse({ credential: createdCred }, 201));
+        }
+        if (url === "/api/credentials/cred-created/reveal" && method === "POST") {
+          return revealGate.promise;
+        }
+        if (url === "/api/credentials/cred-created" && method === "DELETE") {
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        return Promise.resolve(jsonResponse({ error: { message: "nf" } }, 404));
+      }),
+    );
+
+    const { result } = renderHook(() => useWebsiteCredentials(), { wrapper });
+
+    // Create while initial GET is still in flight; late GET must not clobber the created row
+    act(() => {
+      result.current.setField("url", createdCred.url);
+      result.current.setField("name", createdCred.name);
+      result.current.setField("username", createdCred.username);
+      result.current.setField("password", "fresh-secret-pw");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.credentials.map((c) => c.id)).toEqual(["cred-created"]);
+    expect(result.current.loading).toBe(false);
+
+    await act(async () => {
+      initialLoadGate.resolve(jsonResponse({ credentials: [CREDENTIAL] }));
+      await flushMicrotasks();
+    });
+    expect(result.current.credentials.map((c) => c.id)).toEqual(["cred-created"]);
+
+    // Start reveal, then delete before reveal resolves; late reveal must NOT resurrect plaintext
+    let pendingReveal!: Promise<void>;
+    act(() => {
+      pendingReveal = result.current.toggleReveal(createdCred);
+    });
+    await act(async () => {
+      await result.current.remove(createdCred);
+    });
+    expect(result.current.credentials).toEqual([]);
+
+    await act(async () => {
+      revealGate.resolve(
+        jsonResponse({ credentialId: "cred-created", password: "leaked-deleted-pw" }),
+      );
+      await pendingReveal;
+    });
+    expect(result.current.revealed["cred-created"]).toBeUndefined();
   });
 });
 

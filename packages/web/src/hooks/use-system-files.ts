@@ -58,6 +58,14 @@ export function useSystemFiles(): SystemFilesController {
   const mountedRef = useRef(true);
   const documentRef = useRef<SystemFileContentResponse | null>(null);
   const openSeqRef = useRef(0);
+  const refreshSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const folderPath = folderHistory[folderHistory.length - 1] ?? ".";
 
@@ -84,34 +92,31 @@ export function useSystemFiles(): SystemFilesController {
   }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     setLoading(true);
     try {
       if (folderPath === ".") {
         const result = await api.systemFiles();
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || refreshSeqRef.current !== seq) return;
         setEntries(sortEntries(result.files));
       } else {
         const result = await api.sandboxFiles(folderPath);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || refreshSeqRef.current !== seq) return;
         setEntries(
           sortEntries(mapSandboxEntriesToSystemFiles(folderPath, result.entries)),
         );
       }
       setError(null);
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || refreshSeqRef.current !== seq) return;
       setError(errorMessage(caught));
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current && refreshSeqRef.current === seq) setLoading(false);
     }
   }, [folderPath]);
 
   useEffect(() => {
-    mountedRef.current = true;
     void refresh();
-    return () => {
-      mountedRef.current = false;
-    };
   }, [refresh]);
 
   useEffect(() => {
@@ -214,46 +219,13 @@ export function useSystemFiles(): SystemFilesController {
 
   return useMemo(
     () => ({
-      entries,
-      folderPath,
-      loading,
-      error,
-      activeEntry,
-      document: documentState,
-      draft: mutations.draft,
-      dirty: mutations.dirty,
-      saving: mutations.saving,
-      revision: mutations.revision,
-      isEditing: mutations.isEditing,
-      canDelete: mutations.canDelete,
-      setDraft: mutations.setDraft,
-      openEntry,
-      openPath,
-      openFolder,
-      browseUp,
-      closeDocument,
-      save: mutations.save,
-      revert: mutations.revert,
-      download: mutations.download,
-      createFile: mutations.createFile,
-      remove: mutations.remove,
-      removeEntry: mutations.removeEntry,
-      refresh,
+      entries, folderPath, loading, error, activeEntry, document: documentState,
+      draft: mutations.draft, dirty: mutations.dirty, saving: mutations.saving,
+      revision: mutations.revision, isEditing: mutations.isEditing, canDelete: mutations.canDelete,
+      setDraft: mutations.setDraft, openEntry, openPath, openFolder, browseUp, closeDocument,
+      save: mutations.save, revert: mutations.revert, download: mutations.download,
+      createFile: mutations.createFile, remove: mutations.remove, removeEntry: mutations.removeEntry, refresh,
     }),
-    [
-      entries,
-      folderPath,
-      loading,
-      error,
-      activeEntry,
-      documentState,
-      mutations,
-      openEntry,
-      openPath,
-      openFolder,
-      browseUp,
-      closeDocument,
-      refresh,
-    ],
+    [entries, folderPath, loading, error, activeEntry, documentState, mutations, openEntry, openPath, openFolder, browseUp, closeDocument, refresh],
   );
 }

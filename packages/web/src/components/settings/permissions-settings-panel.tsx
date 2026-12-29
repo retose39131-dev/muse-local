@@ -50,12 +50,12 @@ export function PermissionsSettingsPanel({
     domainDraft: permissions.domainDraft,
     domainDescriptionDraft: permissions.domainDescriptionDraft,
     busy: permissions.busy,
+    addingDomain: permissions.addingDomain,
     notice: permissions.notice,
     domainInputRef,
   };
   const managementRows = buildManagementRows(t, {
-    connectors:
-      (connectorsGroup?.count ?? 0) + (toolPoliciesGroup?.count ?? 0),
+    connectors: (connectorsGroup?.count ?? 0) + (toolPoliciesGroup?.count ?? 0),
     websites: websitesGroup?.count ?? 0,
     spaces: spacesGroup?.count ?? 0,
     routines: routinesGroup?.count ?? 0,

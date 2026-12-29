@@ -57,11 +57,16 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
                 size="lg"
                 variant="outline"
                 data-testid="passkey-login-button"
+                aria-busy={auth.passkeyBusy}
                 disabled={auth.passkeyBusy || auth.submitting}
                 onClick={() => void auth.handlePasskeyLogin()}
                 className="w-full rounded-[14px] border-fill-divider bg-fill-primary shadow-sm"
               >
-                {auth.passkeyBusy ? <Spinner /> : <Fingerprint className="size-4.5 text-accent" />}
+                {auth.passkeyBusy ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Fingerprint data-icon="inline-start" className="text-accent" />
+                )}
                 {auth.passkeyBusy ? t("Waiting for Passkey…") : t("Sign in with a Passkey")}
               </Button>
               <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.14em] text-text-tertiary">
@@ -145,10 +150,11 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
               <Button
                 type="submit"
                 size="lg"
+                aria-busy={auth.submitting}
                 disabled={auth.submitting || auth.passkeyBusy}
                 className="w-full rounded-[14px]"
               >
-                {auth.submitting ? <Spinner /> : null}
+                {auth.submitting ? <Spinner data-icon="inline-start" /> : null}
                 {isSetup ? t("Create Owner & Enter") : t("Unlock Muse")}
                 {!auth.submitting ? <ArrowRight data-icon="inline-end" /> : null}
               </Button>

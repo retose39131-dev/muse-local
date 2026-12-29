@@ -688,13 +688,16 @@ for (const file of componentFiles) {
   }
 }
 
-// 4a-ter-icon. Button icons using data-icon and <Spinner> inside settings/passkey
+// 4a-ter-icon. Button icons using data-icon and <Spinner> inside settings/auth
 // <Button> elements let Button own sizing instead of manual size overrides.
 function findMatchingBrace(src, openIdx, end) {
   let depth = 1;
   let quote = null;
+  let inTemplate = false;
+  const templateBraceDepths = [];
   for (let i = openIdx + 1; i < end; i += 1) {
     const ch = src[i];
+    const next = src[i + 1];
     if (quote) {
       if (ch === "\\" && i + 1 < end) {
         i += 1;
@@ -703,12 +706,54 @@ function findMatchingBrace(src, openIdx, end) {
       if (ch === quote) quote = null;
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") {
+    if (inTemplate) {
+      if (ch === "\\" && i + 1 < end) {
+        i += 1;
+        continue;
+      }
+      if (ch === "`") {
+        inTemplate = false;
+        continue;
+      }
+      if (ch === "$" && next === "{") {
+        depth += 1;
+        templateBraceDepths.push(depth);
+        inTemplate = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < end && src[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i + 1 < end && !(src[i] === "*" && src[i + 1] === "/")) i += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
       quote = ch;
       continue;
     }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
+    if (ch === "`") {
+      inTemplate = true;
+      continue;
+    }
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === depth
+      ) {
+        templateBraceDepths.pop();
+        depth -= 1;
+        inTemplate = true;
+        continue;
+      }
       depth -= 1;
       if (depth === 0) return i;
     }
@@ -716,61 +761,171 @@ function findMatchingBrace(src, openIdx, end) {
   return -1;
 }
 
+const NON_ICON_BUTTON_CHILD_TAGS = new Set([
+  "AlertBanner",
+  "Avatar",
+  "Badge",
+  "BrandMark",
+  "Button",
+  "Card",
+  "Checkbox",
+  "ConfirmBar",
+  "EmptyState",
+  "Field",
+  "FieldDescription",
+  "FieldGroup",
+  "FieldLabel",
+  "FormField",
+  "IconButton",
+  "Input",
+  "ModalDialog",
+  "Progress",
+  "SectionCard",
+  "Select",
+  "Separator",
+  "Skeleton",
+  "Switch",
+  "Textarea",
+  "Tooltip",
+]);
+
 function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
-  const clean = stripSourceComments(source);
   const issues = [];
   const manualSizeClassRe = /\b(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/;
   const dataIconValueRe = /^\s*(?:inline-start|inline-end)\s*$/;
   const dataIconExprRe = /^\s*["'`](?:inline-start|inline-end)["'`]\s*$/;
+  const iconButtonSizeRe = /^\s*(?:["'`]?)icon(?:-sm|-lg)?(?:["'`]?)\s*$/;
 
-  const scanRange = (start, end, initialButtonDepth) => {
-    let buttonDepth = initialButtonDepth;
+  const prevNonWs = (idx, boundStart) => {
+    let k = idx - 1;
+    while (k >= boundStart && /\s/.test(source[k])) k -= 1;
+    return k >= boundStart ? source[k] : "";
+  };
+
+  const scanRange = (start, end, initialButtonStack) => {
+    const buttonStack = [...initialButtonStack];
+    const jsxTagStack = [];
     let i = start;
     while (i < end) {
-      const ch = clean[i];
-      if (ch === '"' || ch === "'" || ch === "`") {
-        const quote = ch;
-        i += 1;
-        while (i < end) {
-          if (clean[i] === "\\" && i + 1 < end) {
-            i += 2;
-            continue;
-          }
-          if (clean[i] === quote) {
-            i += 1;
-            break;
-          }
-          i += 1;
+      const ch = source[i];
+      const next = source[i + 1];
+      const inJsxText = jsxTagStack.length > 0;
+
+      if (inJsxText) {
+        if (ch === "{") {
+          const closeIdx = findMatchingBrace(source, i, end);
+          if (closeIdx === -1) break;
+          scanRange(i + 1, closeIdx, buttonStack);
+          i = closeIdx + 1;
+          continue;
         }
+        if (ch !== "<") {
+          i += 1;
+          continue;
+        }
+      } else {
+        if (ch === "/" && next === "/") {
+          i += 2;
+          while (i < end && source[i] !== "\n") i += 1;
+          continue;
+        }
+        if (ch === "/" && next === "*") {
+          i += 2;
+          while (i + 1 < end && !(source[i] === "*" && source[i + 1] === "/")) {
+            i += 1;
+          }
+          i += 2;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          const quote = ch;
+          i += 1;
+          while (i < end) {
+            if (source[i] === "\\" && i + 1 < end) {
+              i += 2;
+              continue;
+            }
+            if (source[i] === quote) {
+              i += 1;
+              break;
+            }
+            i += 1;
+          }
+          continue;
+        }
+        if (ch === "`") {
+          i += 1;
+          while (i < end) {
+            if (source[i] === "\\" && i + 1 < end) {
+              i += 2;
+              continue;
+            }
+            if (source[i] === "$" && source[i + 1] === "{") {
+              const closeIdx = findMatchingBrace(source, i + 1, end);
+              if (closeIdx === -1) {
+                i = end;
+                break;
+              }
+              scanRange(i + 2, closeIdx, buttonStack);
+              i = closeIdx + 1;
+              continue;
+            }
+            if (source[i] === "`") {
+              i += 1;
+              break;
+            }
+            i += 1;
+          }
+          continue;
+        }
+        if (ch !== "<") {
+          i += 1;
+          continue;
+        }
+      }
+
+      // JSX fragment open `<>`
+      if (next === ">") {
+        jsxTagStack.push("");
+        i += 2;
         continue;
       }
-      if (ch !== "<") {
+      // JSX closing tag `</Tag>` or `</>`
+      if (next === "/") {
+        let cursor = i + 2;
+        while (cursor < end && /[A-Za-z0-9_.-]/.test(source[cursor])) cursor += 1;
+        const closeName = source.slice(i + 2, cursor);
+        while (cursor < end && /\s/.test(source[cursor])) cursor += 1;
+        if (source[cursor] === ">") {
+          if (closeName === "Button" && buttonStack.length > 0) {
+            buttonStack.pop();
+          }
+          const stackIdx = jsxTagStack.lastIndexOf(closeName);
+          if (stackIdx !== -1) jsxTagStack.length = stackIdx;
+          i = cursor + 1;
+          continue;
+        }
         i += 1;
         continue;
       }
-      if (
-        clean[i + 1] === "/" &&
-        clean.slice(i + 2, i + 8) === "Button" &&
-        /[\s>]/.test(clean[i + 8] || "")
-      ) {
-        if (buttonDepth > 0) buttonDepth -= 1;
-        i += 8;
-        continue;
-      }
-      if (!/[A-Z]/.test(clean[i + 1] || "")) {
+
+      if (!/[A-Za-z]/.test(next || "")) {
         i += 1;
         continue;
       }
-      const prev = i > 0 ? clean[i - 1] : "";
-      if (/[A-Za-z0-9_$]/.test(prev)) {
-        i += 1;
-        continue;
+      if (!inJsxText) {
+        const before = prevNonWs(i, start);
+        if (/[A-Za-z0-9_$)\]]/.test(before)) {
+          i += 1;
+          continue;
+        }
       }
+
       const tagStart = i;
       let cursor = i + 1;
-      while (cursor < end && /[A-Za-z0-9_.]/.test(clean[cursor])) cursor += 1;
-      const tagName = clean.slice(tagStart + 1, cursor);
-      if (!/[\s/>]/.test(clean[cursor] || "")) {
+      while (cursor < end && /[A-Za-z0-9_.-]/.test(source[cursor])) cursor += 1;
+      const tagName = source.slice(tagStart + 1, cursor);
+      if (!/[\s/>]/.test(source[cursor] || "")) {
         i = cursor;
         continue;
       }
@@ -779,25 +934,26 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
       let closed = false;
       let hasDataIcon = false;
       let hasSizeProp = false;
+      let isIconOnlyButton = false;
       let hasManualSizeClass = false;
       const exprRanges = [];
       let p = cursor;
       while (p < end) {
-        while (p < end && /\s/.test(clean[p])) p += 1;
+        while (p < end && /\s/.test(source[p])) p += 1;
         if (p >= end) break;
-        if (clean[p] === "/" && clean[p + 1] === ">") {
+        if (source[p] === "/" && source[p + 1] === ">") {
           selfClosing = true;
           closed = true;
           p += 2;
           break;
         }
-        if (clean[p] === ">") {
+        if (source[p] === ">") {
           closed = true;
           p += 1;
           break;
         }
-        if (clean[p] === "{") {
-          const closeIdx = findMatchingBrace(clean, p, end);
+        if (source[p] === "{") {
+          const closeIdx = findMatchingBrace(source, p, end);
           if (closeIdx === -1) {
             p = end;
             break;
@@ -807,35 +963,34 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
           continue;
         }
         const nameStart = p;
-        while (p < end && /[A-Za-z0-9_:-]/.test(clean[p])) p += 1;
+        while (p < end && /[A-Za-z0-9_:-]/.test(source[p])) p += 1;
         if (p === nameStart) {
-          p += 1;
-          continue;
+          break;
         }
-        const attrName = clean.slice(nameStart, p);
-        while (p < end && /\s/.test(clean[p])) p += 1;
+        const attrName = source.slice(nameStart, p);
+        while (p < end && /\s/.test(source[p])) p += 1;
         let attrVal = "";
         let attrIsExpr = false;
-        if (clean[p] === "=") {
+        if (source[p] === "=") {
           p += 1;
-          while (p < end && /\s/.test(clean[p])) p += 1;
-          if (clean[p] === '"' || clean[p] === "'") {
-            const q = clean[p];
+          while (p < end && /\s/.test(source[p])) p += 1;
+          if (source[p] === '"' || source[p] === "'") {
+            const q = source[p];
             const valStart = p + 1;
             p += 1;
-            while (p < end && clean[p] !== q) {
-              if (clean[p] === "\\" && p + 1 < end) p += 2;
+            while (p < end && source[p] !== q) {
+              if (source[p] === "\\" && p + 1 < end) p += 2;
               else p += 1;
             }
-            attrVal = clean.slice(valStart, p);
+            attrVal = source.slice(valStart, p);
             if (p < end) p += 1;
-          } else if (clean[p] === "{") {
-            const closeIdx = findMatchingBrace(clean, p, end);
+          } else if (source[p] === "{") {
+            const closeIdx = findMatchingBrace(source, p, end);
             if (closeIdx === -1) {
               p = end;
               break;
             }
-            attrVal = clean.slice(p + 1, closeIdx);
+            attrVal = source.slice(p + 1, closeIdx);
             attrIsExpr = true;
             exprRanges.push([p + 1, closeIdx]);
             p = closeIdx + 1;
@@ -850,6 +1005,9 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
           }
         } else if (attrName === "size") {
           hasSizeProp = true;
+          if (tagName === "Button" && iconButtonSizeRe.test(attrVal)) {
+            isIconOnlyButton = true;
+          }
         } else if (attrName === "className") {
           if (manualSizeClassRe.test(attrVal)) {
             hasManualSizeClass = true;
@@ -861,43 +1019,63 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
         continue;
       }
 
-      const line = lineNumberAt(clean, tagStart);
-      if (hasDataIcon && (hasSizeProp || hasManualSizeClass)) {
-        issues.push({
-          line,
-          tagName,
-          reason: hasSizeProp
-            ? `<${tagName}> with data-icon must not pass a manual size prop.`
-            : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
-        });
-      } else if (checkButtonSpinner && buttonDepth > 0 && tagName === "Spinner") {
-        if (hasSizeProp || hasManualSizeClass) {
+      const line = lineNumberAt(source, tagStart);
+      const insideButton = buttonStack.length > 0;
+      const insideLabeledButton =
+        insideButton && !buttonStack[buttonStack.length - 1];
+      if (/^[A-Z]/.test(tagName)) {
+        if (hasDataIcon && (hasSizeProp || hasManualSizeClass)) {
           issues.push({
             line,
             tagName,
-            reason: `<Spinner> inside <Button> must not pass size prop or manual size-/w-/h- classes; use data-icon="inline-start".`,
+            reason: hasSizeProp
+              ? `<${tagName}> with data-icon must not pass a manual size prop.`
+              : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
           });
-        } else if (!hasDataIcon) {
+        } else if (checkButtonSpinner && insideButton && tagName === "Spinner") {
+          if (hasSizeProp || hasManualSizeClass) {
+            issues.push({
+              line,
+              tagName,
+              reason: `<Spinner> inside <Button> must not pass size prop or manual size-/w-/h- classes; use data-icon="inline-start".`,
+            });
+          } else if (insideLabeledButton && !hasDataIcon) {
+            issues.push({
+              line,
+              tagName,
+              reason: `<Spinner> inside <Button> must carry data-icon="inline-start" or data-icon="inline-end".`,
+            });
+          }
+        } else if (
+          checkButtonSpinner &&
+          insideLabeledButton &&
+          selfClosing &&
+          hasManualSizeClass &&
+          !NON_ICON_BUTTON_CHILD_TAGS.has(tagName)
+        ) {
           issues.push({
             line,
             tagName,
-            reason: `<Spinner> inside <Button> must carry data-icon="inline-start" or data-icon="inline-end".`,
+            reason: `<${tagName}> inside <Button> must not pass manual size-/w-/h- classes; use data-icon="inline-start" or data-icon="inline-end".`,
           });
         }
       }
 
       for (const [exprStart, exprEnd] of exprRanges) {
-        scanRange(exprStart, exprEnd, 0);
+        scanRange(exprStart, exprEnd, buttonStack);
       }
 
-      if (tagName === "Button" && !selfClosing) {
-        buttonDepth += 1;
+      if (!selfClosing) {
+        jsxTagStack.push(tagName);
+        if (tagName === "Button") {
+          buttonStack.push(isIconOnlyButton);
+        }
       }
       i = p;
     }
   };
 
-  scanRange(0, clean.length, 0);
+  scanRange(0, source.length, []);
   return issues;
 }
 
@@ -947,6 +1125,33 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
       checkButtonSpinner: true,
       expectCount: 1,
     },
+    {
+      name: "JSX text apostrophe before Button Spinner violation still fails",
+      source:
+        "<div><p>Today's plan</p><Button type=\"submit\"><Spinner size=\"sm\" />Save</Button></div>",
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
+    {
+      name: "JSX text apostrophe before data-icon manual size violation still fails",
+      source:
+        '<div><p>Don\'t panic</p><Button><Save data-icon="inline-start" className="size-4" />Save</Button></div>',
+      checkButtonSpinner: false,
+      expectCount: 1,
+    },
+    {
+      name: "Nested prop expression inside Button preserves buttonDepth",
+      source: '<Button><Wrapper icon={<Spinner size="sm" />} />Save</Button>',
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
+    {
+      name: "Manual size class on unlabeled icon inside labeled Button fails while comparison x < MAX is ignored",
+      source:
+        'const ok = x < MAX_COUNT && y > 0; const el = <Button><FileJson className="size-3.5" />Choose</Button>;',
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
   ];
   for (const fixture of buttonIconFixtures) {
     const found = scanJsxButtonIconIssues(fixture.source, {
@@ -960,12 +1165,19 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
   }
 }
 
+const STRICT_BUTTON_ICON_FILES = new Set([
+  "packages/web/src/components/auth-screen.tsx",
+  "packages/web/src/components/views/memory-settings-panel.tsx",
+  "packages/web/src/components/views/passkey-settings-panel.tsx",
+  "packages/web/src/components/views/sandbox-reset-panel.tsx",
+]);
+
 for (const file of componentFiles) {
   const fileRel = rel(file);
   if (!fileRel.endsWith(".tsx") || /\.test\.tsx$/.test(fileRel)) continue;
   const checkButtonSpinner =
     fileRel.startsWith("packages/web/src/components/settings/") ||
-    fileRel === "packages/web/src/components/views/passkey-settings-panel.tsx";
+    STRICT_BUTTON_ICON_FILES.has(fileRel);
   const found = scanJsxButtonIconIssues(readFileSync(file, "utf8"), {
     checkButtonSpinner,
   });

@@ -65,7 +65,7 @@ export function GeneralSettingsPanel({
           className="h-auto w-full justify-start gap-3 rounded-xl px-2 py-2 text-left whitespace-normal"
         >
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
-            <UserRound className="size-[18px]" aria-hidden="true" />
+            <UserRound aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-semibold text-text-primary">

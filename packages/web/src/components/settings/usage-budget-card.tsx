@@ -6,7 +6,7 @@ import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Card, CardContent } from "../ui/card";
 import { FieldGroup, FormField, SectionLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Progress } from "../ui/progress";
@@ -93,11 +93,8 @@ export function UsageBudgetCard({
   return (
     <section ref={containerRef} className="flex flex-col gap-2">
       <SectionLabel>{t("Usage & budget")}</SectionLabel>
-      <Card
-        variant="grouped"
-        data-testid="usage-dashboard"
-        className="flex flex-col gap-4 p-4"
-      >
+      <Card variant="grouped" data-testid="usage-dashboard">
+        <CardContent className="flex flex-col gap-4 p-2.5">
         {loading || !overview ? (
           <p className="flex items-center gap-2 text-[12.5px] text-text-tertiary">
             <Spinner size="sm" />
@@ -255,7 +252,7 @@ export function UsageBudgetCard({
                               [field.key]: event.target.value,
                             })
                           }
-                          className="border-fill-divider bg-fill-primary font-mono"
+                          className="font-mono"
                         />
                       </FormField>
                     ))}
@@ -290,6 +287,7 @@ export function UsageBudgetCard({
             ) : null}
           </>
         )}
+        </CardContent>
       </Card>
     </section>
   );

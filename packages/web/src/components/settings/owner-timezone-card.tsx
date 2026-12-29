@@ -35,7 +35,7 @@ export function OwnerTimezoneCard({
       data-testid="owner-timezone-card"
       title={t("Owner timezone")}
       description={t(
-        "Cron schedules and quiet hours are evaluated in your local IANA timezone instead of UTC.",
+        "Routine schedules and quiet hours are evaluated in your local IANA timezone instead of UTC.",
       )}
       icon={<Globe2 className="size-[18px]" />}
       action={

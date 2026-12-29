@@ -51,13 +51,21 @@ export function useWebsiteCredentials(
   } | null>(null);
 
   const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
   const busyRef = useRef(false);
   const revealingRef = useRef<string | null>(null);
   const copyingRef = useRef<string | null>(null);
   const revealedRef = useRef<Record<string, string>>({});
+  const revealEpochsRef = useRef<Map<string, number>>(new Map());
   const revealTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
+
+  const bumpRevealEpoch = useCallback((id: string): number => {
+    const next = (revealEpochsRef.current.get(id) ?? 0) + 1;
+    revealEpochsRef.current.set(id, next);
+    return next;
+  }, []);
 
   const clearRevealTimer = useCallback((id: string) => {
     const timer = revealTimersRef.current.get(id);
@@ -69,6 +77,7 @@ export function useWebsiteCredentials(
 
   const hideRevealed = useCallback(
     (id: string) => {
+      bumpRevealEpoch(id);
       clearRevealTimer(id);
       if (revealedRef.current[id] !== undefined) {
         const next = { ...revealedRef.current };
@@ -84,7 +93,7 @@ export function useWebsiteCredentials(
         });
       }
     },
-    [clearRevealTimer],
+    [bumpRevealEpoch, clearRevealTimer],
   );
 
   const scheduleRevealExpiry = useCallback(
@@ -102,22 +111,28 @@ export function useWebsiteCredentials(
 
   useEffect(() => {
     mountedRef.current = true;
+    const requestId = ++loadSeqRef.current;
     const timers = revealTimersRef.current;
     api
       .websiteCredentials()
       .then((result) => {
-        if (mountedRef.current) setCredentials(result.credentials);
+        if (mountedRef.current && requestId === loadSeqRef.current) {
+          setCredentials(result.credentials);
+        }
       })
       .catch((error) => {
-        if (mountedRef.current) {
+        if (mountedRef.current && requestId === loadSeqRef.current) {
           setNotice({ kind: "error", text: errorMessage(error) });
         }
       })
       .finally(() => {
-        if (mountedRef.current) setLoading(false);
+        if (mountedRef.current && requestId === loadSeqRef.current) {
+          setLoading(false);
+        }
       });
     return () => {
       mountedRef.current = false;
+      loadSeqRef.current += 1;
       for (const timer of timers.values()) {
         clearTimeout(timer);
       }
@@ -140,6 +155,7 @@ export function useWebsiteCredentials(
 
   const startEdit = useCallback(
     (credential: WebsiteCredentialDto) => {
+      if (busyRef.current) return;
       hideRevealed(credential.id);
       setEditingId(credential.id);
       setForm({
@@ -200,6 +216,8 @@ export function useWebsiteCredentials(
           };
           const result = await api.updateWebsiteCredential(editingId, update);
           if (!mountedRef.current) return;
+          loadSeqRef.current += 1;
+          setLoading(false);
           setCredentials((current) =>
             current.map((item) =>
               item.id === editingId ? result.credential : item,
@@ -219,6 +237,8 @@ export function useWebsiteCredentials(
           };
           const result = await api.createWebsiteCredential(create);
           if (!mountedRef.current) return;
+          loadSeqRef.current += 1;
+          setLoading(false);
           setCredentials((current) => [...current, result.credential]);
           setNotice({
             kind: "ok",
@@ -248,6 +268,9 @@ export function useWebsiteCredentials(
       try {
         await api.deleteWebsiteCredential(credential.id);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
+        hideRevealed(credential.id);
         setCredentials((current) =>
           current.filter((item) => item.id !== credential.id),
         );
@@ -275,12 +298,18 @@ export function useWebsiteCredentials(
         return;
       }
       if (revealingRef.current) return;
+      const epoch = bumpRevealEpoch(credential.id);
       revealingRef.current = credential.id;
       setRevealingId(credential.id);
       setNotice(null);
       try {
         const result = await api.revealWebsiteCredential(credential.id);
-        if (!mountedRef.current) return;
+        if (
+          !mountedRef.current ||
+          revealEpochsRef.current.get(credential.id) !== epoch
+        ) {
+          return;
+        }
         revealedRef.current = {
           ...revealedRef.current,
           [credential.id]: result.password,
@@ -291,7 +320,10 @@ export function useWebsiteCredentials(
         }));
         scheduleRevealExpiry(credential.id);
       } catch (error) {
-        if (mountedRef.current) {
+        if (
+          mountedRef.current &&
+          revealEpochsRef.current.get(credential.id) === epoch
+        ) {
           setNotice({ kind: "error", text: errorMessage(error) });
         }
       } finally {
@@ -299,12 +331,19 @@ export function useWebsiteCredentials(
         if (mountedRef.current) setRevealingId(null);
       }
     },
-    [hideRevealed, scheduleRevealExpiry],
+    [bumpRevealEpoch, hideRevealed, scheduleRevealExpiry],
   );
 
   const copyPassword = useCallback(
     async (credential: WebsiteCredentialDto) => {
       if (copyingRef.current) return;
+      if (!navigator.clipboard?.writeText) {
+        setNotice({
+          kind: "error",
+          text: t("Clipboard copy is unavailable in this browser."),
+        });
+        return;
+      }
       copyingRef.current = credential.id;
       setCopyingId(credential.id);
       setNotice(null);
@@ -315,13 +354,6 @@ export function useWebsiteCredentials(
             ? cached
             : (await api.revealWebsiteCredential(credential.id)).password;
         if (!mountedRef.current) return;
-        if (!navigator.clipboard?.writeText) {
-          setNotice({
-            kind: "error",
-            text: t("Clipboard copy is unavailable in this browser."),
-          });
-          return;
-        }
         await navigator.clipboard.writeText(password);
         if (mountedRef.current) {
           setNotice({

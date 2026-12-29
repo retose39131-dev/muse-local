@@ -81,6 +81,7 @@ export function HeartbeatSettingsCard({
                   min={1}
                   max={1440}
                   value={intervalDraft}
+                  disabled={saving}
                   onChange={(event) => onIntervalChange(event.target.value)}
                   className="h-9 rounded-12"
                 />
@@ -108,6 +109,7 @@ export function HeartbeatSettingsCard({
                 type="submit"
                 size="sm"
                 data-testid="heartbeat-save"
+                aria-busy={saving}
                 disabled={saving}
               >
                 {saving ? (

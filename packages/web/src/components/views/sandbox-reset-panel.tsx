@@ -60,14 +60,15 @@ export function SandboxResetPanel() {
             type="button"
             size="sm"
             data-testid="sandbox-reset-submit"
+            aria-busy={busy}
             disabled={busy}
             onClick={() => void handleReset()}
             className="h-9 rounded-xl px-3.5"
           >
             {busy ? (
-              <Spinner size="sm" />
+              <Spinner data-icon="inline-start" />
             ) : (
-              <RotateCcw className="size-3.5" />
+              <RotateCcw data-icon="inline-start" />
             )}
             {t("Reset Sandbox workspace")}
           </Button>

@@ -190,6 +190,26 @@ export class SearchSettingsService {
     ];
     if (request.apiKey !== undefined) {
       if (provider === "tavily" || provider === "brave") {
+        const specificKey =
+          provider === "tavily" ? request.tavilyApiKey : request.braveApiKey;
+        const normalizedAlias =
+          request.apiKey === null ? null : request.apiKey.trim();
+        const normalizedSpecific =
+          specificKey === undefined
+            ? undefined
+            : specificKey === null
+              ? null
+              : specificKey.trim();
+        if (
+          normalizedSpecific !== undefined &&
+          normalizedSpecific !== normalizedAlias
+        ) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            `Conflicting apiKey and ${provider}ApiKey values cannot be submitted together`,
+          );
+        }
         rawKeyUpdates.push([provider, request.apiKey]);
       } else {
         throw new AppError(

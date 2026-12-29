@@ -213,6 +213,7 @@ export function ModelRoutesPanel({
                     <Button
                       type="button"
                       size="sm"
+                      aria-busy={busy}
                       disabled={busy}
                       onClick={() => void handleSaveRoute(role)}
                       className="h-10 rounded-xl px-3.5"

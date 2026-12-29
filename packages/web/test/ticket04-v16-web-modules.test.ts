@@ -194,7 +194,7 @@ describe("Slice 3: use-system-files decomposition helpers", () => {
         kind: "directory",
         size: null,
         updatedAt: null,
-        description: "Sandbox 工作区目录",
+        description: "沙箱工作区目录",
         editable: false,
         isCore: false,
       },

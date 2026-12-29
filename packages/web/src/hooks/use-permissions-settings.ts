@@ -20,6 +20,8 @@ export function usePermissionsSettings() {
   } | null>(null);
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
+  const connectorSeqRef = useRef(0);
+  const networkSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -75,6 +77,7 @@ export function usePermissionsSettings() {
 
   const setConnector = useCallback(
     async (value: PermissionPresetValue) => {
+      const seq = ++connectorSeqRef.current;
       const previous = connectorDefault;
       setConnectorDefault(value);
       setNotice(null);
@@ -82,11 +85,11 @@ export function usePermissionsSettings() {
         const result = await api.updatePermissionPresets({
           connectorDefault: value,
         });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || seq !== connectorSeqRef.current) return;
         setConnectorDefault(result.presets.connectorDefault);
         await loadOverview();
       } catch (error) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || seq !== connectorSeqRef.current) return;
         setConnectorDefault(previous);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
@@ -96,6 +99,7 @@ export function usePermissionsSettings() {
 
   const setNetwork = useCallback(
     async (value: PermissionPresetValue) => {
+      const seq = ++networkSeqRef.current;
       const previous = networkDefault;
       setNetworkDefault(value);
       setNotice(null);
@@ -103,11 +107,11 @@ export function usePermissionsSettings() {
         const result = await api.updatePermissionPresets({
           networkDefault: value,
         });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || seq !== networkSeqRef.current) return;
         setNetworkDefault(result.presets.networkDefault);
         await loadOverview();
       } catch (error) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || seq !== networkSeqRef.current) return;
         setNetworkDefault(previous);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
@@ -150,6 +154,7 @@ export function usePermissionsSettings() {
     domainDescriptionDraft: passthrough.domainDescriptionDraft,
     setDomainDescriptionDraft: passthrough.setDomainDescriptionDraft,
     busy: busy || passthrough.busy,
+    addingDomain: passthrough.adding,
     notice,
     setConnector,
     setNetwork,

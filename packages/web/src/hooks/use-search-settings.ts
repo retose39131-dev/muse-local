@@ -111,6 +111,7 @@ export function useSearchSettings(): SearchSettingsController {
       );
       if (!mountedRef.current) return;
       loadSeqRef.current += 1;
+      setLoading(false);
       setSettings(result);
       setProviderState(result.provider);
       setSearxngUrlState(result.searxngUrl ?? "");
@@ -140,6 +141,7 @@ export function useSearchSettings(): SearchSettingsController {
         );
         if (!mountedRef.current) return;
         loadSeqRef.current += 1;
+        setLoading(false);
         setSettings(saved);
         setProviderState(saved.provider);
         setSearxngUrlState(saved.searxngUrl ?? "");

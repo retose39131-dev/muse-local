@@ -210,6 +210,7 @@ describe("Slice 2: split settings panel hooks", () => {
       description: "Internal host",
       enabled: true,
       createdAt: "2026-12-28T10:00:00.000Z",
+      updatedAt: "2026-12-28T10:00:00.000Z",
     };
     const groups: PermissionOverviewGroup[] = [];
     let failNetwork = false;
@@ -254,6 +255,7 @@ describe("Slice 2: split settings panel hooks", () => {
               description: body.description ?? null,
               enabled: true,
               createdAt: "2026-12-28T10:05:00.000Z",
+              updatedAt: "2026-12-28T10:05:00.000Z",
             },
           });
         }
@@ -285,7 +287,7 @@ describe("Slice 2: split settings panel hooks", () => {
 
     failNetwork = true;
     await act(async () => {
-      await result.current.setNetwork("deny");
+      await result.current.setNetwork("always");
     });
     expect(result.current.networkDefault).toBe("partial");
     expect(result.current.notice?.kind).toBe("error");
@@ -670,18 +672,19 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
         if (url === "/api/settings/search") {
           return jsonResponse({
             provider: "duckduckgo",
-            searxngUrl: "",
+            searxngUrl: null,
+            endpoint: null,
+            configured: true,
+            hasApiKey: false,
+            apiKeyMasked: null,
             keys: {
-              tavily: { configured: false, masked: null },
-              brave: { configured: false, masked: null },
+              tavily: { configured: false, apiKeyMasked: null },
+              brave: { configured: false, apiKeyMasked: null },
             },
           });
         }
         if (url === "/api/auth/passkeys") {
           return jsonResponse({ passkeys: [] });
-        }
-        if (url === "/api/auth/passkeys/availability") {
-          return jsonResponse({ supported: true, originIssue: null });
         }
         return jsonResponse({ error: { message: `Unhandled ${method} ${url}` } }, 404);
       }),
@@ -803,17 +806,18 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
         if (url === "/api/settings/search") {
           return jsonResponse({
             provider: "duckduckgo",
-            searxngUrl: "",
+            searxngUrl: null,
+            endpoint: null,
+            configured: true,
+            hasApiKey: false,
+            apiKeyMasked: null,
             keys: {
-              tavily: { configured: false, masked: null },
-              brave: { configured: false, masked: null },
+              tavily: { configured: false, apiKeyMasked: null },
+              brave: { configured: false, apiKeyMasked: null },
             },
           });
         }
         if (url === "/api/auth/passkeys") return jsonResponse({ passkeys: [] });
-        if (url === "/api/auth/passkeys/availability") {
-          return jsonResponse({ supported: true, originIssue: null });
-        }
         return jsonResponse({}, 404);
       }),
     );

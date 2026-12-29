@@ -401,6 +401,20 @@ describe("Ticket 01 v16 search settings HTTP tri-state Vault key preservation", 
       expect(rejected.status).toBe(400);
     }
 
+    const conflicting = await apiJson(
+      harness.server.url,
+      harness.cookie,
+      "/api/settings/search",
+      {
+        method: "PUT",
+        body: { provider: "tavily", tavilyApiKey: "tvly-a", apiKey: null },
+      },
+    );
+    expect(conflicting.status).toBe(400);
+    expect(harness.cp.vault.getSecret(SEARCH_SECRET_SCOPE, "tavily")).toBe(
+      "tvly-http-secret-4321",
+    );
+
     const cleared = await apiJson<SearchSettingsResponse>(
       harness.server.url,
       harness.cookie,
