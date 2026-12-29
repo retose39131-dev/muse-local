@@ -596,6 +596,26 @@ function startFixtureSite() {
                   },
                 ],
               };
+        } else if (
+          lastUserContent.includes("VERIFY_ARTIFACT_SANDBOX_SECURITY")
+        ) {
+          const results = toolResultsSince("VERIFY_ARTIFACT_SANDBOX_SECURITY");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_publish_active_artifact",
+                  name: "publish_artifact",
+                  input: {
+                    path: "verify-v20-active-content.svg",
+                    title: "Verify v20 Active SVG Artifact",
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已完成活跃内容产物安全头发布验证。" };
+          }
         } else {
           reply = { text: "verify-muse fixture response" };
         }
@@ -12214,6 +12234,879 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.feedGuidanceAndProvenance),
+      );
+    }
+
+    // 48. Feed URL scheme defense (reject javascript:/data: with 400
+    // VALIDATION_ERROR, allow https:// rendering feed-post-link) and Sandbox /
+    // live Artifact active-content safe download headers without ?download=1.
+    {
+      const assertSafeDownloadHeaders = (headers) => {
+        const contentTypeOptions = String(
+          headers?.["x-content-type-options"] ?? "",
+        ).toLowerCase();
+        const csp = String(
+          headers?.["content-security-policy"] ?? "",
+        ).toLowerCase();
+        const cacheControl = String(
+          headers?.["cache-control"] ?? "",
+        ).toLowerCase();
+        const disposition = String(
+          headers?.["content-disposition"] ?? "",
+        ).toLowerCase();
+        const nosniff = contentTypeOptions.includes("nosniff");
+        const cspHasSandbox = csp.includes("sandbox");
+        const cspHasDefaultSrcNone = csp.includes("default-src 'none'");
+        const cspExact = csp.includes("sandbox; default-src 'none'");
+        const noStore = cacheControl.includes("no-store");
+        const attachmentDisposition = disposition.startsWith("attachment");
+        return {
+          ok:
+            nosniff &&
+            cspHasSandbox &&
+            cspHasDefaultSrcNone &&
+            cspExact &&
+            noStore &&
+            attachmentDisposition,
+          nosniff,
+          cspHasSandbox,
+          cspHasDefaultSrcNone,
+          cspExact,
+          noStore,
+          attachmentDisposition,
+        };
+      };
+
+      const unsafeJsTitle = "Verify Unsafe JS URL";
+      const unsafeDataTitle = "Verify Unsafe Data URL";
+      const safePostTitle = "Verify Safe HTTPS Feed Post";
+      const safePostUrl = "https://example.com/muse-v20-check";
+      const sandboxHtmlPath = "verify-v20-sandbox-active.html";
+      const sandboxSvgPath = "verify-v20-active-content.svg";
+      const artifactTitle = "Verify v20 Active SVG Artifact";
+      const htmlPayload =
+        "<!doctype html><html><body><script>window.__museV20Xss=1;</script><p>Sandbox active content</p></body></html>";
+      const svgPayload =
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="12" height="12"/></svg>';
+
+      let createdPostId = null;
+      let createdArtifactId = null;
+      let tempThreadId = null;
+      let unsafeJsCapture = null;
+      let unsafeDataCapture = null;
+      let safePostCapture = null;
+      let feedDomCapture = null;
+      let sandboxHtmlCapture = null;
+      let sandboxSvgCapture = null;
+      let artifactRunCapture = null;
+      let artifactContentCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        const unsafeJsRes = await context.request.post(`${baseUrl}/api/feed`, {
+          data: {
+            title: unsafeJsTitle,
+            content: "Blocked javascript scheme",
+            url: "javascript:alert(1)",
+          },
+        });
+        const unsafeJsBody = await unsafeJsRes.json().catch(() => null);
+        unsafeJsCapture = {
+          status: unsafeJsRes.status(),
+          errorCode: unsafeJsBody?.error?.code ?? null,
+        };
+
+        const unsafeDataRes = await context.request.post(
+          `${baseUrl}/api/feed`,
+          {
+            data: {
+              title: unsafeDataTitle,
+              content: "Blocked data scheme",
+              url: "data:text/html,<script>alert(1)</script>",
+            },
+          },
+        );
+        const unsafeDataBody = await unsafeDataRes.json().catch(() => null);
+        unsafeDataCapture = {
+          status: unsafeDataRes.status(),
+          errorCode: unsafeDataBody?.error?.code ?? null,
+        };
+
+        const safePostRes = await context.request.post(`${baseUrl}/api/feed`, {
+          data: {
+            title: safePostTitle,
+            content: "验证合法 HTTPS 链接可在动态卡片渲染安全外链。",
+            summary: "验证合法 HTTPS 链接可在动态卡片渲染安全外链。",
+            url: safePostUrl,
+            source: "安全验证",
+            category: "架构观察",
+            tags: ["v20-security"],
+          },
+        });
+        const safePostBody = await safePostRes.json().catch(() => null);
+        createdPostId = safePostBody?.post?.id ?? null;
+
+        const feedAfterCreateRes = await context.request.get(
+          `${baseUrl}/api/feed`,
+        );
+        const feedAfterCreateBody = await feedAfterCreateRes
+          .json()
+          .catch(() => null);
+        const feedPosts = Array.isArray(feedAfterCreateBody?.posts)
+          ? feedAfterCreateBody.posts
+          : [];
+        safePostCapture = {
+          status: safePostRes.status(),
+          hasId: Boolean(createdPostId),
+          urlMatched: safePostBody?.post?.url === safePostUrl,
+          listStatus: feedAfterCreateRes.status(),
+          rejectedPostsAbsent: !feedPosts.some(
+            (item) =>
+              item.title === unsafeJsTitle || item.title === unsafeDataTitle,
+          ),
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-feed"]', {
+          timeout: 10_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/feed" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/feed/settings" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-feed"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="feed-view"]', {
+          timeout: 8_000,
+        });
+
+        const safeCard = page
+          .locator('[data-testid="feed-card"]', { hasText: safePostTitle })
+          .first();
+        await safeCard.waitFor({ state: "visible", timeout: 8_000 });
+        await safeCard.scrollIntoViewIfNeeded();
+        const postLink = safeCard.locator('a[data-testid="feed-post-link"]');
+        await postLink.waitFor({ state: "visible", timeout: 8_000 });
+        const linkHref = await postLink.getAttribute("href");
+        const linkTarget = await postLink.getAttribute("target");
+        const linkRel = (await postLink.getAttribute("rel")) ?? "";
+        const linkText = ((await postLink.textContent()) ?? "").trim();
+        const domCheck = await page.evaluate(
+          ({ jsTitle, dataTitle }) => ({
+            javascriptAnchorCount: document.querySelectorAll(
+              'a[href^="javascript:"]',
+            ).length,
+            dataAnchorCount: document.querySelectorAll('a[href^="data:"]')
+              .length,
+            rejectedTitleVisible:
+              (document.body.textContent ?? "").includes(jsTitle) ||
+              (document.body.textContent ?? "").includes(dataTitle),
+          }),
+          { jsTitle: unsafeJsTitle, dataTitle: unsafeDataTitle },
+        );
+
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "46-feed-and-artifact-security.png",
+          ),
+        });
+
+        feedDomCapture = {
+          hrefMatched: linkHref === safePostUrl,
+          targetBlank: linkTarget === "_blank",
+          relSafe:
+            linkRel.includes("noopener") && linkRel.includes("noreferrer"),
+          textIncludesHost: linkText.includes("example.com"),
+          javascriptAnchorCount: domCheck.javascriptAnchorCount,
+          dataAnchorCount: domCheck.dataAnchorCount,
+          rejectedTitleVisible: domCheck.rejectedTitleVisible,
+        };
+
+        const writeHtmlRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          { data: { path: sandboxHtmlPath, content: htmlPayload } },
+        );
+        const writeSvgRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          { data: { path: sandboxSvgPath, content: svgPayload } },
+        );
+        if (writeHtmlRes.status() !== 200 || writeSvgRes.status() !== 200) {
+          throw new Error(
+            `Failed to write sandbox active content files: html=${writeHtmlRes.status()}, svg=${writeSvgRes.status()}`,
+          );
+        }
+
+        const rawHtmlRes = await context.request.get(
+          `${baseUrl}/api/sandbox/files/raw?path=${encodeURIComponent(sandboxHtmlPath)}`,
+        );
+        const rawHtmlText = await rawHtmlRes.text();
+        sandboxHtmlCapture = {
+          status: rawHtmlRes.status(),
+          headers: assertSafeDownloadHeaders(rawHtmlRes.headers()),
+          bodyMatched: rawHtmlText.includes("window.__museV20Xss=1"),
+        };
+
+        const rawSvgRes = await context.request.get(
+          `${baseUrl}/api/sandbox/files/raw?path=${encodeURIComponent(sandboxSvgPath)}`,
+        );
+        const rawSvgText = await rawSvgRes.text();
+        sandboxSvgCapture = {
+          status: rawSvgRes.status(),
+          headers: assertSafeDownloadHeaders(rawSvgRes.headers()),
+          bodyMatched: rawSvgText.includes(
+            '<svg xmlns="http://www.w3.org/2000/svg">',
+          ),
+        };
+
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: "Verify v20 Artifact Sandbox" },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        tempThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !tempThreadId) {
+          throw new Error(
+            `Failed to create temporary thread for Artifact check: status=${threadRes.status()}`,
+          );
+        }
+
+        const startRunRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/messages`,
+          {
+            data: {
+              content:
+                "VERIFY_ARTIFACT_SANDBOX_SECURITY 发布活跃内容产物并验证安全响应头",
+            },
+          },
+        );
+        const startRunBody = await startRunRes.json().catch(() => null);
+        const runId = startRunBody?.run?.id ?? null;
+        if (startRunRes.status() !== 201 || !runId) {
+          throw new Error(
+            `Failed to start Artifact verification Run: status=${startRunRes.status()}`,
+          );
+        }
+
+        const runDeadline = Date.now() + 25_000;
+        let lastRun = null;
+        while (Date.now() < runDeadline) {
+          const pollRes = await context.request.get(
+            `${baseUrl}/api/runs/${encodeURIComponent(runId)}`,
+          );
+          lastRun = await pollRes.json().catch(() => null);
+          if (pollRes.status() === 200 && lastRun?.status === "completed") {
+            break;
+          }
+          if (
+            pollRes.status() === 200 &&
+            (lastRun?.status === "failed" ||
+              lastRun?.status === "waiting_approval")
+          ) {
+            throw new Error(
+              `Artifact verification Run entered ${lastRun.status}: steps=${JSON.stringify(
+                (lastRun?.steps ?? []).map((step) => ({
+                  toolName: step.toolName,
+                  status: step.status,
+                  error: step.error,
+                })),
+              )}; error=${lastRun?.error ?? ""}`,
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        if (lastRun?.status !== "completed") {
+          throw new Error(
+            `Timed out waiting for Artifact verification Run ${runId}; last status=${lastRun?.status ?? "unknown"}`,
+          );
+        }
+        artifactRunCapture = {
+          runId,
+          status: lastRun.status,
+          publishedToolStepCompleted: (lastRun?.steps ?? []).some(
+            (step) =>
+              step.toolName === "publish_artifact" &&
+              step.status === "completed",
+          ),
+        };
+
+        const artifactsRes = await context.request.get(
+          `${baseUrl}/api/artifacts`,
+        );
+        const artifactsBody = await artifactsRes.json().catch(() => null);
+        const artifactsList = Array.isArray(artifactsBody?.artifacts)
+          ? artifactsBody.artifacts
+          : [];
+        const matchedArtifact = artifactsList.find(
+          (item) => item.title === artifactTitle,
+        );
+        createdArtifactId = matchedArtifact?.id ?? null;
+        if (artifactsRes.status() !== 200 || !createdArtifactId) {
+          throw new Error(
+            `Published Artifact "${artifactTitle}" not found in GET /api/artifacts`,
+          );
+        }
+
+        const artifactContentRes = await context.request.get(
+          `${baseUrl}/api/artifacts/${encodeURIComponent(createdArtifactId)}/content`,
+        );
+        const artifactContentText = await artifactContentRes.text();
+        artifactContentCapture = {
+          status: artifactContentRes.status(),
+          artifactId: createdArtifactId,
+          headers: assertSafeDownloadHeaders(artifactContentRes.headers()),
+          bodyMatched: artifactContentText.includes(
+            '<svg xmlns="http://www.w3.org/2000/svg">',
+          ),
+        };
+      } finally {
+        let feedCleanup = null;
+        let artifactCleanup = null;
+        let sandboxCleanup = null;
+        let threadCleanup = null;
+        try {
+          const listRes = await context.request.get(`${baseUrl}/api/feed`);
+          const listBody = await listRes.json().catch(() => null);
+          const posts = Array.isArray(listBody?.posts) ? listBody.posts : [];
+          for (const item of posts) {
+            if (
+              item.id === createdPostId ||
+              item.title === safePostTitle ||
+              item.title === unsafeJsTitle ||
+              item.title === unsafeDataTitle
+            ) {
+              await context.request.delete(
+                `${baseUrl}/api/feed/${encodeURIComponent(item.id)}`,
+              );
+            }
+          }
+          const afterRes = await context.request.get(`${baseUrl}/api/feed`);
+          const afterBody = await afterRes.json().catch(() => null);
+          const afterPosts = Array.isArray(afterBody?.posts)
+            ? afterBody.posts
+            : [];
+          feedCleanup = {
+            status: afterRes.status(),
+            remainingTempPostCount: afterPosts.filter(
+              (item) =>
+                item.id === createdPostId ||
+                item.title === safePostTitle ||
+                item.title === unsafeJsTitle ||
+                item.title === unsafeDataTitle,
+            ).length,
+          };
+        } catch (cleanupError) {
+          feedCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          const listRes = await context.request.get(`${baseUrl}/api/artifacts`);
+          const listBody = await listRes.json().catch(() => null);
+          const items = Array.isArray(listBody?.artifacts)
+            ? listBody.artifacts
+            : [];
+          for (const item of items) {
+            if (item.id === createdArtifactId || item.title === artifactTitle) {
+              await context.request.delete(
+                `${baseUrl}/api/artifacts/${encodeURIComponent(item.id)}`,
+              );
+            }
+          }
+          const afterRes = await context.request.get(
+            `${baseUrl}/api/artifacts`,
+          );
+          const afterBody = await afterRes.json().catch(() => null);
+          const afterItems = Array.isArray(afterBody?.artifacts)
+            ? afterBody.artifacts
+            : [];
+          artifactCleanup = {
+            status: afterRes.status(),
+            remainingTempArtifactCount: afterItems.filter(
+              (item) =>
+                item.id === createdArtifactId || item.title === artifactTitle,
+            ).length,
+          };
+        } catch (cleanupError) {
+          artifactCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          const statuses = {};
+          for (const targetPath of [sandboxHtmlPath, sandboxSvgPath]) {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(targetPath)}`,
+            );
+            const verifyRes = await context.request.get(
+              `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(targetPath)}`,
+            );
+            statuses[targetPath] = {
+              deleteStatus: delRes.status(),
+              getAfterStatus: verifyRes.status(),
+            };
+          }
+          sandboxCleanup = statuses;
+        } catch (cleanupError) {
+          sandboxCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        if (tempThreadId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}`,
+            );
+            threadCleanup = { deleteStatus: delRes.status() };
+          } catch (cleanupError) {
+            threadCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        } else {
+          threadCleanup = { skipped: true };
+        }
+        cleanupCapture = {
+          feed: feedCleanup,
+          artifacts: artifactCleanup,
+          sandboxFiles: sandboxCleanup,
+          thread: threadCleanup,
+        };
+      }
+
+      evidence.artifactSandboxAndFeedUrlSecurity = {
+        unsafeJavascript: unsafeJsCapture,
+        unsafeData: unsafeDataCapture,
+        safePost: safePostCapture,
+        feedDom: feedDomCapture,
+        sandboxHtmlRaw: sandboxHtmlCapture,
+        sandboxSvgRaw: sandboxSvgCapture,
+        artifactRun: artifactRunCapture,
+        artifactContent: artifactContentCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/46-feed-and-artifact-security.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.artifact_sandbox_and_feed_url_security",
+        unsafeJsCapture?.status === 400 &&
+          unsafeJsCapture?.errorCode === "VALIDATION_ERROR" &&
+          unsafeDataCapture?.status === 400 &&
+          unsafeDataCapture?.errorCode === "VALIDATION_ERROR" &&
+          safePostCapture?.status === 201 &&
+          safePostCapture?.hasId === true &&
+          safePostCapture?.urlMatched === true &&
+          safePostCapture?.listStatus === 200 &&
+          safePostCapture?.rejectedPostsAbsent === true &&
+          feedDomCapture?.hrefMatched === true &&
+          feedDomCapture?.targetBlank === true &&
+          feedDomCapture?.relSafe === true &&
+          feedDomCapture?.textIncludesHost === true &&
+          feedDomCapture?.javascriptAnchorCount === 0 &&
+          feedDomCapture?.dataAnchorCount === 0 &&
+          feedDomCapture?.rejectedTitleVisible === false &&
+          sandboxHtmlCapture?.status === 200 &&
+          sandboxHtmlCapture?.headers?.ok === true &&
+          sandboxHtmlCapture?.bodyMatched === true &&
+          sandboxSvgCapture?.status === 200 &&
+          sandboxSvgCapture?.headers?.ok === true &&
+          sandboxSvgCapture?.bodyMatched === true &&
+          artifactRunCapture?.status === "completed" &&
+          artifactRunCapture?.publishedToolStepCompleted === true &&
+          artifactContentCapture?.status === 200 &&
+          artifactContentCapture?.headers?.ok === true &&
+          artifactContentCapture?.bodyMatched === true &&
+          cleanupCapture?.feed?.error === undefined &&
+          cleanupCapture?.feed?.remainingTempPostCount === 0 &&
+          cleanupCapture?.artifacts?.error === undefined &&
+          cleanupCapture?.artifacts?.remainingTempArtifactCount === 0 &&
+          cleanupCapture?.sandboxFiles?.error === undefined &&
+          cleanupCapture?.sandboxFiles?.[sandboxHtmlPath]?.getAfterStatus ===
+            404 &&
+          cleanupCapture?.sandboxFiles?.[sandboxSvgPath]?.getAfterStatus ===
+            404 &&
+          cleanupCapture?.thread?.error === undefined &&
+          (cleanupCapture?.thread?.skipped === true ||
+            cleanupCapture?.thread?.deleteStatus === 204) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.artifactSandboxAndFeedUrlSecurity),
+      );
+    }
+
+    // 49. Sensitive routes Cache-Control: no-store proof (200 + 4xx paths) and
+    // live Settings -> Notifications Anti-noise toggle/save/reload/restore proof.
+    {
+      const hasNoStore = (headers) =>
+        String(headers?.["cache-control"] ?? "")
+          .toLowerCase()
+          .includes("no-store");
+
+      const openNotificationsSettings = async (expectedDedup) => {
+        await page.waitForSelector('[data-testid="rail-menu"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector(
+          '[data-testid="settings-nav-notifications"]',
+          { timeout: 8_000 },
+        );
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                "/api/notifications/settings" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                "/api/notifications/webhooks" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-notifications"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="notifications-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="anti-noise-settings-card"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="anti-noise-dedup"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="anti-noise-enabled"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="anti-noise-save"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const dedup = document.querySelector(
+              '[data-testid="anti-noise-dedup"]',
+            );
+            const enabled = document.querySelector(
+              '[data-testid="anti-noise-enabled"]',
+            );
+            const save = document.querySelector(
+              '[data-testid="anti-noise-save"]',
+            );
+            return (
+              dedup instanceof HTMLInputElement &&
+              !dedup.disabled &&
+              enabled instanceof HTMLButtonElement &&
+              !enabled.disabled &&
+              save instanceof HTMLButtonElement &&
+              !save.disabled
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+        if (expectedDedup !== undefined) {
+          await page.waitForFunction(
+            (expected) => {
+              const dedup = document.querySelector(
+                '[data-testid="anti-noise-dedup"]',
+              );
+              return (
+                dedup instanceof HTMLInputElement &&
+                dedup.value === String(expected)
+              );
+            },
+            expectedDedup,
+            { timeout: 8_000 },
+          );
+        }
+      };
+
+      const noStorePaths = [
+        "/api/auth/me",
+        "/api/settings/models",
+        "/api/settings/search",
+        "/api/connectors/mcp",
+        "/api/connectors/google",
+        "/api/notifications/webhooks",
+      ];
+      let getProbesCapture = [];
+      let notFoundMcpCapture = null;
+      let invalidSearchCapture = null;
+      let initialSettings = null;
+      let targetDedupWindowMinutes = null;
+      let targetQuietHoursEnabled = null;
+      let antiNoiseSaveCapture = null;
+      let antiNoiseReloadCapture = null;
+      let restoreCapture = null;
+
+      try {
+        getProbesCapture = [];
+        for (const probePath of noStorePaths) {
+          const probeRes = await context.request.get(`${baseUrl}${probePath}`);
+          getProbesCapture.push({
+            path: probePath,
+            status: probeRes.status(),
+            noStore: hasNoStore(probeRes.headers()),
+          });
+        }
+
+        const missingMcpRes = await context.request.delete(
+          `${baseUrl}/api/connectors/mcp/nonexistent-v20-check`,
+        );
+        notFoundMcpCapture = {
+          status: missingMcpRes.status(),
+          noStore: hasNoStore(missingMcpRes.headers()),
+        };
+
+        const invalidSearchRes = await context.request.put(
+          `${baseUrl}/api/settings/search`,
+          { data: { provider: "invalid-provider-v20" } },
+        );
+        const invalidSearchBody = await invalidSearchRes
+          .json()
+          .catch(() => null);
+        invalidSearchCapture = {
+          status: invalidSearchRes.status(),
+          noStore: hasNoStore(invalidSearchRes.headers()),
+          errorCode: invalidSearchBody?.error?.code ?? null,
+        };
+
+        const initialRes = await context.request.get(
+          `${baseUrl}/api/notifications/settings`,
+        );
+        const initialBody = await initialRes.json().catch(() => null);
+        const rawSettings = initialBody?.settings ?? null;
+        if (initialRes.status() !== 200 || !rawSettings) {
+          throw new Error("GET /api/notifications/settings failed");
+        }
+        initialSettings = {
+          quietHoursEnabled: Boolean(rawSettings.quietHoursEnabled),
+          quietStart: String(rawSettings.quietStart),
+          quietEnd: String(rawSettings.quietEnd),
+          dedupWindowMinutes: Number(rawSettings.dedupWindowMinutes),
+        };
+        targetDedupWindowMinutes =
+          initialSettings.dedupWindowMinutes === 15 ? 25 : 15;
+        targetQuietHoursEnabled = !initialSettings.quietHoursEnabled;
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await openNotificationsSettings(initialSettings.dedupWindowMinutes);
+
+        await page.locator('[data-testid="anti-noise-enabled"]').click();
+        await page.waitForFunction(
+          (expected) =>
+            document
+              .querySelector('[data-testid="anti-noise-enabled"]')
+              ?.getAttribute("aria-checked") === String(expected),
+          targetQuietHoursEnabled,
+          { timeout: 5_000 },
+        );
+        await page
+          .locator('[data-testid="anti-noise-dedup"]')
+          .fill(String(targetDedupWindowMinutes));
+
+        const [saveRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                "/api/notifications/settings" &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="anti-noise-save"]').click(),
+        ]);
+        const saveBody = await saveRes.json().catch(() => null);
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="anti-noise-save"]',
+            );
+            return (
+              btn instanceof HTMLButtonElement &&
+              !btn.disabled &&
+              btn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        const noticeEl = page.locator('[data-testid="anti-noise-notice"]');
+        await noticeEl.waitFor({ state: "visible", timeout: 8_000 });
+        const noticeRole = await noticeEl.getAttribute("role");
+        const noticeText = ((await noticeEl.textContent()) ?? "").trim();
+
+        antiNoiseSaveCapture = {
+          putStatus: saveRes.status(),
+          dedupMatched:
+            saveBody?.settings?.dedupWindowMinutes === targetDedupWindowMinutes,
+          quietHoursMatched:
+            saveBody?.settings?.quietHoursEnabled === targetQuietHoursEnabled,
+          noticeRole,
+          noticeTranslatedOnce:
+            noticeText === "防打扰设置已保存。" &&
+            noticeText !== "Anti-noise settings saved.",
+        };
+
+        await closeSettingsModal();
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await openNotificationsSettings(targetDedupWindowMinutes);
+
+        const afterReloadRes = await context.request.get(
+          `${baseUrl}/api/notifications/settings`,
+        );
+        const afterReloadBody = await afterReloadRes.json().catch(() => null);
+        const domDedupValue = await page
+          .locator('[data-testid="anti-noise-dedup"]')
+          .inputValue();
+        const domQuietChecked = await page
+          .locator('[data-testid="anti-noise-enabled"]')
+          .getAttribute("aria-checked");
+
+        await page
+          .locator('[data-testid="anti-noise-settings-card"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "47-sensitive-no-store-and-notifications.png",
+          ),
+        });
+
+        antiNoiseReloadCapture = {
+          apiStatus: afterReloadRes.status(),
+          apiDedupMatched:
+            afterReloadBody?.settings?.dedupWindowMinutes ===
+            targetDedupWindowMinutes,
+          apiQuietHoursMatched:
+            afterReloadBody?.settings?.quietHoursEnabled ===
+            targetQuietHoursEnabled,
+          domDedupMatched: domDedupValue === String(targetDedupWindowMinutes),
+          domQuietHoursMatched:
+            domQuietChecked === String(targetQuietHoursEnabled),
+        };
+      } finally {
+        if (initialSettings) {
+          try {
+            const putRes = await context.request.put(
+              `${baseUrl}/api/notifications/settings`,
+              { data: initialSettings },
+            );
+            const getRes = await context.request.get(
+              `${baseUrl}/api/notifications/settings`,
+            );
+            const getBody = await getRes.json().catch(() => null);
+            const restored = getBody?.settings ?? null;
+            restoreCapture = {
+              putStatus: putRes.status(),
+              getStatus: getRes.status(),
+              matched:
+                restored?.quietHoursEnabled ===
+                  initialSettings.quietHoursEnabled &&
+                restored?.quietStart === initialSettings.quietStart &&
+                restored?.quietEnd === initialSettings.quietEnd &&
+                restored?.dedupWindowMinutes ===
+                  initialSettings.dedupWindowMinutes,
+            };
+          } catch (restoreError) {
+            restoreCapture = {
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            };
+          }
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+      }
+
+      evidence.sensitiveNoStoreAndNotificationsUi = {
+        getProbes: getProbesCapture,
+        notFoundMcp: notFoundMcpCapture,
+        invalidSearch: invalidSearchCapture,
+        initialSettings,
+        targetDedupWindowMinutes,
+        targetQuietHoursEnabled,
+        antiNoiseSave: antiNoiseSaveCapture,
+        antiNoiseReload: antiNoiseReloadCapture,
+        restore: restoreCapture,
+        screenshot: "screenshots/47-sensitive-no-store-and-notifications.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sensitive_routes_no_store_and_notifications_ui",
+        getProbesCapture.length === noStorePaths.length &&
+          getProbesCapture.every(
+            (probe) => probe.status === 200 && probe.noStore === true,
+          ) &&
+          notFoundMcpCapture?.status === 404 &&
+          notFoundMcpCapture?.noStore === true &&
+          invalidSearchCapture?.status === 400 &&
+          invalidSearchCapture?.noStore === true &&
+          invalidSearchCapture?.errorCode === "VALIDATION_ERROR" &&
+          antiNoiseSaveCapture?.putStatus === 200 &&
+          antiNoiseSaveCapture?.dedupMatched === true &&
+          antiNoiseSaveCapture?.quietHoursMatched === true &&
+          antiNoiseSaveCapture?.noticeRole === "status" &&
+          antiNoiseSaveCapture?.noticeTranslatedOnce === true &&
+          antiNoiseReloadCapture?.apiStatus === 200 &&
+          antiNoiseReloadCapture?.apiDedupMatched === true &&
+          antiNoiseReloadCapture?.apiQuietHoursMatched === true &&
+          antiNoiseReloadCapture?.domDedupMatched === true &&
+          antiNoiseReloadCapture?.domQuietHoursMatched === true &&
+          restoreCapture?.error === undefined &&
+          restoreCapture?.putStatus === 200 &&
+          restoreCapture?.getStatus === 200 &&
+          restoreCapture?.matched === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sensitiveNoStoreAndNotificationsUi),
       );
     }
 

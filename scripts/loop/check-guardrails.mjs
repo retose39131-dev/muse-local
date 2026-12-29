@@ -4378,6 +4378,145 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const verifyMuseStripped = stripSourceComments(verifyMuse);
+  const check47RecordIdx = verifyMuseStripped.indexOf(
+    '"feature.feed_guidance_and_provenance_live"',
+  );
+  const check48StartIdx =
+    check47RecordIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.feedGuidanceAndProvenance)",
+          check47RecordIdx,
+        );
+  const check48MarkerIdx =
+    check48StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.artifact_sandbox_and_feed_url_security"',
+          check48StartIdx,
+        );
+  const check48EndIdx =
+    check48MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.artifactSandboxAndFeedUrlSecurity)",
+          check48MarkerIdx,
+        );
+  const check48Block =
+    check48StartIdx !== -1 && check48MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check48StartIdx,
+          check48EndIdx === -1 ? check48MarkerIdx + 200 : check48EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.artifact_sandbox_and_feed_url_security",
+    "artifactSandboxAndFeedUrlSecurity",
+    "46-feed-and-artifact-security.png",
+    "/api/feed",
+    "javascript:alert(1)",
+    "data:text/html,",
+    "VALIDATION_ERROR",
+    "https://example.com/muse-v20-check",
+    "feed-post-link",
+    "/api/sandbox/files/content",
+    "/api/sandbox/files/raw",
+    "/api/sandbox/files",
+    "/api/artifacts",
+    "/content",
+    "nosniff",
+    "sandbox",
+    "default-src 'none'",
+    "no-store",
+    "attachment",
+    "finally",
+  ]) {
+    if (!check48Block.includes(token)) {
+      violations.push(
+        `[verify-artifact-feed-security] scripts/verify-muse.mjs Check 48 must prove Feed URL scheme rejection, HTTPS feed-post-link rendering, and Sandbox/Artifact safe download headers with cleanup (${token}).`,
+      );
+    }
+  }
+  const check48FinallyIdx = check48Block.lastIndexOf("finally");
+  const check48FinallyBlock =
+    check48FinallyIdx === -1 ? "" : check48Block.slice(check48FinallyIdx);
+  for (const cleanupToken of [
+    "/api/feed/",
+    "/api/sandbox/files",
+    "/api/artifacts/",
+  ]) {
+    if (!check48FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-artifact-feed-security] scripts/verify-muse.mjs Check 48 finally block must clean up temporary resources (${cleanupToken}).`,
+      );
+    }
+  }
+  const check49StartIdx =
+    check48EndIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.artifactSandboxAndFeedUrlSecurity)",
+          check48MarkerIdx,
+        );
+  const check49MarkerIdx =
+    check49StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.sensitive_routes_no_store_and_notifications_ui"',
+          check49StartIdx,
+        );
+  const check49EndIdx =
+    check49MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.sensitiveNoStoreAndNotificationsUi)",
+          check49MarkerIdx,
+        );
+  const check49Block =
+    check49StartIdx !== -1 && check49MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check49StartIdx,
+          check49EndIdx === -1 ? check49MarkerIdx + 200 : check49EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.sensitive_routes_no_store_and_notifications_ui",
+    "sensitiveNoStoreAndNotificationsUi",
+    "47-sensitive-no-store-and-notifications.png",
+    "/api/auth/me",
+    "/api/settings/models",
+    "/api/settings/search",
+    "/api/connectors/mcp",
+    "/api/connectors/google",
+    "/api/notifications/webhooks",
+    "no-store",
+    "settings-nav-notifications",
+    "anti-noise-settings-card",
+    "anti-noise-dedup",
+    "anti-noise-save",
+    "anti-noise-notice",
+    "/api/notifications/settings",
+    "finally",
+  ]) {
+    if (!check49Block.includes(token)) {
+      violations.push(
+        `[verify-sensitive-no-store] scripts/verify-muse.mjs Check 49 must prove Cache-Control no-store across sensitive APIs (including 4xx) and live Anti-noise persistence with cleanup (${token}).`,
+      );
+    }
+  }
+  const check49FinallyIdx = check49Block.lastIndexOf("finally");
+  const check49FinallyBlock =
+    check49FinallyIdx === -1 ? "" : check49Block.slice(check49FinallyIdx);
+  if (
+    !check49FinallyBlock.includes(".put(") ||
+    !check49FinallyBlock.includes(".get(") ||
+    !check49FinallyBlock.includes("/api/notifications/settings")
+  ) {
+    violations.push(
+      "[verify-sensitive-no-store] scripts/verify-muse.mjs Check 49 finally block must restore via PUT and verify via GET /api/notifications/settings.",
+    );
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
