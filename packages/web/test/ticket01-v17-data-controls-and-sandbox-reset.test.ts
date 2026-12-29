@@ -249,7 +249,7 @@ describe("Ticket 01 v17 useDataControls synchronous busyRef & mountedRef hardeni
     expect(memoryImportCalls).toBe(1);
     expect(result.current.busy).toBe("memory-import");
     await act(async () => {
-      memoryImportGate.resolve(jsonResponse({ imported: 1, skipped: 0 }));
+      memoryImportGate.resolve(jsonResponse({ imported: 1, skipped: 0, total: 1 }));
       await Promise.all([i1, i2]);
     });
     expect(result.current.busy).toBeNull();
@@ -361,7 +361,7 @@ describe("Ticket 01 v17 useDataControls synchronous busyRef & mountedRef hardeni
       });
       hImport.unmount();
       await act(async () => {
-        importGate.resolve(jsonResponse({ imported: 1, skipped: 0 }));
+        importGate.resolve(jsonResponse({ imported: 1, skipped: 0, total: 1 }));
         await pendingImport;
       });
       expect(importCalls).toBe(1);
@@ -389,6 +389,89 @@ describe("Ticket 01 v17 useDataControls synchronous busyRef & mountedRef hardeni
     } finally {
       window.removeEventListener("muse-data-reset", resetEventSpy);
     }
+  });
+
+  it("acquires busyRef synchronously before file.text() resolves so overlapping importFile and exportAll cannot race", async () => {
+    const fileTextGate1 = deferred<string>();
+    const fileTextGate2 = deferred<string>();
+    let importCalls = 0;
+    let exportCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/memories/import" && method === "POST") {
+          importCalls += 1;
+          return jsonResponse({ imported: 1, skipped: 0, total: 1 });
+        }
+        if (url === "/api/data/export" && method === "GET") {
+          exportCalls += 1;
+          return jsonResponse(makeExportBundle());
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+
+    const { result } = renderHook(() => useDataControls(), { wrapper });
+    const input1 = {
+      files: [{ text: () => fileTextGate1.promise }],
+      value: "first.md",
+    };
+    const input2 = {
+      files: [{ text: () => fileTextGate2.promise }],
+      value: "second.md",
+    };
+
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    let pExport!: Promise<void>;
+    act(() => {
+      p1 = result.current.importFile({
+        target: input1,
+      } as unknown as ChangeEvent<HTMLInputElement>);
+      p2 = result.current.importFile({
+        target: input2,
+      } as unknown as ChangeEvent<HTMLInputElement>);
+      pExport = result.current.exportAll();
+    });
+
+    // busyRef and UI busy must be acquired synchronously before file.text() resolves
+    expect(result.current.busy).toBe("memory-import");
+    expect(input1.value).toBe("");
+    expect(input2.value).toBe("");
+    expect(exportCalls).toBe(0);
+
+    await act(async () => {
+      fileTextGate2.resolve("# Second\n- Should never import");
+      fileTextGate1.resolve("# First\n- Imported once");
+      await Promise.all([p1, p2, pExport]);
+    });
+
+    expect(importCalls).toBe(1);
+    expect(exportCalls).toBe(0);
+    expect(result.current.busy).toBeNull();
+    expect(result.current.notice?.kind).toBe("ok");
+
+    // Failing file.text() unlocks busyRef cleanly for subsequent actions
+    const failingInput = {
+      files: [{ text: () => Promise.reject(new Error("read error")) }],
+      value: "bad.md",
+    };
+    await act(async () => {
+      await result.current.importFile({
+        target: failingInput,
+      } as unknown as ChangeEvent<HTMLInputElement>);
+    });
+    expect(result.current.busy).toBeNull();
+    expect(result.current.notice?.kind).toBe("error");
+    expect(result.current.notice?.text).toContain("read error");
+
+    await act(async () => {
+      await result.current.exportAll();
+    });
+    expect(exportCalls).toBe(1);
   });
 });
 

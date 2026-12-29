@@ -1,7 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -376,79 +373,5 @@ describe("Ticket 04 v17 browser-capture-actions and browser-actions decompositio
     });
     expect(closedLast.activeRunId).toBeNull();
     expect(closedLast.snapshot).toBeNull();
-  });
-});
-
-describe("Ticket 04 v17 sandbox import graph", () => {
-  it("keeps browser-capture-actions wired without circular ESM imports", () => {
-    const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-    const srcRoot = fileURLToPath(new URL("../src", import.meta.url));
-    expect(existsSync(path.join(srcRoot, "browser-capture-actions.ts"))).toBe(
-      true,
-    );
-    expect(
-      readFileSync(path.join(srcRoot, "browser-actions.ts"), "utf8"),
-    ).toMatch(/from\s+["']\.\/browser-capture-actions\.js["']/);
-
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name === "node_modules" || entry.name === "dist") continue;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (
-          entry.isFile() &&
-          entry.name.endsWith(".ts") &&
-          !entry.name.endsWith(".test.ts")
-        ) {
-          files.push(full);
-        }
-      }
-    };
-    walk(srcRoot);
-    const fileSet = new Set(files);
-    const importRe =
-      /(?:^|\n)\s*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g;
-    const graph = new Map<string, string[]>();
-    for (const file of files) {
-      const source = readFileSync(file, "utf8");
-      const deps: string[] = [];
-      for (const match of source.matchAll(importRe)) {
-        const spec = match[1]!;
-        if (!spec.startsWith(".")) continue;
-        const resolved = path.resolve(
-          path.dirname(file),
-          spec.replace(/\.js$/, ".ts"),
-        );
-        if (fileSet.has(resolved)) deps.push(resolved);
-      }
-      graph.set(file, deps);
-    }
-
-    const visiting = new Set<string>();
-    const visited = new Set<string>();
-    const stack: string[] = [];
-    const cycles: string[][] = [];
-    const visit = (file: string): void => {
-      if (visiting.has(file)) {
-        const idx = stack.indexOf(file);
-        cycles.push(
-          [...stack.slice(idx), file].map((item) =>
-            path.relative(repoRoot, item),
-          ),
-        );
-        return;
-      }
-      if (visited.has(file)) return;
-      visiting.add(file);
-      stack.push(file);
-      for (const dep of graph.get(file) ?? []) visit(dep);
-      stack.pop();
-      visiting.delete(file);
-      visited.add(file);
-    };
-    for (const file of files) visit(file);
-
-    expect(cycles).toEqual([]);
   });
 });

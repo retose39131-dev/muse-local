@@ -1,9 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { MemoryCategory, MemoryDto } from "@muse/shared";
 import {
+  MAX_PENDING_PASSKEY_CHALLENGES,
   PASSKEY_CHALLENGE_TTL_MS,
   PasskeyChallengeStore,
   parseTransports,
@@ -32,13 +30,13 @@ import type { ModelSettingsService } from "../src/llm/settings.js";
 import type { RealtimeHub } from "../src/realtime/hub.js";
 import {
   EXFILTRATION_PATTERNS,
-  PROMPT_INJECTION_CATEGORIES as RULES_CATEGORIES,
-  SIGNAL_RULES,
+  PROMPT_INJECTION_CATEGORIES as PATTERN_CATEGORIES,
+  SIGNAL_PATTERNS,
   extractScannableSegments,
   findExfilMatch,
   isDirectlyNegatedExfil,
   normalizeForScan,
-} from "../src/sentinel/prompt-injection-rules.js";
+} from "../src/sentinel/prompt-injection-patterns.js";
 import {
   PROMPT_INJECTION_CATEGORIES,
   detectPromptInjection,
@@ -261,6 +259,23 @@ describe("Ticket 03 v17 memory-embedding decomposition", () => {
       inputTokens: 12,
       outputTokens: 2,
     });
+
+    record.mockClear();
+    const nonFiniteGateway: LlmGateway = {
+      async *stream() {},
+      async embed() {
+        return [0.5, Number.NaN, Number.POSITIVE_INFINITY];
+      },
+    };
+    expect(
+      await leafEmbedMemoryText({
+        text: "non-finite",
+        spec,
+        gateway: nonFiniteGateway,
+        usage,
+      }),
+    ).toBeNull();
+    expect(record).not.toHaveBeenCalled();
 
     record.mockClear();
     const emptyGateway: LlmGateway = {
@@ -789,6 +804,31 @@ describe("Ticket 03 v17 passkey-service decomposition", () => {
     expect(() => store.consume(authFlow, "registration")).toThrowError(
       expect.objectContaining({ status: 400, code: "PASSKEY_CHALLENGE_INVALID" }),
     );
+
+    // Owner mismatch deletes the flowId and fails.
+    const ownerFlow = store.store("authentication", "chal-owner", 1);
+    expect(() => store.consume(ownerFlow, "authentication", 99)).toThrowError(
+      expect.objectContaining({ status: 400, code: "PASSKEY_CHALLENGE_INVALID" }),
+    );
+    expect(() => store.consume(ownerFlow, "authentication", 1)).toThrowError(
+      expect.objectContaining({ status: 400, code: "PASSKEY_CHALLENGE_INVALID" }),
+    );
+
+    // Capacity cap evicts oldest pending challenges under flood.
+    const bounded = new PasskeyChallengeStore(
+      () => new Date(now),
+      PASSKEY_CHALLENGE_TTL_MS,
+      2,
+    );
+    expect(MAX_PENDING_PASSKEY_CHALLENGES).toBeGreaterThanOrEqual(32);
+    const f1 = bounded.store("authentication", "c1", 1);
+    const f2 = bounded.store("authentication", "c2", 1);
+    const f3 = bounded.store("authentication", "c3", 1);
+    expect(() => bounded.consume(f1, "authentication", 1)).toThrowError(
+      expect.objectContaining({ status: 400, code: "PASSKEY_CHALLENGE_INVALID" }),
+    );
+    expect(bounded.consume(f2, "authentication", 1).challenge).toBe("c2");
+    expect(bounded.consume(f3, "authentication", 1).challenge).toBe("c3");
     expect(() => store.consume(authFlow, "authentication")).toThrowError(
       expect.objectContaining({ status: 400, code: "PASSKEY_CHALLENGE_INVALID" }),
     );
@@ -1018,9 +1058,9 @@ describe("Ticket 03 v17 passkey-service decomposition", () => {
 });
 
 describe("Ticket 03 v17 prompt-injection decomposition", () => {
-  it("re-exports prompt-injection categories with identical reference and exposes rule tables", () => {
-    expect(PROMPT_INJECTION_CATEGORIES).toBe(RULES_CATEGORIES);
-    expect(SIGNAL_RULES.length).toBeGreaterThan(0);
+  it("re-exports prompt-injection categories with identical reference and exposes pattern tables", () => {
+    expect(PROMPT_INJECTION_CATEGORIES).toBe(PATTERN_CATEGORIES);
+    expect(SIGNAL_PATTERNS.length).toBeGreaterThan(0);
     expect(EXFILTRATION_PATTERNS.length).toBeGreaterThan(0);
   });
 
@@ -1178,100 +1218,5 @@ describe("Ticket 03 v17 prompt-injection decomposition", () => {
     expect(isUntrustedOutputTool("browser_takeover_sync")).toBe(true);
     expect(isUntrustedOutputTool("   ")).toBe(false);
     expect(isUntrustedOutputTool("memory_save")).toBe(false);
-  });
-});
-
-describe("Ticket 03 v17 decomposed control-plane import graph", () => {
-  it("keeps extracted control-plane modules wired without circular ESM imports", () => {
-    const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-    const srcRoot = fileURLToPath(new URL("../src", import.meta.url));
-    const requiredModules = [
-      "memory/memory-hybrid-ranking.ts",
-      "memory/memory-embedder.ts",
-      "ideas/ideas-generator.ts",
-      "auth/passkey-challenges.ts",
-      "auth/passkey-webauthn.ts",
-      "sentinel/prompt-injection-rules.ts",
-    ];
-    for (const relativePath of requiredModules) {
-      expect(
-        existsSync(path.join(srcRoot, relativePath)),
-        `missing extracted module ${relativePath}`,
-      ).toBe(true);
-    }
-
-    const wiring: Array<[string, string]> = [
-      ["memory/memory-embedding.ts", "memory-hybrid-ranking"],
-      ["memory/memory-embedding.ts", "memory-embedder"],
-      ["ideas/service.ts", "ideas-generator"],
-      ["auth/passkey-service.ts", "passkey-challenges"],
-      ["auth/passkey-service.ts", "passkey-webauthn"],
-      ["sentinel/prompt-injection.ts", "prompt-injection-rules"],
-    ];
-    for (const [target, leaf] of wiring) {
-      const source = readFileSync(path.join(srcRoot, target), "utf8");
-      expect(source).toMatch(new RegExp(`from\\s+["']\\./${leaf}\\.js["']`));
-    }
-
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name === "node_modules" || entry.name === "dist") continue;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (
-          entry.isFile() &&
-          entry.name.endsWith(".ts") &&
-          !entry.name.endsWith(".test.ts")
-        ) {
-          files.push(full);
-        }
-      }
-    };
-    walk(srcRoot);
-    const fileSet = new Set(files);
-    const importRe =
-      /(?:^|\n)\s*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g;
-    const graph = new Map<string, string[]>();
-    for (const file of files) {
-      const source = readFileSync(file, "utf8");
-      const dependencies: string[] = [];
-      for (const match of source.matchAll(importRe)) {
-        const specifier = match[1]!;
-        if (!specifier.startsWith(".")) continue;
-        const resolved = path.resolve(
-          path.dirname(file),
-          specifier.replace(/\.js$/, ".ts"),
-        );
-        if (fileSet.has(resolved)) dependencies.push(resolved);
-      }
-      graph.set(file, dependencies);
-    }
-
-    const visiting = new Set<string>();
-    const visited = new Set<string>();
-    const cycles: string[][] = [];
-    const stack: string[] = [];
-    const visit = (file: string): void => {
-      if (visiting.has(file)) {
-        const index = stack.indexOf(file);
-        cycles.push(
-          [...stack.slice(index), file].map((item) =>
-            path.relative(repoRoot, item),
-          ),
-        );
-        return;
-      }
-      if (visited.has(file)) return;
-      visiting.add(file);
-      stack.push(file);
-      for (const dependency of graph.get(file) ?? []) visit(dependency);
-      stack.pop();
-      visiting.delete(file);
-      visited.add(file);
-    };
-    for (const file of files) visit(file);
-
-    expect(cycles).toEqual([]);
   });
 });

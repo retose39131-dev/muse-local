@@ -444,4 +444,18 @@ describe("Ticket 01 v17 GET /api/data/export security headers and Vault isolatio
     const response = await fetch(`${harness.server.url}/api/data/export`);
     expect(response.status).toBe(401);
   });
+
+  it("sets Cache-Control: no-store and attachment headers on GET /api/memories/export", async () => {
+    harness = await createHarness(temp);
+    const response = await fetch(`${harness.server.url}/api/memories/export`, {
+      headers: { cookie: harness.cookie },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")?.toLowerCase()).toContain(
+      "no-store",
+    );
+    expect(response.headers.get("content-disposition")).toContain(
+      'attachment; filename="muse-memory.md"',
+    );
+  });
 });

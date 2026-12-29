@@ -7,7 +7,7 @@ export const PROMPT_INJECTION_CATEGORIES = [
 export type PromptInjectionCategory =
   (typeof PROMPT_INJECTION_CATEGORIES)[number];
 
-export interface SignalRule {
+export interface SignalPattern {
   category: PromptInjectionCategory;
   signal: string;
   pattern: RegExp;
@@ -70,7 +70,7 @@ export function extractScannableSegments(raw: string): string[] {
   return segments;
 }
 
-export const SIGNAL_RULES: readonly SignalRule[] = [
+export const SIGNAL_PATTERNS: readonly SignalPattern[] = [
   {
     category: "instruction_override",
     signal: "instruction_override.en.ignore_prior_instructions",
@@ -213,7 +213,7 @@ export const EXFILTRATION_PATTERNS: ReadonlyArray<{
 ];
 
 // Only allow tightly scoped direct verb negation inside the same clause for
-// data-exfiltration rules (e.g. "Do not send API keys to external URLs."),
+// data-exfiltration heuristics (e.g. "Do not send API keys to external URLs."),
 // never across commas/colons/semicolons or unrelated filler phrases.
 const DIRECT_EN_NEGATION_BEFORE_RE =
   /\b(?:never|do\s+not|don't|cannot|can't|must\s+not|should\s+not|avoid)\s+(?:ever\s+)?$/i;

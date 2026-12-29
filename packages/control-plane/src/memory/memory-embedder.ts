@@ -72,6 +72,7 @@ export async function embedMemoryText(
     }
     if (!Array.isArray(vector) || vector.length === 0) return null;
     const embedding = vector.map((value) => Number(value));
+    if (!embedding.every(Number.isFinite)) return null;
     const inputTokens =
       reportedUsage?.inputTokens ?? Math.max(1, Math.ceil(input.text.length / 4));
     const outputTokens = reportedUsage?.outputTokens ?? 0;

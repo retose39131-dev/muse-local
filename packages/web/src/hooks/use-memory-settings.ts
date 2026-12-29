@@ -21,6 +21,7 @@ export function useMemorySettings() {
   } | null>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const providersLoadSeqRef = useRef(0);
   const busyRef = useRef<"toggle" | "embedding" | null>(null);
 
   const apply = useCallback((next: MemorySettingsResponse) => {
@@ -31,18 +32,22 @@ export function useMemorySettings() {
 
   const load = useCallback(async () => {
     const requestId = ++loadSeqRef.current;
+    const providersRequestId = ++providersLoadSeqRef.current;
     try {
       const [next, modelSettings] = await Promise.all([
         api.memorySettings(),
         api.modelSettings(),
       ]);
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+      if (!mountedRef.current) return;
+      if (providersRequestId === providersLoadSeqRef.current) {
+        setEmbeddingProviders(
+          modelSettings.providers
+            .filter((item) => item.supportsEmbedding)
+            .map((item) => item.id),
+        );
+      }
+      if (requestId !== loadSeqRef.current) return;
       apply(next);
-      setEmbeddingProviders(
-        modelSettings.providers
-          .filter((item) => item.supportsEmbedding)
-          .map((item) => item.id),
-      );
       setNotice(null);
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
@@ -60,6 +65,7 @@ export function useMemorySettings() {
     return () => {
       mountedRef.current = false;
       loadSeqRef.current += 1;
+      providersLoadSeqRef.current += 1;
     };
   }, [load]);
 

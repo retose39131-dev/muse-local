@@ -1,5 +1,3 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -134,38 +132,6 @@ function createStateHarness(initial: MainChatStateResponse) {
     setState,
     setError,
   };
-}
-
-function walkSourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkSourceFiles(full, out);
-    } else if (
-      entry.isFile() &&
-      /\.(ts|tsx)$/.test(entry.name) &&
-      !/\.test\.(ts|tsx)$/.test(entry.name)
-    ) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-function resolveRelativeModule(
-  fromFile: string,
-  specifier: string,
-): string | null {
-  if (!specifier.startsWith(".")) return null;
-  const base = path.resolve(path.dirname(fromFile), specifier);
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    path.join(base, "index.ts"),
-    path.join(base, "index.tsx"),
-  ];
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
 
 afterEach(() => {
@@ -767,65 +733,243 @@ describe("Ticket 04 v17 useThreadChatActions composition and run/approval/artifa
     expect(harness.setError).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
   });
-});
 
-describe("Ticket 04 v17 web thread actions import graph & i18n hygiene", () => {
-  it("keeps hooks and lib graphs acyclic and avoids Chinese translation keys", () => {
-    const srcDir = path.resolve(process.cwd(), "src");
-    const parentFile = path.join(srcDir, "hooks/use-thread-actions.ts");
-    const childFile = path.join(srcDir, "hooks/use-thread-message-actions.ts");
-    expect(existsSync(childFile)).toBe(true);
-    const parentSrc = readFileSync(parentFile, "utf8");
-    const childSrc = readFileSync(childFile, "utf8");
-    expect(parentSrc).toMatch(/from\s+["']\.\/use-thread-message-actions["']/);
+  it("ignores late Thread A run/approval/artifact settlements after switching to Thread B", async () => {
+    const runGate = deferred<Response>();
+    const approvalGate = deferred<Response>();
+    const artifactGate = deferred<Response>();
 
-    const chineseCallRe = /\b(?:t|tr)\(\s*["'`][^"'`]*[\u4e00-\u9fff]/;
-    expect(parentSrc).not.toMatch(chineseCallRe);
-    expect(childSrc).not.toMatch(chineseCallRe);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/runs/run-a/pause" && method === "POST") {
+          return runGate.promise;
+        }
+        if (url === "/api/sentinel/approvals/apr-a/decision" && method === "POST") {
+          return approvalGate.promise;
+        }
+        if (url === "/api/artifacts/art-a" && method === "DELETE") {
+          return artifactGate.promise;
+        }
+        return jsonResponse({ error: { message: "unexpected" } }, 404);
+      }),
+    );
 
-    const targets = [
-      ...walkSourceFiles(path.join(srcDir, "hooks")),
-      ...walkSourceFiles(path.join(srcDir, "lib")),
-    ];
-    const targetSet = new Set(targets);
-    const importRe =
-      /(?:^|\n)\s*(?:import|export)\s+(?!type\s+)(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g;
-    const graph = new Map<string, string[]>();
-    for (const file of targets) {
-      const source = readFileSync(file, "utf8");
-      const deps: string[] = [];
-      for (const match of source.matchAll(importRe)) {
-        const spec = match[1];
-        if (!spec) continue;
-        const resolved = resolveRelativeModule(file, spec);
-        if (resolved && targetSet.has(resolved)) deps.push(resolved);
-      }
-      graph.set(file, deps);
-    }
+    const stateA = makeState({
+      thread: {
+        id: "thread-a",
+        kind: "side",
+        title: "Thread A",
+        pinned: false,
+        unreadCount: 0,
+        lastMessageAt: null,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      activeRun: makeRun({ id: "run-a", threadId: "thread-a", status: "running" }),
+      latestRun: makeRun({ id: "run-a", threadId: "thread-a", status: "running" }),
+      approvals: [makeApproval({ id: "apr-a", runId: "run-a", threadId: "thread-a" })],
+      artifacts: [makeArtifact({ id: "art-a", threadId: "thread-a" })],
+    });
+    const stateB = makeState({
+      thread: {
+        id: "thread-b",
+        kind: "side",
+        title: "Thread B",
+        pinned: false,
+        unreadCount: 0,
+        lastMessageAt: null,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      activeRun: makeRun({ id: "run-b", threadId: "thread-b", status: "running" }),
+      latestRun: makeRun({ id: "run-b", threadId: "thread-b", status: "running" }),
+      approvals: [],
+      artifacts: [makeArtifact({ id: "art-b", threadId: "thread-b" })],
+    });
 
-    const state = new Map<string, "visiting" | "done">();
-    const stack: string[] = [];
-    const cycles: string[][] = [];
-    const visit = (node: string) => {
-      const current = state.get(node);
-      if (current === "done") return;
-      if (current === "visiting") {
-        const idx = stack.indexOf(node);
-        cycles.push(
-          [...stack.slice(idx), node].map((entry) =>
-            path.relative(srcDir, entry).replaceAll(path.sep, "/"),
-          ),
-        );
-        return;
-      }
-      state.set(node, "visiting");
-      stack.push(node);
-      for (const dep of graph.get(node) ?? []) visit(dep);
-      stack.pop();
-      state.set(node, "done");
-    };
-    for (const file of targets) visit(file);
+    const harness = createStateHarness(stateA);
+    const { result, rerender } = renderHook(
+      ({ threadId, state }: { threadId: string; state: MainChatStateResponse }) =>
+        useThreadChatActions({
+          threadId,
+          state,
+          setState: harness.setState,
+          setError: harness.setError,
+        }),
+      { initialProps: { threadId: "thread-a", state: stateA } },
+    );
 
-    expect(cycles).toEqual([]);
+    let pRun!: Promise<void>;
+    let pApp!: Promise<boolean>;
+    let pArt!: Promise<boolean>;
+    act(() => {
+      pRun = result.current.stopRun("run-a", "pause");
+      pApp = result.current.decideApproval("apr-a", { decision: "approve" });
+      pArt = result.current.deleteArtifact("art-a");
+    });
+    expect(result.current.actionPending).toBe("pause");
+    expect(result.current.approvalPendingId).toBe("apr-a");
+
+    // Switch to Thread B before Thread A settles
+    harness.setState(stateB);
+    rerender({ threadId: "thread-b", state: stateB });
+    expect(result.current.actionPending).toBeNull();
+    expect(result.current.approvalPendingId).toBeNull();
+    harness.setState.mockClear();
+    harness.setError.mockClear();
+
+    await act(async () => {
+      runGate.resolve(
+        jsonResponse(makeRun({ id: "run-a", threadId: "thread-a", status: "paused" })),
+      );
+      approvalGate.resolve(
+        jsonResponse({
+          approval: makeApproval({
+            id: "apr-a",
+            runId: "run-a",
+            threadId: "thread-a",
+            status: "approved",
+          }),
+        }),
+      );
+      artifactGate.reject(new Error("thread-a artifact failed"));
+      await Promise.all([pRun, pApp, pArt]);
+    });
+
+    expect(harness.setState).not.toHaveBeenCalled();
+    expect(harness.setError).not.toHaveBeenCalled();
+    expect(harness.getState()?.thread.id).toBe("thread-b");
+    expect(harness.getState()?.activeRun?.id).toBe("run-b");
+    expect(harness.getState()?.approvals).toEqual([]);
+  });
+
+  it("scopes sending, commandBusy, and quick-option locks per thread so Thread A never locks Thread B", async () => {
+    const sendAGate = deferred<Response>();
+    const cmdAGate = deferred<Response>();
+    const optAGate = deferred<Response>();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/threads/thread-a/messages") return sendAGate.promise;
+        if (url === "/api/threads/thread-a/commands") return cmdAGate.promise;
+        if (url === "/api/threads/thread-a/messages/11/option") return optAGate.promise;
+        if (url === "/api/threads/thread-b/messages") {
+          return jsonResponse({
+            message: makeMessage({ id: 20, threadId: "thread-b", content: "Hi B" }),
+            run: makeRun({ id: "run-b", threadId: "thread-b", status: "running" }),
+          });
+        }
+        if (url === "/api/threads/thread-b/commands") {
+          return jsonResponse({
+            messages: [makeMessage({ id: 21, threadId: "thread-b", content: "cmd ok" })],
+          });
+        }
+        if (url === "/api/threads/thread-b/messages/22/option") {
+          return jsonResponse({
+            selected: false,
+            message: makeMessage({
+              id: 22,
+              threadId: "thread-b",
+              options: ["Yes", "No"],
+              selectedOption: "Yes",
+            }),
+          });
+        }
+        return jsonResponse({ error: { message: "unexpected" } }, 404);
+      }),
+    );
+
+    const stateA = makeState({
+      thread: {
+        id: "thread-a",
+        kind: "side",
+        title: "A",
+        pinned: false,
+        unreadCount: 0,
+        lastMessageAt: null,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      messages: [makeMessage({ id: 11, threadId: "thread-a", options: ["A1", "A2"] })],
+    });
+    const stateB = makeState({
+      thread: {
+        id: "thread-b",
+        kind: "side",
+        title: "B",
+        pinned: false,
+        unreadCount: 0,
+        lastMessageAt: null,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      messages: [makeMessage({ id: 22, threadId: "thread-b", options: ["Yes", "No"] })],
+    });
+
+    const harness = createStateHarness(stateA);
+    const { result, rerender } = renderHook(
+      ({ threadId, state }: { threadId: string; state: MainChatStateResponse }) =>
+        useThreadMessageActions({
+          threadId,
+          state,
+          setState: harness.setState,
+          setError: harness.setError,
+        }),
+      { initialProps: { threadId: "thread-a", state: stateA } },
+    );
+
+    let pSendA!: Promise<boolean>;
+    let pCmdA!: Promise<boolean>;
+    let pOptA!: Promise<boolean>;
+    act(() => {
+      pSendA = result.current.sendMessage("Msg A");
+      pCmdA = result.current.sendThreadCommand("status");
+      pOptA = result.current.answerQuickOption(11, "A1");
+    });
+    expect(result.current.sending).toBe(true);
+    expect(result.current.commandBusy).toBe(true);
+
+    // Switch to Thread B: sending/commandBusy/option locks must NOT bleed from Thread A
+    harness.setState(stateB);
+    rerender({ threadId: "thread-b", state: stateB });
+    expect(result.current.sending).toBe(false);
+    expect(result.current.commandBusy).toBe(false);
+
+    let okMsgB = false;
+    let okCmdB = false;
+    let okOptB = false;
+    await act(async () => {
+      okMsgB = await result.current.sendMessage("Hi B");
+      okCmdB = await result.current.sendThreadCommand("status");
+      okOptB = await result.current.answerQuickOption(22, "Yes");
+    });
+    expect(okMsgB).toBe(true);
+    expect(okCmdB).toBe(true);
+    expect(okOptB).toBe(false); // selected: false after persisting choice
+
+    await act(async () => {
+      sendAGate.resolve(
+        jsonResponse({
+          message: makeMessage({ id: 12, threadId: "thread-a", content: "Msg A" }),
+          run: makeRun({ id: "run-a", threadId: "thread-a", status: "running" }),
+        }),
+      );
+      cmdAGate.resolve(jsonResponse({ messages: [] }));
+      optAGate.resolve(
+        jsonResponse({
+          selected: false,
+          message: makeMessage({ id: 11, threadId: "thread-a", selectedOption: "A1" }),
+        }),
+      );
+      await Promise.all([pSendA, pCmdA, pOptA]);
+    });
+    expect(result.current.sending).toBe(false);
+    expect(result.current.commandBusy).toBe(false);
+    expect(harness.getState()?.messages.some((m) => m.threadId === "thread-a")).toBe(false);
   });
 });

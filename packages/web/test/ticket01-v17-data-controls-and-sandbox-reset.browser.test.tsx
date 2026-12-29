@@ -234,7 +234,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
     assertCleanButtonIcon(importSubmit, { spinning: true });
     expect(importSubmit.textContent).toContain("Importing…");
 
-    memoryImportGate.resolve(jsonResponse({ imported: 1, skipped: 0 }));
+    memoryImportGate.resolve(jsonResponse({ imported: 1, skipped: 0, total: 1 }));
     await waitFor(() => expect(screen.queryByTestId("data-memory-import-form")).toBeNull());
     expect(screen.getByTestId("data-controls-notice").textContent).toContain(
       "Imported 1 memories",

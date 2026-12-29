@@ -48,15 +48,13 @@ export function useThreadChatActions({
   setState: Dispatch<SetStateAction<MainChatStateResponse | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
 }): ThreadChatActions {
-  const [actionPending, setActionPending] = useState<
-    "pause" | "cancel" | "relax" | null
-  >(null);
-  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(
-    null,
-  );
+  const [actionPending, setActionPending] = useState<"pause" | "cancel" | "relax" | null>(null);
+  const [approvalPendingId, setApprovalPendingId] = useState<string | null>(null);
   const mountedRef = useRef(true);
-  const actionPendingRef = useRef<"pause" | "cancel" | "relax" | null>(null);
-  const approvalPendingRef = useRef<string | null>(null);
+  const threadIdRef = useRef(threadId);
+  threadIdRef.current = threadId;
+  const actionPendingByThreadRef = useRef<Map<string, "pause" | "cancel" | "relax">>(new Map());
+  const approvalPendingByThreadRef = useRef<Map<string, string>>(new Map());
   const deleteArtifactPendingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -66,69 +64,69 @@ export function useThreadChatActions({
     };
   }, []);
 
-  const messageActions = useThreadMessageActions({
-    threadId,
-    state,
-    setState,
-    setError,
-  });
+  useEffect(() => {
+    setActionPending(actionPendingByThreadRef.current.get(threadId) ?? null);
+    setApprovalPendingId(approvalPendingByThreadRef.current.get(threadId) ?? null);
+  }, [threadId]);
 
-  const stopRun = useCallback(
-    async (runId: string, action: "pause" | "cancel") => {
-      if (actionPendingRef.current) return;
-      actionPendingRef.current = action;
+  const isCurrentThread = useCallback(
+    (activeThreadId: string) => mountedRef.current && threadIdRef.current === activeThreadId,
+    [],
+  );
+
+  const messageActions = useThreadMessageActions({ threadId, state, setState, setError });
+
+  const runLifecycleAction = useCallback(
+    async (
+      action: "pause" | "cancel" | "relax",
+      request: () => Promise<Awaited<ReturnType<typeof api.pauseRun>>>,
+    ) => {
+      const activeThreadId = threadId;
+      if (actionPendingByThreadRef.current.has(activeThreadId)) return;
+      actionPendingByThreadRef.current.set(activeThreadId, action);
       setActionPending(action);
       setError(null);
       try {
-        const updated =
-          action === "pause"
-            ? await api.pauseRun(runId)
-            : await api.cancelRun(runId);
-        if (!mountedRef.current) return;
+        const updated = await request();
+        if (!isCurrentThread(activeThreadId)) return;
         setState((current) =>
-          current ? applyHttpRunUpdate(current, updated) : current,
+          current && current.thread.id === activeThreadId
+            ? applyHttpRunUpdate(current, updated, action === "relax")
+            : current,
         );
       } catch (caught) {
-        if (mountedRef.current) {
+        if (isCurrentThread(activeThreadId)) {
           setError(
             errorMessage(
               caught,
               action === "pause"
                 ? "Unable to pause the Run"
-                : "Unable to cancel the Run",
+                : action === "cancel"
+                  ? "Unable to cancel the Run"
+                  : "Unable to raise the Run budget",
             ),
           );
         }
       } finally {
-        actionPendingRef.current = null;
-        if (mountedRef.current) setActionPending(null);
+        actionPendingByThreadRef.current.delete(activeThreadId);
+        if (isCurrentThread(activeThreadId)) setActionPending(null);
       }
     },
-    [setError, setState],
+    [isCurrentThread, setError, setState, threadId],
+  );
+
+  const stopRun = useCallback(
+    async (runId: string, action: "pause" | "cancel") =>
+      runLifecycleAction(action, () =>
+        action === "pause" ? api.pauseRun(runId) : api.cancelRun(runId),
+      ),
+    [runLifecycleAction],
   );
 
   const relaxRunBudget = useCallback(
-    async (runId: string) => {
-      if (actionPendingRef.current) return;
-      actionPendingRef.current = "relax";
-      setActionPending("relax");
-      setError(null);
-      try {
-        const updated = await api.relaxRunBudget(runId);
-        if (!mountedRef.current) return;
-        setState((current) =>
-          current ? applyHttpRunUpdate(current, updated, true) : current,
-        );
-      } catch (caught) {
-        if (mountedRef.current) {
-          setError(errorMessage(caught, "Unable to raise the Run budget"));
-        }
-      } finally {
-        actionPendingRef.current = null;
-        if (mountedRef.current) setActionPending(null);
-      }
-    },
-    [setError, setState],
+    async (runId: string) =>
+      runLifecycleAction("relax", () => api.relaxRunBudget(runId)),
+    [runLifecycleAction],
   );
 
   const pauseActiveRun = useCallback(async () => {
@@ -144,70 +142,62 @@ export function useThreadChatActions({
   }, [state?.activeRun, stopRun]);
 
   const decideApproval = useCallback(
-    async (
-      approvalId: string,
-      request: ApprovalDecisionRequest,
-    ): Promise<boolean> => {
-      if (approvalPendingRef.current) return false;
-      approvalPendingRef.current = approvalId;
+    async (approvalId: string, request: ApprovalDecisionRequest): Promise<boolean> => {
+      const activeThreadId = threadId;
+      if (approvalPendingByThreadRef.current.has(activeThreadId)) return false;
+      approvalPendingByThreadRef.current.set(activeThreadId, approvalId);
       setApprovalPendingId(approvalId);
       setError(null);
       try {
         const response = await api.decideApproval(approvalId, request);
-        if (!mountedRef.current) return false;
+        if (!isCurrentThread(activeThreadId)) return false;
         setState((current) =>
-          current
-            ? {
-                ...current,
-                approvals: upsertApproval(
-                  current.approvals ?? [],
-                  response.approval,
-                ),
-              }
+          current && current.thread.id === activeThreadId
+            ? { ...current, approvals: upsertApproval(current.approvals ?? [], response.approval) }
             : current,
         );
         return true;
       } catch (caught) {
-        if (mountedRef.current) {
+        if (isCurrentThread(activeThreadId)) {
           setError(errorMessage(caught, "Unable to record approval decision"));
         }
         return false;
       } finally {
-        approvalPendingRef.current = null;
-        if (mountedRef.current) setApprovalPendingId(null);
+        approvalPendingByThreadRef.current.delete(activeThreadId);
+        if (isCurrentThread(activeThreadId)) setApprovalPendingId(null);
       }
     },
-    [setError, setState],
+    [isCurrentThread, setError, setState, threadId],
   );
 
   const deleteArtifact = useCallback(
     async (artifactId: string): Promise<boolean> => {
-      if (deleteArtifactPendingRef.current.has(artifactId)) return false;
-      deleteArtifactPendingRef.current.add(artifactId);
+      const activeThreadId = threadId;
+      const key = `${activeThreadId}:${artifactId}`;
+      if (deleteArtifactPendingRef.current.has(key)) return false;
+      deleteArtifactPendingRef.current.add(key);
       try {
         await api.deleteArtifact(artifactId);
-        if (!mountedRef.current) return false;
+        if (!isCurrentThread(activeThreadId)) return false;
         setState((current) =>
-          current
+          current && current.thread.id === activeThreadId
             ? {
                 ...current,
-                artifacts: (current.artifacts ?? []).filter(
-                  (item) => item.id !== artifactId,
-                ),
+                artifacts: (current.artifacts ?? []).filter((item) => item.id !== artifactId),
               }
             : current,
         );
         return true;
       } catch (caught) {
-        if (mountedRef.current) {
+        if (isCurrentThread(activeThreadId)) {
           setError(errorMessage(caught, "Unable to delete Artifact"));
         }
         return false;
       } finally {
-        deleteArtifactPendingRef.current.delete(artifactId);
+        deleteArtifactPendingRef.current.delete(key);
       }
     },
-    [setError, setState],
+    [isCurrentThread, setError, setState, threadId],
   );
 
   return {

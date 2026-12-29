@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -694,79 +695,9 @@ for (const file of componentFiles) {
   }
 }
 
-// 4a-ter-icon. Button icons using data-icon and <Spinner> inside settings/auth
-// <Button> elements let Button own sizing instead of manual size overrides.
-function findMatchingBrace(src, openIdx, end) {
-  let depth = 1;
-  let quote = null;
-  let inTemplate = false;
-  const templateBraceDepths = [];
-  for (let i = openIdx + 1; i < end; i += 1) {
-    const ch = src[i];
-    const next = src[i + 1];
-    if (quote) {
-      if (ch === "\\" && i + 1 < end) {
-        i += 1;
-        continue;
-      }
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (inTemplate) {
-      if (ch === "\\" && i + 1 < end) {
-        i += 1;
-        continue;
-      }
-      if (ch === "`") {
-        inTemplate = false;
-        continue;
-      }
-      if (ch === "$" && next === "{") {
-        depth += 1;
-        templateBraceDepths.push(depth);
-        inTemplate = false;
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === "/" && next === "/") {
-      i += 2;
-      while (i < end && src[i] !== "\n") i += 1;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      i += 2;
-      while (i + 1 < end && !(src[i] === "*" && src[i + 1] === "/")) i += 1;
-      i += 1;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === "`") {
-      inTemplate = true;
-      continue;
-    }
-    if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      if (
-        templateBraceDepths.length > 0 &&
-        templateBraceDepths[templateBraceDepths.length - 1] === depth
-      ) {
-        templateBraceDepths.pop();
-        depth -= 1;
-        inTemplate = true;
-        continue;
-      }
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-
+// 4a-ter-icon. Button icons using data-icon, <Spinner> inside <Button>, and
+// direct child icons inside any <Button> (including icon-only and asChild
+// triggers) let Button own sizing instead of manual size overrides.
 const NON_ICON_BUTTON_CHILD_TAGS = new Set([
   "AlertBanner",
   "Avatar",
@@ -795,293 +726,191 @@ const NON_ICON_BUTTON_CHILD_TAGS = new Set([
   "Tooltip",
 ]);
 
-function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
+function scanJsxButtonIconIssues(source, fileName = "snippet.tsx") {
   const issues = [];
-  const manualSizeClassRe = /\b(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/;
+  const manualSizeClassRe = /(?<![\w-])(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/;
   const dataIconValueRe = /^\s*(?:inline-start|inline-end)\s*$/;
   const dataIconExprRe = /^\s*["'`](?:inline-start|inline-end)["'`]\s*$/;
   const iconButtonSizeRe = /^\s*(?:["'`]?)icon(?:-sm|-lg)?(?:["'`]?)\s*$/;
+  const sf = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
 
-  const prevNonWs = (idx, boundStart) => {
-    let k = idx - 1;
-    while (k >= boundStart && /\s/.test(source[k])) k -= 1;
-    return k >= boundStart ? source[k] : "";
-  };
+  const inspectOpening = (opening, selfClosing, ctx) => {
+    const tagName = opening.tagName.getText(sf);
+    let hasDataIcon = false;
+    let hasSizeProp = false;
+    let isIconOnlyButton = false;
+    let hasAsChild = false;
+    let hasManualSizeClass = false;
 
-  const scanRange = (start, end, initialButtonStack) => {
-    const buttonStack = [...initialButtonStack];
-    const jsxTagStack = [];
-    let i = start;
-    while (i < end) {
-      const ch = source[i];
-      const next = source[i + 1];
-      const inJsxText = jsxTagStack.length > 0;
-
-      if (inJsxText) {
-        if (ch === "{") {
-          const closeIdx = findMatchingBrace(source, i, end);
-          if (closeIdx === -1) break;
-          scanRange(i + 1, closeIdx, buttonStack);
-          i = closeIdx + 1;
-          continue;
-        }
-        if (ch !== "<") {
-          i += 1;
-          continue;
-        }
-      } else {
-        if (ch === "/" && next === "/") {
-          i += 2;
-          while (i < end && source[i] !== "\n") i += 1;
-          continue;
-        }
-        if (ch === "/" && next === "*") {
-          i += 2;
-          while (i + 1 < end && !(source[i] === "*" && source[i + 1] === "/")) {
-            i += 1;
-          }
-          i += 2;
-          continue;
-        }
-        if (ch === '"' || ch === "'") {
-          const quote = ch;
-          i += 1;
-          while (i < end) {
-            if (source[i] === "\\" && i + 1 < end) {
-              i += 2;
-              continue;
-            }
-            if (source[i] === quote) {
-              i += 1;
-              break;
-            }
-            i += 1;
-          }
-          continue;
-        }
-        if (ch === "`") {
-          i += 1;
-          while (i < end) {
-            if (source[i] === "\\" && i + 1 < end) {
-              i += 2;
-              continue;
-            }
-            if (source[i] === "$" && source[i + 1] === "{") {
-              const closeIdx = findMatchingBrace(source, i + 1, end);
-              if (closeIdx === -1) {
-                i = end;
-                break;
-              }
-              scanRange(i + 2, closeIdx, buttonStack);
-              i = closeIdx + 1;
-              continue;
-            }
-            if (source[i] === "`") {
-              i += 1;
-              break;
-            }
-            i += 1;
-          }
-          continue;
-        }
-        if (ch !== "<") {
-          i += 1;
-          continue;
-        }
+    for (const prop of opening.attributes.properties) {
+      if (!ts.isJsxAttribute(prop)) continue;
+      const attrName = prop.name.getText(sf);
+      if (attrName === "asChild") {
+        hasAsChild = true;
       }
-
-      // JSX fragment open `<>`
-      if (next === ">") {
-        jsxTagStack.push("");
-        i += 2;
-        continue;
+      if (!prop.initializer) continue;
+      let attrVal = "";
+      let attrIsExpr = false;
+      if (ts.isStringLiteral(prop.initializer)) {
+        attrVal = prop.initializer.text;
+      } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+        attrVal = prop.initializer.expression.getText(sf);
+        attrIsExpr = true;
       }
-      // JSX closing tag `</Tag>` or `</>`
-      if (next === "/") {
-        let cursor = i + 2;
-        while (cursor < end && /[A-Za-z0-9_.-]/.test(source[cursor])) cursor += 1;
-        const closeName = source.slice(i + 2, cursor);
-        while (cursor < end && /\s/.test(source[cursor])) cursor += 1;
-        if (source[cursor] === ">") {
-          if (closeName === "Button" && buttonStack.length > 0) {
-            buttonStack.pop();
-          }
-          const stackIdx = jsxTagStack.lastIndexOf(closeName);
-          if (stackIdx !== -1) jsxTagStack.length = stackIdx;
-          i = cursor + 1;
-          continue;
-        }
-        i += 1;
-        continue;
-      }
-
-      if (!/[A-Za-z]/.test(next || "")) {
-        i += 1;
-        continue;
-      }
-      if (!inJsxText) {
-        const before = prevNonWs(i, start);
-        if (/[A-Za-z0-9_$)\]]/.test(before)) {
-          i += 1;
-          continue;
-        }
-      }
-
-      const tagStart = i;
-      let cursor = i + 1;
-      while (cursor < end && /[A-Za-z0-9_.-]/.test(source[cursor])) cursor += 1;
-      const tagName = source.slice(tagStart + 1, cursor);
-      if (!/[\s/>]/.test(source[cursor] || "")) {
-        i = cursor;
-        continue;
-      }
-
-      let selfClosing = false;
-      let closed = false;
-      let hasDataIcon = false;
-      let hasSizeProp = false;
-      let isIconOnlyButton = false;
-      let hasManualSizeClass = false;
-      const exprRanges = [];
-      let p = cursor;
-      while (p < end) {
-        while (p < end && /\s/.test(source[p])) p += 1;
-        if (p >= end) break;
-        if (source[p] === "/" && source[p + 1] === ">") {
-          selfClosing = true;
-          closed = true;
-          p += 2;
-          break;
-        }
-        if (source[p] === ">") {
-          closed = true;
-          p += 1;
-          break;
-        }
-        if (source[p] === "{") {
-          const closeIdx = findMatchingBrace(source, p, end);
-          if (closeIdx === -1) {
-            p = end;
-            break;
-          }
-          exprRanges.push([p + 1, closeIdx]);
-          p = closeIdx + 1;
-          continue;
-        }
-        const nameStart = p;
-        while (p < end && /[A-Za-z0-9_:-]/.test(source[p])) p += 1;
-        if (p === nameStart) {
-          break;
-        }
-        const attrName = source.slice(nameStart, p);
-        while (p < end && /\s/.test(source[p])) p += 1;
-        let attrVal = "";
-        let attrIsExpr = false;
-        if (source[p] === "=") {
-          p += 1;
-          while (p < end && /\s/.test(source[p])) p += 1;
-          if (source[p] === '"' || source[p] === "'") {
-            const q = source[p];
-            const valStart = p + 1;
-            p += 1;
-            while (p < end && source[p] !== q) {
-              if (source[p] === "\\" && p + 1 < end) p += 2;
-              else p += 1;
-            }
-            attrVal = source.slice(valStart, p);
-            if (p < end) p += 1;
-          } else if (source[p] === "{") {
-            const closeIdx = findMatchingBrace(source, p, end);
-            if (closeIdx === -1) {
-              p = end;
-              break;
-            }
-            attrVal = source.slice(p + 1, closeIdx);
-            attrIsExpr = true;
-            exprRanges.push([p + 1, closeIdx]);
-            p = closeIdx + 1;
-          }
-        }
-        if (attrName === "data-icon") {
-          if (
-            (!attrIsExpr && dataIconValueRe.test(attrVal)) ||
-            (attrIsExpr && dataIconExprRe.test(attrVal))
-          ) {
-            hasDataIcon = true;
-          }
-        } else if (attrName === "size") {
-          hasSizeProp = true;
-          if (tagName === "Button" && iconButtonSizeRe.test(attrVal)) {
-            isIconOnlyButton = true;
-          }
-        } else if (attrName === "className") {
-          if (manualSizeClassRe.test(attrVal)) {
-            hasManualSizeClass = true;
-          }
-        }
-      }
-      if (!closed) {
-        i = tagStart + 1;
-        continue;
-      }
-
-      const line = lineNumberAt(source, tagStart);
-      const insideButton = buttonStack.length > 0;
-      const insideLabeledButton =
-        insideButton && !buttonStack[buttonStack.length - 1];
-      if (/^[A-Z]/.test(tagName)) {
-        if (hasDataIcon && (hasSizeProp || hasManualSizeClass)) {
-          issues.push({
-            line,
-            tagName,
-            reason: hasSizeProp
-              ? `<${tagName}> with data-icon must not pass a manual size prop.`
-              : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
-          });
-        } else if (insideButton && tagName === "Spinner") {
-          if (hasSizeProp || hasManualSizeClass) {
-            issues.push({
-              line,
-              tagName,
-              reason: `<Spinner> inside <Button> must not pass size prop or manual size-/w-/h- classes; use data-icon="inline-start".`,
-            });
-          } else if (insideLabeledButton && !hasDataIcon) {
-            issues.push({
-              line,
-              tagName,
-              reason: `<Spinner> inside <Button> must carry data-icon="inline-start" or data-icon="inline-end".`,
-            });
-          }
-        } else if (
-          checkButtonSpinner &&
-          insideLabeledButton &&
-          selfClosing &&
-          hasManualSizeClass &&
-          !NON_ICON_BUTTON_CHILD_TAGS.has(tagName)
+      if (attrName === "data-icon") {
+        if (
+          (!attrIsExpr && dataIconValueRe.test(attrVal)) ||
+          (attrIsExpr && dataIconExprRe.test(attrVal))
         ) {
+          hasDataIcon = true;
+        }
+      } else if (attrName === "size") {
+        hasSizeProp = true;
+        if (tagName === "Button" && iconButtonSizeRe.test(attrVal)) {
+          isIconOnlyButton = true;
+        }
+      } else if (attrName === "className") {
+        if (manualSizeClassRe.test(attrVal)) {
+          hasManualSizeClass = true;
+        }
+      }
+    }
+
+    const line = sf.getLineAndCharacterOfPosition(opening.getStart(sf)).line + 1;
+    const insideButton = ctx.inButton;
+    const insideLabeledButton = insideButton && !ctx.buttonIconOnly;
+
+    if (/^[A-Z]/.test(tagName)) {
+      if (hasDataIcon && (hasSizeProp || hasManualSizeClass)) {
+        issues.push({
+          line,
+          tagName,
+          reason: hasSizeProp
+            ? `<${tagName}> with data-icon must not pass a manual size prop.`
+            : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
+        });
+      } else if (insideButton && tagName === "Spinner") {
+        if (hasSizeProp || hasManualSizeClass) {
           issues.push({
             line,
             tagName,
-            reason: `<${tagName}> inside <Button> must not pass manual size-/w-/h- classes; use data-icon="inline-start" or data-icon="inline-end".`,
+            reason: `<Spinner> inside <Button> must not pass size prop or manual size-/w-/h- classes; use data-icon="inline-start".`,
+          });
+        } else if (insideLabeledButton && !hasDataIcon) {
+          issues.push({
+            line,
+            tagName,
+            reason: `<Spinner> inside <Button> must carry data-icon="inline-start" or data-icon="inline-end".`,
           });
         }
+      } else if (
+        insideButton &&
+        ctx.directChildOfButton &&
+        selfClosing &&
+        (hasManualSizeClass || hasSizeProp) &&
+        !NON_ICON_BUTTON_CHILD_TAGS.has(tagName)
+      ) {
+        issues.push({
+          line,
+          tagName,
+          reason: hasSizeProp
+            ? `<${tagName}> inside <Button> must not pass a manual size prop; let Button own icon sizing.`
+            : `<${tagName}> inside <Button> must not pass manual size-/w-/h- classes; let Button own icon sizing.`,
+        });
       }
-
-      for (const [exprStart, exprEnd] of exprRanges) {
-        scanRange(exprStart, exprEnd, buttonStack);
-      }
-
-      if (!selfClosing) {
-        jsxTagStack.push(tagName);
-        if (tagName === "Button") {
-          buttonStack.push(isIconOnlyButton);
-        }
-      }
-      i = p;
     }
+
+    return { tagName, isIconOnlyButton, hasAsChild };
   };
 
-  scanRange(0, source.length, []);
+  const visit = (node, ctx) => {
+    if (ts.isJsxSelfClosingElement(node)) {
+      inspectOpening(node, true, ctx);
+      for (const prop of node.attributes.properties) {
+        visit(prop, { ...ctx, directChildOfButton: false });
+      }
+      return;
+    }
+    if (ts.isJsxElement(node)) {
+      const info = inspectOpening(node.openingElement, false, ctx);
+      for (const prop of node.openingElement.attributes.properties) {
+        visit(prop, { ...ctx, directChildOfButton: false });
+      }
+      let childCtx;
+      if (info.tagName === "Button") {
+        childCtx = {
+          inButton: true,
+          buttonIconOnly: info.isIconOnlyButton,
+          buttonAsChild: info.hasAsChild,
+          directChildOfButton: true,
+        };
+      } else if (
+        ctx.inButton &&
+        ctx.directChildOfButton &&
+        ctx.buttonAsChild &&
+        /^[a-z]/.test(info.tagName)
+      ) {
+        childCtx = {
+          inButton: true,
+          buttonIconOnly: ctx.buttonIconOnly,
+          buttonAsChild: false,
+          directChildOfButton: true,
+        };
+      } else {
+        childCtx = {
+          inButton: ctx.inButton,
+          buttonIconOnly: ctx.buttonIconOnly,
+          buttonAsChild: false,
+          directChildOfButton: false,
+        };
+      }
+      for (const child of node.children) {
+        visit(child, childCtx);
+      }
+      return;
+    }
+    if (ts.isJsxFragment(node)) {
+      for (const child of node.children) {
+        visit(child, ctx);
+      }
+      return;
+    }
+    if (ts.isJsxExpression(node)) {
+      if (node.expression) visit(node.expression, ctx);
+      return;
+    }
+    if (ts.isConditionalExpression(node)) {
+      visit(node.condition, { ...ctx, directChildOfButton: false });
+      visit(node.whenTrue, ctx);
+      visit(node.whenFalse, ctx);
+      return;
+    }
+    if (ts.isBinaryExpression(node)) {
+      visit(node.left, { ...ctx, directChildOfButton: false });
+      visit(node.right, ctx);
+      return;
+    }
+    if (ts.isParenthesizedExpression(node)) {
+      visit(node.expression, ctx);
+      return;
+    }
+    ts.forEachChild(node, (child) =>
+      visit(child, { ...ctx, directChildOfButton: false }),
+    );
+  };
+
+  visit(sf, {
+    inButton: false,
+    buttonIconOnly: false,
+    buttonAsChild: false,
+    directChildOfButton: false,
+  });
   return issues;
 }
 
@@ -1090,85 +919,94 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
     {
       name: "data-icon paired with manual size class",
       source: '<ArrowRight className="size-4" data-icon="inline-end" />',
-      checkButtonSpinner: false,
       expectCount: 1,
     },
     {
       name: "Spinner data-icon paired with size prop",
       source: '<Spinner size="sm" data-icon="inline-start" />',
-      checkButtonSpinner: false,
       expectCount: 1,
     },
     {
       name: "Spinner size prop inside Button",
       source: '<Button type="submit"><Spinner size="sm" />Save</Button>',
-      checkButtonSpinner: true,
       expectCount: 1,
     },
     {
       name: "Spinner manual size class inside Button",
       source: '<Button type="submit"><Spinner className="size-3.5" />Save</Button>',
-      checkButtonSpinner: true,
       expectCount: 1,
     },
     {
       name: "Spinner with data-icon inside Button passes",
       source: '<Button type="submit"><Spinner data-icon="inline-start" />Save</Button>',
-      checkButtonSpinner: true,
       expectCount: 0,
     },
     {
       name: "SectionCard with icon prop and nested clean Button passes",
       source:
         '<SectionCard icon={<Database className="size-[18px]" />} action={<Button><Download data-icon="inline-start" />Export</Button>} />',
-      checkButtonSpinner: true,
       expectCount: 0,
     },
     {
       name: "SectionCard action with nested Button Spinner size prop fails",
       source:
         '<SectionCard action={<Button><Spinner size="sm" />Save</Button>} />',
-      checkButtonSpinner: true,
       expectCount: 1,
     },
     {
       name: "JSX text apostrophe before Button Spinner violation still fails",
       source:
-        "<div><p>Today's plan</p><Button type=\"submit\"><Spinner size=\"sm\" />Save</Button></div>",
-      checkButtonSpinner: true,
+        '<div><p>Today\'s plan</p><Button type="submit"><Spinner size="sm" />Save</Button></div>',
       expectCount: 1,
     },
     {
       name: "JSX text apostrophe before data-icon manual size violation still fails",
       source:
         '<div><p>Don\'t panic</p><Button><Save data-icon="inline-start" className="size-4" />Save</Button></div>',
-      checkButtonSpinner: false,
       expectCount: 1,
     },
     {
-      name: "Nested prop expression inside Button preserves buttonDepth",
+      name: "Nested prop expression inside Button preserves buttonDepth for Spinner",
       source: '<Button><Wrapper icon={<Spinner size="sm" />} />Save</Button>',
-      checkButtonSpinner: true,
       expectCount: 1,
     },
     {
       name: "Manual size class on unlabeled icon inside labeled Button fails while comparison x < MAX is ignored",
       source:
         'const ok = x < MAX_COUNT && y > 0; const el = <Button><FileJson className="size-3.5" />Choose</Button>;',
-      checkButtonSpinner: true,
       expectCount: 1,
     },
     {
-      name: "Spinner size prop inside Button fails repo-wide even when checkButtonSpinner is false",
-      source: '<Button type="submit"><Spinner size="sm" />Save</Button>',
-      checkButtonSpinner: false,
+      name: "Button asChild label direct icon manual size fails",
+      source:
+        '<Button asChild><label><FileJson className="size-3.5" />Choose</label></Button>',
       expectCount: 1,
+    },
+    {
+      name: "Manual size prop on direct Button icon fails",
+      source: '<Button><Check size={14} />Save</Button>',
+      expectCount: 1,
+    },
+    {
+      name: "Manual size class inside icon-only Button fails",
+      source: '<Button size="icon"><Check className="size-4" /></Button>',
+      expectCount: 1,
+    },
+    {
+      name: "min-w-4 and max-h-6 utility classes are not misclassified as manual icon sizing",
+      source:
+        '<Button><Check className="min-w-4 max-h-6" data-icon="inline-start" />Save</Button>',
+      expectCount: 0,
+    },
+    {
+      name: "Decorative icon nested inside non-asChild span inside Button is allowed",
+      source:
+        '<Button><span><Activity className="size-3.5" /></span>Main</Button>',
+      expectCount: 0,
     },
   ];
   for (const fixture of buttonIconFixtures) {
-    const found = scanJsxButtonIconIssues(fixture.source, {
-      checkButtonSpinner: fixture.checkButtonSpinner,
-    });
+    const found = scanJsxButtonIconIssues(fixture.source);
     if (found.length !== fixture.expectCount) {
       violations.push(
         `[shadcn-button-icon] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) but found ${found.length}: ${JSON.stringify(found)}.`,
@@ -1177,24 +1015,10 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
   }
 }
 
-const STRICT_BUTTON_ICON_FILES = new Set([
-  "packages/web/src/components/assistant/assistant-profile-header.tsx",
-  "packages/web/src/components/auth-screen.tsx",
-  "packages/web/src/components/connectors/google-oauth-card.tsx",
-  "packages/web/src/components/views/memory-settings-panel.tsx",
-  "packages/web/src/components/views/passkey-settings-panel.tsx",
-  "packages/web/src/components/views/sandbox-reset-panel.tsx",
-]);
-
 for (const file of componentFiles) {
   const fileRel = rel(file);
   if (!fileRel.endsWith(".tsx") || /\.test\.tsx$/.test(fileRel)) continue;
-  const checkButtonSpinner =
-    fileRel.startsWith("packages/web/src/components/settings/") ||
-    STRICT_BUTTON_ICON_FILES.has(fileRel);
-  const found = scanJsxButtonIconIssues(readFileSync(file, "utf8"), {
-    checkButtonSpinner,
-  });
+  const found = scanJsxButtonIconIssues(readFileSync(file, "utf8"), fileRel);
   for (const issue of found) {
     violations.push(`[shadcn-button-icon] ${fileRel}:${issue.line} ${issue.reason}`);
   }
@@ -1880,6 +1704,27 @@ if (!existsSync(dataControlsRoutesPath)) {
     );
   }
 }
+const workspaceRoutesExportPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/workspace-routes.ts",
+);
+if (existsSync(workspaceRoutesExportPath)) {
+  const workspaceRoutesSource = stripSourceComments(
+    readFileSync(workspaceRoutesExportPath, "utf8"),
+  );
+  const memoryExportBody = extractMethodBody(
+    workspaceRoutesSource,
+    /app\.get\(\s*["']\/api\/memories\/export["'][\s\S]{0,120}?\{/,
+  );
+  if (
+    !memoryExportBody ||
+    !/cache-control[\s\S]*?no-store/i.test(memoryExportBody)
+  ) {
+    violations.push(
+      "[data-export-security] GET /api/memories/export in workspace-routes.ts must set Cache-Control: no-store.",
+    );
+  }
+}
 const useDataControlsPath = path.join(
   REPO_ROOT,
   "packages/web/src/hooks/use-data-controls.ts",
@@ -1892,12 +1737,30 @@ if (!existsSync(useDataControlsPath)) {
   const useDataControlsSource = stripSourceComments(
     readFileSync(useDataControlsPath, "utf8"),
   );
-  for (const token of ["mountedRef", "busyRef"]) {
+  for (const token of [
+    "mountedRef.current = true",
+    "mountedRef.current = false",
+    "busyRef.current = null",
+  ]) {
     if (!useDataControlsSource.includes(token)) {
       violations.push(
-        `[data-export-security] use-data-controls.ts must guard async actions with ${token}.`,
+        `[data-export-security] use-data-controls.ts must enforce StrictMode lifecycle & synchronous busyRef unlock (${token}).`,
       );
     }
+  }
+  const importFileBody = extractMethodBody(
+    useDataControlsSource,
+    /const\s+importFile\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+  );
+  if (
+    !importFileBody ||
+    !/busyRef\.current\s*=\s*["']memory-import["'][\s\S]*?await\s+file\.text\(\)/.test(
+      importFileBody,
+    )
+  ) {
+    violations.push(
+      "[data-export-security] use-data-controls.ts importFile() must acquire busyRef synchronously before awaiting file.text().",
+    );
   }
 }
 const useSandboxResetPath = path.join(
@@ -1912,10 +1775,14 @@ if (!existsSync(useSandboxResetPath)) {
   const useSandboxResetSource = stripSourceComments(
     readFileSync(useSandboxResetPath, "utf8"),
   );
-  for (const token of ["mountedRef", "busyRef"]) {
+  for (const token of [
+    "mountedRef.current = true",
+    "mountedRef.current = false",
+    "busyRef.current = false",
+  ]) {
     if (!useSandboxResetSource.includes(token)) {
       violations.push(
-        `[data-export-security] use-sandbox-reset.ts must guard async actions with ${token}.`,
+        `[data-export-security] use-sandbox-reset.ts must enforce StrictMode lifecycle & synchronous busyRef unlock (${token}).`,
       );
     }
   }
@@ -1951,17 +1818,34 @@ if (!existsSync(dataControlsPanelPath)) {
 const settingsHooksLifecycleRules = [
   {
     fileRel: "packages/web/src/hooks/use-heartbeat-settings.ts",
-    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef"],
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef.current += 1",
+      "busyRef.current = false",
+    ],
   },
   {
     fileRel: "packages/web/src/hooks/use-owner-settings.ts",
-    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef", "Routine schedules"],
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef.current += 1",
+      "busyRef.current = false",
+      "Routine schedules",
+    ],
     forbiddenRe: /cron\s+schedules/i,
     forbiddenHint: 'must use GLOSSARY terminology "Routine schedules" instead of "Cron schedules"',
   },
   {
     fileRel: "packages/web/src/hooks/use-memory-settings.ts",
-    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef"],
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef.current += 1",
+      "providersLoadSeqRef",
+      "busyRef.current = null",
+    ],
   },
   {
     fileRel: "packages/web/src/components/assistant/assistant-profile-header.tsx",
@@ -3768,38 +3652,58 @@ for (const root of skillDocRoots) {
 }
 
 // 4f-bis. Production packages maintain acyclic static runtime ESM import graphs
-// (principle-encode-lessons-in-structure).
-function isPureTypeNamedClause(clause) {
-  const match = clause.trim().match(/^\{\s*([\s\S]*?)\s*\}$/);
-  if (!match) return false;
-  const parts = match[1]
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return parts.length > 0 && parts.every((part) => /^type\s+/.test(part));
-}
-
-function extractRelativeValueImports(source) {
-  const cleaned = stripSourceComments(source, { blankTemplateBodies: true });
+// using the TypeScript AST (principle-encode-lessons-in-structure).
+function extractStaticValueImports(source, fileName = "module.ts") {
+  const scriptKind = fileName.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    scriptKind,
+  );
   const specs = new Set();
 
-  const sideEffectRe = /(?:^|[\n;])\s*import\s+["'](\.[^"']+)["']/g;
-  for (const match of cleaned.matchAll(sideEffectRe)) {
-    specs.add(match[1]);
-  }
-
-  const valueImportRe =
-    /(?:^|[\n;])\s*import\s+(type\s+)?(\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}]*\}))?)\s+from\s+["'](\.[^"']+)["']/g;
-  for (const match of cleaned.matchAll(valueImportRe)) {
-    if (match[1] || isPureTypeNamedClause(match[2])) continue;
-    specs.add(match[3]);
-  }
-
-  const valueReExportRe =
-    /(?:^|[\n;])\s*export\s+(type\s+)?(\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s+["'](\.[^"']+)["']/g;
-  for (const match of cleaned.matchAll(valueReExportRe)) {
-    if (match[1] || isPureTypeNamedClause(match[2])) continue;
-    specs.add(match[3]);
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const spec = stmt.moduleSpecifier.text;
+      if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
+      const clause = stmt.importClause;
+      if (!clause) {
+        specs.add(spec);
+        continue;
+      }
+      if (clause.isTypeOnly) continue;
+      const hasDefault = Boolean(clause.name);
+      const named = clause.namedBindings;
+      const hasRuntimeNamed =
+        named !== undefined &&
+        (ts.isNamespaceImport(named) ||
+          (ts.isNamedImports(named) &&
+            named.elements.some((element) => !element.isTypeOnly)));
+      if (hasDefault || hasRuntimeNamed) {
+        specs.add(spec);
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      const spec = stmt.moduleSpecifier.text;
+      if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
+      if (stmt.isTypeOnly) continue;
+      const clause = stmt.exportClause;
+      const hasRuntimeExport =
+        !clause ||
+        ts.isNamespaceExport(clause) ||
+        (ts.isNamedExports(clause) &&
+          clause.elements.some((element) => !element.isTypeOnly));
+      if (hasRuntimeExport) {
+        specs.add(spec);
+      }
+    }
   }
 
   return [...specs].sort();
@@ -3844,8 +3748,20 @@ function findEsmImportCycles(graph) {
   return [...normalizedCycles].sort();
 }
 
-function resolveRelativeTsImport(fromFile, specifier, existsFn = existsSync) {
-  const base = path.resolve(path.dirname(fromFile), specifier);
+function resolveTsImport(
+  fromFile,
+  specifier,
+  { aliasRoot = null, existsFn = existsSync } = {},
+) {
+  let base;
+  if (specifier.startsWith("@/")) {
+    if (!aliasRoot) return null;
+    base = path.resolve(aliasRoot, specifier.slice(2));
+  } else if (specifier.startsWith(".")) {
+    base = path.resolve(path.dirname(fromFile), specifier);
+  } else {
+    return null;
+  }
   const candidates = [];
   if (/\.(js|jsx|mjs|cjs)$/.test(base)) {
     const stem = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
@@ -3918,14 +3834,16 @@ function resolveRelativeTsImport(fromFile, specifier, existsFn = existsSync) {
       expectCount: 1,
     },
     {
-      name: "commented-out and template-literal fake cyclic imports ignored",
+      name: "comments, single/double quoted strings, and template-literal fake imports ignored",
       files: {
         "a.ts": 'import { b } from "./b.js"; export const a = b;',
         "b.ts": [
           '// import "./a.js";',
           '/* import { a } from "./a.js"; */',
+          'const q1 = "; import { a } from \'./a.js\'";',
+          "const q2 = '; export * from \"./a.js\"';",
           'const s = `\nimport x from "./a.js";\n`;',
-          "export const b = s;",
+          "export const b = q1 + q2 + s;",
         ].join("\n"),
       },
       expectCount: 0,
@@ -3946,6 +3864,45 @@ function resolveRelativeTsImport(fromFile, specifier, existsFn = existsSync) {
       },
       expectCount: 1,
     },
+    {
+      name: "@/ path alias cycle detected",
+      files: {
+        "components/a.tsx": 'import { b } from "@/lib/b"; export const A = () => b;',
+        "lib/b.ts": 'import { A } from "@/components/a"; export const b = A;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "value export named type with alias (type as myType) detected as runtime edge",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const type = b;',
+        "b.ts": 'import { type as myType } from "./a.js"; export const b = myType;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "space-less import{a}from and export*from syntax detected",
+      files: {
+        "a.ts": 'import{b}from"./b.js";export const a=b;',
+        "b.ts": 'export*from"./a.js";export const b=1;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "TSX JSX text apostrophe does not corrupt subsequent comment or import scanning",
+      files: {
+        "a.tsx": [
+          'import { b } from "./b";',
+          "export const A = () => <p>Don't break {b}</p>;",
+        ].join("\n"),
+        "b.tsx": [
+          "export const B = () => <p>It's fine</p>;",
+          '// import { A } from "./a";',
+          "export const b = 1;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
   ];
   const virtualRoot = "/__virtual_esm__";
   for (const fixture of esmCycleFixtures) {
@@ -3960,10 +3917,11 @@ function resolveRelativeTsImport(fromFile, specifier, existsFn = existsSync) {
     for (const [fileRel, content] of Object.entries(fixture.files)) {
       const fromAbs = absByRel.get(fileRel);
       const deps = [];
-      for (const spec of extractRelativeValueImports(content)) {
-        const targetAbs = resolveRelativeTsImport(fromAbs, spec, (candidate) =>
-          relByAbs.has(candidate),
-        );
+      for (const spec of extractStaticValueImports(content, fileRel)) {
+        const targetAbs = resolveTsImport(fromAbs, spec, {
+          aliasRoot: virtualRoot,
+          existsFn: (candidate) => relByAbs.has(candidate),
+        });
         if (targetAbs) deps.push(relByAbs.get(targetAbs));
       }
       graph.set(fileRel, [...new Set(deps)].sort());
@@ -3984,6 +3942,7 @@ for (const pkgRoot of [
   "packages/web/src",
 ]) {
   const pkgDir = path.join(REPO_ROOT, pkgRoot);
+  const aliasRoot = pkgRoot === "packages/web/src" ? pkgDir : null;
   const pkgFiles = walkFiles(
     pkgDir,
     (p) =>
@@ -3995,14 +3954,21 @@ for (const pkgRoot of [
     existsSync(candidate) && statSync(candidate).isFile();
   const graph = new Map();
   for (const file of pkgFiles) {
+    const fileRel = rel(file);
     const deps = [];
-    for (const spec of extractRelativeValueImports(readFileSync(file, "utf8"))) {
-      const target = resolveRelativeTsImport(file, spec, isSourceFile);
+    for (const spec of extractStaticValueImports(
+      readFileSync(file, "utf8"),
+      fileRel,
+    )) {
+      const target = resolveTsImport(file, spec, {
+        aliasRoot,
+        existsFn: isSourceFile,
+      });
       if (target && target.startsWith(`${pkgDir}${path.sep}`)) {
         deps.push(rel(target));
       }
     }
-    graph.set(rel(file), [...new Set(deps)].sort());
+    graph.set(fileRel, [...new Set(deps)].sort());
   }
   for (const cycle of findEsmImportCycles(graph)) {
     violations.push(

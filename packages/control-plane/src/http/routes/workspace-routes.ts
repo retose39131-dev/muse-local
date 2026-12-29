@@ -294,12 +294,11 @@ export function registerWorkspaceRoutes(
     return c.json(body, 201);
   });
 
-  app.get("/api/memories/export", (c) => {
-    return c.text(memory.exportMarkdown(), 200, {
-      "content-type": "text/markdown; charset=utf-8",
-      "content-disposition": 'attachment; filename="muse-memory.md"',
-    });
-  });
+  app.get("/api/memories/export", (c) => c.text(memory.exportMarkdown(), 200, {
+    "cache-control": "no-store",
+    "content-type": "text/markdown; charset=utf-8",
+    "content-disposition": 'attachment; filename="muse-memory.md"',
+  }));
 
   app.post("/api/memories/import", async (c) => {
     const contentType = c.req.header("content-type") ?? "";

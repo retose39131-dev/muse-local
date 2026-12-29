@@ -10,16 +10,16 @@
 import {
   EXFILTRATION_PATTERNS,
   PROMPT_INJECTION_CATEGORIES,
-  SIGNAL_RULES,
+  SIGNAL_PATTERNS,
   extractScannableSegments,
   findExfilMatch,
   type PromptInjectionCategory,
-} from "./prompt-injection-rules.js";
+} from "./prompt-injection-patterns.js";
 
 export {
   PROMPT_INJECTION_CATEGORIES,
   type PromptInjectionCategory,
-} from "./prompt-injection-rules.js";
+} from "./prompt-injection-patterns.js";
 
 export interface PromptInjectionDetection {
   detected: boolean;
@@ -85,14 +85,14 @@ export function detectPromptInjection(text: string): PromptInjectionDetection {
   };
 
   for (const segment of segments) {
-    for (const rule of SIGNAL_RULES) {
-      if (rule.pattern.test(segment)) {
-        record(rule.category, rule.signal);
+    for (const signalPattern of SIGNAL_PATTERNS) {
+      if (signalPattern.pattern.test(segment)) {
+        record(signalPattern.category, signalPattern.signal);
       }
     }
-    for (const rule of EXFILTRATION_PATTERNS) {
-      if (findExfilMatch(rule.pattern, segment)) {
-        record("data_exfiltration", rule.signal);
+    for (const exfilPattern of EXFILTRATION_PATTERNS) {
+      if (findExfilMatch(exfilPattern.pattern, segment)) {
+        record("data_exfiltration", exfilPattern.signal);
       }
     }
   }

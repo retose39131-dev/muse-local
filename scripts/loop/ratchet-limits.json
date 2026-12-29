@@ -27,7 +27,7 @@
       "ownerTicket": "03"
     },
     "packages/control-plane/src/http/routes/workspace-routes.ts": {
-      "maxLines": 443,
+      "maxLines": 442,
       "targetLines": 400,
       "ownerTicket": "02"
     },
@@ -502,8 +502,8 @@
       "ownerTicket": "17"
     },
     "packages/web/src/hooks/use-thread-actions.ts": {
-      "maxLines": 225,
-      "targetLines": 225,
+      "maxLines": 215,
+      "targetLines": 215,
       "ownerTicket": "17"
     },
     "packages/sandbox/src/browser-actions.ts": {

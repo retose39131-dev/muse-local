@@ -703,6 +703,7 @@ describe("Ticket 02 v17 useMemorySettings lifecycle & concurrency hardening", ()
     expect(first.result.current.loading).toBe(false);
     expect(first.result.current.settings?.embedding.configured).toBe(true);
     expect(first.result.current.provider).toBe("openai");
+    expect(first.result.current.embeddingProviders).toEqual(["openai"]);
     expect(first.result.current.notice?.kind).toBe("ok");
 
     // Case 2: initial load pending, handleSaveEmbedding succeeds, then stale initial load rejects

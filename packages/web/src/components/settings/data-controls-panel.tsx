@@ -249,7 +249,7 @@ export function DataControlsPanel({
         <SectionCard
           title={t("Reset Muse")}
           description={t(
-            "Permanently wipe user Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts and System Files, then reset the Sandbox workspace. Owner login, the Vault master key, provider keys, Connector/MCP config, policies and notification settings are preserved.",
+            "Permanently wipe Owner Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts and System Files, then reset the Sandbox workspace. Owner login, the Vault master key, provider keys, Connector/MCP config, policies and notification settings are preserved.",
           )}
           icon={<RotateCcw className="size-[18px]" />}
           action={

@@ -55,9 +55,9 @@ export function CodeFence({
           className="ml-auto h-7 rounded-full px-2 text-caption-1"
         >
           {copied ? (
-            <Check className="size-3.5" aria-hidden />
+            <Check data-icon="inline-start" aria-hidden />
           ) : (
-            <Copy className="size-3.5" aria-hidden />
+            <Copy data-icon="inline-start" aria-hidden />
           )}
           <span>{copied ? t("Copied") : t("Copy")}</span>
         </Button>

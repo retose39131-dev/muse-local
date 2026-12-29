@@ -89,7 +89,7 @@ export function TaskDetailModal({
               onClick={() => onOpenThread(detail.threadId)}
               className="h-8 rounded-xl border-fill-divider bg-fill-primary px-2.5 text-[11.5px] text-text-secondary"
             >
-              <ArrowUpRight className="size-3.5" />
+              <ArrowUpRight data-icon="inline-start" />
               {t("Open in chat")}
             </Button>
           ) : null}

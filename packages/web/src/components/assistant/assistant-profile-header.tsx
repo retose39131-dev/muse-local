@@ -140,7 +140,6 @@ export function AssistantProfileHeader({
               aria-busy={profileBusy}
               disabled={profileBusy || !nameDraft.trim()}
               onClick={() => void handleNameSubmit()}
-              className="h-8 px-3"
             >
               {profileBusy ? (
                 <Spinner data-icon="inline-start" />

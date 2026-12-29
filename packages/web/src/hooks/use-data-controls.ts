@@ -142,6 +142,27 @@ export function useDataControls() {
     }
   }, [t]);
 
+  const executeMemoryImport = useCallback(
+    async (markdown: string) => {
+      if (!markdown.trim()) {
+        setNotice({ kind: "error", text: t("Paste Markdown to import.") });
+        return;
+      }
+      const result = await api.importMemoryMarkdown({ markdown });
+      if (!mountedRef.current) return;
+      setImportText("");
+      setImportOpen(false);
+      setNotice({
+        kind: "ok",
+        text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
+          imported: result.imported,
+          skipped: result.skipped,
+        }),
+      });
+    },
+    [t],
+  );
+
   const importMemory = useCallback(
     async (markdown: string) => {
       if (busyRef.current !== null) return;
@@ -153,17 +174,7 @@ export function useDataControls() {
       setBusy("memory-import");
       setNotice(null);
       try {
-        const result = await api.importMemoryMarkdown({ markdown });
-        if (!mountedRef.current) return;
-        setImportText("");
-        setImportOpen(false);
-        setNotice({
-          kind: "ok",
-          text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
-            imported: result.imported,
-            skipped: result.skipped,
-          }),
-        });
+        await executeMemoryImport(markdown);
       } catch (error) {
         if (mountedRef.current) {
           setNotice({ kind: "error", text: errorMessage(error) });
@@ -173,7 +184,7 @@ export function useDataControls() {
         if (mountedRef.current) setBusy(null);
       }
     },
-    [t],
+    [executeMemoryImport, t],
   );
 
   const submitImport = useCallback(
@@ -193,19 +204,24 @@ export function useDataControls() {
         input.value = "";
         return;
       }
+      busyRef.current = "memory-import";
+      setBusy("memory-import");
+      setNotice(null);
+      input.value = "";
       try {
         const text = await file.text();
         if (!mountedRef.current) return;
-        await importMemory(text);
+        await executeMemoryImport(text);
       } catch (error) {
         if (mountedRef.current) {
           setNotice({ kind: "error", text: errorMessage(error) });
         }
       } finally {
-        input.value = "";
+        busyRef.current = null;
+        if (mountedRef.current) setBusy(null);
       }
     },
-    [importMemory],
+    [executeMemoryImport],
   );
 
   return {

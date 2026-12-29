@@ -54,9 +54,9 @@ export function useThreadMessageActions({
   threadIdRef.current = threadId;
   const stateRef = useRef(state);
   stateRef.current = state;
-  const sendingCountRef = useRef(0);
-  const commandBusyRef = useRef(false);
-  const optionPendingRef = useRef<number | null>(null);
+  const sendingCountByThreadRef = useRef<Map<string, number>>(new Map());
+  const commandBusyThreadsRef = useRef<Set<string>>(new Set());
+  const optionPendingByThreadRef = useRef<Map<string, number>>(new Map());
   const reactionPendingRef = useRef<Set<string>>(new Set());
   const deletePendingRef = useRef<Set<string>>(new Set());
 
@@ -66,6 +66,11 @@ export function useThreadMessageActions({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    setSending((sendingCountByThreadRef.current.get(threadId) ?? 0) > 0);
+    setCommandBusy(commandBusyThreadsRef.current.has(threadId));
+  }, [threadId]);
 
   const isCurrentThread = useCallback(
     (activeThreadId: string) =>
@@ -82,7 +87,8 @@ export function useThreadMessageActions({
       const trimmed = content.trim();
       if (!trimmed) return false;
       const activeThreadId = threadId;
-      sendingCountRef.current += 1;
+      const nextCount = (sendingCountByThreadRef.current.get(activeThreadId) ?? 0) + 1;
+      sendingCountByThreadRef.current.set(activeThreadId, nextCount);
       setSending(true);
       setError(null);
       try {
@@ -94,7 +100,7 @@ export function useThreadMessageActions({
         );
         if (!isCurrentThread(activeThreadId)) return false;
         setState((current) => {
-          if (!current) return current;
+          if (!current || current.thread.id !== activeThreadId) return current;
           const withMessage = {
             ...current,
             messages: upsertMessage(current.messages, response.message),
@@ -108,9 +114,17 @@ export function useThreadMessageActions({
         }
         return false;
       } finally {
-        sendingCountRef.current = Math.max(0, sendingCountRef.current - 1);
-        if (mountedRef.current) {
-          setSending(sendingCountRef.current > 0);
+        const remaining = Math.max(
+          0,
+          (sendingCountByThreadRef.current.get(activeThreadId) ?? 1) - 1,
+        );
+        if (remaining === 0) {
+          sendingCountByThreadRef.current.delete(activeThreadId);
+        } else {
+          sendingCountByThreadRef.current.set(activeThreadId, remaining);
+        }
+        if (isCurrentThread(activeThreadId)) {
+          setSending(remaining > 0);
         }
       }
     },
@@ -122,9 +136,9 @@ export function useThreadMessageActions({
       command: ThreadSessionCommand,
       usageDisplay?: boolean,
     ): Promise<boolean> => {
-      if (commandBusyRef.current) return false;
       const activeThreadId = threadId;
-      commandBusyRef.current = true;
+      if (commandBusyThreadsRef.current.has(activeThreadId)) return false;
+      commandBusyThreadsRef.current.add(activeThreadId);
       setCommandBusy(true);
       setError(null);
       try {
@@ -134,7 +148,7 @@ export function useThreadMessageActions({
         });
         if (!isCurrentThread(activeThreadId)) return false;
         setState((current) => {
-          if (!current) return current;
+          if (!current || current.thread.id !== activeThreadId) return current;
           let messages = current.messages;
           for (const message of response.messages) {
             messages = upsertMessage(messages, message);
@@ -148,8 +162,8 @@ export function useThreadMessageActions({
         }
         return false;
       } finally {
-        commandBusyRef.current = false;
-        if (mountedRef.current) setCommandBusy(false);
+        commandBusyThreadsRef.current.delete(activeThreadId);
+        if (isCurrentThread(activeThreadId)) setCommandBusy(false);
       }
     },
     [isCurrentThread, setError, setState, threadId],
@@ -164,11 +178,11 @@ export function useThreadMessageActions({
       );
       if (!target || target.options.length === 0) return false;
       if (target.selectedOption) return false;
-      if (optionPendingRef.current !== null) return false;
-      optionPendingRef.current = messageId;
+      if (optionPendingByThreadRef.current.has(activeThreadId)) return false;
+      optionPendingByThreadRef.current.set(activeThreadId, messageId);
       setError(null);
       setState((value) =>
-        value
+        value && value.thread.id === activeThreadId
           ? {
               ...value,
               messages: value.messages.map((message) =>
@@ -187,7 +201,7 @@ export function useThreadMessageActions({
         );
         if (!isCurrentThread(activeThreadId)) return false;
         setState((value) =>
-          value
+          value && value.thread.id === activeThreadId
             ? {
                 ...value,
                 messages: upsertMessage(value.messages, response.message),
@@ -200,7 +214,7 @@ export function useThreadMessageActions({
         if (isCurrentThread(activeThreadId)) {
           setError(errorMessage(caught, "Unable to select the quick option"));
           setState((value) =>
-            value
+            value && value.thread.id === activeThreadId
               ? {
                   ...value,
                   messages: value.messages.map((message) =>
@@ -212,7 +226,7 @@ export function useThreadMessageActions({
         }
         return false;
       } finally {
-        optionPendingRef.current = null;
+        optionPendingByThreadRef.current.delete(activeThreadId);
       }
     },
     [isCurrentThread, sendMessage, setError, setState, threadId],

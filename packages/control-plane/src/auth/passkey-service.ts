@@ -114,7 +114,7 @@ export class PasskeyService {
   async verifyRegistration(
     input: PasskeyRegistrationInput,
   ): Promise<PasskeyDto> {
-    const challenge = this.challenges.consume(input.flowId, "registration");
+    const challenge = this.challenges.consume(input.flowId, "registration", OWNER_ID);
     const registrationInfo = await verifyPasskeyRegistrationPayload({
       response: input.response,
       expectedChallenge: challenge.challenge,
@@ -215,7 +215,7 @@ export class PasskeyService {
   }
 
   async verifyLogin(input: PasskeyLoginInput): Promise<OwnerRecord> {
-    const challenge = this.challenges.consume(input.flowId, "authentication");
+    const challenge = this.challenges.consume(input.flowId, "authentication", OWNER_ID);
     const owner = this.getOwner();
     if (!owner) {
       throw new AppError(409, "SETUP_REQUIRED", "Owner setup is required");
