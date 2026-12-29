@@ -27,7 +27,7 @@ export function UsageView() {
     return (
       <div className="mx-auto w-full max-w-5xl px-5 py-16 sm:px-8">
         <AlertBanner tone="error" testId="usage-load-error">
-          {notice?.text ? t(notice.text) : t("Unable to load usage overview.")}
+          {notice?.text ?? t("Unable to load usage overview.")}
         </AlertBanner>
       </div>
     );
@@ -64,7 +64,7 @@ export function UsageView() {
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="usage-notice">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
 

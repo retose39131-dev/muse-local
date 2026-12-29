@@ -55,7 +55,7 @@ export function MemorySettingsPanel() {
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="memory-settings-notice" className="mt-3">
-          {t(notice.text)}
+          {notice.text}
         </AlertBanner>
       ) : null}
 

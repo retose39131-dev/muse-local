@@ -122,7 +122,7 @@ export function MemoryView() {
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="memory-notice">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
 

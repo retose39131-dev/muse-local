@@ -148,7 +148,7 @@ export function RoutinesView() {
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="routine-notice">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
 

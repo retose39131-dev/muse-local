@@ -103,7 +103,7 @@ export function PermissionsOverview({
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="permissions-notice">
-          {t(notice.text)}
+          {notice.text}
         </AlertBanner>
       ) : null}
 

@@ -1,5 +1,5 @@
 import type { McpServerDto, McpServerTestResponse } from "@muse/shared";
-import { translateError, type Translate } from "./i18n";
+import type { Translate } from "./i18n";
 
 export interface McpConnectorNotice {
   kind: "ok" | "error";
@@ -42,7 +42,7 @@ export function formatMcpCreateNotice(
         : t('MCP server "{name}" saved but connection failed: {error}', {
             name: server.name,
             error: server.lastError
-              ? translateError(server.lastError)
+              ? t(server.lastError)
               : t("unknown error"),
           }),
   };
@@ -70,7 +70,7 @@ export function formatMcpTestNotice(
         })
       : t("Connection test failed: {error}", {
           error: result.error
-            ? translateError(result.error)
+            ? t(result.error)
             : t("unknown error"),
         }),
   };
@@ -105,7 +105,7 @@ export function formatMcpRefreshNotice(
         : t('MCP server "{name}" refresh failed: {error}', {
             name: server.name,
             error: server.lastError
-              ? translateError(server.lastError)
+              ? t(server.lastError)
               : t("unknown error"),
           }),
   };
