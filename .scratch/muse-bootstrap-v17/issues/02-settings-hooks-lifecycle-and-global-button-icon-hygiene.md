@@ -1,6 +1,6 @@
 # Ticket #02: Settings Hooks Lifecycle Hardening & Global Button-Icon Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -30,8 +30,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `useHeartbeatSettings`, `useOwnerSettings`, and `useMemorySettings` all enforce `mountedRef`, `loadSeqRef` (superseding stale initial loads cleanly without stranding `loading`), and synchronous `busyRef`.
-- [ ] `useOwnerSettings` uses `GLOSSARY.md`-compliant `"Routine schedules"` copy with full `zh-CN` coverage.
-- [ ] `AssistantProfileHeader` and `GoogleOAuthCard` render `aria-busy` + `<Spinner data-icon="inline-start" />` + `data-icon="inline-start"` icons without manual size overrides, locked by `[shadcn-button-icon]` in `scripts/loop/check-guardrails.mjs`.
-- [ ] Unit tests (`packages/web/test/ticket02-v17-settings-hooks-and-button-icons.test.ts`) and browser tests (`packages/web/test/ticket02-v17-settings-hooks-and-button-icons.browser.test.tsx`) pass cleanly.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `useHeartbeatSettings`, `useOwnerSettings`, and `useMemorySettings` all enforce `mountedRef`, `loadSeqRef` (superseding stale initial loads cleanly without stranding `loading`), and synchronous `busyRef`.
+- [x] `useOwnerSettings` uses `GLOSSARY.md`-compliant `"Routine schedules"` copy with full `zh-CN` coverage.
+- [x] `AssistantProfileHeader` and `GoogleOAuthCard` render `aria-busy` + `<Spinner data-icon="inline-start" />` + `data-icon="inline-start"` icons without manual size overrides, locked by `[shadcn-button-icon]` in `scripts/loop/check-guardrails.mjs`.
+- [x] Unit tests (`packages/web/test/ticket02-v17-settings-hooks-and-button-icons.test.ts`) and browser tests (`packages/web/test/ticket02-v17-settings-hooks-and-button-icons.browser.test.tsx`) pass cleanly.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T01:55:33.431Z] Integrated at a1b7d87 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
