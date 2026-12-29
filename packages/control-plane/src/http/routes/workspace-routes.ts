@@ -62,7 +62,7 @@ export function registerWorkspaceRoutes(
   deps: WorkspaceRouteDeps,
 ): void {
   const { goals, feed, ideas, artifacts, memory, routines } = deps;
-  registerNoStorePaths(app, ["/api/memories", "/api/memories/*"]);
+  registerNoStorePaths(app, ["/api/goals", "/api/goals/*", "/api/feed", "/api/feed/*", "/api/ideas", "/api/ideas/*", "/api/artifacts", "/api/artifacts/*", "/api/memories", "/api/memories/*", "/api/settings/memory", "/api/routines", "/api/routines/*"]);
   app.get("/api/goals", (c) => {
     const body: GoalListResponse = { goals: goals.list() };
     return c.json(body, 200);
