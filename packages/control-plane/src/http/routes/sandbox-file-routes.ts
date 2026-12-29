@@ -8,7 +8,6 @@ import {
 } from "@muse/shared";
 import { AppError } from "../../errors.js";
 import {
-  contentTypeForMime,
   detectFileKind,
   readSandboxFileBytes,
 } from "../../sandbox/files.js";
@@ -17,6 +16,7 @@ import {
   type SandboxClientLike,
 } from "../../sandbox/client.js";
 import type { SystemFilesService } from "../../system-files/service.js";
+import { buildSafeDownloadHeaders } from "../content-headers.js";
 import {
   apiError,
   readValidatedBody,
@@ -29,12 +29,6 @@ const SANDBOX_RPC_PASS_THROUGH_STATUSES = [
 
 type SandboxRpcPassThroughStatus =
   (typeof SANDBOX_RPC_PASS_THROUGH_STATUSES)[number];
-
-const ACTIVE_SANDBOX_CONTENT_MIME_TYPES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-]);
 
 export interface SandboxFileRouteDeps {
   sandboxClient: SandboxClientLike;
@@ -144,18 +138,19 @@ export function registerSandboxFileRoutes(
       const file = await readSandboxFileBytes(sandboxClient, filePath);
       const detected = detectFileKind(file.path, file.bytes);
       const fileName = file.path.replaceAll("\\", "/").split("/").pop() || "file";
-      const headerSafeName = fileName.replace(/[^A-Za-z0-9._-]+/g, "_");
-      const forceAttachment =
-        ["1", "true"].includes((c.req.query("download") ?? "").toLowerCase()) ||
-        ACTIVE_SANDBOX_CONTENT_MIME_TYPES.has(detected.mimeType);
-      return c.body(new Uint8Array(file.bytes), 200, {
-        "content-type": contentTypeForMime(detected.mimeType),
-        "content-length": String(file.bytes.byteLength),
-        "content-disposition": `${forceAttachment ? "attachment" : "inline"}; filename="${headerSafeName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-        "x-content-type-options": "nosniff",
-        "content-security-policy": "sandbox; default-src 'none'",
-        "cache-control": "no-store",
-      });
+      const download = ["1", "true"].includes(
+        (c.req.query("download") ?? "").toLowerCase(),
+      );
+      return c.body(
+        new Uint8Array(file.bytes),
+        200,
+        buildSafeDownloadHeaders({
+          fileName,
+          mimeType: detected.mimeType,
+          byteLength: file.bytes.byteLength,
+          download,
+        }),
+      );
     } catch (error) {
       return mapSandboxError(c, error);
     }

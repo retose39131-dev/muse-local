@@ -44,6 +44,7 @@ import type { GoalService } from "../../goals/service.js";
 import type { IdeasService } from "../../ideas/service.js";
 import type { MemoryService } from "../../memory/service.js";
 import type { RoutineService } from "../../routines/service.js";
+import { buildSafeDownloadHeaders } from "../content-headers.js";
 import {
   apiError,
   readOptionalValidatedBody,
@@ -253,23 +254,16 @@ export function registerWorkspaceRoutes(
     const download = ["1", "true"].includes(
       (c.req.query("download") ?? "").toLowerCase(),
     );
-    const headerSafeName = content.artifact.fileName.replace(
-      /[^A-Za-z0-9._-]+/g,
-      "_",
+    return c.body(
+      new Uint8Array(content.bytes),
+      200,
+      buildSafeDownloadHeaders({
+        fileName: content.artifact.fileName,
+        mimeType: content.artifact.mimeType,
+        byteLength: content.bytes.byteLength,
+        download,
+      }),
     );
-    const disposition = download ? "attachment" : "inline";
-    const contentType =
-      content.artifact.mimeType.startsWith("text/") ||
-      content.artifact.mimeType === "application/json" ||
-      content.artifact.mimeType === "image/svg+xml"
-        ? `${content.artifact.mimeType}; charset=utf-8`
-        : content.artifact.mimeType;
-    return c.body(new Uint8Array(content.bytes), 200, {
-      "content-type": contentType,
-      "content-length": String(content.bytes.byteLength),
-      "content-disposition": `${disposition}; filename="${headerSafeName}"; filename*=UTF-8''${encodeURIComponent(content.artifact.fileName)}`,
-      "cache-control": "no-store",
-    });
   });
 
   app.delete("/api/artifacts/:artifactId", async (c) => {

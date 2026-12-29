@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import { normalizeSafeFeedUrl } from "@muse/shared";
 import { localeCode, type Locale } from "../../lib/i18n";
 import { Badge } from "../ui/badge";
 
@@ -14,15 +15,7 @@ export function formatFeedPostTime(iso: string, locale?: Locale): string {
 }
 
 export function safeFeedHttpUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.toString()
-      : null;
-  } catch {
-    return null;
-  }
+  return normalizeSafeFeedUrl(raw);
 }
 
 export function feedPostUrlHost(raw: string): string {

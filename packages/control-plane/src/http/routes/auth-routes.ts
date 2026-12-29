@@ -27,6 +27,7 @@ import {
   shouldUseSecureCookie,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface PublicAuthRouteDeps {
   version: string;
@@ -40,10 +41,7 @@ export function registerPublicAuthRoutes(
   deps: PublicAuthRouteDeps,
 ): void {
   const { version, auth, cookieSecure, sessionMaxAgeSeconds } = deps;
-  app.use("/api/auth/*", async (c, next) => {
-    c.header("Cache-Control", "no-store");
-    await next();
-  });
+  registerNoStorePaths(app, ["/api/auth/*"]);
 
   app.get("/api/health", (c) =>
     c.json(

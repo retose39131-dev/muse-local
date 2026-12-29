@@ -22,6 +22,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface NotificationSettingsRouteDeps {
   notifications: NotificationService;
@@ -32,6 +33,12 @@ export function registerNotificationSettingsRoutes(
   deps: NotificationSettingsRouteDeps,
 ): void {
   const { notifications } = deps;
+  registerNoStorePaths(app, [
+    "/api/notifications/webhooks",
+    "/api/notifications/webhooks/*",
+    "/api/webhooks",
+    "/api/webhooks/*",
+  ]);
   const getNotificationSettings = (c: Context<MuseAppEnv>) => {
     const body: NotificationSettingsResponse =
       notifications.getSettingsResponse();

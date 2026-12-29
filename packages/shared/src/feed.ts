@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+interface WhatwgUrlLike {
+  readonly protocol: string;
+  toString(): string;
+}
+
+declare const URL: new (input: string) => WhatwgUrlLike;
+
 export const MAX_FEED_POST_TITLE_LENGTH = 200;
 export const MAX_FEED_POST_CONTENT_LENGTH = 20_000;
 export const MAX_FEED_POST_TAGS = 20;
@@ -15,8 +22,39 @@ export const FEED_TOOL_NAMES = {
   delete: "delete_feed_post",
 } as const;
 
+export function normalizeSafeFeedUrl(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isSafeFeedHttpUrl(raw: string | null | undefined): boolean {
+  return normalizeSafeFeedUrl(raw) !== null;
+}
+
 const nullableTrimmed = (max: number) =>
   z.string().trim().max(max).nullable().optional();
+
+const feedPostUrlSchema = z
+  .string()
+  .trim()
+  .max(2_048, "Feed post URL is too long")
+  .refine((value) => value.length === 0 || isSafeFeedHttpUrl(value), {
+    message: "Feed post URL must use http:// or https://",
+  })
+  .transform((value) => normalizeSafeFeedUrl(value))
+  .nullable()
+  .optional();
 
 export const feedTagsSchema = z
   .union([
@@ -57,7 +95,7 @@ export const feedPostCreateRequestSchema = z.object({
     .max(MAX_FEED_POST_CONTENT_LENGTH, "Feed post text is too long")
     .optional(),
   summary: nullableTrimmed(MAX_FEED_POST_CONTENT_LENGTH),
-  url: nullableTrimmed(2_048),
+  url: feedPostUrlSchema,
   source: nullableTrimmed(200),
   category: nullableTrimmed(120),
   tags: feedTagsSchema,

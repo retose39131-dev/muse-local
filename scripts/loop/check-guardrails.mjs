@@ -2945,6 +2945,485 @@ function checkNoStoreMiddlewareCoverage(
   }
 }
 
+// 4a-ter-undecies. Artifact & Sandbox safe download headers, Feed URL scheme
+// defense-in-depth, and unified post-next() Cache-Control: no-store coverage
+// across secret/config route modules (principle-encode-lessons-in-structure).
+function checkSharedNoStoreRegistration(
+  source,
+  { fileLabel, requiredPatterns },
+) {
+  const issues = [];
+  const sf = ts.createSourceFile(
+    fileLabel,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+
+  let importsRegisterHelper = false;
+  const registeredPosByPattern = new Map();
+  const routeCalls = [];
+
+  const isRouteHelperCall = (node) =>
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    /^register\w*Routes$/.test(node.expression.text) &&
+    node.arguments.length >= 1 &&
+    ts.isStringLiteralLike(node.arguments[0]);
+
+  const walk = (node) => {
+    if (!node) return;
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === "../no-store.js" &&
+      node.importClause?.namedBindings &&
+      ts.isNamedImports(node.importClause.namedBindings)
+    ) {
+      for (const spec of node.importClause.namedBindings.elements) {
+        const importedName = spec.propertyName?.text ?? spec.name.text;
+        if (importedName === "registerNoStorePaths") {
+          importsRegisterHelper = true;
+        }
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "registerNoStorePaths" &&
+      node.arguments.length >= 2 &&
+      ts.isIdentifier(node.arguments[0]) &&
+      node.arguments[0].text === "app" &&
+      ts.isArrayLiteralExpression(node.arguments[1])
+    ) {
+      const pos = node.getStart(sf);
+      for (const elem of node.arguments[1].elements) {
+        if (ts.isStringLiteralLike(elem)) {
+          const prev = registeredPosByPattern.get(elem.text);
+          if (prev === undefined || pos < prev) {
+            registeredPosByPattern.set(elem.text, pos);
+          }
+        }
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "app" &&
+      ["get", "post", "put", "delete", "patch", "all"].includes(
+        node.expression.name.text,
+      ) &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      routeCalls.push({
+        routePath: node.arguments[0].text,
+        pos: node.getStart(sf),
+      });
+    } else if (isRouteHelperCall(node)) {
+      routeCalls.push({
+        routePath: node.arguments[0].text,
+        pos: node.getStart(sf),
+      });
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+
+  if (!importsRegisterHelper) {
+    issues.push(
+      `${fileLabel} must import registerNoStorePaths from "../no-store.js".`,
+    );
+  }
+
+  for (const pattern of requiredPatterns) {
+    const regPos = registeredPosByPattern.get(pattern) ?? -1;
+    if (regPos < 0) {
+      issues.push(
+        `${fileLabel} must register ${pattern} via registerNoStorePaths(app, [...]).`,
+      );
+      continue;
+    }
+    const isWildcard = pattern.endsWith("/*");
+    const basePath = isWildcard ? pattern.slice(0, -2) : pattern;
+    const matchingRoutes = routeCalls.filter((r) =>
+      isWildcard
+        ? r.routePath === basePath || r.routePath.startsWith(`${basePath}/`)
+        : r.routePath === basePath,
+    );
+    const earliestRoutePos =
+      matchingRoutes.length > 0
+        ? Math.min(...matchingRoutes.map((r) => r.pos))
+        : Number.POSITIVE_INFINITY;
+    if (regPos > earliestRoutePos) {
+      issues.push(
+        `${fileLabel} must call registerNoStorePaths for ${pattern} before matching routes.`,
+      );
+    }
+  }
+
+  return issues;
+}
+
+{
+  // Self-test fixtures for checkSharedNoStoreRegistration.
+  const sharedNoStoreFixtures = [
+    {
+      name: "valid shared registration before routes and prefix helpers",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/webhooks", "/api/webhooks/*"]);',
+        'registerWebhookRoutes("/api/webhooks");',
+        'app.get("/api/webhooks/extra", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/webhooks", "/api/webhooks/*"],
+      expectValid: true,
+    },
+    {
+      name: "invalid missing wildcard pattern",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/webhooks"]);',
+        'registerWebhookRoutes("/api/webhooks");',
+      ].join("\n"),
+      requiredPatterns: ["/api/webhooks", "/api/webhooks/*"],
+      expectValid: false,
+    },
+    {
+      name: "invalid missing ../no-store.js import",
+      source: [
+        'registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: false,
+    },
+    {
+      name: "invalid route registered before registerNoStorePaths",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'app.get("/api/settings/search", () => {});',
+        'registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: false,
+    },
+    {
+      name: "invalid route helper registered before registerNoStorePaths",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerWebhookRoutes("/api/webhooks");',
+        'registerNoStorePaths(app, ["/api/webhooks", "/api/webhooks/*"]);',
+      ].join("\n"),
+      requiredPatterns: ["/api/webhooks", "/api/webhooks/*"],
+      expectValid: false,
+    },
+  ];
+  for (const fixture of sharedNoStoreFixtures) {
+    const fixtureIssues = checkSharedNoStoreRegistration(fixture.source, {
+      fileLabel: "fixture.ts",
+      requiredPatterns: fixture.requiredPatterns,
+    });
+    if (fixture.expectValid && fixtureIssues.length !== 0) {
+      violations.push(
+        `[content-and-feed-security] Self-test fixture "${fixture.name}" expected 0 issue(s) but found ${fixtureIssues.length}: ${JSON.stringify(fixtureIssues)}.`,
+      );
+    } else if (!fixture.expectValid && fixtureIssues.length === 0) {
+      violations.push(
+        `[content-and-feed-security] Self-test fixture "${fixture.name}" expected violation(s) but found 0.`,
+      );
+    }
+  }
+
+  // 1. content-headers.ts and download route wiring.
+  const contentHeadersPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/content-headers.ts",
+  );
+  if (!existsSync(contentHeadersPath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/control-plane/src/http/content-headers.ts.",
+    );
+  } else {
+    const headersSource = stripSourceComments(
+      readFileSync(contentHeadersPath, "utf8"),
+    );
+    for (const token of [
+      "export const ACTIVE_CONTENT_MIME_TYPES",
+      "export function isActiveContentDownload",
+      "export function buildSafeDownloadHeaders",
+      '"text/html"',
+      '"application/xhtml+xml"',
+      '"image/svg+xml"',
+      '"application/xml"',
+      '"text/xml"',
+      '".html"',
+      '".htm"',
+      '".xhtml"',
+      '".svg"',
+      '".xml"',
+      '"nosniff"',
+      '"sandbox; default-src \'none\'"',
+      '"no-store"',
+    ]) {
+      if (!headersSource.includes(token)) {
+        violations.push(
+          `[content-and-feed-security] content-headers.ts must include ${token}.`,
+        );
+      }
+    }
+  }
+
+  for (const [fileRel, routeLabel, routeSigRe] of [
+    [
+      "packages/control-plane/src/http/routes/workspace-routes.ts",
+      "GET /api/artifacts/:artifactId/content",
+      /app\.get\(\s*["']\/api\/artifacts\/:artifactId\/content["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
+    ],
+    [
+      "packages/control-plane/src/http/routes/sandbox-file-routes.ts",
+      "GET /api/sandbox/files/raw",
+      /app\.get\(\s*["']\/api\/sandbox\/files\/raw["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
+    ],
+  ]) {
+    const routePath = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(routePath)) {
+      violations.push(`[content-and-feed-security] Missing ${fileRel}.`);
+      continue;
+    }
+    const routeSource = stripSourceComments(readFileSync(routePath, "utf8"));
+    if (
+      !/import\s*\{[^}]*\bbuildSafeDownloadHeaders\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
+        routeSource,
+      )
+    ) {
+      violations.push(
+        `[content-and-feed-security] ${fileRel} must import buildSafeDownloadHeaders from "../content-headers.js".`,
+      );
+    }
+    const handlerBody = extractMethodBody(routeSource, routeSigRe);
+    if (!handlerBody || !handlerBody.includes("buildSafeDownloadHeaders(")) {
+      violations.push(
+        `[content-and-feed-security] ${routeLabel} in ${fileRel} must build response headers via buildSafeDownloadHeaders().`,
+      );
+    }
+  }
+
+  // 2. Feed URL defense-in-depth across shared, control-plane, and web.
+  const sharedFeedPath = path.join(REPO_ROOT, "packages/shared/src/feed.ts");
+  if (!existsSync(sharedFeedPath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/shared/src/feed.ts.",
+    );
+  } else {
+    const sharedFeedSource = stripSourceComments(
+      readFileSync(sharedFeedPath, "utf8"),
+    );
+    for (const token of [
+      "export function normalizeSafeFeedUrl",
+      "export function isSafeFeedHttpUrl",
+      '"http:"',
+      '"https:"',
+      "feedPostCreateRequestSchema",
+      "url: feedPostUrlSchema",
+    ]) {
+      if (!sharedFeedSource.includes(token)) {
+        violations.push(
+          `[content-and-feed-security] packages/shared/src/feed.ts must include ${token}.`,
+        );
+      }
+    }
+  }
+
+  const feedServicePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/feed/service.ts",
+  );
+  if (!existsSync(feedServicePath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/control-plane/src/feed/service.ts.",
+    );
+  } else {
+    const feedServiceSource = stripSourceComments(
+      readFileSync(feedServicePath, "utf8"),
+    );
+    if (
+      !/import\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        feedServiceSource,
+      )
+    ) {
+      violations.push(
+        '[content-and-feed-security] packages/control-plane/src/feed/service.ts must import normalizeSafeFeedUrl from "@muse/shared".',
+      );
+    }
+    const createBody = extractMethodBody(
+      feedServiceSource,
+      /create\s*\(\s*input:\s*FeedPostInput\s*\)\s*(?::\s*FeedPostDto)?\s*\{/,
+    );
+    const normalizeIdx = createBody
+      ? createBody.indexOf("normalizeSafeFeedUrl(")
+      : -1;
+    const insertIdx = createBody
+      ? createBody.search(/this\.db\s*\.\s*insert\b/)
+      : -1;
+    if (
+      !createBody ||
+      normalizeIdx < 0 ||
+      insertIdx < 0 ||
+      normalizeIdx > insertIdx ||
+      !/new\s+AppError\(\s*400\s*,\s*["']VALIDATION_ERROR["']/.test(createBody)
+    ) {
+      violations.push(
+        '[content-and-feed-security] FeedService.create() must validate URLs via normalizeSafeFeedUrl() and throw AppError(400, "VALIDATION_ERROR", ...) before inserting.',
+      );
+    }
+  }
+
+  const feedPostMetaPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/common/feed-post-meta.tsx",
+  );
+  if (!existsSync(feedPostMetaPath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/web/src/components/common/feed-post-meta.tsx.",
+    );
+  } else {
+    const feedMetaSource = stripSourceComments(
+      readFileSync(feedPostMetaPath, "utf8"),
+    );
+    if (
+      !/import\s*\{[^}]*\b(?:normalizeSafeFeedUrl|isSafeFeedHttpUrl)\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        feedMetaSource,
+      ) ||
+      !feedMetaSource.includes("export function safeFeedHttpUrl")
+    ) {
+      violations.push(
+        '[content-and-feed-security] feed-post-meta.tsx must reuse normalizeSafeFeedUrl/isSafeFeedHttpUrl from "@muse/shared" while exporting safeFeedHttpUrl().',
+      );
+    }
+  }
+
+  // 3. no-store.ts helper + AST registration checks across all 6 route files.
+  const noStoreHelperPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/no-store.ts",
+  );
+  if (!existsSync(noStoreHelperPath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/control-plane/src/http/no-store.ts.",
+    );
+  } else {
+    const noStoreSource = readFileSync(noStoreHelperPath, "utf8");
+    const nsSf = ts.createSourceFile(
+      "no-store.ts",
+      noStoreSource,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    );
+    const exportedFns = new Map();
+    for (const stmt of nsSf.statements) {
+      if (
+        ts.isFunctionDeclaration(stmt) &&
+        stmt.name &&
+        stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      ) {
+        exportedFns.set(stmt.name.text, stmt);
+      }
+    }
+    const middlewareFn = exportedFns.get("createNoStoreMiddleware");
+    const registerFn = exportedFns.get("registerNoStorePaths");
+    if (!middlewareFn || !registerFn) {
+      violations.push(
+        "[content-and-feed-security] no-store.ts must export createNoStoreMiddleware() and registerNoStorePaths().",
+      );
+    } else {
+      const headerPositions = [];
+      const nextPositions = [];
+      const inspectMiddleware = (node) => {
+        if (!node) return;
+        if (
+          ts.isCallExpression(node) &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "header" &&
+          node.arguments.length >= 2 &&
+          ts.isStringLiteralLike(node.arguments[0]) &&
+          node.arguments[0].text.toLowerCase() === "cache-control" &&
+          ts.isStringLiteralLike(node.arguments[1]) &&
+          /\bno-store\b/i.test(node.arguments[1].text)
+        ) {
+          headerPositions.push(node.getStart(nsSf));
+        }
+        if (
+          ts.isAwaitExpression(node) &&
+          ts.isCallExpression(node.expression) &&
+          ts.isIdentifier(node.expression.expression) &&
+          node.expression.expression.text === "next"
+        ) {
+          nextPositions.push(node.getStart(nsSf));
+        }
+        ts.forEachChild(node, inspectMiddleware);
+      };
+      inspectMiddleware(middlewareFn.body);
+      const firstNext = nextPositions.length > 0 ? Math.min(...nextPositions) : -1;
+      const lastNext = nextPositions.length > 0 ? Math.max(...nextPositions) : -1;
+      if (
+        firstNext < 0 ||
+        !headerPositions.some((pos) => pos < firstNext) ||
+        !headerPositions.some((pos) => pos > lastNext)
+      ) {
+        violations.push(
+          '[content-and-feed-security] createNoStoreMiddleware() in no-store.ts must set Cache-Control: no-store both before and after await next().',
+        );
+      }
+    }
+  }
+
+  for (const [fileRel, requiredPatterns] of [
+    [
+      "packages/control-plane/src/http/routes/auth-routes.ts",
+      ["/api/auth/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/llm-settings-routes.ts",
+      ["/api/settings/models", "/api/settings/models/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/owner-settings-routes.ts",
+      ["/api/settings/search", "/api/settings/search/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/mcp-connector-routes.ts",
+      ["/api/connectors/mcp", "/api/connectors/mcp/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/google-connector-routes.ts",
+      ["/api/connectors/google", "/api/connectors/google/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/notification-settings-routes.ts",
+      [
+        "/api/notifications/webhooks",
+        "/api/notifications/webhooks/*",
+        "/api/webhooks",
+        "/api/webhooks/*",
+      ],
+    ],
+  ]) {
+    const absPath = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(absPath)) {
+      violations.push(`[content-and-feed-security] Missing ${fileRel}.`);
+      continue;
+    }
+    for (const issue of checkSharedNoStoreRegistration(
+      readFileSync(absPath, "utf8"),
+      { fileLabel: path.basename(fileRel), requiredPatterns },
+    )) {
+      violations.push(`[content-and-feed-security] ${issue}`);
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
