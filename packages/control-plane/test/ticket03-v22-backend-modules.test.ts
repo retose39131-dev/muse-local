@@ -296,7 +296,11 @@ describe("Ticket 03 v22 MCP transport factory and connection manager", () => {
         const toolResult = await manager.callTool("mcp-live", "read_env", {
           name: "MCP_PROBE_SECRET",
         });
-        expect(toolResult.content[0]).toMatchObject({
+        expect(Array.isArray(toolResult.content)).toBe(true);
+        const contentItems = Array.isArray(toolResult.content)
+          ? toolResult.content
+          : [];
+        expect(contentItems[0]).toMatchObject({
           type: "text",
           text: "ENV MCP_PROBE_SECRET=vault-decrypted-xyz",
         });

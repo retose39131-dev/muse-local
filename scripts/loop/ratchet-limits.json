@@ -572,8 +572,8 @@
       "ownerTicket": "19"
     },
     "packages/control-plane/src/http/routes/sandbox-routes.ts": {
-      "maxLines": 173,
-      "targetLines": 173,
+      "maxLines": 165,
+      "targetLines": 165,
       "ownerTicket": "19"
     },
     "packages/shared/src/sandbox-rpc-schemas.ts": {
@@ -647,8 +647,8 @@
       "ownerTicket": "21"
     },
     "packages/control-plane/src/assistant/service.ts": {
-      "maxLines": 179,
-      "targetLines": 179,
+      "maxLines": 175,
+      "targetLines": 175,
       "ownerTicket": "21"
     },
     "packages/web/src/hooks/use-shell-navigation.ts": {
@@ -715,6 +715,46 @@
       "maxLines": 109,
       "targetLines": 109,
       "ownerTicket": "22"
+    },
+    "packages/web/src/lib/command-palette-results.ts": {
+      "maxLines": 318,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/web/src/hooks/use-thread-message-actions.ts": {
+      "maxLines": 317,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/web/src/hooks/use-memory.ts": {
+      "maxLines": 316,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/shared/src/sentinel-types.ts": {
+      "maxLines": 315,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/web/src/components/views/main-chat/chat-message-bubble.tsx": {
+      "maxLines": 314,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/control-plane/src/chat/takeover-browser-ops.ts": {
+      "maxLines": 310,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/control-plane/src/chat/thread-tools.ts": {
+      "maxLines": 310,
+      "targetLines": 260,
+      "ownerTicket": "23"
+    },
+    "packages/control-plane/src/sentinel/policy-service.ts": {
+      "maxLines": 310,
+      "targetLines": 260,
+      "ownerTicket": "23"
     }
   },
   "rawHexAllowlist": {
