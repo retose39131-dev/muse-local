@@ -806,6 +806,8 @@ describe("Simplified Chinese i18n coverage", () => {
       ["Type", "类型"],
       ["Last modified", "上次修改"],
       ["Size", "大小"],
+      // routine-draft-fields
+      ["Routine cadence", "常规任务频率"],
       // data-controls-panel
       ["Importing…", "正在导入…"],
       ["Type RESET to confirm", "输入 RESET 或 重置 以确认"],

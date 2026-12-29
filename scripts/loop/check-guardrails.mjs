@@ -1887,22 +1887,42 @@ const secureCredentialStoragePath = path.join(
   REPO_ROOT,
   "packages/web/src/components/settings/secure-credential-storage.tsx",
 );
-if (!existsSync(secureCredentialStoragePath)) {
+const websiteCredentialFormPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/website-credential-form.tsx",
+);
+if (
+  !existsSync(secureCredentialStoragePath) ||
+  !existsSync(websiteCredentialFormPath)
+) {
   violations.push(
-    "[credentials-passthrough-hardening] Missing packages/web/src/components/settings/secure-credential-storage.tsx.",
+    "[credentials-passthrough-hardening] Missing packages/web/src/components/settings/secure-credential-storage.tsx or website-credential-form.tsx.",
   );
 } else {
   const secureStorageSource = stripSourceComments(
     readFileSync(secureCredentialStoragePath, "utf8"),
+  );
+  if (
+    !/import\s*\{[^}]*\bWebsiteCredentialForm\b[^}]*\}\s*from\s*["']\.\/website-credential-form["']/.test(
+      secureStorageSource,
+    ) ||
+    !secureStorageSource.includes("<WebsiteCredentialForm")
+  ) {
+    violations.push(
+      "[credentials-passthrough-hardening] secure-credential-storage.tsx must import and render <WebsiteCredentialForm /> from ./website-credential-form.",
+    );
+  }
+  const credentialFormSource = stripSourceComments(
+    readFileSync(websiteCredentialFormPath, "utf8"),
   );
   for (const token of [
     "data-editing",
     "aria-busy",
     '<Spinner data-icon="inline-start"',
   ]) {
-    if (!secureStorageSource.includes(token)) {
+    if (!credentialFormSource.includes(token)) {
       violations.push(
-        `[credentials-passthrough-hardening] secure-credential-storage.tsx must expose data-editing, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
+        `[credentials-passthrough-hardening] website-credential-form.tsx must expose data-editing, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
       );
     }
   }

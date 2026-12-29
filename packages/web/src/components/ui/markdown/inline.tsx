@@ -1,63 +1,17 @@
 import type { ReactNode } from "react";
 import {
+  isEscapableChar,
+  parseAutolinkAt,
+  parseBareUrlAt,
+  parseEmphasisAt,
+  parseInlineCodeAt,
+  parseLinkAt,
+  parsePairedDelimiterAt,
+} from "./inline-parse";
+import {
   sanitizeMarkdownHref,
   sanitizeMarkdownImageSrc,
 } from "./sanitize-url";
-
-interface LinkMatch {
-  label: string;
-  url: string;
-  isImage: boolean;
-  end: number;
-}
-
-function parseLinkAt(text: string, startIndex: number): LinkMatch | null {
-  const isImage = text[startIndex] === "!" && text[startIndex + 1] === "[";
-  const bracketStart = isImage ? startIndex + 1 : startIndex;
-  if (text[bracketStart] !== "[") return null;
-  let depth = 0;
-  let bracketEnd = -1;
-  for (let index = bracketStart; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "[" && text[index - 1] !== "\\") depth += 1;
-    else if (char === "]" && text[index - 1] !== "\\") {
-      depth -= 1;
-      if (depth === 0) {
-        bracketEnd = index;
-        break;
-      }
-    }
-  }
-  if (bracketEnd === -1 || text[bracketEnd + 1] !== "(") return null;
-  let parenDepth = 1;
-  let parenEnd = -1;
-  for (let index = bracketEnd + 2; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "(") parenDepth += 1;
-    else if (char === ")") {
-      parenDepth -= 1;
-      if (parenDepth === 0) {
-        parenEnd = index;
-        break;
-      }
-    }
-  }
-  if (parenEnd === -1) return null;
-  const rawTarget = text.slice(bracketEnd + 2, parenEnd).trim();
-  let url = rawTarget;
-  if (url.startsWith("<") && url.includes(">")) {
-    url = url.slice(1, url.indexOf(">"));
-  } else {
-    const titled = /^(\S+)(?:\s+["'][^"']*["'])$/.exec(url);
-    if (titled?.[1]) url = titled[1];
-  }
-  return {
-    label: text.slice(bracketStart + 1, bracketEnd),
-    url,
-    isImage,
-    end: parenEnd + 1,
-  };
-}
 
 export function renderInline(
   text: string,
@@ -75,10 +29,10 @@ export function renderInline(
       buffer = "";
     }
   };
-  const pushNode = (node: ReactNode, consumeLength: number) => {
+  const pushNode = (node: ReactNode, nextIndex: number) => {
     flushBuffer();
     nodes.push(node);
-    index += consumeLength;
+    index = nextIndex;
     tokenIndex += 1;
   };
 
@@ -90,40 +44,29 @@ export function renderInline(
     if (
       char === "\\" &&
       index + 1 < text.length &&
-      /[\\`*_{}[\]()#+\-.!~|>]/.test(text[index + 1] ?? "")
+      isEscapableChar(text[index + 1] ?? "")
     ) {
       buffer += text[index + 1];
       index += 2;
       continue;
     }
 
-    if (char === "`") {
-      let run = 0;
-      while (text[index + run] === "`") run += 1;
-      const fence = "`".repeat(run);
-      const close = text.indexOf(fence, index + run);
-      if (close !== -1) {
-        let code = text.slice(index + run, close);
-        if (
-          code.startsWith(" ") &&
-          code.endsWith(" ") &&
-          code.trim().length > 0
-        ) {
-          code = code.slice(1, -1);
-        }
+    const codeSpan = parseInlineCodeAt(text, index);
+    if (codeSpan) {
+      if (codeSpan.closed) {
         pushNode(
           <code
             key={key}
             className="rounded-8 bg-fill-code-block px-1.5 py-0.5 font-mono text-[0.9em] text-text-primary"
           >
-            {code}
+            {codeSpan.content}
           </code>,
-          close + run - index,
+          codeSpan.end,
         );
-        continue;
+      } else {
+        buffer += codeSpan.raw;
+        index = codeSpan.end;
       }
-      buffer += fence;
-      index += run;
       continue;
     }
 
@@ -151,7 +94,7 @@ export function renderInline(
                 {link.label}
               </span>
             ),
-            link.end - index,
+            link.end,
           );
         } else {
           const safeHref = sanitizeMarkdownHref(link.url);
@@ -172,136 +115,84 @@ export function renderInline(
                 {renderInline(link.label, `${key}-label`)}
               </span>
             ),
-            link.end - index,
+            link.end,
           );
         }
         continue;
       }
     }
 
-    if (char === "<") {
-      const auto = /^<((?:https?:\/\/|mailto:)[^\s>]+)>/i.exec(rest);
-      const safe = auto ? sanitizeMarkdownHref(auto[1] ?? "") : null;
-      if (auto && safe) {
-        pushNode(
-          <a
-            key={key}
-            data-testid="markdown-link"
-            href={safe}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
-          >
-            {safe}
-          </a>,
-          auto[0].length,
-        );
-        continue;
-      }
+    const autolink = parseAutolinkAt(text, index);
+    const safeAuto = autolink ? sanitizeMarkdownHref(autolink.url) : null;
+    if (autolink && safeAuto) {
+      pushNode(
+        <a
+          key={key}
+          data-testid="markdown-link"
+          href={safeAuto}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
+        >
+          {safeAuto}
+        </a>,
+        autolink.end,
+      );
+      continue;
     }
 
-    if (rest.startsWith("**") || rest.startsWith("__")) {
-      const delimiter = rest.slice(0, 2);
-      const close = text.indexOf(delimiter, index + 2);
-      if (close !== -1) {
-        const inner = text.slice(index + 2, close).trim();
-        if (inner) {
-          pushNode(
-            <strong key={key} className="font-semibold text-inherit">
-              {renderInline(inner, `${key}-strong`)}
-            </strong>,
-            close + 2 - index,
-          );
-          continue;
-        }
-      }
+    const strong =
+      parsePairedDelimiterAt(text, index, "**") ??
+      parsePairedDelimiterAt(text, index, "__");
+    if (strong) {
+      pushNode(
+        <strong key={key} className="font-semibold text-inherit">
+          {renderInline(strong.content, `${key}-strong`)}
+        </strong>,
+        strong.end,
+      );
+      continue;
     }
 
-    if (rest.startsWith("~~")) {
-      const close = text.indexOf("~~", index + 2);
-      if (close !== -1) {
-        const inner = text.slice(index + 2, close).trim();
-        if (inner) {
-          pushNode(
-            <del key={key} className="line-through opacity-80">
-              {renderInline(inner, `${key}-del`)}
-            </del>,
-            close + 2 - index,
-          );
-          continue;
-        }
-      }
+    const strike = parsePairedDelimiterAt(text, index, "~~");
+    if (strike) {
+      pushNode(
+        <del key={key} className="line-through opacity-80">
+          {renderInline(strike.content, `${key}-del`)}
+        </del>,
+        strike.end,
+      );
+      continue;
     }
 
-    if ((char === "*" || char === "_") && text[index + 1] !== char) {
-      let allowed = true;
-      if (char === "_") {
-        const prev = text[index - 1] ?? "";
-        const next = text[index + 1] ?? "";
-        if (/[A-Za-z0-9]/.test(prev) || /\s/.test(next)) allowed = false;
-      }
-      let close = -1;
-      if (allowed) {
-        let searchFrom = index + 1;
-        while (searchFrom < text.length) {
-          const candidate = text.indexOf(char, searchFrom);
-          if (candidate === -1) break;
-          if (char === "*") {
-            close = candidate;
-            break;
-          }
-          const before = text[candidate - 1] ?? "";
-          const after = text[candidate + 1] ?? "";
-          if (!/\s/.test(before) && !/[A-Za-z0-9]/.test(after)) {
-            close = candidate;
-            break;
-          }
-          searchFrom = candidate + 1;
-        }
-      }
-      if (close !== -1) {
-        const inner = text.slice(index + 1, close).trim();
-        if (inner && !inner.includes("\n\n") && !inner.startsWith("_")) {
-          pushNode(
-            <em key={key} className="italic">
-              {renderInline(inner, `${key}-em`)}
-            </em>,
-            close + 1 - index,
-          );
-          continue;
-        }
-      }
+    const emphasis = parseEmphasisAt(text, index);
+    if (emphasis) {
+      pushNode(
+        <em key={key} className="italic">
+          {renderInline(emphasis.content, `${key}-em`)}
+        </em>,
+        emphasis.end,
+      );
+      continue;
     }
 
-    if (
-      (rest.startsWith("https://") || rest.startsWith("http://")) &&
-      (index === 0 || !/[A-Za-z0-9]/.test(text[index - 1] ?? ""))
-    ) {
-      const match =
-        /^https?:\/\/[^\s<>()\u3000-\u9fff\uff00-\uffef]+/i.exec(rest);
-      if (match) {
-        const rawUrl = (match[0] ?? "").replace(
-          /[.,;:!?，。；：！？、）》】]+$/,
-          "",
-        );
-        const safe = sanitizeMarkdownHref(rawUrl);
-        if (safe) {
-          pushNode(
-            <a
-              key={key}
-              data-testid="markdown-link"
-              href={safe}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="break-all text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
-            >
-              {rawUrl}
-            </a>,
-            rawUrl.length,
-          );
-          continue;
-        }
-      }
+    const bareUrl = parseBareUrlAt(text, index);
+    const safeBare = bareUrl ? sanitizeMarkdownHref(bareUrl.rawUrl) : null;
+    if (bareUrl && safeBare) {
+      pushNode(
+        <a
+          key={key}
+          data-testid="markdown-link"
+          href={safeBare}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="break-all text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
+        >
+          {bareUrl.rawUrl}
+        </a>,
+        bareUrl.end,
+      );
+      continue;
     }
 
     buffer += char;

@@ -1,31 +1,15 @@
 import type { FormEvent } from "react";
 import type { WebsiteCredentialDto } from "@muse/shared";
-import {
-  ArrowLeft,
-  Copy,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Pencil,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ShieldCheck, X } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
-import { AlertBanner } from "../ui/alert-banner";
-import { Button } from "../ui/button";
-import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { IconButton } from "../ui/icon-button";
-import { Input } from "../ui/input";
-import { PasswordInput } from "../ui/password-input";
-import { Spinner } from "../ui/spinner";
+import {
+  WebsiteCredentialForm,
+  type WebsiteCredentialFormValues,
+} from "./website-credential-form";
+import { WebsiteCredentialRow } from "./website-credential-row";
 
-export interface WebsiteCredentialFormValues {
-  url: string;
-  name: string;
-  username: string;
-  password: string;
-}
+export type { WebsiteCredentialFormValues } from "./website-credential-form";
 
 export interface SecureCredentialStorageProps {
   credentials: WebsiteCredentialDto[];
@@ -72,35 +56,6 @@ export function SecureCredentialStorage({
   onCopyPassword,
 }: SecureCredentialStorageProps) {
   const { t } = useI18n();
-  const rows: Array<{
-    id: string;
-    label: string;
-    value: keyof WebsiteCredentialFormValues;
-    placeholder: string;
-    type?: "url" | "text";
-  }> = [
-    {
-      id: "url",
-      label: t("URL"),
-      value: "url",
-      placeholder: t("https://example.com"),
-      type: "url",
-    },
-    {
-      id: "name",
-      label: t("Name"),
-      value: "name",
-      placeholder: t("Login name"),
-      type: "text",
-    },
-    {
-      id: "username",
-      label: t("Username"),
-      value: "username",
-      placeholder: t("Username or email"),
-      type: "text",
-    },
-  ];
 
   return (
     <section
@@ -129,104 +84,27 @@ export function SecureCredentialStorage({
         />
       </div>
 
-      <form
-        data-testid="website-credential-form"
-        data-editing={editingId ? "true" : "false"}
-        aria-busy={busy}
+      <WebsiteCredentialForm
+        form={form}
+        editingId={editingId}
+        showFormPassword={showFormPassword}
+        busy={busy}
+        notice={notice}
+        onFieldChange={onFieldChange}
+        onToggleShowFormPassword={onToggleShowFormPassword}
         onSubmit={onSubmit}
-        className="rounded-[28px] bg-fill-secondary p-4"
-      >
-        <FieldGroup className="divide-y divide-fill-divider gap-0">
-          {rows.map((row) => (
-            <Field
-              key={row.id}
-              className="flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4"
-            >
-              <FieldLabel
-                htmlFor={`website-credential-${row.id}`}
-                className="w-20 shrink-0 text-body text-text-primary"
-              >
-                {row.label}
-              </FieldLabel>
-              <Input
-                id={`website-credential-${row.id}`}
-                data-testid={`website-credential-${row.id}`}
-                type={row.type}
-                value={form[row.value]}
-                disabled={busy}
-                placeholder={row.placeholder}
-                onChange={(event) => onFieldChange(row.value, event.target.value)}
-                className="h-11 flex-1 rounded-16 bg-fill-primary px-4 text-body text-text-primary"
-              />
-            </Field>
-          ))}
-          <Field className="flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
-            <FieldLabel
-              htmlFor="website-credential-password"
-              className="w-20 shrink-0 text-body text-text-primary"
-            >
-              {t("Password")}
-            </FieldLabel>
-            <div className="min-w-0 flex-1">
-              <PasswordInput
-                id="website-credential-password"
-                data-testid="website-credential-password"
-                toggleTestId="website-credential-password-toggle"
-                value={form.password}
-                disabled={busy}
-                show={showFormPassword}
-                onToggleShow={onToggleShowFormPassword}
-                showLabel={t("Show password")}
-                hideLabel={t("Hide password")}
-                placeholder={
-                  editingId
-                    ? t("Leave blank to keep the saved password")
-                    : t("Password")
-                }
-                onChange={(value) => onFieldChange("password", value)}
-                className="h-11 flex-1 rounded-16 bg-fill-primary px-4 pr-11 text-body text-text-primary"
-              />
-            </div>
-          </Field>
-        </FieldGroup>
-
-        {notice ? (
-          <AlertBanner tone={notice.kind} testId="website-credential-notice" className="mt-3">
-            {notice.text}
-          </AlertBanner>
-        ) : null}
-
-        <div className="mt-4 flex items-center justify-end gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            data-testid="website-credential-cancel"
-            disabled={busy}
-            onClick={onCancelEdit}
-            className="h-11 rounded-full px-6"
-          >
-            {t("Cancel")}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            data-testid="website-credential-submit"
-            aria-busy={busy}
-            disabled={busy}
-            className="h-11 rounded-full px-6"
-          >
-            {busy ? <Spinner data-icon="inline-start" /> : null}
-            {editingId ? t("Save") : t("Add")}
-          </Button>
-        </div>
-      </form>
+        onCancelEdit={onCancelEdit}
+      />
 
       <section
         data-testid="website-credential-list"
         className="rounded-16 bg-fill-secondary-elevated p-2"
       >
         <div className="flex items-center gap-2 px-2 py-2">
-          <ShieldCheck className="size-4 text-text-secondary" />
+          <ShieldCheck
+            aria-hidden="true"
+            className="size-4 text-text-secondary"
+          />
           <h4 className="text-body-emphasized text-text-primary">
             {t("Saved website credentials")}
           </h4>
@@ -244,73 +122,20 @@ export function SecureCredentialStorage({
           </p>
         ) : (
           <div className="flex flex-col gap-1">
-            {credentials.map((credential) => {
-              const password = revealed[credential.id];
-              const isRevealed = password !== undefined;
-              return (
-                <div
-                  key={credential.id}
-                  data-testid="website-credential-row"
-                  data-credential-id={credential.id}
-                  className="flex flex-wrap items-center gap-2 rounded-12 bg-fill-primary px-3 py-2.5"
-                >
-                  <KeyRound className="size-4 shrink-0 text-text-secondary" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-subheadline-medium text-text-primary">
-                      {credential.name}
-                    </p>
-                    <p className="truncate text-footnote text-text-secondary">
-                      {credential.host} · {credential.username}
-                      {isRevealed ? (
-                        <>
-                          {" · "}
-                          <span
-                            data-testid="website-credential-revealed-password"
-                            className="font-mono text-text-primary"
-                          >
-                            {password}
-                          </span>
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-                  <IconButton
-                    icon={isRevealed ? EyeOff : Eye}
-                    label={
-                      isRevealed ? t("Hide password") : t("Reveal password")
-                    }
-                    testId="website-credential-reveal"
-                    disabled={revealingId === credential.id}
-                    onClick={() => onToggleReveal(credential)}
-                  />
-                  {onCopyPassword ? (
-                    <IconButton
-                      icon={Copy}
-                      label={t("Copy password")}
-                      testId="website-credential-copy"
-                      disabled={copyingId === credential.id}
-                      aria-busy={copyingId === credential.id}
-                      onClick={() => onCopyPassword(credential)}
-                    />
-                  ) : null}
-                  <IconButton
-                    icon={Pencil}
-                    label={t("Edit")}
-                    testId="website-credential-edit"
-                    disabled={busy}
-                    onClick={() => onEdit(credential)}
-                  />
-                  <IconButton
-                    icon={Trash2}
-                    label={t("Delete")}
-                    testId="website-credential-delete"
-                    disabled={busy}
-                    onClick={() => onDelete(credential)}
-                    className="hover:text-text-destructive"
-                  />
-                </div>
-              );
-            })}
+            {credentials.map((credential) => (
+              <WebsiteCredentialRow
+                key={credential.id}
+                credential={credential}
+                revealedPassword={revealed[credential.id]}
+                revealing={revealingId === credential.id}
+                copying={copyingId === credential.id}
+                busy={busy}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                onToggleReveal={onToggleReveal}
+                onCopyPassword={onCopyPassword}
+              />
+            ))}
           </div>
         )}
       </section>

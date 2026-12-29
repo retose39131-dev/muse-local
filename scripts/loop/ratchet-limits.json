@@ -677,13 +677,13 @@
       "ownerTicket": "21"
     },
     "packages/web/src/components/routines/routine-form-card.tsx": {
-      "maxLines": 323,
-      "targetLines": 260,
+      "maxLines": 121,
+      "targetLines": 121,
       "ownerTicket": "22"
     },
     "packages/web/src/components/ui/markdown/inline.tsx": {
-      "maxLines": 323,
-      "targetLines": 260,
+      "maxLines": 206,
+      "targetLines": 206,
       "ownerTicket": "22"
     },
     "packages/web/src/hooks/use-command-palette.ts": {
@@ -692,13 +692,13 @@
       "ownerTicket": "22"
     },
     "packages/web/src/components/sentinel/sentinel-policies-panel.tsx": {
-      "maxLines": 320,
-      "targetLines": 260,
+      "maxLines": 89,
+      "targetLines": 89,
       "ownerTicket": "22"
     },
     "packages/web/src/components/settings/secure-credential-storage.tsx": {
-      "maxLines": 320,
-      "targetLines": 260,
+      "maxLines": 145,
+      "targetLines": 145,
       "ownerTicket": "22"
     },
     "packages/control-plane/src/connectors/mcp/mcp-transport.ts": {
