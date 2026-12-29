@@ -8,7 +8,7 @@ import type {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 
 const SERVICE_TITLES: Record<ConnectorServiceId, string> = {
   gmail: "Gmail",
@@ -59,7 +59,7 @@ export function useConnectors() {
     } else if (result === "error") {
       setNotice({
         kind: "error",
-        text: translateError(
+        text: t(
           params.get("message") ??
             "Google authorization failed. Try connecting again.",
         ),

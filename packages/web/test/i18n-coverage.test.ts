@@ -671,7 +671,6 @@ function extractTranslationUsage(): ExtractionResult {
 const RUNTIME_DYNAMIC_ALLOWLIST = new Set([
   "drawerError",
   "approvalHistory.error",
-  "notice.text",
   "server.status",
   "server.lastError",
   "error",

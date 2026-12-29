@@ -77,7 +77,7 @@ export function McpConnectorPanelView({
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="mcp-notice">
-          {t(notice.text)}
+          {notice.text}
         </AlertBanner>
       ) : null}
 

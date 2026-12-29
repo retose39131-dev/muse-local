@@ -83,7 +83,7 @@ export function SandboxResetPanel() {
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="sandbox-reset-notice" className="mt-3">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
       </div>

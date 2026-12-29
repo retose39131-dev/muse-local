@@ -119,7 +119,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="connector-notice" className="mt-3">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
 

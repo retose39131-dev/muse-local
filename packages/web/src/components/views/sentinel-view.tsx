@@ -91,7 +91,7 @@ export function SentinelView({
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="sentinel-notice">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
 

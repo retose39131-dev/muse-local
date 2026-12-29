@@ -1024,6 +1024,173 @@ for (const file of componentFiles) {
   }
 }
 
+// 4a-ter-i18n. Hooks translate notices once; components render {notice.text}
+// directly without t(notice.text) / t(notice?.text) / tr(<x>Notice.text)
+// double-translation (principle-encode-lessons-in-structure).
+const NOTICE_IDENTIFIER_RE = /(?:^|_)notice$|[a-z0-9]Notice$/;
+
+function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
+  const issues = [];
+  const sf = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+
+  const isNoticeTarget = (expr) => {
+    const cur = unwrapTsExpression(expr);
+    if (ts.isIdentifier(cur)) return NOTICE_IDENTIFIER_RE.test(cur.text);
+    if (ts.isPropertyAccessExpression(cur)) {
+      return NOTICE_IDENTIFIER_RE.test(cur.name.text);
+    }
+    if (ts.isElementAccessExpression(cur) && cur.argumentExpression) {
+      const arg = unwrapTsExpression(cur.argumentExpression);
+      if (ts.isStringLiteral(arg)) return NOTICE_IDENTIFIER_RE.test(arg.text);
+    }
+    return false;
+  };
+
+  const findNoticeTextAccess = (expr) => {
+    const cur = unwrapTsExpression(expr);
+    if (
+      ts.isPropertyAccessExpression(cur) &&
+      cur.name.text === "text" &&
+      isNoticeTarget(cur.expression)
+    ) {
+      return cur.getText(sf);
+    }
+    if (
+      ts.isElementAccessExpression(cur) &&
+      cur.argumentExpression &&
+      isNoticeTarget(cur.expression)
+    ) {
+      const arg = unwrapTsExpression(cur.argumentExpression);
+      if (ts.isStringLiteral(arg) && arg.text === "text") {
+        return cur.getText(sf);
+      }
+    }
+    if (ts.isConditionalExpression(cur)) {
+      return (
+        findNoticeTextAccess(cur.whenTrue) ?? findNoticeTextAccess(cur.whenFalse)
+      );
+    }
+    if (ts.isBinaryExpression(cur)) {
+      const kind = cur.operatorToken.kind;
+      if (
+        kind === ts.SyntaxKind.QuestionQuestionToken ||
+        kind === ts.SyntaxKind.BarBarToken ||
+        kind === ts.SyntaxKind.AmpersandAmpersandToken
+      ) {
+        return findNoticeTextAccess(cur.left) ?? findNoticeTextAccess(cur.right);
+      }
+    }
+    return null;
+  };
+
+  const resolveTranslateCallee = (expr) => {
+    const callee = unwrapTsExpression(expr);
+    if (
+      ts.isIdentifier(callee) &&
+      (callee.text === "t" || callee.text === "tr")
+    ) {
+      return callee.text;
+    }
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "i18n" &&
+      (callee.name.text === "t" || callee.name.text === "tr")
+    ) {
+      return `${callee.expression.text}.${callee.name.text}`;
+    }
+    return null;
+  };
+
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const calleeName = resolveTranslateCallee(node.expression);
+      if (calleeName) {
+        const matchedExpr = findNoticeTextAccess(node.arguments[0]);
+        if (matchedExpr) {
+          issues.push({
+            line:
+              sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+            callee: calleeName,
+            expr: matchedExpr,
+            reason: `${calleeName}(${matchedExpr}) double-translates a hook-translated notice; render {${matchedExpr}} directly.`,
+          });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return issues;
+}
+
+{
+  const doubleNoticeFixtures = [
+    {
+      name: "catches t(notice.text)",
+      source:
+        "export function A({ notice }: any) { return <p>{t(notice.text)}</p>; }",
+      expectCount: 1,
+    },
+    {
+      name: "catches t(notice?.text)",
+      source:
+        'export function A({ notice }: any) { return <p>{notice?.text ? t(notice?.text) : t("Fallback")}</p>; }',
+      expectCount: 1,
+    },
+    {
+      name: "catches tr(antiNoiseNotice.text) and member <x>Notice?.text",
+      source:
+        'export function A({ antiNoiseNotice, data }: any) { return <p>{tr(antiNoiseNotice.text)}{t(data.saveNotice?.text ?? "Fallback")}</p>; }',
+      expectCount: 2,
+    },
+    {
+      name: "ignores comments mentioning t(notice.text)",
+      source:
+        "// t(notice.text)\n/* tr(antiNoiseNotice.text) */\nexport function A({ notice }: any) { return <p>{notice.text}</p>; }",
+      expectCount: 0,
+    },
+    {
+      name: "ignores string and template literals containing t(notice.text)",
+      source:
+        'export function A() { const s = "t(notice.text)"; const tpl = `tr(notice?.text)`; return <p>{s}{tpl}</p>; }',
+      expectCount: 0,
+    },
+    {
+      name: 'allows valid {notice.text} and t("Literal key")',
+      source:
+        'export function A({ notice, antiNoiseNotice }: any) { return <div><p>{notice.text}</p><p>{notice?.text ?? t("Literal key")}</p><p>{antiNoiseNotice?.text}</p><span>{t("Literal key")}</span></div>; }',
+      expectCount: 0,
+    },
+  ];
+  for (const fixture of doubleNoticeFixtures) {
+    const found = scanDoubleTranslatedNotices(fixture.source);
+    if (found.length !== fixture.expectCount) {
+      violations.push(
+        `[no-double-translated-notice] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+}
+
+for (const file of componentFiles) {
+  const fileRel = rel(file);
+  if (!fileRel.endsWith(".tsx") || /\.test\.tsx$/.test(fileRel)) continue;
+  const found = scanDoubleTranslatedNotices(readFileSync(file, "utf8"), fileRel);
+  for (const issue of found) {
+    violations.push(
+      `[no-double-translated-notice] ${fileRel}:${issue.line} ${issue.reason}`,
+    );
+  }
+}
+
 // 4a-ter-bis. Custom Provider edits preserve Vault-encrypted headers unless the
 // Owner explicitly clears or replaces them (Ticket 02 /
 // principle-encode-lessons-in-structure).
