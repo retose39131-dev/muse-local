@@ -5194,6 +5194,128 @@ if (existsSync(verifyMusePath)) {
       "[verify-sensitive-no-store] scripts/verify-muse.mjs Check 49 finally block must restore via PUT and verify via GET /api/notifications/settings.",
     );
   }
+  const check50StartIdx = check49EndIdx;
+  const check50MarkerIdx =
+    check50StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.attachment_sandbox_and_api_no_store"',
+          check50StartIdx,
+        );
+  const check50EndIdx =
+    check50MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.attachmentSandboxAndApiNoStore)",
+          check50MarkerIdx,
+        );
+  const check50Block =
+    check50StartIdx !== -1 && check50MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check50StartIdx,
+          check50EndIdx === -1 ? check50MarkerIdx + 200 : check50EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.attachment_sandbox_and_api_no_store",
+    "attachmentSandboxAndApiNoStore",
+    "48-attachment-and-api-no-store.png",
+    "/api/threads",
+    "/attachments",
+    "/api/attachments/",
+    "/raw",
+    "nosniff",
+    "sandbox; default-src 'none'",
+    "no-store",
+    "attachment",
+    "/api/settings/models",
+    "/api/connectors/mcp",
+    "401",
+    "/api/approvals",
+    "/api/sentinel/policies",
+    "/api/sentinel/audit",
+    "/api/memories",
+    "finally",
+  ]) {
+    if (!check50Block.includes(token)) {
+      violations.push(
+        `[verify-attachment-no-store] scripts/verify-muse.mjs Check 50 must prove active-content attachment sandbox headers, unauthenticated 401 no-store, and authenticated Sentinel/Approvals/Memories no-store with cleanup (${token}).`,
+      );
+    }
+  }
+  const check50FinallyIdx = check50Block.lastIndexOf("finally");
+  const check50FinallyBlock =
+    check50FinallyIdx === -1 ? "" : check50Block.slice(check50FinallyIdx);
+  for (const cleanupToken of [
+    "/api/threads/",
+    "/api/attachments/",
+    "/api/sandbox/files",
+  ]) {
+    if (!check50FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-attachment-no-store] scripts/verify-muse.mjs Check 50 finally block must clean up temporary resources and verify deletion (${cleanupToken}).`,
+      );
+    }
+  }
+  const check51StartIdx = check50EndIdx;
+  const check51MarkerIdx =
+    check51StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.system_files_bilingual_and_single_notice"',
+          check51StartIdx,
+        );
+  const check51EndIdx =
+    check51MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.systemFilesBilingualAndSingleNotice)",
+          check51MarkerIdx,
+        );
+  const check51Block =
+    check51StartIdx !== -1 && check51MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check51StartIdx,
+          check51EndIdx === -1 ? check51MarkerIdx + 200 : check51EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.system_files_bilingual_and_single_notice",
+    "systemFilesBilingualAndSingleNotice",
+    "49-system-files-bilingual-and-notices.png",
+    "/api/sandbox/files/content",
+    "/api/system-files",
+    "Sandbox workspace directory",
+    "沙箱工作区目录",
+    "system-file-row",
+    "system-file-description",
+    "memory-notice",
+    "muse.locale",
+    "zh-CN",
+    "en",
+    "finally",
+  ]) {
+    if (!check51Block.includes(token)) {
+      violations.push(
+        `[verify-bilingual-system-files] scripts/verify-muse.mjs Check 51 must prove locale-neutral System Files directory copy, bilingual UI rendering, and single-translated notice with cleanup (${token}).`,
+      );
+    }
+  }
+  const check51FinallyIdx = check51Block.lastIndexOf("finally");
+  const check51FinallyBlock =
+    check51FinallyIdx === -1 ? "" : check51Block.slice(check51FinallyIdx);
+  for (const cleanupToken of [
+    "zh-CN",
+    "/api/sandbox/files",
+    "rmSync",
+    "/api/system-files",
+  ]) {
+    if (!check51FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-bilingual-system-files] scripts/verify-muse.mjs Check 51 finally block must restore zh-CN, delete the ephemeral Sandbox directory, and re-verify /api/system-files (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
