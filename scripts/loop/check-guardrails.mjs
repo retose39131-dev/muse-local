@@ -2104,7 +2104,212 @@ for (const rule of browserPermissionsHardeningRules) {
 // 4a-ter-nonies. Vault/Credentials Cache-Control: no-store, Stand-in Token
 // non-blank validation & Vault/Passkey hook concurrency
 // (principle-encode-lessons-in-structure).
+function checkNoStoreMiddlewareCoverage(
+  source,
+  { fileLabel, requiredPatterns, afterWildcardRoutes = [] },
+) {
+  const issues = [];
+  const stripped = stripSourceComments(source);
+  const noStoreMiddlewareNames = new Set();
+
+  const middlewareDeclRe =
+    /(?:const\s+(\w+)\s*(?::[^=]+)?=\s*async\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\{|async\s+function\s+(\w+)\s*\(\s*\w+\s*,\s*\w+\s*\)\s*\{)/g;
+  for (const match of stripped.matchAll(middlewareDeclRe)) {
+    const name = match[1] ?? match[2];
+    if (!name) continue;
+    const body = extractMethodBody(
+      stripped,
+      new RegExp(
+        `(?:const\\s+${name}\\s*(?::[^=]+)?=\\s*async\\s*\\(\\s*\\w+\\s*,\\s*\\w+\\s*\\)\\s*=>\\s*\\{|async\\s+function\\s+${name}\\s*\\(\\s*\\w+\\s*,\\s*\\w+\\s*\\)\\s*\\{)`,
+      ),
+    );
+    if (
+      body &&
+      /\.header\(\s*["']Cache-Control["']\s*,\s*["']no-store["']\s*\)/.test(
+        body,
+      ) &&
+      /\bawait\s+next\s*\(/.test(body)
+    ) {
+      noStoreMiddlewareNames.add(name);
+    }
+  }
+
+  const protectedBasePatterns = new Set(
+    requiredPatterns.map((pattern) => pattern.replace(/\/\*$/, "")),
+  );
+  let firstProtectedRouteIdx = Number.POSITIVE_INFINITY;
+  for (const basePattern of protectedBasePatterns) {
+    const escapedBase = basePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const routeIdx = stripped.search(
+      new RegExp(`app\\.(?:get|post|put|delete)\\(\\s*["']${escapedBase}`),
+    );
+    if (routeIdx >= 0 && routeIdx < firstProtectedRouteIdx) {
+      firstProtectedRouteIdx = routeIdx;
+    }
+  }
+
+  const registeredIdxByPattern = new Map();
+  for (const routePattern of requiredPatterns) {
+    const escapedPattern = routePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    let useIdx = -1;
+    for (const mwName of noStoreMiddlewareNames) {
+      const escapedMw = mwName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const match = stripped.match(
+        new RegExp(
+          `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*${escapedMw}\\s*\\)`,
+        ),
+      );
+      if (match?.index !== undefined && (useIdx < 0 || match.index < useIdx)) {
+        useIdx = match.index;
+      }
+    }
+    const inlineMatch = stripped.match(
+      new RegExp(
+        `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*async\\s*\\([^)]*\\)\\s*=>\\s*\\{[\\s\\S]*?no-store[\\s\\S]*?await\\s+next\\s*\\(`,
+        "i",
+      ),
+    );
+    if (
+      inlineMatch?.index !== undefined &&
+      (useIdx < 0 || inlineMatch.index < useIdx)
+    ) {
+      useIdx = inlineMatch.index;
+    }
+    registeredIdxByPattern.set(routePattern, useIdx);
+    if (useIdx < 0) {
+      issues.push(
+        `${fileLabel} must register Cache-Control: no-store middleware on ${routePattern}.`,
+      );
+    } else if (useIdx > firstProtectedRouteIdx) {
+      issues.push(
+        `${fileLabel} must register no-store middleware for ${routePattern} before Stand-in Token and Credentials routes.`,
+      );
+    }
+  }
+
+  for (const { wildcardPattern, method, routePath } of afterWildcardRoutes) {
+    const wildcardIdx = registeredIdxByPattern.get(wildcardPattern) ?? -1;
+    const escapedRoute = routePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const routeIdx = stripped.search(
+      new RegExp(`app\\.${method}\\(\\s*["']${escapedRoute}["']`),
+    );
+    if (routeIdx < 0 || (wildcardIdx >= 0 && routeIdx < wildcardIdx)) {
+      issues.push(
+        `${fileLabel} must register ${method.toUpperCase()} ${routePath} after ${wildcardPattern} no-store middleware.`,
+      );
+    }
+  }
+
+  return issues;
+}
+
 {
+  const requiredNoStorePatterns = [
+    "/api/sentinel/standin-tokens",
+    "/api/sentinel/standin-tokens/*",
+    "/api/credentials",
+    "/api/credentials/*",
+  ];
+  const afterWildcardRoutes = [
+    {
+      wildcardPattern: "/api/credentials/*",
+      method: "post",
+      routePath: "/api/credentials/:credentialId/reveal",
+    },
+  ];
+  const noStoreFixtures = [
+    {
+      name: "valid setNoStore after unrelated middleware",
+      source: [
+        "const logRequest = async (c, next) => { await next(); };",
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", setNoStore);',
+        'app.get("/api/sentinel/standin-tokens", () => {});',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: true,
+    },
+    {
+      name: "valid async function setNoStore",
+      source: [
+        'async function setNoStore(c, next) { c.header("Cache-Control", "no-store"); await next(); }',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", setNoStore);',
+        'app.get("/api/credentials", () => {});',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: true,
+    },
+    {
+      name: "valid inline no-store middleware",
+      source: [
+        'app.use("/api/sentinel/standin-tokens", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
+        'app.use("/api/sentinel/standin-tokens/*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
+        'app.use("/api/credentials", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
+        'app.use("/api/credentials/*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: true,
+    },
+    {
+      name: "invalid missing /api/credentials/* middleware",
+      source: [
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid reveal route registered before /api/credentials/* middleware",
+      source: [
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", setNoStore);',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid middleware without no-store bound to route",
+      source: [
+        "const logRequest = async (c, next) => { await next(); };",
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", logRequest);',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+  ];
+  for (const fixture of noStoreFixtures) {
+    const fixtureIssues = checkNoStoreMiddlewareCoverage(fixture.source, {
+      fileLabel: "fixture.ts",
+      requiredPatterns: requiredNoStorePatterns,
+      afterWildcardRoutes,
+    });
+    if (fixture.expectValid && fixtureIssues.length !== 0) {
+      violations.push(
+        `[vault-passkey-security] Self-test fixture "${fixture.name}" expected 0 issue(s) but found ${fixtureIssues.length}: ${JSON.stringify(fixtureIssues)}.`,
+      );
+    } else if (!fixture.expectValid && fixtureIssues.length === 0) {
+      violations.push(
+        `[vault-passkey-security] Self-test fixture "${fixture.name}" expected violation(s) but found 0.`,
+      );
+    }
+  }
+
   const sentinelSecurityRoutesPath = path.join(
     REPO_ROOT,
     "packages/control-plane/src/http/routes/sentinel-security-routes.ts",
@@ -2114,262 +2319,198 @@ for (const rule of browserPermissionsHardeningRules) {
       "[vault-passkey-security] Missing packages/control-plane/src/http/routes/sentinel-security-routes.ts.",
     );
   } else {
-    const securityRoutesSource = stripSourceComments(
+    for (const issue of checkNoStoreMiddlewareCoverage(
       readFileSync(sentinelSecurityRoutesPath, "utf8"),
-    );
-    const middlewareHeaderRe =
-      /const\s+(\w+)\s*(?::[^=]+)?=\s*async\s*\(\s*c\s*,\s*next\s*\)\s*=>\s*\{/;
-    const middlewareMatch = securityRoutesSource.match(middlewareHeaderRe);
-    const middlewareName = middlewareMatch?.[1] ?? null;
-    const middlewareBody = middlewareName
-      ? extractMethodBody(
-          securityRoutesSource,
-          new RegExp(
-            `const\\s+${middlewareName}\\s*(?::[^=]+)?=\\s*async\\s*\\(\\s*c\\s*,\\s*next\\s*\\)\\s*=>\\s*\\{`,
-          ),
-        )
-      : null;
-    const middlewareSetsNoStore =
-      middlewareName !== null &&
-      middlewareBody !== null &&
-      /c\.header\(\s*["']Cache-Control["']\s*,\s*["']no-store["']\s*\)/.test(
-        middlewareBody,
-      ) &&
-      middlewareBody.includes("await next()");
-    const requiredNoStorePatterns = [
-      "/api/sentinel/standin-tokens",
-      "/api/sentinel/standin-tokens/*",
-      "/api/credentials",
-      "/api/credentials/*",
-    ];
-    const firstProtectedRouteIdx = [
-      securityRoutesSource.search(/app\.(?:get|post|put|delete)\(\s*["']\/api\/sentinel\/standin-tokens/),
-      securityRoutesSource.search(/app\.(?:get|post|put|delete)\(\s*["']\/api\/credentials/),
-    ]
-      .filter((idx) => idx >= 0)
-      .reduce((min, idx) => Math.min(min, idx), Number.POSITIVE_INFINITY);
-
-    const registeredIdxByPattern = new Map();
-    for (const routePattern of requiredNoStorePatterns) {
-      const escapedPattern = routePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const useNamedRe = middlewareName
-        ? new RegExp(
-            `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*${middlewareName}\\s*\\)`,
-          )
-        : null;
-      const useInlineRe = new RegExp(
-        `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*async\\s*\\([^)]*\\)\\s*=>\\s*\\{[\\s\\S]*?no-store[\\s\\S]*?await\\s+next\\(\\)`,
-        "i",
-      );
-      const namedMatch =
-        middlewareSetsNoStore && useNamedRe
-          ? securityRoutesSource.match(useNamedRe)
-          : null;
-      const inlineMatch = securityRoutesSource.match(useInlineRe);
-      const useIdx = namedMatch?.index ?? inlineMatch?.index ?? -1;
-      registeredIdxByPattern.set(routePattern, useIdx);
-      if (useIdx < 0) {
-        violations.push(
-          `[vault-passkey-security] sentinel-security-routes.ts must register Cache-Control: no-store middleware on ${routePattern}.`,
-        );
-      } else if (useIdx > firstProtectedRouteIdx) {
-        violations.push(
-          `[vault-passkey-security] sentinel-security-routes.ts must register no-store middleware for ${routePattern} before Stand-in Token and Credentials routes.`,
-        );
-      }
-    }
-
-    const credsWildcardIdx = registeredIdxByPattern.get("/api/credentials/*") ?? -1;
-    const revealIdx = securityRoutesSource.search(
-      /app\.post\(\s*["']\/api\/credentials\/:credentialId\/reveal["']/,
-    );
-    if (revealIdx < 0 || (credsWildcardIdx >= 0 && revealIdx < credsWildcardIdx)) {
-      violations.push(
-        "[vault-passkey-security] sentinel-security-routes.ts must register POST /api/credentials/:credentialId/reveal after /api/credentials/* no-store middleware.",
-      );
+      {
+        fileLabel: "sentinel-security-routes.ts",
+        requiredPatterns: requiredNoStorePatterns,
+        afterWildcardRoutes,
+      },
+    )) {
+      violations.push(`[vault-passkey-security] ${issue}`);
     }
   }
 
   const standInServicePath = path.join(
-  REPO_ROOT,
-  "packages/control-plane/src/sentinel/standin-service.ts",
-);
-if (!existsSync(standInServicePath)) {
-  violations.push(
-    "[vault-passkey-security] Missing packages/control-plane/src/sentinel/standin-service.ts.",
+    REPO_ROOT,
+    "packages/control-plane/src/sentinel/standin-service.ts",
   );
-} else {
-  const standInSource = stripSourceComments(
-    readFileSync(standInServicePath, "utf8"),
-  );
-  const trimHelperBody = extractMethodBody(
-    standInSource,
-    /function\s+requireTrimmedField\s*\([^)]*\)\s*(?::\s*string)?\s*\{/,
-  );
-  if (
-    !trimHelperBody ||
-    !trimHelperBody.includes(".trim()") ||
-    !/new\s+AppError\(\s*400\s*,\s*["']VALIDATION_ERROR["']/.test(trimHelperBody)
-  ) {
+  if (!existsSync(standInServicePath)) {
     violations.push(
-      '[vault-passkey-security] standin-service.ts must define requireTrimmedField() trimming input and throwing AppError(400, "VALIDATION_ERROR", ...).',
+      "[vault-passkey-security] Missing packages/control-plane/src/sentinel/standin-service.ts.",
     );
-  }
-  const createBody = extractMethodBody(
-    standInSource,
-    /create\s*\(\s*input:\s*StandInTokenCreateRequest\s*\)\s*(?::\s*StandInTokenCreatedDto)?\s*\{/,
-  );
-  const insertIdx = createBody ? createBody.indexOf("this.db.insert") : -1;
-  for (const field of ["input.label", "input.vaultScope", "input.vaultName"]) {
-    const callIdx = createBody
-      ? createBody.search(
-          new RegExp(`requireTrimmedField\\(\\s*${field.replace(".", "\\.")}\\b`),
-        )
-      : -1;
-    if (!createBody || callIdx < 0 || insertIdx < 0 || callIdx > insertIdx) {
-      violations.push(
-        `[vault-passkey-security] StandInTokenService.create() must validate ${field} via requireTrimmedField() before inserting a row.`,
-      );
-    }
-  }
-}
-
-const useVaultSettingsPath = path.join(
-  REPO_ROOT,
-  "packages/web/src/hooks/use-vault-settings.ts",
-);
-if (!existsSync(useVaultSettingsPath)) {
-  violations.push(
-    "[vault-passkey-security] Missing packages/web/src/hooks/use-vault-settings.ts.",
-  );
-} else {
-  const useVaultSource = stripSourceComments(
-    readFileSync(useVaultSettingsPath, "utf8"),
-  );
-  for (const token of [
-    "mountedRef.current = true",
-    "mountedRef.current = false",
-    "loadSeqRef",
-    "++loadSeqRef.current",
-    "loadSeqRef.current += 1",
-    "busyRef.current = true",
-    "busyRef.current = false",
-    "deletingId",
-    "setDeletingId(token.id)",
-    "setDeletingId(null)",
-  ]) {
-    if (!useVaultSource.includes(token)) {
-      violations.push(
-        `[vault-passkey-security] use-vault-settings.ts must include ${token}.`,
-      );
-    }
-  }
-  for (const [fnLabel, fnRe] of [
-    [
-      "createToken",
-      /const\s+createToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
-    ],
-    [
-      "deleteToken",
-      /const\s+deleteToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
-    ],
-  ]) {
-    const fnBody = extractMethodBody(useVaultSource, fnRe);
-    if (!fnBody || !fnBody.includes("loadSeqRef.current += 1")) {
-      violations.push(
-        `[vault-passkey-security] ${fnLabel}() in use-vault-settings.ts must bump loadSeqRef.current += 1 on mutation success.`,
-      );
-    }
-  }
-}
-
-const vaultSettingsPanelPath = path.join(
-  REPO_ROOT,
-  "packages/web/src/components/settings/vault-settings-panel.tsx",
-);
-if (!existsSync(vaultSettingsPanelPath)) {
-  violations.push(
-    "[vault-passkey-security] Missing packages/web/src/components/settings/vault-settings-panel.tsx.",
-  );
-} else {
-  const vaultPanelSource = stripSourceComments(
-    readFileSync(vaultSettingsPanelPath, "utf8"),
-  );
-  for (const token of [
-    "deletingId",
-    'data-testid="standin-delete"',
-    "aria-busy={deletingId === token.id}",
-    "<Spinner",
-    "{notice.text}",
-  ]) {
-    if (!vaultPanelSource.includes(token)) {
-      violations.push(
-        `[vault-passkey-security] vault-settings-panel.tsx must include ${token}.`,
-      );
-    }
-  }
-  if (/\{\s*t\(\s*notice\.text\s*\)\s*\}/.test(vaultPanelSource)) {
-    violations.push(
-      "[vault-passkey-security] vault-settings-panel.tsx must render {notice.text} directly without redundant {t(notice.text)} double-translation.",
+  } else {
+    const standInSource = stripSourceComments(
+      readFileSync(standInServicePath, "utf8"),
     );
-  }
-}
-
-const usePasskeysPath = path.join(
-  REPO_ROOT,
-  "packages/web/src/hooks/use-passkeys.ts",
-);
-if (!existsSync(usePasskeysPath)) {
-  violations.push(
-    "[vault-passkey-security] Missing packages/web/src/hooks/use-passkeys.ts.",
-  );
-} else {
-  const usePasskeysSource = stripSourceComments(
-    readFileSync(usePasskeysPath, "utf8"),
-  );
-  for (const token of [
-    "mountedRef.current = true",
-    "mountedRef.current = false",
-    "loadSeqRef",
-    "++loadSeqRef.current",
-    "loadSeqRef.current += 1",
-    "busyRef.current = true",
-    "busyRef.current = false",
-  ]) {
-    if (!usePasskeysSource.includes(token)) {
-      violations.push(
-        `[vault-passkey-security] use-passkeys.ts must include ${token}.`,
-      );
-    }
-  }
-  for (const [fnLabel, fnRe] of [
-    [
-      "handleRegister",
-      /const\s+handleRegister\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
-    ],
-    [
-      "commitRename",
-      /const\s+commitRename\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
-    ],
-    [
-      "handleDelete",
-      /const\s+handleDelete\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
-    ],
-  ]) {
-    const fnBody = extractMethodBody(usePasskeysSource, fnRe);
+    const trimHelperBody = extractMethodBody(
+      standInSource,
+      /function\s+requireTrimmedField\s*\([^)]*\)\s*(?::\s*string)?\s*\{/,
+    );
     if (
-      !fnBody ||
-      !fnBody.includes("busyRef.current") ||
-      !fnBody.includes("busyRef.current = true") ||
-      !fnBody.includes("busyRef.current = false") ||
-      !fnBody.includes("loadSeqRef.current += 1")
+      !trimHelperBody ||
+      !trimHelperBody.includes(".trim()") ||
+      !/new\s+AppError\(\s*400\s*,\s*["']VALIDATION_ERROR["']/.test(trimHelperBody)
     ) {
       violations.push(
-        `[vault-passkey-security] ${fnLabel}() in use-passkeys.ts must lock via busyRef.current and bump loadSeqRef.current += 1 on mutation success.`,
+        '[vault-passkey-security] standin-service.ts must define requireTrimmedField() trimming input and throwing AppError(400, "VALIDATION_ERROR", ...).',
+      );
+    }
+    const createBody = extractMethodBody(
+      standInSource,
+      /create\s*\(\s*input:\s*StandInTokenCreateRequest\s*\)\s*(?::\s*StandInTokenCreatedDto)?\s*\{/,
+    );
+    const insertIdx = createBody ? createBody.indexOf("this.db.insert") : -1;
+    for (const field of ["input.label", "input.vaultScope", "input.vaultName"]) {
+      const callIdx = createBody
+        ? createBody.search(
+            new RegExp(`requireTrimmedField\\(\\s*${field.replace(".", "\\.")}\\b`),
+          )
+        : -1;
+      if (!createBody || callIdx < 0 || insertIdx < 0 || callIdx > insertIdx) {
+        violations.push(
+          `[vault-passkey-security] StandInTokenService.create() must validate ${field} via requireTrimmedField() before inserting a row.`,
+        );
+      }
+    }
+  }
+
+  const useVaultSettingsPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-vault-settings.ts",
+  );
+  if (!existsSync(useVaultSettingsPath)) {
+    violations.push(
+      "[vault-passkey-security] Missing packages/web/src/hooks/use-vault-settings.ts.",
+    );
+  } else {
+    const useVaultSource = stripSourceComments(
+      readFileSync(useVaultSettingsPath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "++loadSeqRef.current",
+      "loadSeqRef.current += 1",
+      "busyRef.current = true",
+      "busyRef.current = false",
+      "deletingId",
+      "setDeletingId(token.id)",
+      "setDeletingId(null)",
+    ]) {
+      if (!useVaultSource.includes(token)) {
+        violations.push(
+          `[vault-passkey-security] use-vault-settings.ts must include ${token}.`,
+        );
+      }
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "createToken",
+        /const\s+createToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "deleteToken",
+        /const\s+deleteToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(useVaultSource, fnRe);
+      if (!fnBody || !fnBody.includes("loadSeqRef.current += 1")) {
+        violations.push(
+          `[vault-passkey-security] ${fnLabel}() in use-vault-settings.ts must bump loadSeqRef.current += 1 on mutation success.`,
+        );
+      }
+    }
+  }
+
+  const vaultSettingsPanelPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/settings/vault-settings-panel.tsx",
+  );
+  if (!existsSync(vaultSettingsPanelPath)) {
+    violations.push(
+      "[vault-passkey-security] Missing packages/web/src/components/settings/vault-settings-panel.tsx.",
+    );
+  } else {
+    const vaultPanelSource = stripSourceComments(
+      readFileSync(vaultSettingsPanelPath, "utf8"),
+    );
+    for (const token of [
+      "deletingId",
+      'data-testid="standin-delete"',
+      "aria-busy={deletingId === token.id}",
+      "<Spinner",
+      "{notice.text}",
+    ]) {
+      if (!vaultPanelSource.includes(token)) {
+        violations.push(
+          `[vault-passkey-security] vault-settings-panel.tsx must include ${token}.`,
+        );
+      }
+    }
+    if (/\{\s*t\(\s*notice\.text\s*\)\s*\}/.test(vaultPanelSource)) {
+      violations.push(
+        "[vault-passkey-security] vault-settings-panel.tsx must render {notice.text} directly without redundant {t(notice.text)} double-translation.",
       );
     }
   }
-}
+
+  const usePasskeysPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-passkeys.ts",
+  );
+  if (!existsSync(usePasskeysPath)) {
+    violations.push(
+      "[vault-passkey-security] Missing packages/web/src/hooks/use-passkeys.ts.",
+    );
+  } else {
+    const usePasskeysSource = stripSourceComments(
+      readFileSync(usePasskeysPath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "++loadSeqRef.current",
+      "loadSeqRef.current += 1",
+      "busyRef.current = true",
+      "busyRef.current = false",
+    ]) {
+      if (!usePasskeysSource.includes(token)) {
+        violations.push(
+          `[vault-passkey-security] use-passkeys.ts must include ${token}.`,
+        );
+      }
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "handleRegister",
+        /const\s+handleRegister\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+      ],
+      [
+        "commitRename",
+        /const\s+commitRename\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "handleDelete",
+        /const\s+handleDelete\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(usePasskeysSource, fnRe);
+      if (
+        !fnBody ||
+        !fnBody.includes("busyRef.current") ||
+        !fnBody.includes("busyRef.current = true") ||
+        !fnBody.includes("busyRef.current = false") ||
+        !fnBody.includes("loadSeqRef.current += 1")
+      ) {
+        violations.push(
+          `[vault-passkey-security] ${fnLabel}() in use-passkeys.ts must lock via busyRef.current and bump loadSeqRef.current += 1 on mutation success.`,
+        );
+      }
+    }
+  }
 }
 
 // 4a-ter-decies. Core workspace hooks (useFeed, useGoals, useIdeas) concurrency
@@ -5863,6 +6004,196 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
 // 4f-quater. Keep verify-muse check counts/IDs/evidence keys and ratchet
 // controlled file counts synchronized across skill docs
 // (principle-encode-lessons-in-structure).
+function scanWorkspacePackageBoundary(filesMap) {
+  const issues = [];
+  for (const [rawFileRel, source] of filesMap.entries()) {
+    const fileRel = rawFileRel.replaceAll(path.sep, "/");
+    const fromMatch = fileRel.match(/^packages\/([^/]+)\/(src|test)\//);
+    if (!fromMatch) continue;
+    const fromPkg = fromMatch[1];
+    const fromArea = fromMatch[2];
+    const isProdSource =
+      fromArea === "src" &&
+      !/\.d\.ts$/.test(fileRel) &&
+      !/\.(?:test|spec)\.(?:ts|tsx)$/.test(fileRel);
+    const scriptKind = fileRel.endsWith(".tsx")
+      ? ts.ScriptKind.TSX
+      : ts.ScriptKind.TS;
+    const sf = ts.createSourceFile(
+      fileRel,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      scriptKind,
+    );
+
+    const checkSpecifier = (spec, node) => {
+      if (!spec.startsWith(".")) return;
+      const resolvedRel = path.posix.normalize(
+        path.posix.join(path.posix.dirname(fileRel), spec),
+      );
+      const targetMatch = resolvedRel.match(/^packages\/([^/]+)\//);
+      if (!targetMatch) return;
+      const targetPkg = targetMatch[1];
+      if (targetPkg === fromPkg) return;
+      const line =
+        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      if (targetPkg === "shared") {
+        issues.push(
+          `${fileRel}:${line} imports "${spec}" bypassing "@muse/shared"; import from the "@muse/shared" public entrypoint instead.`,
+        );
+      } else if (isProdSource) {
+        issues.push(
+          `${fileRel}:${line} uses cross-package relative import "${spec}" into packages/${targetPkg}; import via a workspace package public entrypoint instead.`,
+        );
+      }
+    };
+
+    const visit = (node) => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        checkSpecifier(node.moduleSpecifier.text, node.moduleSpecifier);
+      } else if (
+        ts.isExportDeclaration(node) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        checkSpecifier(node.moduleSpecifier.text, node.moduleSpecifier);
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length >= 1 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        checkSpecifier(node.arguments[0].text, node.arguments[0]);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return issues;
+}
+
+{
+  const boundaryFixtures = [
+    {
+      name: "valid same-package relative imports",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'import { x } from "./foo.js";\nexport { y } from "../lib/bar.js";',
+      },
+      expectCount: 0,
+    },
+    {
+      name: "valid @muse/shared public import",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'import { SANDBOX_RPC_METHODS } from "@muse/shared";',
+        "packages/control-plane/test/a.test.ts":
+          'import { browserRefSchema } from "@muse/shared";',
+      },
+      expectCount: 0,
+    },
+    {
+      name: "valid comment/string/template mentioning cross-package path",
+      files: {
+        "packages/control-plane/src/a.ts": [
+          '// import { x } from "../../shared/src/sandbox-rpc.js";',
+          'export const s = "../../shared/src/sandbox-rpc.js";',
+          "export const t = `../../shared/src/sandbox-rpc.js`;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
+    {
+      name: "valid non-shared test reading web i18n catalog",
+      files: {
+        "packages/control-plane/test/i18n-check.test.ts":
+          'import { zhExtra } from "../../web/src/lib/i18n-zh-extra";',
+      },
+      expectCount: 0,
+    },
+    {
+      name: "invalid prod relative import into shared",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'import { x } from "../../shared/src/sandbox-rpc.js";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid prod type-only relative import into web",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'import type { X } from "../../web/src/lib/x.ts";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid prod re-export into control-plane",
+      files: {
+        "packages/web/src/a.tsx":
+          'export { x } from "../../control-plane/src/y.js";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid prod dynamic import into shared",
+      files: {
+        "packages/sandbox/src/a.ts":
+          'export const load = () => import("../../shared/src/sandbox-rpc.js");',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid test relative import into shared",
+      files: {
+        "packages/control-plane/test/a.test.ts":
+          'import { x } from "../../shared/src/sandbox-rpc.js";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid test export * into shared",
+      files: {
+        "packages/web/test/a.test.tsx":
+          'export * from "../../shared/src/chat.js";',
+      },
+      expectCount: 1,
+    },
+  ];
+  for (const fixture of boundaryFixtures) {
+    const issues = scanWorkspacePackageBoundary(
+      new Map(Object.entries(fixture.files)),
+    );
+    if (issues.length !== fixture.expectCount) {
+      violations.push(
+        `[workspace-package-boundary] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) but found ${issues.length}: ${JSON.stringify(issues)}.`,
+      );
+    }
+  }
+}
+
+{
+  const boundaryFilesMap = new Map();
+  for (const pkg of ["shared", "sandbox", "control-plane", "web"]) {
+    for (const area of ["src", "test"]) {
+      const scanDir = path.join(REPO_ROOT, "packages", pkg, area);
+      for (const absPath of walkFiles(
+        scanDir,
+        (p) => /\.(ts|tsx)$/.test(p) && !/\.d\.ts$/.test(p),
+      )) {
+        boundaryFilesMap.set(rel(absPath), readFileSync(absPath, "utf8"));
+      }
+    }
+  }
+  for (const issue of scanWorkspacePackageBoundary(boundaryFilesMap)) {
+    violations.push(`[workspace-package-boundary] ${issue}`);
+  }
+}
+
 function checkVerifyDocSync({
   expectedCheckIds,
   expectedEvidenceKeys,

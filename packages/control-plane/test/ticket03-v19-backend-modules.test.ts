@@ -7,7 +7,7 @@ import {
   sandboxResetRequestSchema,
   sandboxRpcFailureSchema,
   sandboxRpcRequestSchema,
-} from "../../shared/src/sandbox-rpc.js";
+} from "@muse/shared";
 import type { BrowserSessionService } from "../src/browser/service.js";
 import type { ChatOrchestrator } from "../src/chat/orchestrator.js";
 import { AppError } from "../src/errors.js";
