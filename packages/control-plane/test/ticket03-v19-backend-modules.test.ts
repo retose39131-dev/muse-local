@@ -507,7 +507,20 @@ describe("Ticket 03 v19 sandbox-routes facade", () => {
     const inlineRaw = await app.request("/api/sandbox/files/raw?path=notes.txt");
     expect(inlineRaw.status).toBe(200);
     expect(inlineRaw.headers.get("cache-control")).toBe("no-store");
+    expect(inlineRaw.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(inlineRaw.headers.get("content-security-policy")).toBe(
+      "sandbox; default-src 'none'",
+    );
     expect(inlineRaw.headers.get("content-disposition")).toContain("inline;");
+
+    // Untrusted HTML/SVG files must force attachment + sandbox CSP to prevent same-origin XSS.
+    const htmlRaw = await app.request("/api/sandbox/files/raw?path=untrusted.html");
+    expect(htmlRaw.status).toBe(200);
+    expect(htmlRaw.headers.get("content-disposition")).toContain("attachment;");
+    expect(htmlRaw.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(htmlRaw.headers.get("content-security-policy")).toBe(
+      "sandbox; default-src 'none'",
+    );
 
     const downloadRaw = await app.request(
       `/api/sandbox/files/raw?path=${encodeURIComponent("报告 1.txt")}&download=1`,
@@ -938,5 +951,23 @@ describe("Ticket 03 v19 web tools facade", () => {
     );
     expect((bounded as { text: string }).text.length).toBe(2_000_000);
     expect(cancelled).toBe(true);
+
+    // Exhausting maxRedirects must fail with Too many redirects without auditing an un-fetched hop.
+    const exhaustedFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://1.1.1.1/hop" },
+      }),
+    );
+    const exhausted = createWebToolsFixture({ fetchImpl: exhaustedFetch });
+    await expect(
+      exhausted.webFetch.execute(
+        { url: "https://93.184.216.34/loop" },
+        baseContext,
+      ),
+    ).rejects.toThrowError(/Too many redirects/);
+    expect(exhaustedFetch).toHaveBeenCalledTimes(6);
+    expect(exhausted.sentinel.evaluate).toHaveBeenCalledTimes(5);
+    expect(exhausted.appendAudit).toHaveBeenCalledTimes(5);
   });
 });

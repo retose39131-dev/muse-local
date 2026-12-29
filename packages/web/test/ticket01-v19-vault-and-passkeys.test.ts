@@ -87,7 +87,7 @@ describe("Ticket 01 v19 useVaultSettings concurrency and StrictMode hardening", 
     window.localStorage.clear();
   });
 
-  it("suppresses stale initial Promise.all resolve and reject after createToken and strips raw token secret", async () => {
+  it("reconciles late initial Promise.all without dropping models/connectors/mcp or existing tokens, suppresses late reject, and strips raw token secret", async () => {
     const staleTokensGet = deferred<Response>();
     let getCount = 0;
 
@@ -97,13 +97,35 @@ describe("Ticket 01 v19 useVaultSettings concurrency and StrictMode hardening", 
         const url = String(input);
         const method = init.method ?? "GET";
         if (url === "/api/settings/models") {
-          return Promise.resolve(jsonResponse({ providers: [], routes: {} }));
+          return Promise.resolve(
+            jsonResponse({
+              providers: [
+                {
+                  id: "openai",
+                  label: "OpenAI",
+                  configured: true,
+                  keyMasked: "sk-••1234",
+                },
+              ],
+              routes: {},
+            }),
+          );
         }
         if (url === "/api/connectors") {
-          return Promise.resolve(jsonResponse({ connectors: [] }));
+          return Promise.resolve(
+            jsonResponse({
+              connectors: [{ id: "google", configured: true }],
+            }),
+          );
         }
         if (url === "/api/connectors/mcp") {
-          return Promise.resolve(jsonResponse({ servers: [] }));
+          return Promise.resolve(
+            jsonResponse({
+              servers: [
+                { id: "mcp-1", name: "Docs", headerNames: [], envNames: [] },
+              ],
+            }),
+          );
         }
         if (url === "/api/sentinel/standin-tokens" && method === "GET") {
           getCount += 1;
@@ -150,7 +172,7 @@ describe("Ticket 01 v19 useVaultSettings concurrency and StrictMode hardening", 
       text: "Stand-in Token created (muse_st_abc123…). Copy it now; only the hash is stored.",
     });
 
-    // Late initial load resolves with outdated token list -> must be ignored.
+    // Late initial load resolves: models/connectors/mcp hydrate and pre-existing tokens merge cleanly with created token.
     await act(async () => {
       staleTokensGet.resolve(
         jsonResponse({ standInTokens: [makeToken("st-old")] }),
@@ -158,7 +180,15 @@ describe("Ticket 01 v19 useVaultSettings concurrency and StrictMode hardening", 
       await Promise.resolve();
     });
 
-    expect(result.current.tokens.map((item) => item.id)).toEqual(["st-new"]);
+    expect(result.current.maskedKeys.map((item) => item.id)).toEqual(["openai"]);
+    expect(result.current.connectors?.connectors.map((c) => c.id)).toEqual([
+      "google",
+    ]);
+    expect(result.current.mcp?.servers.map((s) => s.id)).toEqual(["mcp-1"]);
+    expect(result.current.tokens.map((item) => item.id)).toEqual([
+      "st-old",
+      "st-new",
+    ]);
     expect(result.current.notice?.kind).toBe("ok");
 
     // Second hook instance checks late initial reject after createToken.
@@ -609,7 +639,9 @@ describe("Ticket 01 v19 usePasskeys StrictMode, sequence, and busyRef hardening"
       await Promise.resolve();
     });
     expect(regHook.result.current.loading).toBe(false);
+    // Late initial GET merges pre-existing pk-1 alongside newly registered pk-new without dropping either.
     expect(regHook.result.current.passkeys.map((item) => item.id)).toEqual([
+      "pk-1",
       "pk-new",
     ]);
 

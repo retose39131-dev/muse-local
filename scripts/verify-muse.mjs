@@ -11524,8 +11524,14 @@ async function main() {
           (await page.locator('[data-testid="vault-panel"]').textContent()) ??
           ""
         ).trim();
+        const vaultPanelHtml = await page
+          .locator('[data-testid="vault-panel"]')
+          .innerHTML();
         const bodyText = await page.evaluate(
           () => document.body.innerText ?? "",
+        );
+        const bodyHtml = await page.evaluate(
+          () => document.body.innerHTML ?? "",
         );
         standInDomCapture = {
           rowShowsLabel: rowText.includes(standInLabel),
@@ -11535,11 +11541,18 @@ async function main() {
             `${standInScope}/${standInVaultName}`,
           ),
           rowLeaksToken: rowText.includes(createdTokenSecret),
-          panelLeaksToken: vaultPanelText.includes(createdTokenSecret),
-          bodyLeaksToken: bodyText.includes(createdTokenSecret),
+          panelLeaksToken:
+            vaultPanelText.includes(createdTokenSecret) ||
+            vaultPanelHtml.includes(createdTokenSecret),
+          bodyLeaksToken:
+            bodyText.includes(createdTokenSecret) ||
+            bodyHtml.includes(createdTokenSecret),
           panelLeaksCredentialPassword:
-            vaultPanelText.includes(tempCredPassword),
-          bodyLeaksCredentialPassword: bodyText.includes(tempCredPassword),
+            vaultPanelText.includes(tempCredPassword) ||
+            vaultPanelHtml.includes(tempCredPassword),
+          bodyLeaksCredentialPassword:
+            bodyText.includes(tempCredPassword) ||
+            bodyHtml.includes(tempCredPassword),
         };
 
         await tokenRow.scrollIntoViewIfNeeded();
@@ -11905,6 +11918,22 @@ async function main() {
         await page.waitForSelector('[data-testid="feed-prompt-input"]', {
           timeout: 5_000,
         });
+        await page
+          .waitForFunction(
+            (expected) => {
+              const input = document.querySelector(
+                '[data-testid="feed-prompt-input"]',
+              );
+              return (
+                (input instanceof HTMLTextAreaElement ||
+                  input instanceof HTMLInputElement) &&
+                input.value === expected
+              );
+            },
+            updatedGuidance,
+            { timeout: 8_000 },
+          )
+          .catch(() => undefined);
         const reloadedInputValue = await page
           .locator('[data-testid="feed-prompt-input"]')
           .inputValue();

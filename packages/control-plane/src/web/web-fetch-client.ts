@@ -53,20 +53,26 @@ export async function readBoundedText(
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let reachedDone = false;
   try {
     while (total < maxBytes) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        reachedDone = true;
+        break;
+      }
       if (!value || value.byteLength === 0) continue;
       const remaining = maxBytes - total;
       const slice =
         value.byteLength > remaining ? value.subarray(0, remaining) : value;
       chunks.push(slice);
       total += slice.byteLength;
-      if (slice.byteLength < value.byteLength) {
-        await reader.cancel().catch(() => undefined);
+      if (slice.byteLength < value.byteLength || total >= maxBytes) {
         break;
       }
+    }
+    if (!reachedDone) {
+      await reader.cancel().catch(() => undefined);
     }
   } finally {
     reader.releaseLock();
@@ -104,6 +110,12 @@ export async function fetchSanitizedWebPage(
         response.headers.get("location")
       ) {
         const location = response.headers.get("location")!;
+        void response.body?.cancel().catch(() => undefined);
+        if (redirect >= maxRedirects) {
+          throw new ToolExecutionError(
+            `WEB_FETCH_FAILED: Too many redirects (limit ${maxRedirects})`,
+          );
+        }
         const next = new URL(location, currentUrl);
         currentUrl = await assertPublicHttpUrl(next.toString());
         const redirectAction: SentinelAction = {
@@ -152,6 +164,7 @@ export async function fetchSanitizedWebPage(
     throw new ToolExecutionError("WEB_FETCH_FAILED: No response received");
   }
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
     throw new ToolExecutionError(
       `WEB_FETCH_FAILED: HTTP ${response.status} from ${currentUrl.hostname}`,
     );

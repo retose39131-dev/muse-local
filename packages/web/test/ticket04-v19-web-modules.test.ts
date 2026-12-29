@@ -14,6 +14,7 @@ import { hasActiveAuditFilters } from "../src/components/sentinel/sentinel-audit
 import {
   feedPostUrlHost,
   formatFeedPostTime,
+  safeFeedHttpUrl,
 } from "../src/components/common/feed-post-meta";
 
 const en: Translate = (key, vars) => translateText("en", key, vars);
@@ -76,12 +77,22 @@ describe("Slice 2: feed-post-meta helpers", () => {
     expect(zhTime).not.toBe(enTime);
   });
 
-  it("extracts hostnames from valid URLs and falls back to raw input when invalid", () => {
+  it("extracts hostnames from valid URLs and rejects unsafe non-http(s) URL schemes", () => {
     expect(feedPostUrlHost("https://docs.example.com/posts/1?ref=feed")).toBe(
       "docs.example.com",
     );
     expect(feedPostUrlHost("http://localhost:3000/items")).toBe("localhost");
     expect(feedPostUrlHost("not a url")).toBe("not a url");
+
+    expect(safeFeedHttpUrl("https://docs.example.com/a")).toBe(
+      "https://docs.example.com/a",
+    );
+    expect(safeFeedHttpUrl("http://localhost:3000/items")).toBe(
+      "http://localhost:3000/items",
+    );
+    expect(safeFeedHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeFeedHttpUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeFeedHttpUrl("not a url")).toBeNull();
   });
 });
 

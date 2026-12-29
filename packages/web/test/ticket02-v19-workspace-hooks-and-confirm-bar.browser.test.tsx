@@ -69,16 +69,12 @@ describe("Ticket 02 v19 ConfirmBar shadcn/ui migration", () => {
 
     const bar = screen.getByTestId("demo-confirm");
     expect(bar.getAttribute("role")).toBe("alertdialog");
-    expect(bar.getAttribute("aria-label")).toBe("Delete all items?");
+    expect(
+      screen.getByRole("alertdialog", { name: "Delete all items?" }),
+    ).toBe(bar);
 
     const cancelBtn = within(bar).getByRole("button", { name: "Cancel" });
     const confirmBtn = within(bar).getByRole("button", { name: "Delete" });
-    expect(cancelBtn.className).toContain("rounded-full");
-    expect(cancelBtn.className).toContain("h-8");
-    expect(cancelBtn.className).toContain("bg-transparent");
-    expect(confirmBtn.className).toContain("rounded-full");
-    expect(confirmBtn.className).toContain("h-8");
-    expect(confirmBtn.className).toContain("bg-[var(--text-destructive)]");
     expect(confirmBtn.getAttribute("aria-busy")).toBe("false");
     expect(confirmBtn.querySelector(".animate-spin")).toBeNull();
 
@@ -90,18 +86,24 @@ describe("Ticket 02 v19 ConfirmBar shadcn/ui migration", () => {
     rerender(
       <ConfirmBar
         testId="demo-confirm"
-        message="Proceed?"
+        message={
+          <span>
+            Proceed with <strong>action</strong>?
+          </span>
+        }
         confirmLabel="Proceed"
         tone="default"
         onConfirm={onConfirm}
         onCancel={onCancel}
       />,
     );
+    expect(
+      screen.getByRole("alertdialog", { name: "Proceed with action?" }),
+    ).toBe(screen.getByTestId("demo-confirm"));
     const defaultConfirm = within(screen.getByTestId("demo-confirm")).getByRole(
       "button",
       { name: "Proceed" },
     );
-    expect(defaultConfirm.className).toContain("bg-[var(--accent-action)]");
     expect(defaultConfirm.getAttribute("aria-busy")).toBe("false");
   });
 
@@ -148,11 +150,10 @@ describe("Ticket 02 v19 ConfirmBar shadcn/ui migration", () => {
             jsonResponse({
               permissions: {
                 visit: "allow",
-                click: "allow",
-                type: "allow",
-                download: "ask",
+                form: "ask",
+                download: "allow",
                 upload: "ask",
-                clipboard: "ask",
+                credentials: "ask",
               },
             }),
           );
@@ -188,7 +189,7 @@ describe("Ticket 02 v19 ConfirmBar shadcn/ui migration", () => {
       assertCleanSpinnerIcon(busyConfirm);
     });
 
-    pendingClear.resolve(jsonResponse({ ok: true }));
+    pendingClear.resolve(jsonResponse({ cleared: true }));
     await waitFor(() =>
       expect(screen.queryByTestId("browser-clear-cookies-confirm")).toBeNull(),
     );

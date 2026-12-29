@@ -156,7 +156,11 @@ export function useCustomModelProviders({
       await runBusyAction(`delete:${provider.id}`, async () => {
         await api.deleteProvider(provider.id);
         if (!mountedRef.current) return;
-        if (form.editingProviderId === provider.id) resetCustomForm();
+        setForm((current) =>
+          current.editingProviderId === provider.id
+            ? EMPTY_CUSTOM_PROVIDER_FORM
+            : current,
+        );
         if (await load() && mountedRef.current) {
           setNotice({
             kind: "ok",
@@ -165,7 +169,7 @@ export function useCustomModelProviders({
         }
       });
     },
-    [form.editingProviderId, load, resetCustomForm, runBusyAction, setNotice, t],
+    [load, runBusyAction, setNotice, t],
   );
 
   const handleAddModel = useCallback(

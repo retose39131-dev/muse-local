@@ -12,6 +12,7 @@ export function useIdeas() {
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const removedIdsRef = useRef<Set<string>>(new Set());
   const busyRef = useRef(false);
   const generatingRef = useRef(false);
 
@@ -20,7 +21,15 @@ export function useIdeas() {
     try {
       const result = await api.ideas();
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setIdeas(result.ideas);
+      const serverIds = new Set(result.ideas.map((item) => item.id));
+      for (const removedId of removedIdsRef.current) {
+        if (!serverIds.has(removedId)) {
+          removedIdsRef.current.delete(removedId);
+        }
+      }
+      setIdeas(
+        result.ideas.filter((item) => !removedIdsRef.current.has(item.id)),
+      );
       setError(null);
     } catch (caught) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
@@ -56,7 +65,7 @@ export function useIdeas() {
     try {
       await api.updateIdea(idea.id, { status: "started" });
       if (!mountedRef.current) return null;
-      loadSeqRef.current += 1;
+      removedIdsRef.current.add(idea.id);
       setLoading(false);
       setIdeas((current) => current.filter((item) => item.id !== idea.id));
       setError(null);
@@ -78,7 +87,7 @@ export function useIdeas() {
     try {
       await api.updateIdea(idea.id, { status: "dismissed" });
       if (!mountedRef.current) return;
-      loadSeqRef.current += 1;
+      removedIdsRef.current.add(idea.id);
       setLoading(false);
       setIdeas((current) => current.filter((item) => item.id !== idea.id));
       setError(null);

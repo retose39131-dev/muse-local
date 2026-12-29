@@ -80,12 +80,22 @@ function makeFeedPost(
 function makeProvenance(postId: string): FeedPostProvenanceDto {
   return {
     postId,
-    run: null,
-    memories: [],
-    goals: [],
-    sources: [`source-for-${postId}`],
-    guidance: `guidance-for-${postId}`,
-  } as unknown as FeedPostProvenanceDto;
+    title: `Post ${postId}`,
+    source: `source-for-${postId}`,
+    category: "AI",
+    tags: ["digest"],
+    threadId: null,
+    threadTitle: null,
+    runId: null,
+    runTitle: null,
+    runStatus: null,
+    routineId: null,
+    routineName: null,
+    goalId: null,
+    goalTitle: null,
+    explanation: `guidance-for-${postId}`,
+    createdAt: "2026-12-29T00:00:00.000Z",
+  };
 }
 
 describe("Ticket 02 v19 useFeed concurrency and StrictMode hardening", () => {
@@ -712,21 +722,25 @@ function makeRoutine(id: string): RoutineDto {
   return {
     id,
     name: `Routine ${id}`,
-    description: null,
-    prompt: "Check in",
-    scheduleKind: "cron",
-    cron: "0 9 * * *",
-    intervalMinutes: null,
+    scheduleType: "cron",
+    cronExpression: "0 9 * * *",
     runAt: null,
-    threadId: null,
-    goalId: null,
+    timezone: "Asia/Shanghai",
+    instruction: "Check in",
+    threadId: "main",
     enabled: true,
-    nextRunAt: null,
+    consecutiveFailures: 0,
+    failureThreshold: 3,
+    pausedReason: null,
+    lastRunId: null,
     lastRunAt: null,
     lastStatus: null,
+    lastError: null,
+    nextRunAt: null,
+    completedAt: null,
     createdAt: "2026-12-29T00:00:00.000Z",
     updatedAt: "2026-12-29T00:00:00.000Z",
-  } as unknown as RoutineDto;
+  };
 }
 
 describe("Ticket 02 v19 useGoals concurrency and StrictMode hardening", () => {
@@ -838,9 +852,10 @@ describe("Ticket 02 v19 useGoals concurrency and StrictMode hardening", () => {
     const pendingPost = deferred<Response>();
     const pendingPatch1 = deferred<Response>();
     const pendingPatch2 = deferred<Response>();
+    const pendingPatchRetry = deferred<Response>();
     const pendingDelete = deferred<Response>();
     const pendingLink = deferred<Response>();
-    let patchMode: "status" | "pause" | "link" | "fail" = "status";
+    let patchMode: "status" | "pause" | "link" | "retry" = "status";
 
     vi.stubGlobal(
       "fetch",
@@ -862,6 +877,7 @@ describe("Ticket 02 v19 useGoals concurrency and StrictMode hardening", () => {
           if (failNextPatch) return Promise.resolve(jsonResponse({ error: "boom" }, 500));
           if (patchMode === "status") return pendingPatch1.promise;
           if (patchMode === "pause") return pendingPatch2.promise;
+          if (patchMode === "retry") return pendingPatchRetry.promise;
           return pendingLink.promise;
         }
         if (url === "/api/goals/g-1" && method === "DELETE") {
@@ -953,14 +969,16 @@ describe("Ticket 02 v19 useGoals concurrency and StrictMode hardening", () => {
     });
     expect(result.current.busyId).toBeNull();
     failNextPatch = false;
-    patchMode = "status";
+    patchMode = "retry";
     act(() => {
       void result.current.toggleStatus(goal);
     });
     expect(patchCalls).toBe(5);
     await act(async () => {
-      pendingPatch1.resolve(jsonResponse({ goal }));
+      pendingPatchRetry.resolve(jsonResponse({ goal: { ...goal, status: "completed" } }));
     });
+    await waitFor(() => expect(result.current.busyId).toBeNull());
+    expect(result.current.notice).toBeNull();
   });
 
   it("ignores stale initial load after submitGoal and suppresses post-unmount loads", async () => {
@@ -1015,12 +1033,12 @@ function makeIdea(id: string, overrides: Partial<IdeaDto> = {}): IdeaDto {
     description: `Description ${id}`,
     prompt: `Prompt ${id}`,
     category: "productivity",
-    status: "suggested",
-    source: "assistant",
+    status: "active",
+    source: "agent",
     createdAt: "2026-12-29T00:00:00.000Z",
     updatedAt: "2026-12-29T00:00:00.000Z",
     ...overrides,
-  } as unknown as IdeaDto;
+  };
 }
 
 describe("Ticket 02 v19 useIdeas concurrency and StrictMode hardening", () => {
@@ -1124,7 +1142,9 @@ describe("Ticket 02 v19 useIdeas concurrency and StrictMode hardening", () => {
     const idea2 = makeIdea("i-2");
     const pendingPatch1 = deferred<Response>();
     const pendingPatch2 = deferred<Response>();
+    const pendingPatchRetry = deferred<Response>();
     const pendingGen = deferred<Response>();
+    const pendingGenRetry = deferred<Response>();
     let patchCalls = 0;
     let genCalls = 0;
     let failNextPatch = false;
@@ -1141,12 +1161,14 @@ describe("Ticket 02 v19 useIdeas concurrency and StrictMode hardening", () => {
         if (url.startsWith("/api/ideas/") && method === "PATCH") {
           patchCalls += 1;
           if (failNextPatch) return Promise.resolve(jsonResponse({ error: "fail" }, 500));
-          return patchCalls === 1 ? pendingPatch1.promise : pendingPatch2.promise;
+          if (patchCalls === 1) return pendingPatch1.promise;
+          if (patchCalls === 2) return pendingPatch2.promise;
+          return pendingPatchRetry.promise;
         }
         if (url === "/api/ideas/generate" && method === "POST") {
           genCalls += 1;
           if (failNextGen) return Promise.resolve(jsonResponse({ error: "gen fail" }, 500));
-          return pendingGen.promise;
+          return genCalls === 1 ? pendingGen.promise : pendingGenRetry.promise;
         }
         return Promise.resolve(jsonResponse({}));
       }),
@@ -1205,9 +1227,64 @@ describe("Ticket 02 v19 useIdeas concurrency and StrictMode hardening", () => {
     expect(patchCalls).toBe(4);
     expect(genCalls).toBe(3);
     await act(async () => {
-      pendingPatch2.resolve(jsonResponse({ idea: idea1 }));
-      pendingGen.resolve(jsonResponse({ ideas: [] }));
+      pendingPatchRetry.resolve(jsonResponse({ idea: idea1 }));
+      pendingGenRetry.resolve(jsonResponse({ ideas: [] }));
     });
+    await waitFor(() => {
+      expect(result.current.busyId).toBeNull();
+      expect(result.current.generating).toBe(false);
+    });
+    expect(result.current.error).toBeNull();
+  });
+
+  it("preserves newly generated ideas when dismissIdea completes while generate() refresh is in flight", async () => {
+    const existingIdea = makeIdea("i-old");
+    const freshIdea = makeIdea("i-gen-new");
+    const genRefreshGet = deferred<Response>();
+    let getCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input);
+        const method = init.method ?? "GET";
+        if (url === "/api/ideas" && method === "GET") {
+          getCalls += 1;
+          if (getCalls === 1) {
+            return Promise.resolve(jsonResponse({ ideas: [existingIdea] }));
+          }
+          return genRefreshGet.promise;
+        }
+        if (url === "/api/ideas/generate" && method === "POST") {
+          return Promise.resolve(jsonResponse({ ideas: [freshIdea] }));
+        }
+        if (url === "/api/ideas/i-old" && method === "PATCH") {
+          return Promise.resolve(jsonResponse({ idea: { ...existingIdea, status: "dismissed" } }));
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    const { result } = renderHook(() => useIdeas(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let genPromise!: Promise<void>;
+    act(() => {
+      genPromise = result.current.generate();
+    });
+    await waitFor(() => expect(getCalls).toBe(2));
+
+    await act(async () => {
+      await result.current.dismissIdea(existingIdea);
+    });
+    expect(result.current.ideas).toEqual([]);
+
+    await act(async () => {
+      genRefreshGet.resolve(jsonResponse({ ideas: [existingIdea, freshIdea] }));
+      await genPromise;
+    });
+    // Dismissed i-old stays hidden, while newly generated i-gen-new appears!
+    expect(result.current.ideas.map((item) => item.id)).toEqual(["i-gen-new"]);
   });
 
   it("suppresses post-unmount state updates and reload after generate", async () => {

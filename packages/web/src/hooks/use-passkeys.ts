@@ -41,6 +41,10 @@ export function usePasskeys() {
   } | null>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const mutatedSeqRef = useRef(0);
+  const createdPasskeysRef = useRef<PasskeyDto[]>([]);
+  const renamedPasskeysRef = useRef<Map<string, PasskeyDto>>(new Map());
+  const deletedPasskeyIdsRef = useRef<Set<string>>(new Set());
   const busyRef = useRef(false);
   const originIssue = passkeyOriginIssue();
   const supported =
@@ -53,9 +57,28 @@ export function usePasskeys() {
     try {
       const response = await api.passkeys();
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setPasskeys(response.passkeys);
+      if (mutatedSeqRef.current === 0) {
+        setPasskeys(response.passkeys);
+      } else {
+        const deleted = deletedPasskeyIdsRef.current;
+        const renamed = renamedPasskeysRef.current;
+        const merged = response.passkeys
+          .filter((item) => !deleted.has(item.id))
+          .map((item) => renamed.get(item.id) ?? item);
+        const seen = new Set(merged.map((item) => item.id));
+        const extra = createdPasskeysRef.current
+          .filter((item) => !deleted.has(item.id) && !seen.has(item.id))
+          .map((item) => renamed.get(item.id) ?? item);
+        setPasskeys([...merged, ...extra]);
+      }
     } catch (error) {
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+      if (
+        !mountedRef.current ||
+        requestId !== loadSeqRef.current ||
+        mutatedSeqRef.current > 0
+      ) {
+        return;
+      }
       setNotice({ kind: "error", text: passkeyErrorMessage(error) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
@@ -97,7 +120,8 @@ export function usePasskeys() {
         response: response as unknown as PasskeyRegisterVerifyRequest["response"],
       });
       if (!mountedRef.current) return;
-      loadSeqRef.current += 1;
+      mutatedSeqRef.current += 1;
+      createdPasskeysRef.current = [...createdPasskeysRef.current, result.passkey];
       setLoading(false);
       setPasskeys((current) => [...current, result.passkey]);
       setNameDraft("");
@@ -137,7 +161,8 @@ export function usePasskeys() {
       try {
         const result = await api.renamePasskey(passkey.id, trimmed);
         if (!mountedRef.current) return;
-        loadSeqRef.current += 1;
+        mutatedSeqRef.current += 1;
+        renamedPasskeysRef.current.set(result.passkey.id, result.passkey);
         setLoading(false);
         setPasskeys((current) =>
           current.map((item) =>
@@ -166,7 +191,12 @@ export function usePasskeys() {
       try {
         await api.deletePasskey(passkey.id);
         if (!mountedRef.current) return;
-        loadSeqRef.current += 1;
+        mutatedSeqRef.current += 1;
+        deletedPasskeyIdsRef.current.add(passkey.id);
+        createdPasskeysRef.current = createdPasskeysRef.current.filter(
+          (item) => item.id !== passkey.id,
+        );
+        renamedPasskeysRef.current.delete(passkey.id);
         setLoading(false);
         setPasskeys((current) =>
           current.filter((item) => item.id !== passkey.id),

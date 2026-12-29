@@ -592,8 +592,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-custom-model-providers.ts": {
-      "maxLines": 241,
-      "targetLines": 241,
+      "maxLines": 245,
+      "targetLines": 245,
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-feed.ts": {

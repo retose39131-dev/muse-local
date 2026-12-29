@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
 import { Spinner } from "./spinner";
@@ -26,10 +26,11 @@ export function ConfirmBar({
   testId,
   className,
 }: ConfirmBarProps) {
+  const messageId = useId();
   return (
     <div
       role="alertdialog"
-      aria-label={typeof message === "string" ? message : undefined}
+      aria-labelledby={messageId}
       data-testid={testId}
       className={cn(
         "flex flex-wrap items-center gap-2.5 rounded-16 px-3.5 py-3 text-footnote",
@@ -39,7 +40,9 @@ export function ConfirmBar({
         className,
       )}
     >
-      <span className="min-w-0 flex-1">{message}</span>
+      <span id={messageId} className="min-w-0 flex-1">
+        {message}
+      </span>
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -47,7 +50,6 @@ export function ConfirmBar({
           size="sm"
           onClick={onCancel}
           disabled={busy}
-          className="rounded-full"
         >
           {cancelLabel}
         </Button>
@@ -58,7 +60,6 @@ export function ConfirmBar({
           onClick={onConfirm}
           disabled={busy}
           aria-busy={busy}
-          className="rounded-full"
         >
           {busy ? <Spinner data-icon="inline-start" /> : null}
           {confirmLabel}

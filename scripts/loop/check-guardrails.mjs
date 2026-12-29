@@ -2109,91 +2109,155 @@ function checkNoStoreMiddlewareCoverage(
   { fileLabel, requiredPatterns, afterWildcardRoutes = [] },
 ) {
   const issues = [];
-  const stripped = stripSourceComments(source);
-  const noStoreMiddlewareNames = new Set();
-
-  const middlewareDeclRe =
-    /(?:const\s+(\w+)\s*(?::[^=]+)?=\s*async\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\{|async\s+function\s+(\w+)\s*\(\s*\w+\s*,\s*\w+\s*\)\s*\{)/g;
-  for (const match of stripped.matchAll(middlewareDeclRe)) {
-    const name = match[1] ?? match[2];
-    if (!name) continue;
-    const body = extractMethodBody(
-      stripped,
-      new RegExp(
-        `(?:const\\s+${name}\\s*(?::[^=]+)?=\\s*async\\s*\\(\\s*\\w+\\s*,\\s*\\w+\\s*\\)\\s*=>\\s*\\{|async\\s+function\\s+${name}\\s*\\(\\s*\\w+\\s*,\\s*\\w+\\s*\\)\\s*\\{)`,
-      ),
-    );
-    if (
-      body &&
-      /\.header\(\s*["']Cache-Control["']\s*,\s*["']no-store["']\s*\)/.test(
-        body,
-      ) &&
-      /\bawait\s+next\s*\(/.test(body)
-    ) {
-      noStoreMiddlewareNames.add(name);
-    }
-  }
-
-  const protectedBasePatterns = new Set(
-    requiredPatterns.map((pattern) => pattern.replace(/\/\*$/, "")),
+  const sf = ts.createSourceFile(
+    fileLabel,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
   );
-  let firstProtectedRouteIdx = Number.POSITIVE_INFINITY;
-  for (const basePattern of protectedBasePatterns) {
-    const escapedBase = basePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const routeIdx = stripped.search(
-      new RegExp(`app\\.(?:get|post|put|delete)\\(\\s*["']${escapedBase}`),
-    );
-    if (routeIdx >= 0 && routeIdx < firstProtectedRouteIdx) {
-      firstProtectedRouteIdx = routeIdx;
-    }
-  }
 
-  const registeredIdxByPattern = new Map();
-  for (const routePattern of requiredPatterns) {
-    const escapedPattern = routePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    let useIdx = -1;
-    for (const mwName of noStoreMiddlewareNames) {
-      const escapedMw = mwName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const match = stripped.match(
-        new RegExp(
-          `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*${escapedMw}\\s*\\)`,
-        ),
-      );
-      if (match?.index !== undefined && (useIdx < 0 || match.index < useIdx)) {
-        useIdx = match.index;
+  const isNoStoreHeaderCall = (node) => {
+    if (
+      !ts.isCallExpression(node) ||
+      !ts.isPropertyAccessExpression(node.expression) ||
+      node.expression.name.text !== "header" ||
+      node.arguments.length < 2
+    ) {
+      return false;
+    }
+    const arg0 = node.arguments[0];
+    const arg1 = node.arguments[1];
+    return (
+      ts.isStringLiteralLike(arg0) &&
+      arg0.text.toLowerCase() === "cache-control" &&
+      ts.isStringLiteralLike(arg1) &&
+      /\bno-store\b/i.test(arg1.text)
+    );
+  };
+
+  const isAwaitNextExpr = (node) =>
+    ts.isAwaitExpression(node) &&
+    ts.isCallExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "next";
+
+  const isValidNoStoreMiddlewareFn = (fnNode) => {
+    if (
+      !fnNode ||
+      !(ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode) || ts.isFunctionDeclaration(fnNode)) ||
+      !fnNode.body
+    ) {
+      return false;
+    }
+    const headerPositions = [];
+    const nextPositions = [];
+    const walkBody = (node) => {
+      if (!node) return;
+      if (isNoStoreHeaderCall(node)) {
+        headerPositions.push(node.getStart(sf));
+      }
+      if (isAwaitNextExpr(node)) {
+        nextPositions.push(node.getStart(sf));
+      }
+      ts.forEachChild(node, walkBody);
+    };
+    walkBody(fnNode.body);
+    if (nextPositions.length === 0 || headerPositions.length === 0) {
+      return false;
+    }
+    const lastNextPos = Math.max(...nextPositions);
+    return headerPositions.some((pos) => pos > lastNextPos);
+  };
+
+  const noStoreMiddlewareNames = new Set();
+  const useCalls = [];
+  const routeCalls = [];
+
+  const walk = (node) => {
+    if (!node) return;
+    if (ts.isFunctionDeclaration(node) && node.name) {
+      if (isValidNoStoreMiddlewareFn(node)) {
+        noStoreMiddlewareNames.add(node.name.text);
+      }
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapTsExpression(node.initializer);
+      if (isValidNoStoreMiddlewareFn(init)) {
+        noStoreMiddlewareNames.add(node.name.text);
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "app" &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      const method = node.expression.name.text;
+      const routePath = node.arguments[0].text;
+      const pos = node.getStart(sf);
+      if (method === "use") {
+        const handler = unwrapTsExpression(node.arguments[1]);
+        const valid =
+          (handler &&
+            ts.isIdentifier(handler) &&
+            noStoreMiddlewareNames.has(handler.text)) ||
+          isValidNoStoreMiddlewareFn(handler);
+        if (valid) {
+          useCalls.push({ pattern: routePath, pos });
+        }
+      } else if (
+        ["get", "post", "put", "delete", "patch", "all"].includes(method)
+      ) {
+        routeCalls.push({ method, routePath, pos });
       }
     }
-    const inlineMatch = stripped.match(
-      new RegExp(
-        `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*async\\s*\\([^)]*\\)\\s*=>\\s*\\{[\\s\\S]*?no-store[\\s\\S]*?await\\s+next\\s*\\(`,
-        "i",
-      ),
-    );
-    if (
-      inlineMatch?.index !== undefined &&
-      (useIdx < 0 || inlineMatch.index < useIdx)
-    ) {
-      useIdx = inlineMatch.index;
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+
+  const registeredPosByPattern = new Map();
+  for (const call of useCalls) {
+    const prev = registeredPosByPattern.get(call.pattern);
+    if (prev === undefined || call.pos < prev) {
+      registeredPosByPattern.set(call.pattern, call.pos);
     }
-    registeredIdxByPattern.set(routePattern, useIdx);
-    if (useIdx < 0) {
+  }
+
+  for (const routePattern of requiredPatterns) {
+    const usePos = registeredPosByPattern.get(routePattern) ?? -1;
+    if (usePos < 0) {
       issues.push(
-        `${fileLabel} must register Cache-Control: no-store middleware on ${routePattern}.`,
+        `${fileLabel} must register Cache-Control: no-store middleware (with post-next() header enforcement) on ${routePattern}.`,
       );
-    } else if (useIdx > firstProtectedRouteIdx) {
+      continue;
+    }
+    const isWildcard = routePattern.endsWith("/*");
+    const basePath = isWildcard ? routePattern.slice(0, -2) : routePattern;
+    const matchingRoutes = routeCalls.filter((r) =>
+      isWildcard
+        ? r.routePath.startsWith(`${basePath}/`)
+        : r.routePath === basePath,
+    );
+    const earliestMatchingPos =
+      matchingRoutes.length > 0
+        ? Math.min(...matchingRoutes.map((r) => r.pos))
+        : Number.POSITIVE_INFINITY;
+    if (usePos > earliestMatchingPos) {
       issues.push(
-        `${fileLabel} must register no-store middleware for ${routePattern} before Stand-in Token and Credentials routes.`,
+        `${fileLabel} must register no-store middleware for ${routePattern} before matching routes.`,
       );
     }
   }
 
   for (const { wildcardPattern, method, routePath } of afterWildcardRoutes) {
-    const wildcardIdx = registeredIdxByPattern.get(wildcardPattern) ?? -1;
-    const escapedRoute = routePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const routeIdx = stripped.search(
-      new RegExp(`app\\.${method}\\(\\s*["']${escapedRoute}["']`),
+    const wildcardPos = registeredPosByPattern.get(wildcardPattern) ?? -1;
+    const matching = routeCalls.filter(
+      (r) => r.method === method && r.routePath === routePath,
     );
-    if (routeIdx < 0 || (wildcardIdx >= 0 && routeIdx < wildcardIdx)) {
+    const routePos =
+      matching.length > 0 ? Math.min(...matching.map((r) => r.pos)) : -1;
+    if (routePos < 0 || (wildcardPos >= 0 && routePos < wildcardPos)) {
       issues.push(
         `${fileLabel} must register ${method.toUpperCase()} ${routePath} after ${wildcardPattern} no-store middleware.`,
       );
@@ -2222,7 +2286,7 @@ function checkNoStoreMiddlewareCoverage(
       name: "valid setNoStore after unrelated middleware",
       source: [
         "const logRequest = async (c, next) => { await next(); };",
-        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); };',
         'app.use("/api/sentinel/standin-tokens", setNoStore);',
         'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
         'app.use("/api/credentials", setNoStore);',
@@ -2233,11 +2297,12 @@ function checkNoStoreMiddlewareCoverage(
       expectValid: true,
     },
     {
-      name: "valid async function setNoStore",
+      name: "valid async function and typed arrow with try/finally",
       source: [
-        'async function setNoStore(c, next) { c.header("Cache-Control", "no-store"); await next(); }',
+        'const setNoStore: (c: any, next: () => Promise<void>) => Promise<void> = async (c, next) => { try { await next(); } finally { c.header("cache-control", "no-store"); } };',
         'app.use("/api/sentinel/standin-tokens", setNoStore);',
         'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.get("/api/sentinel/standin-tokens", () => {});',
         'app.use("/api/credentials", setNoStore);',
         'app.use("/api/credentials/*", setNoStore);',
         'app.get("/api/credentials", () => {});',
@@ -2246,12 +2311,12 @@ function checkNoStoreMiddlewareCoverage(
       expectValid: true,
     },
     {
-      name: "valid inline no-store middleware",
+      name: "valid inline no-store middleware setting header after next()",
       source: [
-        'app.use("/api/sentinel/standin-tokens", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
-        'app.use("/api/sentinel/standin-tokens/*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
-        'app.use("/api/credentials", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
-        'app.use("/api/credentials/*", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); });',
+        'app.use("/api/sentinel/standin-tokens", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });',
+        'app.use("/api/sentinel/standin-tokens/*", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });',
+        'app.use("/api/credentials", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });',
+        'app.use("/api/credentials/*", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });',
         'app.post("/api/credentials/:credentialId/reveal", () => {});',
       ].join("\n"),
       expectValid: true,
@@ -2259,7 +2324,7 @@ function checkNoStoreMiddlewareCoverage(
     {
       name: "invalid missing /api/credentials/* middleware",
       source: [
-        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); };',
         'app.use("/api/sentinel/standin-tokens", setNoStore);',
         'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
         'app.use("/api/credentials", setNoStore);',
@@ -2270,7 +2335,7 @@ function checkNoStoreMiddlewareCoverage(
     {
       name: "invalid reveal route registered before /api/credentials/* middleware",
       source: [
-        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); };',
         'app.post("/api/credentials/:credentialId/reveal", () => {});',
         'app.use("/api/sentinel/standin-tokens", setNoStore);',
         'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
@@ -2283,11 +2348,61 @@ function checkNoStoreMiddlewareCoverage(
       name: "invalid middleware without no-store bound to route",
       source: [
         "const logRequest = async (c, next) => { await next(); };",
-        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); };',
         'app.use("/api/sentinel/standin-tokens", setNoStore);',
         'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
         'app.use("/api/credentials", setNoStore);',
         'app.use("/api/credentials/*", logRequest);',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid middleware missing post-next() Cache-Control enforcement for error responses",
+      source: [
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", setNoStore);',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid unprotected inline middleware followed later by unrelated no-store middleware",
+      source: [
+        'const setNoStore = async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", async (c, next) => { await next(); });',
+        'app.use("/api/other", async (c, next) => { c.header("Cache-Control", "no-store"); await next(); c.header("Cache-Control", "no-store"); });',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid credentials route registered before /api/credentials middleware",
+      source: [
+        'const setNoStore = async (c, next) => { await next(); c.header("Cache-Control", "no-store"); };',
+        'app.use("/api/sentinel/standin-tokens", setNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", setNoStore);',
+        'app.get("/api/credentials", () => {});',
+        'app.use("/api/credentials", setNoStore);',
+        'app.use("/api/credentials/*", setNoStore);',
+        'app.post("/api/credentials/:credentialId/reveal", () => {});',
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid async function missing await next()",
+      source: [
+        'async function brokenNoStore(c) { c.header("Cache-Control", "no-store"); }',
+        'app.use("/api/sentinel/standin-tokens", brokenNoStore);',
+        'app.use("/api/sentinel/standin-tokens/*", brokenNoStore);',
+        'app.use("/api/credentials", brokenNoStore);',
+        'app.use("/api/credentials/*", brokenNoStore);',
         'app.post("/api/credentials/:credentialId/reveal", () => {});',
       ].join("\n"),
       expectValid: false,
@@ -2393,6 +2508,8 @@ function checkNoStoreMiddlewareCoverage(
       "loadSeqRef",
       "++loadSeqRef.current",
       "loadSeqRef.current += 1",
+      "tokensSeqRef",
+      "tokensSeqRef.current += 1",
       "busyRef.current = true",
       "busyRef.current = false",
       "deletingId",
@@ -2416,9 +2533,9 @@ function checkNoStoreMiddlewareCoverage(
       ],
     ]) {
       const fnBody = extractMethodBody(useVaultSource, fnRe);
-      if (!fnBody || !fnBody.includes("loadSeqRef.current += 1")) {
+      if (!fnBody || !fnBody.includes("tokensSeqRef.current += 1")) {
         violations.push(
-          `[vault-passkey-security] ${fnLabel}() in use-vault-settings.ts must bump loadSeqRef.current += 1 on mutation success.`,
+          `[vault-passkey-security] ${fnLabel}() in use-vault-settings.ts must bump tokensSeqRef.current += 1 so token mutations reconcile cleanly without dropping models/connectors/mcp.`,
         );
       }
     }
@@ -2474,6 +2591,8 @@ function checkNoStoreMiddlewareCoverage(
       "loadSeqRef",
       "++loadSeqRef.current",
       "loadSeqRef.current += 1",
+      "mutatedSeqRef",
+      "mutatedSeqRef.current += 1",
       "busyRef.current = true",
       "busyRef.current = false",
     ]) {
@@ -2503,10 +2622,10 @@ function checkNoStoreMiddlewareCoverage(
         !fnBody.includes("busyRef.current") ||
         !fnBody.includes("busyRef.current = true") ||
         !fnBody.includes("busyRef.current = false") ||
-        !fnBody.includes("loadSeqRef.current += 1")
+        !fnBody.includes("mutatedSeqRef.current += 1")
       ) {
         violations.push(
-          `[vault-passkey-security] ${fnLabel}() in use-passkeys.ts must lock via busyRef.current and bump loadSeqRef.current += 1 on mutation success.`,
+          `[vault-passkey-security] ${fnLabel}() in use-passkeys.ts must lock via busyRef.current and bump mutatedSeqRef.current += 1 so mutations reconcile cleanly with initial loads.`,
         );
       }
     }
@@ -2659,7 +2778,7 @@ function checkNoStoreMiddlewareCoverage(
     }
     const goalsLoadBody = extractMethodBody(
       useGoalsSource,
-      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*(?::\s*Promise<[^>]+>)?\s*=>\s*\{/,
     );
     if (
       !goalsLoadBody ||
@@ -2765,11 +2884,11 @@ function checkNoStoreMiddlewareCoverage(
         !fnBody.includes("if (busyRef.current)") ||
         !fnBody.includes("busyRef.current = true") ||
         !fnBody.includes("busyRef.current = false") ||
-        !fnBody.includes("loadSeqRef.current += 1") ||
+        !fnBody.includes("removedIdsRef.current.add(") ||
         !fnBody.includes("mountedRef.current")
       ) {
         violations.push(
-          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-ideas.ts must lock via busyRef.current, bump loadSeqRef.current += 1, and guard mountedRef.current.`,
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-ideas.ts must lock via busyRef.current, track removedIdsRef.current.add(), and guard mountedRef.current.`,
         );
       }
     }
@@ -2809,6 +2928,7 @@ function checkNoStoreMiddlewareCoverage(
       'size="sm"',
       '<Spinner data-icon="inline-start"',
       "aria-busy={busy}",
+      "aria-labelledby={messageId}",
       'role="alertdialog"',
     ]) {
       if (!confirmBarSource.includes(token)) {
@@ -6001,9 +6121,8 @@ function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
   }
 }
 
-// 4f-quater. Keep verify-muse check counts/IDs/evidence keys and ratchet
-// controlled file counts synchronized across skill docs
-// (principle-encode-lessons-in-structure).
+// 4f-quater. Enforce workspace package boundaries across packages/*/src and
+// packages/*/test (principle-encode-lessons-in-structure).
 function scanWorkspacePackageBoundary(filesMap) {
   const issues = [];
   for (const [rawFileRel, source] of filesMap.entries()) {
@@ -6032,7 +6151,7 @@ function scanWorkspacePackageBoundary(filesMap) {
       const resolvedRel = path.posix.normalize(
         path.posix.join(path.posix.dirname(fileRel), spec),
       );
-      const targetMatch = resolvedRel.match(/^packages\/([^/]+)\//);
+      const targetMatch = resolvedRel.match(/^packages\/([^/]+)(?:\/|$)/);
       if (!targetMatch) return;
       const targetPkg = targetMatch[1];
       if (targetPkg === fromPkg) return;
@@ -6068,6 +6187,17 @@ function scanWorkspacePackageBoundary(filesMap) {
         ts.isStringLiteralLike(node.arguments[0])
       ) {
         checkSpecifier(node.arguments[0].text, node.arguments[0]);
+      } else if (
+        ts.isImportTypeNode(node) &&
+        ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteralLike(node.argument.literal)
+      ) {
+        checkSpecifier(node.argument.literal.text, node.argument.literal);
+      } else if (
+        ts.isExternalModuleReference(node) &&
+        ts.isStringLiteralLike(node.expression)
+      ) {
+        checkSpecifier(node.expression.text, node.expression);
       }
       ts.forEachChild(node, visit);
     };
@@ -6163,6 +6293,22 @@ function scanWorkspacePackageBoundary(filesMap) {
       },
       expectCount: 1,
     },
+    {
+      name: "invalid exact package-root relative import into shared",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'import { x } from "../../shared";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid TS import() type query crossing into shared",
+      files: {
+        "packages/control-plane/src/a.ts":
+          'export type T = import("../../shared/src/sandbox-rpc.js").SandboxRpcMethod;',
+      },
+      expectCount: 1,
+    },
   ];
   for (const fixture of boundaryFixtures) {
     const issues = scanWorkspacePackageBoundary(
@@ -6194,6 +6340,9 @@ function scanWorkspacePackageBoundary(filesMap) {
   }
 }
 
+// 4f-quinquies. Keep verify-muse check counts/IDs/evidence keys and ratchet
+// controlled file counts synchronized across skill docs
+// (principle-encode-lessons-in-structure).
 function checkVerifyDocSync({
   expectedCheckIds,
   expectedEvidenceKeys,

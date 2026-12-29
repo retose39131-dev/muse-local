@@ -62,19 +62,21 @@ export function useGoals() {
   const loadSeqRef = useRef(0);
   const busyRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     const requestId = ++loadSeqRef.current;
     try {
       const [goalResult, routineResult] = await Promise.all([
         api.goals(),
         api.routines(),
       ]);
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return false;
       setGoals(goalResult.goals);
       setRoutines(routineResult.routines);
+      return true;
     } catch (error) {
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return false;
       setNotice({ kind: "error", text: errorMessage(error) });
+      return false;
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
         setLoading(false);
@@ -249,8 +251,8 @@ export function useGoals() {
           ...(goal.status === "paused" ? { status: "active" as const } : {}),
         });
         if (!mountedRef.current) return;
-        await load();
-        if (!mountedRef.current) return;
+        const loaded = await load();
+        if (!mountedRef.current || !loaded) return;
         setNotice({
           kind: result.goal.routineId ? "ok" : "error",
           text: result.goal.routineId

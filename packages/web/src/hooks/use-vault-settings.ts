@@ -29,6 +29,9 @@ export function useVaultSettings() {
   } | null>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const tokensSeqRef = useRef(0);
+  const createdTokensRef = useRef<StandInTokenDto[]>([]);
+  const deletedTokenIdsRef = useRef<Set<string>>(new Set());
   const busyRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -45,9 +48,27 @@ export function useVaultSettings() {
       setModels(modelResult);
       setConnectors(connectorResult);
       setMcp(mcpResult);
-      setTokens(tokenResult.standInTokens);
+      if (tokensSeqRef.current === 0) {
+        setTokens(tokenResult.standInTokens);
+      } else {
+        const deleted = deletedTokenIdsRef.current;
+        const base = tokenResult.standInTokens.filter(
+          (item) => !deleted.has(item.id),
+        );
+        const seen = new Set(base.map((item) => item.id));
+        const extra = createdTokensRef.current.filter(
+          (item) => !deleted.has(item.id) && !seen.has(item.id),
+        );
+        setTokens([...base, ...extra]);
+      }
     } catch (error) {
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+      if (
+        !mountedRef.current ||
+        requestId !== loadSeqRef.current ||
+        tokensSeqRef.current > 0
+      ) {
+        return;
+      }
       setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
@@ -92,8 +113,9 @@ export function useVaultSettings() {
           vaultName: vaultName.trim(),
         });
         if (!mountedRef.current) return;
-        loadSeqRef.current += 1;
+        tokensSeqRef.current += 1;
         const { token: _secretToken, ...createdMeta } = result.standInToken;
+        createdTokensRef.current = [...createdTokensRef.current, createdMeta];
         setTokens((current) => [...current, createdMeta]);
         setLabel("");
         setHosts("");
@@ -126,7 +148,11 @@ export function useVaultSettings() {
       try {
         await api.deleteStandInToken(token.id);
         if (!mountedRef.current) return;
-        loadSeqRef.current += 1;
+        tokensSeqRef.current += 1;
+        deletedTokenIdsRef.current.add(token.id);
+        createdTokensRef.current = createdTokensRef.current.filter(
+          (item) => item.id !== token.id,
+        );
         setTokens((current) => current.filter((item) => item.id !== token.id));
         setNotice({ kind: "ok", text: t("Stand-in Token removed.") });
       } catch (error) {
