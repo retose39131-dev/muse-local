@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { Button } from "./button";
+import { Spinner } from "./spinner";
 
 export interface ConfirmBarProps {
   message: ReactNode;
@@ -39,27 +41,28 @@ export function ConfirmBar({
     >
       <span className="min-w-0 flex-1">{message}</span>
       <div className="flex items-center gap-2">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onCancel}
           disabled={busy}
-          className="inline-flex h-8 items-center rounded-full px-3 text-footnote-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated disabled:opacity-50"
+          className="rounded-full"
         >
           {cancelLabel}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant={tone === "danger" ? "destructive" : "default"}
+          size="sm"
           onClick={onConfirm}
           disabled={busy}
-          className={cn(
-            "inline-flex h-8 items-center rounded-full px-3.5 text-footnote-medium text-white disabled:opacity-50",
-            tone === "danger"
-              ? "bg-[var(--text-destructive)] hover:bg-[color-mix(in_srgb,var(--text-destructive)_88%,black)]"
-              : "bg-[var(--accent-action)] hover:bg-[color-mix(in_srgb,var(--accent-action)_88%,black)]",
-          )}
+          aria-busy={busy}
+          className="rounded-full"
         >
+          {busy ? <Spinner data-icon="inline-start" /> : null}
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </div>
   );
