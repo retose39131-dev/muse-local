@@ -91,7 +91,11 @@ describe("Slice 2: feed-post-meta helpers", () => {
       "http://localhost:3000/items",
     );
     expect(safeFeedHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeFeedHttpUrl("  JaVaScRiPt:alert(1)  ")).toBeNull();
     expect(safeFeedHttpUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeFeedHttpUrl("vbscript:msgbox(1)")).toBeNull();
+    expect(safeFeedHttpUrl("file:///etc/passwd")).toBeNull();
+    expect(safeFeedHttpUrl("   ")).toBeNull();
     expect(safeFeedHttpUrl("not a url")).toBeNull();
   });
 });

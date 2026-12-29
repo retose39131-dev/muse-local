@@ -10,6 +10,7 @@ import {
 } from "@muse/shared";
 import type { McpConnectorService } from "../../connectors/mcp/service.js";
 import { readValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface McpConnectorRouteDeps {
   mcp: McpConnectorService;
@@ -20,6 +21,7 @@ export function registerMcpConnectorRoutes(
   deps: McpConnectorRouteDeps,
 ): void {
   const { mcp } = deps;
+  registerNoStorePaths(app, ["/api/connectors/mcp", "/api/connectors/mcp/*"]);
   app.get("/api/connectors/mcp", (c) => {
     const body: McpServerListResponse = { servers: mcp.listServers() };
     return c.json(body, 200);

@@ -18,6 +18,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface OwnerSettingsRouteDeps {
   searchSettings: SearchSettingsService;
@@ -31,6 +32,7 @@ export function registerOwnerSettingsRoutes(
   deps: OwnerSettingsRouteDeps,
 ): void {
   const { searchSettings, ownerSettings, routines, heartbeat } = deps;
+  registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);
   app.get("/api/settings/search", (c) => {
     const body: SearchSettingsResponse = searchSettings.getSettings();
     return c.json(body, 200);

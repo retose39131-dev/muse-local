@@ -16,6 +16,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface LlmSettingsRouteDeps {
   models: ModelSettingsService;
@@ -26,6 +27,7 @@ export function registerLlmSettingsRoutes(
   deps: LlmSettingsRouteDeps,
 ): void {
   const { models } = deps;
+  registerNoStorePaths(app, ["/api/settings/models", "/api/settings/models/*"]);
   app.get("/api/settings/models", (c) => {
     const body: ModelSettingsResponse = models.getSettings();
     return c.json(body, 200);

@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import {
   DEFAULT_FEED_GUIDANCE,
   MAX_FEED_POST_TAGS,
+  normalizeSafeFeedUrl,
   type FeedPostDto,
   type FeedPostProvenanceDto,
   type FeedSettingsDto,
@@ -137,6 +138,15 @@ export class FeedService {
     const content =
       (input.content ?? input.body ?? input.text ?? input.summary ?? "").trim() ||
       title;
+    const rawUrl = normalizeNullable(input.url);
+    const url = rawUrl === null ? null : normalizeSafeFeedUrl(rawUrl);
+    if (rawUrl !== null && url === null) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Feed post URL must use http:// or https://",
+      );
+    }
     const now = this.nowMs();
     const id = `feed_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const row = this.db
@@ -146,7 +156,7 @@ export class FeedService {
         title,
         content,
         summary: normalizeNullable(input.summary),
-        url: normalizeNullable(input.url),
+        url,
         source: normalizeNullable(input.source),
         category: normalizeNullable(input.category),
         tags: JSON.stringify(normalizeTags(input.tags)),

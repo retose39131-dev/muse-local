@@ -18,6 +18,7 @@ import {
   requestOrigin,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 import {
   buildCalendarTimeWindow,
   buildGoogleOAuthRedirectUrl,
@@ -40,6 +41,7 @@ export function registerGoogleConnectorRoutes(
   deps: GoogleConnectorRouteDeps,
 ): void {
   const { connectors, clock } = deps;
+  registerNoStorePaths(app, ["/api/connectors/google", "/api/connectors/google/*"]);
 
   app.get("/api/connectors", (c) => {
     const body: ConnectorListResponse = {
@@ -147,12 +149,7 @@ export function registerGoogleConnectorRoutes(
   app.get("/api/connectors/gmail/messages/:messageId", async (c) => {
     const messageId = c.req.param("messageId");
     if (!isValidGmailMessageId(messageId)) {
-      return apiError(
-        c,
-        400,
-        "GMAIL_MESSAGE_ID_INVALID",
-        "Gmail message ID is invalid",
-      );
+      return apiError(c, 400, "GMAIL_MESSAGE_ID_INVALID", "Gmail message ID is invalid");
     }
     const status = connectors.getStatus(googleCallbackUri(c));
     if (status.needsReauth) {
@@ -239,10 +236,7 @@ export function registerGoogleConnectorRoutes(
   });
 
   app.put("/api/connectors/google/permissions", async (c) => {
-    const parsed = await readValidatedBody(
-      c,
-      connectorPermissionsUpdateRequestSchema,
-    );
+    const parsed = await readValidatedBody(c, connectorPermissionsUpdateRequestSchema);
     if (!parsed.ok) return parsed.response;
     const body: ConnectorPermissionsResponse = {
       permissions: connectors.updatePermissions(parsed.data),
