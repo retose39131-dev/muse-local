@@ -1,6 +1,6 @@
 # Ticket #04: Web Sentinel Audit Panel, Feed View & Custom Model Providers Three-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v19/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -21,7 +21,10 @@ Deeply decompose all 3 Web v19 ratchet targets to `<= 260` lines each with zero 
 
 ## Acceptance Criteria
 
-- [ ] All 3 Web target files are `<= 260` lines with zero removed exports and exact tightened `scripts/loop/ratchet-limits.json` entries.
-- [ ] All `[isolation]`, `[shadcn-button-icon]`, `[provider-header-preservation]`, and `[esm-no-cycles]` guards pass with zero violations.
-- [ ] Public-seam unit and `@vitest/browser-playwright` tests cover all 3 decomposed surfaces.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+- [x] All 3 Web target files are `<= 260` lines with zero removed exports and exact tightened `scripts/loop/ratchet-limits.json` entries.
+- [x] All `[isolation]`, `[shadcn-button-icon]`, `[provider-header-preservation]`, and `[esm-no-cycles]` guards pass with zero violations.
+- [x] Public-seam unit and `@vitest/browser-playwright` tests cover all 3 decomposed surfaces.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+
+## Resolution
+- [2026-12-29T09:36:16.666Z] Integrated at 9a035d5 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
