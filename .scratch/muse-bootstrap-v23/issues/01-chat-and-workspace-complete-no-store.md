@@ -1,6 +1,6 @@
 # Ticket #01: Complete Authenticated API `Cache-Control: no-store` Coverage Across Chat & Workspace Routes
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v23/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -20,7 +20,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `chat-routes.ts` (`<= 421` lines) registers `registerNoStorePaths()` for `["/api/threads", "/api/threads/*", "/api/attachments/*", "/api/runs/*", "/api/activities"]` before all matching routes.
-- [ ] `workspace-routes.ts` (`<= 433` lines) registers `registerNoStorePaths()` for `["/api/goals", "/api/goals/*", "/api/feed", "/api/feed/*", "/api/ideas", "/api/ideas/*", "/api/artifacts", "/api/artifacts/*", "/api/memories", "/api/memories/*", "/api/settings/memory", "/api/routines", "/api/routines/*"]` before all matching routes.
-- [ ] `[chat-workspace-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `packages/control-plane/test/ticket01-v23-chat-workspace-no-store.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `chat-routes.ts` (`<= 421` lines) registers `registerNoStorePaths()` for `["/api/threads", "/api/threads/*", "/api/attachments/*", "/api/runs/*", "/api/activities"]` before all matching routes.
+- [x] `workspace-routes.ts` (`<= 433` lines) registers `registerNoStorePaths()` for `["/api/goals", "/api/goals/*", "/api/feed", "/api/feed/*", "/api/ideas", "/api/ideas/*", "/api/artifacts", "/api/artifacts/*", "/api/memories", "/api/memories/*", "/api/settings/memory", "/api/routines", "/api/routines/*"]` before all matching routes.
+- [x] `[chat-workspace-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `packages/control-plane/test/ticket01-v23-chat-workspace-no-store.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-29T22:31:50.351Z] Integrated at 159acbc via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
