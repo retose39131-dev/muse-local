@@ -111,9 +111,9 @@ export function HeartbeatSettingsCard({
                 disabled={saving}
               >
                 {saving ? (
-                  <Spinner className="size-3.5" />
+                  <Spinner data-icon="inline-start" />
                 ) : (
-                  <Save className="size-3.5" aria-hidden />
+                  <Save data-icon="inline-start" aria-hidden />
                 )}
                 {t("Save Heartbeat")}
               </Button>

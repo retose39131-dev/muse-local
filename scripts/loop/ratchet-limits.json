@@ -97,8 +97,8 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 162,
-      "targetLines": 162,
+      "maxLines": 149,
+      "targetLines": 149,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
@@ -475,6 +475,46 @@
       "maxLines": 225,
       "targetLines": 225,
       "ownerTicket": "16"
+    },
+    "packages/control-plane/src/memory/memory-embedding.ts": {
+      "maxLines": 405,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/control-plane/src/ideas/service.ts": {
+      "maxLines": 403,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/control-plane/src/auth/passkey-service.ts": {
+      "maxLines": 400,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/control-plane/src/chat/thread-message-store.ts": {
+      "maxLines": 391,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/control-plane/src/chat/run-model.ts": {
+      "maxLines": 390,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/web/src/hooks/use-thread-actions.ts": {
+      "maxLines": 390,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/sandbox/src/browser-actions.ts": {
+      "maxLines": 389,
+      "targetLines": 300,
+      "ownerTicket": "17"
+    },
+    "packages/control-plane/src/sentinel/prompt-injection.ts": {
+      "maxLines": 386,
+      "targetLines": 300,
+      "ownerTicket": "17"
     }
   },
   "rawHexAllowlist": {
