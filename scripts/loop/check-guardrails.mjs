@@ -5113,6 +5113,214 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-septendecies. DocumentEditor strict Markdown URL/image sanitization,
+// useMemory concurrency & localized single-translated errors, and MemoryView
+// <Skeleton /> / busy a11y (principle-encode-lessons-in-structure).
+{
+  const editorPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/lib/markdown-editor.ts",
+  );
+  if (!existsSync(editorPath)) {
+    violations.push(
+      "[editor-markdown-and-memory-hygiene] Missing packages/web/src/lib/markdown-editor.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(editorPath, "utf8"));
+    const hasExports =
+      /export\s+function\s+sanitizeMarkdownUrl\s*\(/.test(source) &&
+      /export\s+function\s+sanitizeMarkdownImageUrl\s*\(/.test(source);
+    const hasControlCharCheck =
+      /\\u0000-\\u001[fF]/.test(source) && /\\u007[fF]/.test(source);
+    const hasProtoRelReject =
+      source.includes('startsWith("//")') || source.includes("(?![/\\\\])");
+    const hasUrlConstructor = source.includes("new URL(");
+    const inlineBody = extractMethodBody(
+      source,
+      /function\s+renderInline\s*\([^)]*\)\s*:\s*string\s*\{/,
+    );
+    const hasImageWire =
+      inlineBody !== null &&
+      /!\\?\[[\s\S]*?sanitizeMarkdownImageUrl\([\s\S]*?escapeHtml\(safe\)/.test(
+        inlineBody,
+      );
+    const hasLinkWire =
+      inlineBody !== null &&
+      /sanitizeMarkdownUrl\([\s\S]*?escapeHtml\(safe\)/.test(inlineBody);
+    if (!hasExports) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] markdown-editor.ts must export sanitizeMarkdownUrl() and sanitizeMarkdownImageUrl().",
+      );
+    }
+    if (!hasControlCharCheck || !hasProtoRelReject || !hasUrlConstructor) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] markdown-editor.ts must reject ASCII control characters (\\u0000-\\u001F/\\u007F), block protocol-relative // paths, and validate absolute URLs via new URL().",
+      );
+    }
+    if (!hasImageWire || !hasLinkWire) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] renderInline() in markdown-editor.ts must wire image syntax through sanitizeMarkdownImageUrl(), link syntax through sanitizeMarkdownUrl(), and escape output via escapeHtml().",
+      );
+    }
+  }
+
+  const useMemoryPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-memory.ts",
+  );
+  if (!existsSync(useMemoryPath)) {
+    violations.push(
+      "[editor-markdown-and-memory-hygiene] Missing packages/web/src/hooks/use-memory.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(useMemoryPath, "utf8"));
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "busyRef.current = true",
+      "busyRef.current = false",
+      "translateError(",
+    ]) {
+      if (!source.includes(token)) {
+        violations.push(
+          `[editor-markdown-and-memory-hygiene] use-memory.ts must include ${token}.`,
+        );
+      }
+    }
+    if (/\berrorMessage\s*\(/.test(source)) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] use-memory.ts must use translateError() instead of raw errorMessage().",
+      );
+    }
+    const loadBody = extractMethodBody(
+      source,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\s*\)\s*=>\s*\{/,
+    );
+    if (
+      !loadBody ||
+      !loadBody.includes("++loadSeqRef.current") ||
+      !/(?:!==|===)\s*loadSeqRef\.current/.test(loadBody)
+    ) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] load() in use-memory.ts must increment ++loadSeqRef.current and compare against loadSeqRef.current before committing state.",
+      );
+    }
+    const importFileBody = extractMethodBody(
+      source,
+      /const\s+handleImportFile\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    );
+    if (
+      !importFileBody ||
+      !/busyRef\.current\s*=\s*true[\s\S]*?await\s+file\.text\(\)/.test(
+        importFileBody,
+      )
+    ) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] handleImportFile() in use-memory.ts must acquire busyRef synchronously before awaiting file.text().",
+      );
+    }
+  }
+
+  const memoryViewPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/views/memory-view.tsx",
+  );
+  if (!existsSync(memoryViewPath)) {
+    violations.push(
+      "[editor-markdown-and-memory-hygiene] Missing packages/web/src/components/views/memory-view.tsx.",
+    );
+  } else {
+    const rawMemoryView = readFileSync(memoryViewPath, "utf8");
+    const sf = ts.createSourceFile(
+      "memory-view.tsx",
+      rawMemoryView,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const hasAttrText = (el, name, expected) => {
+      for (const prop of el.attributes.properties) {
+        if (!ts.isJsxAttribute(prop) || prop.name.getText(sf) !== name) continue;
+        if (!prop.initializer) continue;
+        const initText = prop.initializer.getText(sf);
+        if (initText === expected || initText.includes(expected)) return true;
+      }
+      return false;
+    };
+    const subtreeHasTag = (node, tagName) => {
+      let found = false;
+      const walk = (cur) => {
+        if (found) return;
+        if (
+          (ts.isJsxOpeningElement(cur) || ts.isJsxSelfClosingElement(cur)) &&
+          cur.tagName.getText(sf) === tagName
+        ) {
+          found = true;
+          return;
+        }
+        ts.forEachChild(cur, walk);
+      };
+      walk(node);
+      return found;
+    };
+
+    let hasLoadingSkeleton = false;
+    let hasExportBusy = false;
+    let hasRefreshBusy = false;
+    let hasHiddenBrain = false;
+
+    const visitMemoryView = (node) => {
+      if (
+        ts.isJsxElement(node) &&
+        hasAttrText(node.openingElement, "data-testid", '"memory-loading"') &&
+        hasAttrText(node.openingElement, "aria-busy", '"true"') &&
+        subtreeHasTag(node, "Skeleton")
+      ) {
+        hasLoadingSkeleton = true;
+      }
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText(sf);
+        if (
+          tag === "Button" &&
+          hasAttrText(node, "data-testid", '"memory-export"') &&
+          hasAttrText(node, "aria-busy", "{busy}")
+        ) {
+          hasExportBusy = true;
+        }
+        if (
+          tag === "Button" &&
+          hasAttrText(node, "aria-label", "Refresh memories") &&
+          hasAttrText(node, "aria-busy", "{busy}")
+        ) {
+          hasRefreshBusy = true;
+        }
+        if (tag === "Brain" && hasAttrText(node, "aria-hidden", '"true"')) {
+          hasHiddenBrain = true;
+        }
+      }
+      ts.forEachChild(node, visitMemoryView);
+    };
+    visitMemoryView(sf);
+
+    if (!hasLoadingSkeleton) {
+      violations.push(
+        '[editor-markdown-and-memory-hygiene] memory-view.tsx must render <Skeleton /> inside a container with data-testid="memory-loading" and aria-busy="true".',
+      );
+    }
+    if (!hasExportBusy || !hasRefreshBusy) {
+      violations.push(
+        '[editor-markdown-and-memory-hygiene] memory-view.tsx must set aria-busy={busy} on both memory-export and the Refresh memories <Button>.',
+      );
+    }
+    if (!hasHiddenBrain) {
+      violations.push(
+        '[editor-markdown-and-memory-hygiene] memory-view.tsx must mark the decorative <Brain /> icon aria-hidden="true".',
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
