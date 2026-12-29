@@ -206,12 +206,12 @@ function makeThread(overrides: Partial<ThreadDto> = {}): ThreadDto {
     kind: "main",
     title: "Main Chat",
     pinned: true,
+    titleManuallySet: false,
     archived: false,
-    lastMessageAt: NOW,
+    lastReadAt: null,
+    unreadCount: 0,
     createdAt: NOW,
     updatedAt: NOW,
-    unreadCount: 0,
-    activeRunId: null,
     ...overrides,
   };
 }
@@ -233,7 +233,7 @@ function makeApproval(overrides: Partial<ApprovalDto> = {}): ApprovalDto {
     decisionKind: "pending",
     decision: "pending",
     decisionScope: "once",
-    riskLevel: "medium",
+    riskLevel: "normal",
     riskCategory: null,
     canAlwaysAllow: true,
     site: "api.example.com",
@@ -243,7 +243,7 @@ function makeApproval(overrides: Partial<ApprovalDto> = {}): ApprovalDto {
     policyRevoked: false,
     humanTitle: "Call api.example.com",
     humanDescription: "Send POST request",
-    iconKind: "globe",
+    iconKind: "web",
     createdAt: NOW,
     expiresAt: "2026-12-30T00:00:00.000Z",
     decidedAt: null,
@@ -363,10 +363,9 @@ const EMPTY_OVERVIEW: PermissionsOverviewResponse = {
 const EMPTY_MODEL_SETTINGS: ModelSettingsResponse = {
   providers: [],
   routes: {
-    main: { provider: null, model: null, fallback: null, configured: false },
-    fast: { provider: null, model: null, fallback: null, configured: false },
-    vision: { provider: null, model: null, fallback: null, configured: false },
-    memory: { provider: null, model: null, fallback: null, configured: false },
+    reasoning: { role: "reasoning", provider: null, model: null, configured: false },
+    vision: { role: "vision", provider: null, model: null, configured: false },
+    memory: { role: "memory", provider: null, model: null, configured: false },
   },
 };
 
@@ -748,7 +747,10 @@ describe("Ticket 02 v21 hook-boundary single-translated notices", () => {
       await waitFor(() => expect(result.current.loading).toBe(false));
 
       await act(async () => {
-        await result.current.handleDecideApproval("apr-1", { action: "deny" });
+        await result.current.handleDecideApproval("apr-1", {
+          action: "deny",
+          feedback: "Blocked in test",
+        });
       });
       expect(result.current.notice?.text).toBe(
         locale === "zh-CN"
@@ -910,6 +912,7 @@ describe("Ticket 02 v21 hook-boundary single-translated notices", () => {
             const response: SandboxResetResponse = {
               cleared: true,
               browserProfileCleared: body.clearBrowserProfile === true,
+              artifactsPreserved: true,
             };
             return Promise.resolve(jsonResponse(response));
           }

@@ -1052,8 +1052,16 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     return false;
   };
 
-  const findNoticeTextAccess = (expr) => {
+  const findNoticeTextAccess = (expr, scopes) => {
     const cur = unwrapTsExpression(expr);
+    if (ts.isIdentifier(cur)) {
+      for (let i = scopes.length - 1; i >= 0; i -= 1) {
+        if (scopes[i].has(cur.text)) {
+          return scopes[i].get(cur.text);
+        }
+      }
+      return null;
+    }
     if (
       ts.isPropertyAccessExpression(cur) &&
       cur.name.text === "text" &&
@@ -1073,7 +1081,8 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     }
     if (ts.isConditionalExpression(cur)) {
       return (
-        findNoticeTextAccess(cur.whenTrue) ?? findNoticeTextAccess(cur.whenFalse)
+        findNoticeTextAccess(cur.whenTrue, scopes) ??
+        findNoticeTextAccess(cur.whenFalse, scopes)
       );
     }
     if (ts.isBinaryExpression(cur)) {
@@ -1083,7 +1092,10 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
         kind === ts.SyntaxKind.BarBarToken ||
         kind === ts.SyntaxKind.AmpersandAmpersandToken
       ) {
-        return findNoticeTextAccess(cur.left) ?? findNoticeTextAccess(cur.right);
+        return (
+          findNoticeTextAccess(cur.left, scopes) ??
+          findNoticeTextAccess(cur.right, scopes)
+        );
       }
     }
     return null;
@@ -1091,11 +1103,18 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
 
   const resolveTranslateCallee = (expr) => {
     const callee = unwrapTsExpression(expr);
-    if (
-      ts.isIdentifier(callee) &&
-      (callee.text === "t" || callee.text === "tr")
-    ) {
-      return callee.text;
+    if (ts.isIdentifier(callee)) {
+      if (
+        callee.text === "t" ||
+        callee.text === "tr" ||
+        callee.text === "translateError"
+      ) {
+        return { name: callee.text, argIndex: 0 };
+      }
+      if (callee.text === "translateText") {
+        return { name: callee.text, argIndex: 1 };
+      }
+      return null;
     }
     if (
       ts.isPropertyAccessExpression(callee) &&
@@ -1103,31 +1122,108 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
       callee.expression.text === "i18n" &&
       (callee.name.text === "t" || callee.name.text === "tr")
     ) {
-      return `${callee.expression.text}.${callee.name.text}`;
+      return {
+        name: `${callee.expression.text}.${callee.name.text}`,
+        argIndex: 0,
+      };
     }
     return null;
   };
 
-  const visit = (node) => {
-    if (ts.isCallExpression(node) && node.arguments.length > 0) {
-      const calleeName = resolveTranslateCallee(node.expression);
-      if (calleeName) {
-        const matchedExpr = findNoticeTextAccess(node.arguments[0]);
+  const shadowBindingNames = (nameNode, scope) => {
+    const names = new Set();
+    collectBindingNames(nameNode, names);
+    for (const name of names) {
+      scope.set(name, null);
+    }
+  };
+
+  const recordVariableDeclaration = (node, scopes) => {
+    const currentScope = scopes[scopes.length - 1];
+    if (!node.initializer) {
+      shadowBindingNames(node.name, currentScope);
+      return;
+    }
+    if (ts.isIdentifier(node.name)) {
+      const matched = findNoticeTextAccess(node.initializer, scopes);
+      currentScope.set(node.name.text, matched ?? null);
+      return;
+    }
+    if (ts.isObjectBindingPattern(node.name) && isNoticeTarget(node.initializer)) {
+      const targetText = unwrapTsExpression(node.initializer).getText(sf);
+      for (const element of node.name.elements) {
+        if (element.dotDotDotToken || !ts.isIdentifier(element.name)) {
+          shadowBindingNames(element.name, currentScope);
+          continue;
+        }
+        const propName = element.propertyName
+          ? ts.isIdentifier(element.propertyName) ||
+            ts.isStringLiteral(element.propertyName)
+            ? element.propertyName.text
+            : null
+          : element.name.text;
+        if (propName === "text") {
+          currentScope.set(element.name.text, `${targetText}.text`);
+        } else {
+          currentScope.set(element.name.text, null);
+        }
+      }
+      return;
+    }
+    shadowBindingNames(node.name, currentScope);
+  };
+
+  const isScopeNode = (node) =>
+    ts.isBlock(node) ||
+    ts.isCaseBlock(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isCatchClause(node) ||
+    ts.isFunctionLike(node);
+
+  const visit = (node, scopes) => {
+    if (ts.isCallExpression(node)) {
+      const callee = resolveTranslateCallee(node.expression);
+      if (callee && node.arguments.length > callee.argIndex) {
+        const matchedExpr = findNoticeTextAccess(
+          node.arguments[callee.argIndex],
+          scopes,
+        );
         if (matchedExpr) {
           issues.push({
             line:
               sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
-            callee: calleeName,
+            callee: callee.name,
             expr: matchedExpr,
-            reason: `${calleeName}(${matchedExpr}) double-translates a hook-translated notice; render {${matchedExpr}} directly.`,
+            reason: `${callee.name}(${matchedExpr}) double-translates a hook-translated notice; render {${matchedExpr}} directly.`,
           });
         }
       }
     }
-    ts.forEachChild(node, visit);
+
+    if (ts.isVariableDeclaration(node)) {
+      recordVariableDeclaration(node, scopes);
+    }
+
+    if (isScopeNode(node)) {
+      const nextScope = new Map();
+      if (ts.isFunctionLike(node)) {
+        for (const param of node.parameters) {
+          shadowBindingNames(param.name, nextScope);
+        }
+      } else if (ts.isCatchClause(node) && node.variableDeclaration) {
+        shadowBindingNames(node.variableDeclaration.name, nextScope);
+      }
+      const nextScopes = [...scopes, nextScope];
+      ts.forEachChild(node, (child) => visit(child, nextScopes));
+      return;
+    }
+
+    ts.forEachChild(node, (child) => visit(child, scopes));
   };
 
-  visit(sf);
+  visit(sf, [new Map()]);
   return issues;
 }
 
@@ -1150,6 +1246,30 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
       source:
         'export function A({ antiNoiseNotice, data }: any) { return <p>{tr(antiNoiseNotice.text)}{t(data.saveNotice?.text ?? "Fallback")}</p>; }',
       expectCount: 2,
+    },
+    {
+      name: "catches translateError(notice.text)",
+      source:
+        "export function A({ notice }: any) { return <p>{translateError(notice.text)}</p>; }",
+      expectCount: 1,
+    },
+    {
+      name: "catches translateText(locale, antiNoiseNotice.text)",
+      source:
+        "export function A({ locale, antiNoiseNotice }: any) { return <p>{translateText(locale, antiNoiseNotice.text)}</p>; }",
+      expectCount: 1,
+    },
+    {
+      name: "catches destructured const { text } = notice and aliased const msg = notice?.text",
+      source:
+        "export function A({ notice, saveNotice }: any) { const { text } = notice; const msg = saveNotice?.text; return <p>{t(text)}{tr(msg)}</p>; }",
+      expectCount: 2,
+    },
+    {
+      name: "ignores shadowed inner variable not derived from notice",
+      source:
+        'export function A({ notice }: any) { const { text } = notice; const renderLabel = () => { const text = "Literal key"; return <span>{t(text)}</span>; }; return <p>{text}{renderLabel()}</p>; }',
+      expectCount: 0,
     },
     {
       name: "ignores comments mentioning t(notice.text)",
@@ -8321,6 +8441,194 @@ function checkVerifyDocSync({
       loopSkillText: readFileSync(loopSkillDocPath, "utf8"),
     })) {
       violations.push(`[verify-doc-sync] ${issue}`);
+    }
+  }
+}
+
+// 4f-sexies. Type-check v21+ Web unit and browser test files against real
+// @muse/shared DTO contracts so Mock Drift cannot bypass pnpm typecheck
+// (principle-encode-lessons-in-structure).
+function checkWebTestTypeSafety({
+  webDir,
+  targetFiles,
+  virtualFiles = new Map(),
+}) {
+  const configPath = path.join(webDir, "tsconfig.json");
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (configFile.error) {
+    throw new Error(
+      `Failed to read ${configPath}: ${ts.flattenDiagnosticMessageText(configFile.error.messageText, " ")}`,
+    );
+  }
+  const raw = JSON.parse(JSON.stringify(configFile.config ?? {}));
+  const relTargets = targetFiles.map((f) =>
+    path.relative(webDir, f).replaceAll(path.sep, "/"),
+  );
+  raw.include = [...(raw.include ?? []), ...relTargets];
+  raw.compilerOptions = { ...(raw.compilerOptions ?? {}), noEmit: true };
+
+  const parsed = ts.parseJsonConfigFileContent(raw, ts.sys, webDir);
+  const virtualMap = new Map();
+  for (const [filePath, content] of virtualFiles.entries()) {
+    virtualMap.set(path.resolve(filePath), content);
+  }
+
+  const baseHost = ts.createCompilerHost(parsed.options, true);
+  const host = {
+    ...baseHost,
+    fileExists(fileName) {
+      if (virtualMap.has(path.resolve(fileName))) return true;
+      return baseHost.fileExists(fileName);
+    },
+    readFile(fileName) {
+      const key = path.resolve(fileName);
+      if (virtualMap.has(key)) return virtualMap.get(key);
+      return baseHost.readFile(fileName);
+    },
+    getSourceFile(
+      fileName,
+      languageVersion,
+      onError,
+      shouldCreateNewSourceFile,
+    ) {
+      const key = path.resolve(fileName);
+      if (virtualMap.has(key)) {
+        return ts.createSourceFile(
+          fileName,
+          virtualMap.get(key),
+          languageVersion,
+          true,
+        );
+      }
+      return baseHost.getSourceFile(
+        fileName,
+        languageVersion,
+        onError,
+        shouldCreateNewSourceFile,
+      );
+    },
+  };
+
+  const rootNames = [...new Set([...parsed.fileNames, ...virtualMap.keys()])];
+  const program = ts.createProgram(rootNames, parsed.options, host);
+  const byFile = new Map();
+  for (const target of [...targetFiles.map((f) => path.resolve(f)), ...virtualMap.keys()]) {
+    const sf = program.getSourceFile(target);
+    if (!sf) {
+      byFile.set(target, [
+        { line: 1, code: 0, message: "Source file was not loaded into TypeScript program." },
+      ]);
+      continue;
+    }
+    const diagnostics = [
+      ...program.getSyntacticDiagnostics(sf),
+      ...program.getSemanticDiagnostics(sf),
+    ];
+    byFile.set(
+      target,
+      diagnostics.map((d) => ({
+        line:
+          d.file && typeof d.start === "number"
+            ? d.file.getLineAndCharacterOfPosition(d.start).line + 1
+            : 1,
+        code: d.code,
+        message: ts.flattenDiagnosticMessageText(d.messageText, " "),
+      })),
+    );
+  }
+  return { byFile };
+}
+
+{
+  const webDir = path.join(REPO_ROOT, "packages/web");
+  const webTestDir = path.join(webDir, "test");
+  const v21PlusTestRe = /(?:^|\/)ticket\d+-v(2[1-9]|[3-9]\d)\b.*\.test\.tsx?$/;
+  const webV21TestFiles = walkFiles(webTestDir, (p) =>
+    v21PlusTestRe.test(path.relative(webTestDir, p).replaceAll(path.sep, "/")),
+  ).sort();
+  if (webV21TestFiles.length < 6) {
+    violations.push(
+      `[web-test-typecheck] Expected at least 6 v21+ Web test files under packages/web/test, found ${webV21TestFiles.length}.`,
+    );
+  } else {
+    const validVirtualPath = path.resolve(
+      webTestDir,
+      "__guard_selftest_valid__.test.ts",
+    );
+    const driftVirtualPath = path.resolve(
+      webTestDir,
+      "__guard_selftest_drift__.test.ts",
+    );
+    const virtualFiles = new Map([
+      [
+        validVirtualPath,
+        [
+          'import type { ThreadDto } from "@muse/shared";',
+          "export const validThread: ThreadDto = {",
+          '  id: "main",',
+          '  kind: "main",',
+          '  title: "Main Chat",',
+          "  pinned: true,",
+          "  titleManuallySet: false,",
+          "  archived: false,",
+          "  lastReadAt: null,",
+          "  unreadCount: 0,",
+          '  createdAt: "2026-12-29T00:00:00.000Z",',
+          '  updatedAt: "2026-12-29T00:00:00.000Z",',
+          "};",
+        ].join("\n"),
+      ],
+      [
+        driftVirtualPath,
+        [
+          'import type { ArtifactDto, ThreadDto } from "@muse/shared";',
+          "export const driftedThread: ThreadDto = {",
+          '  id: "main",',
+          '  kind: "main",',
+          '  title: "Main Chat",',
+          "  archived: false,",
+          "  lastMessageAt: null,",
+          "  unreadCount: 0,",
+          '  createdAt: "2026-12-29T00:00:00.000Z",',
+          '  updatedAt: "2026-12-29T00:00:00.000Z",',
+          "};",
+          "export const driftedArtifact: ArtifactDto = {",
+          '  id: "art-1",',
+          '  threadId: "main",',
+          '  runId: null,',
+          '  title: "Report",',
+          '  kind: "document",',
+          '  mimeType: "text/markdown",',
+          "  size: 12,",
+          '  createdAt: "2026-12-29T00:00:00.000Z",',
+          "};",
+        ].join("\n"),
+      ],
+    ]);
+    const { byFile } = checkWebTestTypeSafety({
+      webDir,
+      targetFiles: webV21TestFiles,
+      virtualFiles,
+    });
+    const validDiags = byFile.get(validVirtualPath) ?? [];
+    if (validDiags.length !== 0) {
+      violations.push(
+        `[web-test-typecheck] Self-test failed: valid ThreadDto fixture produced ${validDiags.length} diagnostic(s): ${JSON.stringify(validDiags)}.`,
+      );
+    }
+    const driftDiags = byFile.get(driftVirtualPath) ?? [];
+    if (driftDiags.length < 2) {
+      violations.push(
+        `[web-test-typecheck] Self-test failed: drifted ThreadDto/ArtifactDto fixture expected >= 2 diagnostics, got ${driftDiags.length}.`,
+      );
+    }
+    for (const file of webV21TestFiles) {
+      const diags = byFile.get(path.resolve(file)) ?? [];
+      for (const diag of diags) {
+        violations.push(
+          `[web-test-typecheck] ${rel(file)}:${diag.line} TS${diag.code}: ${diag.message}`,
+        );
+      }
     }
   }
 }

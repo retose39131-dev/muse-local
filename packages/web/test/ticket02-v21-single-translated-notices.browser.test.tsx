@@ -115,10 +115,9 @@ const MEMORY_SETTINGS: MemorySettingsResponse = {
 const MODEL_SETTINGS: ModelSettingsResponse = {
   providers: [],
   routes: {
-    main: { provider: null, model: null, fallback: null, configured: false },
-    fast: { provider: null, model: null, fallback: null, configured: false },
-    vision: { provider: null, model: null, fallback: null, configured: false },
-    memory: { provider: null, model: null, fallback: null, configured: false },
+    reasoning: { role: "reasoning", provider: null, model: null, configured: false },
+    vision: { role: "vision", provider: null, model: null, configured: false },
+    memory: { role: "memory", provider: null, model: null, configured: false },
   },
 };
 
@@ -150,12 +149,12 @@ const MAIN_THREAD: ThreadDto = {
   kind: "main",
   title: "Main Chat",
   pinned: true,
+  titleManuallySet: false,
   archived: false,
-  lastMessageAt: NOW,
+  lastReadAt: null,
+  unreadCount: 0,
   createdAt: NOW,
   updatedAt: NOW,
-  unreadCount: 0,
-  activeRunId: null,
 };
 
 const POLICY_FEED: PolicyDto = {
@@ -403,6 +402,7 @@ describe("Ticket 02 v21 single-translated notices (browser)", () => {
             const response: SandboxResetResponse = {
               cleared: true,
               browserProfileCleared: false,
+              artifactsPreserved: true,
             };
             return Promise.resolve(jsonResponse(response));
           }

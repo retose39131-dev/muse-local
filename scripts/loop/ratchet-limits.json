@@ -27,12 +27,12 @@
       "ownerTicket": "03"
     },
     "packages/control-plane/src/http/routes/workspace-routes.ts": {
-      "maxLines": 436,
+      "maxLines": 433,
       "targetLines": 400,
       "ownerTicket": "02"
     },
     "packages/control-plane/src/http/routes/chat-routes.ts": {
-      "maxLines": 427,
+      "maxLines": 425,
       "targetLines": 400,
       "ownerTicket": "02"
     },
@@ -397,8 +397,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/http/routes/sentinel-routes.ts": {
-      "maxLines": 131,
-      "targetLines": 131,
+      "maxLines": 128,
+      "targetLines": 128,
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
@@ -675,6 +675,46 @@
       "maxLines": 191,
       "targetLines": 191,
       "ownerTicket": "21"
+    },
+    "packages/web/src/components/routines/routine-form-card.tsx": {
+      "maxLines": 323,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/web/src/components/ui/markdown/inline.tsx": {
+      "maxLines": 323,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/web/src/hooks/use-command-palette.ts": {
+      "maxLines": 322,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/web/src/components/sentinel/sentinel-policies-panel.tsx": {
+      "maxLines": 320,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/web/src/components/settings/secure-credential-storage.tsx": {
+      "maxLines": 320,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/control-plane/src/connectors/mcp/mcp-transport.ts": {
+      "maxLines": 319,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/web/src/lib/schedule.ts": {
+      "maxLines": 319,
+      "targetLines": 260,
+      "ownerTicket": "22"
+    },
+    "packages/control-plane/src/sentinel/security-overview-builder.ts": {
+      "maxLines": 317,
+      "targetLines": 260,
+      "ownerTicket": "22"
     }
   },
   "rawHexAllowlist": {
