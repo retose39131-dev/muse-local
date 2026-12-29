@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CalendarAgendaEventDto } from "@muse/shared";
-import { ArrowLeft, CalendarDays, ClipboardList, MessageSquare, RefreshCw } from "lucide-react";
+import { CalendarDays, RefreshCw } from "lucide-react";
 import { formatCalendarTimeRange } from "../../lib/calendar-agenda";
 import type { Locale } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
@@ -8,6 +8,12 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { Spinner } from "../ui/spinner";
+import {
+  CalendarEventDetail,
+  type CalendarEventDetailProps,
+} from "./calendar-event-detail";
+
+export { CalendarEventDetail, type CalendarEventDetailProps };
 
 export interface CalendarAgendaPanelProps {
   title: string;
@@ -115,10 +121,15 @@ export function CalendarAgendaPanel({
             size="sm"
             className="ml-auto"
             data-testid="calendar-agenda-refresh"
+            aria-busy={refreshing}
             disabled={refreshing || loading}
             onClick={onRefresh}
           >
-            <RefreshCw data-icon="inline-start" />
+            {refreshing ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <RefreshCw data-icon="inline-start" />
+            )}
             {refreshLabel}
           </Button>
         ) : null}
@@ -158,125 +169,25 @@ export function CalendarAgendaPanel({
           }
         />
       ) : selectedEvent ? (
-        <div
-          data-testid="calendar-agenda-detail"
-          className="mt-3 flex flex-col gap-3"
-        >
-          <div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="calendar-detail-back"
-              className="-ml-2"
-              onClick={handleBack}
-            >
-              <ArrowLeft data-icon="inline-start" />
-              {backLabel}
-            </Button>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <h4
-                data-testid="calendar-detail-summary"
-                className="min-w-0 flex-1 text-subheadline-medium text-text-primary"
-              >
-                {selectedEvent.summary || untitledLabel}
-              </h4>
-              {selectedEvent.status ? (
-                <Badge tone="outline" size="sm">
-                  {formatStatus
-                    ? formatStatus(selectedEvent.status)
-                    : selectedEvent.status}
-                </Badge>
-              ) : null}
-            </div>
-            <p
-              data-testid="calendar-detail-time"
-              className="text-caption-1 text-text-secondary"
-            >
-              {formatCalendarTimeRange(
-                selectedEvent.start,
-                selectedEvent.end,
-                locale,
-                timeZone,
-              )}
-            </p>
-            {selectedEvent.location ? (
-              <p
-                data-testid="calendar-detail-location"
-                className="break-words text-caption-1 text-text-secondary"
-              >
-                {locationLabel}: {selectedEvent.location}
-              </p>
-            ) : null}
-          </div>
-
-          {selectedEvent.redacted ? (
-            <AlertBanner tone="info" testId="calendar-detail-redacted-notice">
-              {selectedEvent.redactionNotice || redactedNoticeFallbackLabel}
-            </AlertBanner>
-          ) : null}
-
-          <div className="flex flex-col gap-1">
-            <span className="text-caption-2 font-medium text-text-tertiary">
-              {attendeesLabel}
-            </span>
-            {selectedEvent.attendees.length > 0 ? (
-              <ul
-                data-testid="calendar-detail-attendees"
-                className="flex flex-wrap gap-1"
-              >
-                {selectedEvent.attendees.map((attendee, index) => (
-                  <li key={`${attendee}-${index}`}>
-                    <Badge tone="neutral" size="sm">
-                      {attendee}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="text-caption-1 text-text-secondary">
-                {noAttendeesLabel}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-caption-2 font-medium text-text-tertiary">
-              {descriptionLabel}
-            </span>
-            <p
-              data-testid="calendar-detail-description"
-              className="whitespace-pre-wrap break-words text-footnote leading-5 text-text-secondary"
-            >
-              {selectedEvent.description || noDescriptionLabel}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              data-testid="calendar-detail-discuss"
-              onClick={() => onDiscuss?.(selectedEvent)}
-            >
-              <MessageSquare data-icon="inline-start" />
-              {discussLabel}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              data-testid="calendar-detail-prepare"
-              onClick={() => onPrepareAgenda?.(selectedEvent)}
-            >
-              <ClipboardList data-icon="inline-start" />
-              {prepareLabel}
-            </Button>
-          </div>
-        </div>
+        <CalendarEventDetail
+          event={selectedEvent}
+          locale={locale}
+          timeZone={timeZone}
+          backLabel={backLabel}
+          discussLabel={discussLabel}
+          prepareLabel={prepareLabel}
+          untitledLabel={untitledLabel}
+          noDescriptionLabel={noDescriptionLabel}
+          noAttendeesLabel={noAttendeesLabel}
+          attendeesLabel={attendeesLabel}
+          locationLabel={locationLabel}
+          descriptionLabel={descriptionLabel}
+          redactedNoticeFallbackLabel={redactedNoticeFallbackLabel}
+          formatStatus={formatStatus}
+          onBack={handleBack}
+          onDiscuss={onDiscuss}
+          onPrepareAgenda={onPrepareAgenda}
+        />
       ) : events.length === 0 ? (
         <EmptyState
           testId="calendar-agenda-empty"

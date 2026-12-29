@@ -1491,23 +1491,42 @@ const webhookSectionCardPath = path.join(
   REPO_ROOT,
   "packages/web/src/components/notifications/webhook-section-card.tsx",
 );
-if (!existsSync(webhookSectionCardPath)) {
+const webhookFormPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/notifications/webhook-form.tsx",
+);
+if (!existsSync(webhookSectionCardPath) || !existsSync(webhookFormPath)) {
   violations.push(
-    "[webhook-header-preservation] Missing packages/web/src/components/notifications/webhook-section-card.tsx.",
+    "[webhook-header-preservation] Missing packages/web/src/components/notifications/webhook-section-card.tsx or webhook-form.tsx.",
   );
 } else {
   const webhookCardSource = stripSourceComments(
     readFileSync(webhookSectionCardPath, "utf8"),
   );
+  if (
+    !webhookCardSource.includes("<Card") ||
+    !/import\s*\{[^}]*\bWebhookForm\b[^}]*\}\s*from\s*["']\.\/webhook-form["']/.test(
+      webhookCardSource,
+    ) ||
+    !webhookCardSource.includes("<WebhookForm")
+  ) {
+    violations.push(
+      "[webhook-header-preservation] webhook-section-card.tsx must render the Card container and import/render <WebhookForm /> from ./webhook-form.",
+    );
+  }
+  const webhookFormSource = stripSourceComments(
+    readFileSync(webhookFormPath, "utf8"),
+  );
   for (const token of [
-    "<Card",
     "webhook-clear-headers",
     "<Checkbox",
     "editingHeaderNames.join",
+    "aria-busy",
+    "<Spinner",
   ]) {
-    if (!webhookCardSource.includes(token)) {
+    if (!webhookFormSource.includes(token)) {
       violations.push(
-        `[webhook-header-preservation] webhook-section-card.tsx must render the Card container, saved Vault header notice, and webhook-clear-headers <Checkbox> control (${token}).`,
+        `[webhook-header-preservation] webhook-form.tsx must render the saved Vault header notice, webhook-clear-headers <Checkbox> control, aria-busy, and <Spinner /> (${token}).`,
       );
     }
   }
