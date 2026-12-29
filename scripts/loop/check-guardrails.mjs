@@ -3424,6 +3424,256 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-duodecies. Passkey & Notification single-translation cleanup,
+// useNotifications concurrency/sequence guards, and shadcn/ui Skeleton/Spinner
+// loading hygiene (principle-encode-lessons-in-structure).
+{
+  const usePasskeysHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-passkeys.ts",
+  );
+  if (!existsSync(usePasskeysHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/hooks/use-passkeys.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(usePasskeysHygienePath, "utf8"),
+    );
+    if (!/function\s+passkeyErrorMessage\s*\(\s*[^,)]+,\s*t\b/.test(source)) {
+      violations.push(
+        "[notifications-passkey-hygiene] passkeyErrorMessage() in use-passkeys.ts must accept t as its second parameter so DOMException and fallback errors translate once.",
+      );
+    }
+    const helperBody = extractMethodBody(
+      source,
+      /function\s+passkeyErrorMessage\s*\(\s*[^,)]+,\s*t[^)]*\)\s*(?::\s*string)?\s*\{/,
+    );
+    for (const token of [
+      "SecurityError",
+      "NotAllowedError",
+      "AbortError",
+      "InvalidStateError",
+      't("Something went wrong")',
+      "return t(",
+    ]) {
+      if (!helperBody || !helperBody.includes(token)) {
+        violations.push(
+          `[notifications-passkey-hygiene] passkeyErrorMessage() in use-passkeys.ts must include ${token}.`,
+        );
+      }
+    }
+    if (/\bpasskeyErrorMessage\(\s*[^,)]+\s*\)/.test(source)) {
+      violations.push(
+        "[notifications-passkey-hygiene] Every call to passkeyErrorMessage() in use-passkeys.ts must pass t as the second argument.",
+      );
+    }
+    if (!/\bpasskeyErrorMessage\(\s*error\s*,\s*t\s*\)/.test(source)) {
+      violations.push(
+        "[notifications-passkey-hygiene] use-passkeys.ts must call passkeyErrorMessage(error, t).",
+      );
+    }
+  }
+
+  const passkeyPanelHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/views/passkey-settings-panel.tsx",
+  );
+  if (!existsSync(passkeyPanelHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/components/views/passkey-settings-panel.tsx.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(passkeyPanelHygienePath, "utf8"),
+    );
+    if (!source.includes("{notice.text}")) {
+      violations.push(
+        "[notifications-passkey-hygiene] passkey-settings-panel.tsx must render {notice.text} directly.",
+      );
+    }
+    if (/\bt\(\s*notice(?:\?)?\.text\s*\)/.test(source)) {
+      violations.push(
+        "[notifications-passkey-hygiene] passkey-settings-panel.tsx must not double-translate notice.text with t(notice.text).",
+      );
+    }
+    const renameSaveBtn = source.match(
+      /<Button\b[\s\S]*?data-testid="passkey-rename-save"[\s\S]*?<\/Button>/,
+    );
+    if (
+      !renameSaveBtn ||
+      !renameSaveBtn[0].includes("aria-busy={renaming}") ||
+      !renameSaveBtn[0].includes("<Spinner")
+    ) {
+      violations.push(
+        "[notifications-passkey-hygiene] passkey-rename-save <Button> in passkey-settings-panel.tsx must set aria-busy={renaming} and render <Spinner /> while renaming.",
+      );
+    }
+  }
+
+  const useNotificationsHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-notifications.ts",
+  );
+  if (!existsSync(useNotificationsHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/hooks/use-notifications.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(useNotificationsHygienePath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "settingsSeqRef",
+      "logsSeqRef",
+      "++loadSeqRef.current",
+      "++settingsSeqRef.current",
+      "++logsSeqRef.current",
+      "loadSeqRef.current += 1",
+      "settingsSeqRef.current += 1",
+      "logsSeqRef.current += 1",
+    ]) {
+      if (!source.includes(token)) {
+        violations.push(
+          `[notifications-passkey-hygiene] use-notifications.ts must include ${token}.`,
+        );
+      }
+    }
+    const loadBody = extractMethodBody(
+      source,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    for (const guard of [
+      "=== settingsSeqRef.current",
+      "=== logsSeqRef.current",
+      "=== loadSeqRef.current",
+    ]) {
+      if (!loadBody || !loadBody.includes(guard)) {
+        violations.push(
+          `[notifications-passkey-hygiene] load() in use-notifications.ts must guard state commits with ${guard}.`,
+        );
+      }
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "updateSettings",
+        /const\s+updateSettings\s*=\s*useCallback\(\s*async[\s\S]*?runBusy\(\s*["']settings["']\s*,\s*async\s*\(\)\s*=>\s*\{/,
+      ],
+      [
+        "handleSaveAntiNoise",
+        /const\s+handleSaveAntiNoise\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(source, fnRe);
+      if (!fnBody || !fnBody.includes("settingsSeqRef.current += 1")) {
+        violations.push(
+          `[notifications-passkey-hygiene] ${fnLabel}() in use-notifications.ts must bump settingsSeqRef.current += 1 so slow initial loads cannot overwrite saved settings.`,
+        );
+      }
+    }
+    const refreshLogsBody = extractMethodBody(
+      source,
+      /const\s+refreshLogs\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !refreshLogsBody ||
+      !refreshLogsBody.includes("++logsSeqRef.current") ||
+      !refreshLogsBody.includes("=== logsSeqRef.current")
+    ) {
+      violations.push(
+        "[notifications-passkey-hygiene] refreshLogs() in use-notifications.ts must guard log commits with ++logsSeqRef.current and === logsSeqRef.current.",
+      );
+    }
+  }
+
+  const notificationPanelHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/views/notification-settings-panel.tsx",
+  );
+  if (!existsSync(notificationPanelHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/components/views/notification-settings-panel.tsx.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(notificationPanelHygienePath, "utf8"),
+    );
+    for (const token of [
+      "<Skeleton",
+      'data-testid="notifications-loading"',
+      'aria-busy="true"',
+      "{notice.text}",
+    ]) {
+      if (!source.includes(token)) {
+        violations.push(
+          `[notifications-passkey-hygiene] notification-settings-panel.tsx must include ${token}.`,
+        );
+      }
+    }
+    if (/\bt\(\s*notice(?:\?)?\.text\s*\)/.test(source)) {
+      violations.push(
+        "[notifications-passkey-hygiene] notification-settings-panel.tsx must not double-translate notice.text with t(notice.text).",
+      );
+    }
+  }
+
+  const feedWhyDialogHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/common/feed-why-dialog.tsx",
+  );
+  if (!existsSync(feedWhyDialogHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/components/common/feed-why-dialog.tsx.",
+    );
+  } else {
+    const rawSource = readFileSync(feedWhyDialogHygienePath, "utf8");
+    const source = stripSourceComments(rawSource);
+    for (const token of [
+      "<Skeleton",
+      'data-testid="feed-why-loading"',
+      'aria-busy="true"',
+      'size="sm"',
+    ]) {
+      if (!source.includes(token)) {
+        violations.push(
+          `[notifications-passkey-hygiene] feed-why-dialog.tsx must include ${token}.`,
+        );
+      }
+    }
+    const sf = ts.createSourceFile(
+      "feed-why-dialog.tsx",
+      rawSource,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const visitButtons = (node) => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tagName = node.tagName.getText(sf);
+        if (tagName === "Button") {
+          for (const attr of node.attributes.properties) {
+            if (
+              ts.isJsxAttribute(attr) &&
+              attr.name.getText(sf) === "className" &&
+              attr.initializer &&
+              /\bh-9\b/.test(attr.initializer.getText(sf))
+            ) {
+              violations.push(
+                "[notifications-passkey-hygiene] feed-why-dialog.tsx must not override <Button> height with h-9; use size=\"sm\".",
+              );
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visitButtons);
+    };
+    visitButtons(sf);
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

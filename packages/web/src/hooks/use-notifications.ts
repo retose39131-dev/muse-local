@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { NotificationLogDto, NotificationSettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
-import { errorMessage } from "../lib/errors";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import {
-  browserPushSupported,
-  getCurrentPushEndpoint,
-  subscribeBrowserPush,
-  unsubscribeBrowserPush,
-} from "../lib/web-push-client";
+  DEFAULT_ANTI_NOISE_DRAFT, antiNoiseDraftFromSettings, formatNotificationError,
+  mergeAntiNoiseDraft, validateAntiNoiseDraft, type AntiNoiseDraft,
+} from "../lib/notification-settings-draft";
+import { browserPushSupported, getCurrentPushEndpoint, subscribeBrowserPush, unsubscribeBrowserPush } from "../lib/web-push-client";
 import { useNotificationWebhooks } from "./use-notification-webhooks";
 
 type Notice = { kind: "ok" | "error"; text: string } | null;
@@ -21,21 +19,20 @@ export function useNotifications() {
   const [pushSupported, setPushSupported] = useState(true);
   const [loading, setLoading] = useState(true);
   const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const settingsSeqRef = useRef(0);
+  const logsSeqRef = useRef(0);
   const busyRef = useRef<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [antiNoiseNotice, setAntiNoiseNotice] = useState<Notice>(null);
-  const [antiNoiseDraft, setAntiNoiseDraft] = useState({
-    quietHoursEnabled: false,
-    quietStart: "23:00",
-    quietEnd: "08:00",
-    dedupWindowMinutes: "5",
-  });
+  const [antiNoiseDraft, setAntiNoiseDraft] = useState<AntiNoiseDraft>(DEFAULT_ANTI_NOISE_DRAFT);
 
   const refreshLogs = useCallback(async () => {
+    const logsReq = ++logsSeqRef.current;
     try {
       const next = (await api.notificationLogs({ limit: 20 })).logs;
-      if (mountedRef.current) setLogs(next);
+      if (mountedRef.current && logsReq === logsSeqRef.current) setLogs(next);
     } catch { /* best-effort */ }
   }, []);
 
@@ -60,6 +57,9 @@ export function useNotifications() {
   }, []);
 
   const load = useCallback(async () => {
+    const loadReq = ++loadSeqRef.current;
+    const settingsReq = ++settingsSeqRef.current;
+    const logsReq = ++logsSeqRef.current;
     try {
       const [nextSettings, nextLogs] = await Promise.all([
         api.notificationSettings(),
@@ -67,31 +67,35 @@ export function useNotifications() {
         reloadWebhooks(),
       ]);
       if (!mountedRef.current) return;
-      setSettings(nextSettings);
-      setAntiNoiseDraft((current) => ({
-        quietHoursEnabled: nextSettings.settings.quietHoursEnabled ?? current.quietHoursEnabled,
-        quietStart: nextSettings.settings.quietStart ?? current.quietStart,
-        quietEnd: nextSettings.settings.quietEnd ?? current.quietEnd,
-        dedupWindowMinutes: String(nextSettings.settings.dedupWindowMinutes ?? current.dedupWindowMinutes),
-      }));
-      setLogs(nextLogs.logs);
+      if (settingsReq === settingsSeqRef.current) {
+        setSettings(nextSettings);
+        setAntiNoiseDraft((current) => mergeAntiNoiseDraft(nextSettings.settings, current));
+      }
+      if (logsReq === logsSeqRef.current) setLogs(nextLogs.logs);
       const supported = browserPushSupported();
-      setPushSupported(supported);
+      if (loadReq === loadSeqRef.current) setPushSupported(supported);
       if (supported) {
         const endpoint = await getCurrentPushEndpoint();
-        if (mountedRef.current) setCurrentEndpoint(endpoint);
+        if (mountedRef.current && loadReq === loadSeqRef.current) setCurrentEndpoint(endpoint);
       }
     } catch (error) {
-      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current && loadReq === loadSeqRef.current && settingsReq === settingsSeqRef.current) {
+        setNotice({ kind: "error", text: formatNotificationError(error, t) });
+      }
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current && loadReq === loadSeqRef.current) setLoading(false);
     }
-  }, [reloadWebhooks]);
+  }, [reloadWebhooks, t]);
 
   useEffect(() => {
     mountedRef.current = true;
     void load();
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+      settingsSeqRef.current += 1;
+      logsSeqRef.current += 1;
+    };
   }, [load]);
 
   const updateSettings = useCallback(
@@ -101,49 +105,41 @@ export function useNotifications() {
         try {
           const next = await api.updateNotificationSettings(patch);
           if (!mountedRef.current) return;
+          settingsSeqRef.current += 1;
           setSettings(next);
           setNotice({ kind: "ok", text: successText });
         } catch (error) {
-          if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+          if (mountedRef.current) setNotice({ kind: "error", text: formatNotificationError(error, t) });
         }
       }),
-    [runBusy],
+    [runBusy, t],
   );
 
   const handleSaveAntiNoise = useCallback(
     async (event?: FormEvent<HTMLFormElement>) => {
       event?.preventDefault();
       if (busyRef.current) return;
-      const quietStart = antiNoiseDraft.quietStart.trim();
-      const quietEnd = antiNoiseDraft.quietEnd.trim();
-      const clockPattern = /^([01]\d|2[0-3]):[0-5]\d$/;
-      if (!clockPattern.test(quietStart) || !clockPattern.test(quietEnd)) {
-        setAntiNoiseNotice({ kind: "error", text: t("Quiet hours must use HH:MM between 00:00 and 23:59.") });
-        return;
-      }
-      const dedupWindowMinutes = Number(antiNoiseDraft.dedupWindowMinutes);
-      if (!Number.isInteger(dedupWindowMinutes) || dedupWindowMinutes < 0 || dedupWindowMinutes > 1440) {
-        setAntiNoiseNotice({ kind: "error", text: t("Dedup window must be an integer between 0 and 1440 minutes.") });
+      const validation = validateAntiNoiseDraft(antiNoiseDraft, t);
+      if (!validation.ok) {
+        setAntiNoiseNotice({ kind: "error", text: validation.errorText });
         return;
       }
       await runBusy("anti-noise", async () => {
         setAntiNoiseNotice(null);
         try {
           const next = await api.updateNotificationSettings({
-            quietHoursEnabled: antiNoiseDraft.quietHoursEnabled,
-            quietStart, quietEnd, dedupWindowMinutes,
+            quietHoursEnabled: validation.quietHoursEnabled,
+            quietStart: validation.quietStart,
+            quietEnd: validation.quietEnd,
+            dedupWindowMinutes: validation.dedupWindowMinutes,
           });
           if (!mountedRef.current) return;
+          settingsSeqRef.current += 1;
           setSettings(next);
-          setAntiNoiseDraft({
-            quietHoursEnabled: next.settings.quietHoursEnabled,
-            quietStart: next.settings.quietStart,
-            quietEnd: next.settings.quietEnd,
-            dedupWindowMinutes: String(next.settings.dedupWindowMinutes),
-          });
+          setAntiNoiseDraft(antiNoiseDraftFromSettings(next.settings));
           setAntiNoiseNotice({ kind: "ok", text: t("Anti-noise settings saved.") });
         } catch (error) {
-          if (mountedRef.current) setAntiNoiseNotice({ kind: "error", text: errorMessage(error) });
+          if (mountedRef.current) setAntiNoiseNotice({ kind: "error", text: formatNotificationError(error, t) });
         }
       });
     },
@@ -164,7 +160,7 @@ export function useNotifications() {
         setCurrentEndpoint(subscription.endpoint);
         setNotice({ kind: "ok", text: t("Web Push enabled for this browser.") });
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: formatNotificationError(error, t) });
       }
     });
   }, [runBusy, t]);
@@ -180,7 +176,7 @@ export function useNotifications() {
           setCurrentEndpoint(null);
           setNotice({ kind: "ok", text: t("Web Push disabled for this browser.") });
         } catch (error) {
-          if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+          if (mountedRef.current) setNotice({ kind: "error", text: formatNotificationError(error, t) });
         }
       }),
     [currentEndpoint, runBusy, t],
@@ -201,18 +197,18 @@ export function useNotifications() {
           if (result.failed > 0) {
             const firstError =
               result.deliveries.find((delivery) => !delivery.ok)?.error ??
-              t("Push endpoint rejected the request");
+              "Push endpoint rejected the request";
             setNotice({
               kind: "error",
               text: t("Test push failed ({sent} sent, {failed} failed): {error}", {
-                sent: result.sent, failed: result.failed, error: translateError(firstError),
+                sent: result.sent, failed: result.failed, error: t(firstError),
               }),
             });
             return;
           }
           setNotice({ kind: "ok", text: t("Test push sent to {count} subscriptions.", { count: result.sent }) });
         } catch (error) {
-          if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+          if (mountedRef.current) setNotice({ kind: "error", text: formatNotificationError(error, t) });
         }
       }),
     [refreshLogs, runBusy, t],
