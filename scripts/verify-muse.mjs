@@ -11234,6 +11234,960 @@ async function main() {
       );
     }
 
+    // 46. Vault credentials/reveal and Stand-in Token Cache-Control: no-store,
+    // whitespace-label VALIDATION_ERROR rejection, masked Stand-in UI proof,
+    // zero plaintext secret leaks, and clean deletion.
+    {
+      const hasNoStore = (headers) =>
+        String(headers?.["cache-control"] ?? "")
+          .toLowerCase()
+          .includes("no-store");
+
+      const tempCredName = "Verify Vault No-Store Credential";
+      const tempCredUrl = "https://vault-nostore.verify.example/login";
+      const tempCredUsername = "owner-nostore";
+      const tempCredPassword = `vault-nostore-pw-${runId}-9xQ7`;
+      sensitiveVerifySecrets.push({
+        label: "vault_nostore_credential_password",
+        value: tempCredPassword,
+      });
+
+      const standInLabel = "Verify No-Store Stand-in Token";
+      const standInHost = "nostore.verify.example";
+      const standInScope = "verify_nostore";
+      const standInVaultName = "verify_secret";
+
+      let initialCredsCapture = null;
+      let initialTokensCapture = null;
+      let credCreateCapture = null;
+      let credRevealCapture = null;
+      let credListCapture = null;
+      let credDeleteCapture = null;
+      let invalidStandInCapture = null;
+      let standInCreateCapture = null;
+      let standInListCapture = null;
+      let standInDomCapture = null;
+      let standInUiDeleteCapture = null;
+      let cleanupCapture = null;
+      let tempCredId = null;
+      let createdTokenId = null;
+      let createdTokenPrefix = null;
+      let createdTokenSecret = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        const initialCredsRes = await context.request.get(
+          `${baseUrl}/api/credentials`,
+        );
+        const initialCredsBody = await initialCredsRes.json().catch(() => null);
+        initialCredsCapture = {
+          status: initialCredsRes.status(),
+          noStore: hasNoStore(initialCredsRes.headers()),
+          count: Array.isArray(initialCredsBody?.credentials)
+            ? initialCredsBody.credentials.length
+            : -1,
+        };
+
+        const initialTokensRes = await context.request.get(
+          `${baseUrl}/api/sentinel/standin-tokens`,
+        );
+        const initialTokensBody = await initialTokensRes
+          .json()
+          .catch(() => null);
+        initialTokensCapture = {
+          status: initialTokensRes.status(),
+          noStore: hasNoStore(initialTokensRes.headers()),
+          count: Array.isArray(initialTokensBody?.standInTokens)
+            ? initialTokensBody.standInTokens.length
+            : -1,
+        };
+
+        const credCreateRes = await context.request.post(
+          `${baseUrl}/api/credentials`,
+          {
+            data: {
+              url: tempCredUrl,
+              name: tempCredName,
+              username: tempCredUsername,
+              password: tempCredPassword,
+            },
+          },
+        );
+        const credCreateRaw = await credCreateRes.text();
+        let credCreateBody = null;
+        try {
+          credCreateBody = credCreateRaw ? JSON.parse(credCreateRaw) : null;
+        } catch {
+          credCreateBody = null;
+        }
+        tempCredId = credCreateBody?.credential?.id ?? null;
+        credCreateCapture = {
+          status: credCreateRes.status(),
+          noStore: hasNoStore(credCreateRes.headers()),
+          hasId: Boolean(tempCredId),
+          passwordLeaked: credCreateRaw.includes(tempCredPassword),
+        };
+        if (!tempCredId) {
+          throw new Error("POST /api/credentials did not return credential.id");
+        }
+
+        const credRevealRes = await context.request.post(
+          `${baseUrl}/api/credentials/${encodeURIComponent(tempCredId)}/reveal`,
+        );
+        const credRevealBody = await credRevealRes.json().catch(() => null);
+        credRevealCapture = {
+          status: credRevealRes.status(),
+          noStore: hasNoStore(credRevealRes.headers()),
+          credentialIdMatched: credRevealBody?.credentialId === tempCredId,
+          passwordMatched: credRevealBody?.password === tempCredPassword,
+        };
+
+        const credListRes = await context.request.get(
+          `${baseUrl}/api/credentials`,
+        );
+        const credListRaw = await credListRes.text();
+        let credListBody = null;
+        try {
+          credListBody = credListRaw ? JSON.parse(credListRaw) : null;
+        } catch {
+          credListBody = null;
+        }
+        const listedCreds = Array.isArray(credListBody?.credentials)
+          ? credListBody.credentials
+          : [];
+        credListCapture = {
+          status: credListRes.status(),
+          noStore: hasNoStore(credListRes.headers()),
+          containsCreated: listedCreds.some((item) => item.id === tempCredId),
+          passwordLeaked: credListRaw.includes(tempCredPassword),
+        };
+
+        const credDeleteRes = await context.request.delete(
+          `${baseUrl}/api/credentials/${encodeURIComponent(tempCredId)}`,
+        );
+        const credAfterDeleteRes = await context.request.get(
+          `${baseUrl}/api/credentials`,
+        );
+        const credAfterDeleteBody = await credAfterDeleteRes
+          .json()
+          .catch(() => null);
+        const remainingCredsAfterDelete = Array.isArray(
+          credAfterDeleteBody?.credentials,
+        )
+          ? credAfterDeleteBody.credentials
+          : [];
+        credDeleteCapture = {
+          status: credDeleteRes.status(),
+          noStore: hasNoStore(credDeleteRes.headers()),
+          listAfterStatus: credAfterDeleteRes.status(),
+          listAfterNoStore: hasNoStore(credAfterDeleteRes.headers()),
+          stillExists: remainingCredsAfterDelete.some(
+            (item) => item.id === tempCredId,
+          ),
+        };
+        if (credDeleteRes.status() === 204) {
+          tempCredId = null;
+        }
+
+        const invalidStandInRes = await context.request.post(
+          `${baseUrl}/api/sentinel/standin-tokens`,
+          {
+            data: {
+              label: "   ",
+              allowedHosts: [standInHost],
+              vaultScope: standInScope,
+              vaultName: standInVaultName,
+            },
+          },
+        );
+        const invalidStandInBody = await invalidStandInRes
+          .json()
+          .catch(() => null);
+        invalidStandInCapture = {
+          status: invalidStandInRes.status(),
+          noStore: hasNoStore(invalidStandInRes.headers()),
+          errorCode: invalidStandInBody?.error?.code ?? null,
+        };
+
+        const standInCreateRes = await context.request.post(
+          `${baseUrl}/api/sentinel/standin-tokens`,
+          {
+            data: {
+              label: standInLabel,
+              allowedHosts: [standInHost],
+              vaultScope: standInScope,
+              vaultName: standInVaultName,
+            },
+          },
+        );
+        const standInCreateBody = await standInCreateRes
+          .json()
+          .catch(() => null);
+        const createdDto = standInCreateBody?.standInToken ?? null;
+        createdTokenId = createdDto?.id ?? null;
+        createdTokenPrefix =
+          typeof createdDto?.tokenPrefix === "string"
+            ? createdDto.tokenPrefix
+            : null;
+        createdTokenSecret =
+          typeof createdDto?.token === "string" ? createdDto.token : null;
+        if (createdTokenSecret) {
+          sensitiveVerifySecrets.push({
+            label: "vault_nostore_standin_token",
+            value: createdTokenSecret,
+          });
+        }
+        standInCreateCapture = {
+          status: standInCreateRes.status(),
+          noStore: hasNoStore(standInCreateRes.headers()),
+          hasId: Boolean(createdTokenId),
+          hasPrefix: Boolean(createdTokenPrefix),
+          tokenMatchesPrefix: Boolean(
+            createdTokenPrefix &&
+              createdTokenSecret &&
+              createdTokenSecret.startsWith(createdTokenPrefix) &&
+              createdTokenSecret.length > createdTokenPrefix.length,
+          ),
+        };
+        if (!createdTokenId || !createdTokenPrefix || !createdTokenSecret) {
+          throw new Error(
+            "POST /api/sentinel/standin-tokens did not return expected id/tokenPrefix/token",
+          );
+        }
+
+        const standInListRes = await context.request.get(
+          `${baseUrl}/api/sentinel/standin-tokens`,
+        );
+        const standInListRaw = await standInListRes.text();
+        let standInListBody = null;
+        try {
+          standInListBody = standInListRaw ? JSON.parse(standInListRaw) : null;
+        } catch {
+          standInListBody = null;
+        }
+        const listedTokens = Array.isArray(standInListBody?.standInTokens)
+          ? standInListBody.standInTokens
+          : [];
+        standInListCapture = {
+          status: standInListRes.status(),
+          noStore: hasNoStore(standInListRes.headers()),
+          containsCreated: listedTokens.some(
+            (item) => item.id === createdTokenId,
+          ),
+          fullTokenLeaked: standInListRaw.includes(createdTokenSecret),
+        };
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                "/api/sentinel/standin-tokens" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/credentials" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-vault"]').click(),
+        ]);
+
+        await page.waitForSelector('[data-testid="vault-panel"]', {
+          timeout: 8_000,
+        });
+        const tokenRow = page.locator('[data-testid="standin-token-row"]', {
+          hasText: standInLabel,
+        });
+        await tokenRow.waitFor({ state: "visible", timeout: 8_000 });
+
+        const rowText = ((await tokenRow.textContent()) ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const vaultPanelText = (
+          (await page.locator('[data-testid="vault-panel"]').textContent()) ??
+          ""
+        ).trim();
+        const bodyText = await page.evaluate(
+          () => document.body.innerText ?? "",
+        );
+        standInDomCapture = {
+          rowShowsLabel: rowText.includes(standInLabel),
+          rowShowsMaskedPrefix: rowText.includes(`${createdTokenPrefix}…`),
+          rowShowsHost: rowText.includes(standInHost),
+          rowShowsScopeAndName: rowText.includes(
+            `${standInScope}/${standInVaultName}`,
+          ),
+          rowLeaksToken: rowText.includes(createdTokenSecret),
+          panelLeaksToken: vaultPanelText.includes(createdTokenSecret),
+          bodyLeaksToken: bodyText.includes(createdTokenSecret),
+          panelLeaksCredentialPassword:
+            vaultPanelText.includes(tempCredPassword),
+          bodyLeaksCredentialPassword: bodyText.includes(tempCredPassword),
+        };
+
+        await tokenRow.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "44-vault-no-store-and-standin.png",
+          ),
+        });
+
+        const [deleteUiRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                `/api/sentinel/standin-tokens/${encodeURIComponent(createdTokenId)}` &&
+              response.request().method() === "DELETE",
+            { timeout: 10_000 },
+          ),
+          tokenRow.locator('[data-testid="standin-delete"]').click(),
+        ]);
+        await tokenRow.waitFor({ state: "detached", timeout: 8_000 });
+        const noticeLocator = page.locator('[data-testid="vault-notice"]');
+        await noticeLocator.waitFor({ state: "visible", timeout: 8_000 });
+        const noticeText = ((await noticeLocator.textContent()) ?? "").trim();
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector('[data-testid="standin-submit"]');
+            return btn instanceof HTMLButtonElement && !btn.disabled;
+          },
+          null,
+          { timeout: 5_000 },
+        );
+        standInUiDeleteCapture = {
+          status: deleteUiRes.status(),
+          noStore: hasNoStore(deleteUiRes.headers()),
+          noticeVisible: noticeText.length > 0,
+          noticeLeaksToken: noticeText.includes(createdTokenSecret),
+        };
+      } finally {
+        let credCleanup = null;
+        let tokenCleanup = null;
+        try {
+          const credsBeforeRes = await context.request.get(
+            `${baseUrl}/api/credentials`,
+          );
+          const credsBeforeBody = await credsBeforeRes.json().catch(() => null);
+          const credsBefore = Array.isArray(credsBeforeBody?.credentials)
+            ? credsBeforeBody.credentials
+            : [];
+          for (const item of credsBefore) {
+            if (item.id === tempCredId || item.name === tempCredName) {
+              await context.request.delete(
+                `${baseUrl}/api/credentials/${encodeURIComponent(item.id)}`,
+              );
+            }
+          }
+          const credsAfterRes = await context.request.get(
+            `${baseUrl}/api/credentials`,
+          );
+          const credsAfterBody = await credsAfterRes.json().catch(() => null);
+          const credsAfter = Array.isArray(credsAfterBody?.credentials)
+            ? credsAfterBody.credentials
+            : [];
+          credCleanup = {
+            status: credsAfterRes.status(),
+            remainingCredCount: credsAfter.length,
+            remainingTempCredCount: credsAfter.filter(
+              (item) => item.id === tempCredId || item.name === tempCredName,
+            ).length,
+          };
+        } catch (cleanupError) {
+          credCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          const tokensBeforeRes = await context.request.get(
+            `${baseUrl}/api/sentinel/standin-tokens`,
+          );
+          const tokensBeforeBody = await tokensBeforeRes
+            .json()
+            .catch(() => null);
+          const tokensBefore = Array.isArray(tokensBeforeBody?.standInTokens)
+            ? tokensBeforeBody.standInTokens
+            : [];
+          for (const item of tokensBefore) {
+            if (item.id === createdTokenId || item.label === standInLabel) {
+              await context.request.delete(
+                `${baseUrl}/api/sentinel/standin-tokens/${encodeURIComponent(item.id)}`,
+              );
+            }
+          }
+          const tokensAfterRes = await context.request.get(
+            `${baseUrl}/api/sentinel/standin-tokens`,
+          );
+          const tokensAfterBody = await tokensAfterRes.json().catch(() => null);
+          const tokensAfter = Array.isArray(tokensAfterBody?.standInTokens)
+            ? tokensAfterBody.standInTokens
+            : [];
+          tokenCleanup = {
+            status: tokensAfterRes.status(),
+            remainingTokenCount: tokensAfter.length,
+            remainingTempTokenCount: tokensAfter.filter(
+              (item) =>
+                item.id === createdTokenId || item.label === standInLabel,
+            ).length,
+          };
+        } catch (cleanupError) {
+          tokenCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        cleanupCapture = { credentials: credCleanup, standInTokens: tokenCleanup };
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.vaultNoStoreAndStandin = {
+        initialCredentials: initialCredsCapture,
+        initialStandInTokens: initialTokensCapture,
+        credentialCreate: credCreateCapture,
+        credentialReveal: credRevealCapture,
+        credentialList: credListCapture,
+        credentialDelete: credDeleteCapture,
+        invalidStandIn: invalidStandInCapture,
+        standInCreate: standInCreateCapture,
+        standInList: standInListCapture,
+        standInDom: standInDomCapture,
+        standInUiDelete: standInUiDeleteCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/44-vault-no-store-and-standin.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.vault_credentials_and_standin_no_store",
+        initialCredsCapture?.status === 200 &&
+          initialCredsCapture?.noStore === true &&
+          initialTokensCapture?.status === 200 &&
+          initialTokensCapture?.noStore === true &&
+          credCreateCapture?.status === 201 &&
+          credCreateCapture?.noStore === true &&
+          credCreateCapture?.hasId === true &&
+          credCreateCapture?.passwordLeaked === false &&
+          credRevealCapture?.status === 200 &&
+          credRevealCapture?.noStore === true &&
+          credRevealCapture?.credentialIdMatched === true &&
+          credRevealCapture?.passwordMatched === true &&
+          credListCapture?.status === 200 &&
+          credListCapture?.noStore === true &&
+          credListCapture?.containsCreated === true &&
+          credListCapture?.passwordLeaked === false &&
+          credDeleteCapture?.status === 204 &&
+          credDeleteCapture?.noStore === true &&
+          credDeleteCapture?.listAfterStatus === 200 &&
+          credDeleteCapture?.listAfterNoStore === true &&
+          credDeleteCapture?.stillExists === false &&
+          invalidStandInCapture?.status === 400 &&
+          invalidStandInCapture?.noStore === true &&
+          invalidStandInCapture?.errorCode === "VALIDATION_ERROR" &&
+          standInCreateCapture?.status === 201 &&
+          standInCreateCapture?.noStore === true &&
+          standInCreateCapture?.hasId === true &&
+          standInCreateCapture?.hasPrefix === true &&
+          standInCreateCapture?.tokenMatchesPrefix === true &&
+          standInListCapture?.status === 200 &&
+          standInListCapture?.noStore === true &&
+          standInListCapture?.containsCreated === true &&
+          standInListCapture?.fullTokenLeaked === false &&
+          standInDomCapture?.rowShowsLabel === true &&
+          standInDomCapture?.rowShowsMaskedPrefix === true &&
+          standInDomCapture?.rowShowsHost === true &&
+          standInDomCapture?.rowShowsScopeAndName === true &&
+          standInDomCapture?.rowLeaksToken === false &&
+          standInDomCapture?.panelLeaksToken === false &&
+          standInDomCapture?.bodyLeaksToken === false &&
+          standInDomCapture?.panelLeaksCredentialPassword === false &&
+          standInDomCapture?.bodyLeaksCredentialPassword === false &&
+          standInUiDeleteCapture?.status === 204 &&
+          standInUiDeleteCapture?.noStore === true &&
+          standInUiDeleteCapture?.noticeVisible === true &&
+          standInUiDeleteCapture?.noticeLeaksToken === false &&
+          cleanupCapture?.credentials?.error === undefined &&
+          cleanupCapture?.credentials?.status === 200 &&
+          cleanupCapture?.credentials?.remainingTempCredCount === 0 &&
+          cleanupCapture?.standInTokens?.error === undefined &&
+          cleanupCapture?.standInTokens?.status === 200 &&
+          cleanupCapture?.standInTokens?.remainingTempTokenCount === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.vaultNoStoreAndStandin),
+      );
+    }
+
+    // 47. Live Feed guidance persistence across reloads, Feed like toggle
+    // persistence, provenance ("Why I created this") dialog verification, and
+    // exact restoration of initial guidance and post state.
+    {
+      const openFeedView = async () => {
+        await page.waitForSelector('[data-testid="rail-feed"]', {
+          timeout: 10_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/feed" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/feed/settings" &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-feed"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="feed-view"]', {
+          timeout: 8_000,
+        });
+      };
+
+      let initialGuidance = null;
+      let updatedGuidance = null;
+      let targetPost = null;
+      let createdTempPostId = null;
+      let initialLiked = false;
+      let initialCapture = null;
+      let guidanceSaveCapture = null;
+      let reloadCapture = null;
+      let likeToggleCapture = null;
+      let provenanceCapture = null;
+      let restoreCapture = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        const settingsRes = await context.request.get(
+          `${baseUrl}/api/feed/settings`,
+        );
+        const settingsBody = await settingsRes.json().catch(() => null);
+        initialGuidance =
+          typeof settingsBody?.settings?.guidance === "string"
+            ? settingsBody.settings.guidance
+            : null;
+        if (settingsRes.status() !== 200 || initialGuidance === null) {
+          throw new Error("GET /api/feed/settings failed to return guidance");
+        }
+
+        const postsRes = await context.request.get(`${baseUrl}/api/feed`);
+        const postsBody = await postsRes.json().catch(() => null);
+        const existingPosts = Array.isArray(postsBody?.posts)
+          ? postsBody.posts
+          : [];
+        if (existingPosts.length > 0) {
+          targetPost = existingPosts[0];
+        } else {
+          const createPostRes = await context.request.post(
+            `${baseUrl}/api/feed`,
+            {
+              data: {
+                title: "Verify Feed Provenance Post",
+                content: "实时动态来源与说明验证内容。",
+                summary: "实时动态来源与说明验证内容。",
+                source: "验证简报",
+                category: "架构观察",
+                tags: ["live-proof"],
+              },
+            },
+          );
+          const createPostBody = await createPostRes.json().catch(() => null);
+          if (createPostRes.status() !== 201 || !createPostBody?.post?.id) {
+            throw new Error("POST /api/feed failed to create temporary post");
+          }
+          targetPost = createPostBody.post;
+          createdTempPostId = targetPost.id;
+        }
+        initialLiked = Boolean(targetPost.liked);
+        initialCapture = {
+          settingsStatus: settingsRes.status(),
+          postsStatus: postsRes.status(),
+          reusedExistingPost: createdTempPostId === null,
+          postId: targetPost.id,
+          initialLiked,
+        };
+
+        await openFeedView();
+
+        updatedGuidance =
+          "聚焦本地 AI 架构、安全策略与简洁实证更新，保持直接清晰。";
+        if (updatedGuidance === initialGuidance) {
+          updatedGuidance = `${updatedGuidance}（已更新）`;
+        }
+
+        await page.locator('[data-testid="feed-guidance-open"]').click();
+        await page.waitForSelector('[data-testid="feed-guidance-dialog"]', {
+          timeout: 5_000,
+        });
+        const promptInput = page.locator('[data-testid="feed-prompt-input"]');
+        await promptInput.waitFor({ state: "visible", timeout: 5_000 });
+        await promptInput.fill(updatedGuidance);
+
+        const [saveGuidanceRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/api/feed/settings" &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="feed-prompt-save"]').click(),
+        ]);
+        const saveGuidanceBody = await saveGuidanceRes.json().catch(() => null);
+        await page
+          .locator('[data-testid="feed-guidance-dialog"]')
+          .waitFor({ state: "detached", timeout: 8_000 });
+
+        const afterSaveSettingsRes = await context.request.get(
+          `${baseUrl}/api/feed/settings`,
+        );
+        const afterSaveSettingsBody = await afterSaveSettingsRes
+          .json()
+          .catch(() => null);
+        guidanceSaveCapture = {
+          putStatus: saveGuidanceRes.status(),
+          putMatched: saveGuidanceBody?.settings?.guidance === updatedGuidance,
+          getStatus: afterSaveSettingsRes.status(),
+          getMatched:
+            afterSaveSettingsBody?.settings?.guidance === updatedGuidance,
+        };
+
+        await page.reload({ waitUntil: "networkidle" });
+        await openFeedView();
+
+        const afterReloadSettingsRes = await context.request.get(
+          `${baseUrl}/api/feed/settings`,
+        );
+        const afterReloadSettingsBody = await afterReloadSettingsRes
+          .json()
+          .catch(() => null);
+
+        await page.locator('[data-testid="feed-guidance-open"]').click();
+        await page.waitForSelector('[data-testid="feed-guidance-dialog"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="feed-prompt-input"]', {
+          timeout: 5_000,
+        });
+        const reloadedInputValue = await page
+          .locator('[data-testid="feed-prompt-input"]')
+          .inputValue();
+        await page.locator('[data-testid="feed-prompt-cancel"]').click();
+        await page
+          .locator('[data-testid="feed-guidance-dialog"]')
+          .waitFor({ state: "detached", timeout: 8_000 });
+
+        reloadCapture = {
+          apiStatus: afterReloadSettingsRes.status(),
+          apiMatched:
+            afterReloadSettingsBody?.settings?.guidance === updatedGuidance,
+          dialogInputMatched: reloadedInputValue === updatedGuidance,
+        };
+
+        const card = page
+          .locator('[data-testid="feed-card"]', { hasText: targetPost.title })
+          .first();
+        await card.waitFor({ state: "visible", timeout: 8_000 });
+        const likeBtn = card.locator('[data-testid="feed-post-like"]');
+        const ariaPressedBefore = await likeBtn.getAttribute("aria-pressed");
+
+        const encodedPostId = encodeURIComponent(targetPost.id);
+        const [likeRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                `/api/feed/${encodedPostId}/like` &&
+              response.request().method() === "PATCH",
+            { timeout: 10_000 },
+          ),
+          likeBtn.click(),
+        ]);
+        await page.waitForFunction(
+          ({ title, expected }) => {
+            const cards = Array.from(
+              document.querySelectorAll('[data-testid="feed-card"]'),
+            );
+            const match = cards.find((el) =>
+              (el.textContent ?? "").includes(title),
+            );
+            const btn = match?.querySelector('[data-testid="feed-post-like"]');
+            return btn?.getAttribute("aria-pressed") === expected;
+          },
+          { title: targetPost.title, expected: String(!initialLiked) },
+          { timeout: 8_000 },
+        );
+
+        const afterLikePostsRes = await context.request.get(
+          `${baseUrl}/api/feed`,
+        );
+        const afterLikePostsBody = await afterLikePostsRes
+          .json()
+          .catch(() => null);
+        const afterLikePost = Array.isArray(afterLikePostsBody?.posts)
+          ? afterLikePostsBody.posts.find((item) => item.id === targetPost.id)
+          : null;
+
+        const [unlikeRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                `/api/feed/${encodedPostId}/like` &&
+              response.request().method() === "PATCH",
+            { timeout: 10_000 },
+          ),
+          likeBtn.click(),
+        ]);
+        await page.waitForFunction(
+          ({ title, expected }) => {
+            const cards = Array.from(
+              document.querySelectorAll('[data-testid="feed-card"]'),
+            );
+            const match = cards.find((el) =>
+              (el.textContent ?? "").includes(title),
+            );
+            const btn = match?.querySelector('[data-testid="feed-post-like"]');
+            return btn?.getAttribute("aria-pressed") === expected;
+          },
+          { title: targetPost.title, expected: String(initialLiked) },
+          { timeout: 8_000 },
+        );
+
+        const afterRestoreLikePostsRes = await context.request.get(
+          `${baseUrl}/api/feed`,
+        );
+        const afterRestoreLikePostsBody = await afterRestoreLikePostsRes
+          .json()
+          .catch(() => null);
+        const afterRestoreLikePost = Array.isArray(
+          afterRestoreLikePostsBody?.posts,
+        )
+          ? afterRestoreLikePostsBody.posts.find(
+              (item) => item.id === targetPost.id,
+            )
+          : null;
+
+        likeToggleCapture = {
+          ariaPressedBefore,
+          toggleStatus: likeRes.status(),
+          apiAfterToggleStatus: afterLikePostsRes.status(),
+          apiAfterToggleLikedMatched:
+            afterLikePost?.liked === !initialLiked,
+          restoreStatus: unlikeRes.status(),
+          apiAfterRestoreStatus: afterRestoreLikePostsRes.status(),
+          apiAfterRestoreLikedMatched:
+            afterRestoreLikePost?.liked === initialLiked,
+        };
+
+        await card.locator('[data-testid="feed-post-more"]').click();
+        await page.waitForSelector('[data-testid="feed-post-menu-why"]', {
+          timeout: 5_000,
+        });
+        const [provenanceRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+                `/api/feed/${encodedPostId}/provenance` &&
+              response.request().method() === "GET",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="feed-post-menu-why"]').click(),
+        ]);
+        const provenanceBody = await provenanceRes.json().catch(() => null);
+        const whyDialog = page.locator('[data-testid="feed-why-dialog"]');
+        await whyDialog.waitFor({ state: "visible", timeout: 8_000 });
+        const whyExplanation = page.locator(
+          '[data-testid="feed-why-explanation"]',
+        );
+        await whyExplanation.waitFor({ state: "visible", timeout: 8_000 });
+        const explanationText = (
+          (await whyExplanation.textContent()) ?? ""
+        ).trim();
+        const dialogText = ((await whyDialog.textContent()) ?? "").trim();
+        const alertCount = await whyDialog.locator('[role="alert"]').count();
+
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "45-feed-guidance-and-provenance.png",
+          ),
+        });
+
+        await page.locator('[data-testid="feed-why-close"]').click();
+        await whyDialog.waitFor({ state: "detached", timeout: 8_000 });
+
+        provenanceCapture = {
+          status: provenanceRes.status(),
+          postIdMatched: provenanceBody?.provenance?.postId === targetPost.id,
+          explanationNonEmpty: explanationText.length > 0,
+          explanationMatched:
+            explanationText === provenanceBody?.provenance?.explanation,
+          dialogIncludesTitle: dialogText.includes(targetPost.title),
+          alertCount,
+        };
+      } finally {
+        let guidanceRestore = null;
+        let postCleanup = null;
+        if (initialGuidance !== null) {
+          try {
+            const putRes = await context.request.put(
+              `${baseUrl}/api/feed/settings`,
+              { data: { guidance: initialGuidance } },
+            );
+            const getRes = await context.request.get(
+              `${baseUrl}/api/feed/settings`,
+            );
+            const getBody = await getRes.json().catch(() => null);
+            guidanceRestore = {
+              putStatus: putRes.status(),
+              getStatus: getRes.status(),
+              matched: getBody?.settings?.guidance === initialGuidance,
+            };
+          } catch (restoreError) {
+            guidanceRestore = {
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            };
+          }
+        }
+        try {
+          if (createdTempPostId) {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/feed/${encodeURIComponent(createdTempPostId)}`,
+            );
+            const checkRes = await context.request.get(`${baseUrl}/api/feed`);
+            const checkBody = await checkRes.json().catch(() => null);
+            const postsAfter = Array.isArray(checkBody?.posts)
+              ? checkBody.posts
+              : [];
+            postCleanup = {
+              mode: "deleted_temp_post",
+              deleteStatus: delRes.status(),
+              stillExists: postsAfter.some(
+                (item) => item.id === createdTempPostId,
+              ),
+            };
+          } else if (targetPost?.id) {
+            const checkRes = await context.request.get(`${baseUrl}/api/feed`);
+            const checkBody = await checkRes.json().catch(() => null);
+            const existing = Array.isArray(checkBody?.posts)
+              ? checkBody.posts.find((item) => item.id === targetPost.id)
+              : null;
+            if (existing && Boolean(existing.liked) !== initialLiked) {
+              const patchRes = await context.request.patch(
+                `${baseUrl}/api/feed/${encodeURIComponent(targetPost.id)}/like`,
+                { data: { liked: initialLiked } },
+              );
+              postCleanup = {
+                mode: "restored_like",
+                patchStatus: patchRes.status(),
+              };
+            } else {
+              postCleanup = {
+                mode: "like_already_restored",
+                matched: existing ? Boolean(existing.liked) === initialLiked : false,
+              };
+            }
+          }
+        } catch (cleanupError) {
+          postCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        restoreCapture = { guidance: guidanceRestore, post: postCleanup };
+      }
+
+      evidence.feedGuidanceAndProvenance = {
+        initial: initialCapture,
+        guidanceSave: guidanceSaveCapture,
+        reload: reloadCapture,
+        likeToggle: likeToggleCapture,
+        provenance: provenanceCapture,
+        restore: restoreCapture,
+        screenshot: "screenshots/45-feed-guidance-and-provenance.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.feed_guidance_and_provenance_live",
+        initialCapture?.settingsStatus === 200 &&
+          initialCapture?.postsStatus === 200 &&
+          guidanceSaveCapture?.putStatus === 200 &&
+          guidanceSaveCapture?.putMatched === true &&
+          guidanceSaveCapture?.getStatus === 200 &&
+          guidanceSaveCapture?.getMatched === true &&
+          reloadCapture?.apiStatus === 200 &&
+          reloadCapture?.apiMatched === true &&
+          reloadCapture?.dialogInputMatched === true &&
+          likeToggleCapture?.ariaPressedBefore === String(initialLiked) &&
+          likeToggleCapture?.toggleStatus === 200 &&
+          likeToggleCapture?.apiAfterToggleStatus === 200 &&
+          likeToggleCapture?.apiAfterToggleLikedMatched === true &&
+          likeToggleCapture?.restoreStatus === 200 &&
+          likeToggleCapture?.apiAfterRestoreStatus === 200 &&
+          likeToggleCapture?.apiAfterRestoreLikedMatched === true &&
+          provenanceCapture?.status === 200 &&
+          provenanceCapture?.postIdMatched === true &&
+          provenanceCapture?.explanationNonEmpty === true &&
+          provenanceCapture?.explanationMatched === true &&
+          provenanceCapture?.dialogIncludesTitle === true &&
+          provenanceCapture?.alertCount === 0 &&
+          restoreCapture?.guidance?.error === undefined &&
+          restoreCapture?.guidance?.putStatus === 200 &&
+          restoreCapture?.guidance?.getStatus === 200 &&
+          restoreCapture?.guidance?.matched === true &&
+          restoreCapture?.post?.error === undefined &&
+          (createdTempPostId
+            ? restoreCapture?.post?.deleteStatus === 204 &&
+              restoreCapture?.post?.stillExists === false
+            : restoreCapture?.post?.patchStatus === 200 ||
+              restoreCapture?.post?.matched === true) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.feedGuidanceAndProvenance),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -11267,6 +12221,10 @@ async function main() {
           "feature.website_credentials_and_passthrough_lifecycle",
         verify_session_b_token: "feature.devices_multi_session_revocation",
         verify_session_c_token: "feature.devices_multi_session_revocation",
+        vault_nostore_credential_password:
+          "feature.vault_credentials_and_standin_no_store",
+        vault_nostore_standin_token:
+          "feature.vault_credentials_and_standin_no_store",
       };
       for (const label of leakedSecrets) {
         const targetCheckId = secretLabelToCheckId[label];

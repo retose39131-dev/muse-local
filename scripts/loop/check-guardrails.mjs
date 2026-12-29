@@ -3266,6 +3266,53 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  for (const token of [
+    "feature.vault_credentials_and_standin_no_store",
+    "/api/credentials",
+    "/reveal",
+    "/api/sentinel/standin-tokens",
+    "no-store",
+    "VALIDATION_ERROR",
+    "sensitiveVerifySecrets",
+    "settings-nav-vault",
+    "vault-panel",
+    "standin-token-row",
+    "standin-delete",
+    "44-vault-no-store-and-standin.png",
+    "vaultNoStoreAndStandin",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-vault-no-store] scripts/verify-muse.mjs must prove Cache-Control no-store on Vault credentials/reveal and Stand-in Token APIs, whitespace-label VALIDATION_ERROR rejection, masked Stand-in rendering with zero leaks, and clean deletion (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "feature.feed_guidance_and_provenance_live",
+    "/api/feed/settings",
+    "/api/feed",
+    "/like",
+    "/provenance",
+    "feed-view",
+    "feed-guidance-open",
+    "feed-prompt-input",
+    "feed-prompt-save",
+    "feed-card",
+    "feed-post-like",
+    "feed-post-more",
+    "feed-post-menu-why",
+    "feed-why-dialog",
+    "feed-why-explanation",
+    "feed-why-close",
+    "45-feed-guidance-and-provenance.png",
+    "feedGuidanceAndProvenance",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-feed-live] scripts/verify-muse.mjs must prove live Feed guidance persistence across reloads, Feed like toggle persistence, provenance dialog rendering, and clean guidance restoration (${token}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
