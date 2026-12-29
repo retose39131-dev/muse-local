@@ -1929,6 +1929,14 @@ if (!existsSync(authRoutesGuardPath)) {
       "[auth-session-security] DELETE /api/auth/sessions in auth-routes.ts must revoke non-current Owner sessions via revokeOtherSessions().",
     );
   }
+  if (
+    !bulkRevokeBody ||
+    !/cache-control[\s\S]*?no-store/i.test(bulkRevokeBody)
+  ) {
+    violations.push(
+      "[auth-session-security] DELETE /api/auth/sessions in auth-routes.ts must set Cache-Control: no-store.",
+    );
+  }
   const singleRevokeBody = extractMethodBody(
     authRoutesSource,
     /app\.delete\(\s*["']\/api\/auth\/sessions\/:sessionId["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
@@ -4221,6 +4229,865 @@ for (const pkgRoot of [
     violations.push(
       `[esm-no-cycles] Circular static ESM import detected in ${pkgRoot}: ${cycle}`,
     );
+  }
+}
+
+// 4f-ter. Playwright page.evaluate() callbacks in packages/sandbox/src stay
+// self-contained so serialization into Chromium never throws ReferenceError
+// (principle-encode-lessons-in-structure).
+function collectBindingNames(nameNode, targetSet) {
+  if (!nameNode) return;
+  if (ts.isIdentifier(nameNode)) {
+    targetSet.add(nameNode.text);
+  } else if (ts.isObjectBindingPattern(nameNode)) {
+    for (const element of nameNode.elements) {
+      collectBindingNames(element.name, targetSet);
+    }
+  } else if (ts.isArrayBindingPattern(nameNode)) {
+    for (const element of nameNode.elements) {
+      if (ts.isBindingElement(element)) {
+        collectBindingNames(element.name, targetSet);
+      }
+    }
+  }
+}
+
+function collectDirectBlockBindings(container, targetSet) {
+  const statements = container?.statements;
+  if (!statements) return;
+  for (const stmt of statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        collectBindingNames(decl.name, targetSet);
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      targetSet.add(stmt.name.text);
+    } else if (ts.isClassDeclaration(stmt) && stmt.name) {
+      targetSet.add(stmt.name.text);
+    } else if (ts.isEnumDeclaration(stmt) && stmt.name) {
+      targetSet.add(stmt.name.text);
+    }
+  }
+}
+
+function collectModuleValueBindings(sf, excludeName = null) {
+  const bindings = new Set();
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt)) {
+      const clause = stmt.importClause;
+      if (!clause || clause.isTypeOnly) continue;
+      if (clause.name) bindings.add(clause.name.text);
+      const named = clause.namedBindings;
+      if (named && ts.isNamespaceImport(named)) {
+        bindings.add(named.name.text);
+      } else if (named && ts.isNamedImports(named)) {
+        for (const element of named.elements) {
+          if (!element.isTypeOnly) bindings.add(element.name.text);
+        }
+      }
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        collectBindingNames(decl.name, bindings);
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      bindings.add(stmt.name.text);
+    } else if (ts.isClassDeclaration(stmt) && stmt.name) {
+      bindings.add(stmt.name.text);
+    } else if (ts.isEnumDeclaration(stmt) && stmt.name) {
+      bindings.add(stmt.name.text);
+    }
+  }
+  if (excludeName) bindings.delete(excludeName);
+  return bindings;
+}
+
+function collectRelativeValueImports(sf) {
+  const imports = new Map();
+  for (const stmt of sf.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      continue;
+    }
+    const spec = stmt.moduleSpecifier.text;
+    if (!spec.startsWith(".")) continue;
+    const clause = stmt.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) {
+      imports.set(clause.name.text, { spec, importedName: "default" });
+    }
+    const named = clause.namedBindings;
+    if (named && ts.isNamedImports(named)) {
+      for (const element of named.elements) {
+        if (element.isTypeOnly) continue;
+        const importedName = element.propertyName
+          ? element.propertyName.text
+          : element.name.text;
+        imports.set(element.name.text, { spec, importedName });
+      }
+    }
+  }
+  return imports;
+}
+
+function isValueReferenceIdentifier(node) {
+  let parent = node.parent;
+  if (!parent) return true;
+
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
+    return false;
+  }
+  if (ts.isPropertyAssignment(parent) && parent.name === node) {
+    return false;
+  }
+  if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) {
+    return true;
+  }
+  if (
+    (ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent) ||
+      ts.isPropertyDeclaration(parent)) &&
+    parent.name === node
+  ) {
+    return false;
+  }
+  if (
+    ts.isBindingElement(parent) &&
+    (parent.name === node || parent.propertyName === node)
+  ) {
+    return false;
+  }
+  if (ts.isVariableDeclaration(parent) && parent.name === node) return false;
+  if (ts.isParameter(parent) && parent.name === node) return false;
+  if (
+    (ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isEnumDeclaration(parent) ||
+      ts.isEnumMember(parent)) &&
+    parent.name === node
+  ) {
+    return false;
+  }
+  if (
+    (ts.isLabeledStatement(parent) ||
+      ts.isBreakOrContinueStatement(parent)) &&
+    parent.label === node
+  ) {
+    return false;
+  }
+  if (ts.isMetaProperty(parent)) return false;
+
+  let cur = parent;
+  while (cur) {
+    if (
+      ts.isTypeNode(cur) ||
+      ts.isTypeAliasDeclaration(cur) ||
+      ts.isInterfaceDeclaration(cur) ||
+      ts.isTypeParameterDeclaration(cur) ||
+      ts.isImportClause(cur) ||
+      ts.isImportSpecifier(cur) ||
+      ts.isExportSpecifier(cur) ||
+      ts.isQualifiedName(cur)
+    ) {
+      return false;
+    }
+    cur = cur.parent;
+  }
+  return true;
+}
+
+function isInScopeStack(name, scopeStack) {
+  for (let i = scopeStack.length - 1; i >= 0; i -= 1) {
+    if (scopeStack[i].has(name)) return true;
+  }
+  return false;
+}
+
+function findCapturedOuterBindings(fnNode, outerBindings) {
+  const captured = new Set();
+  const scopeStack = [];
+
+  const visit = (node) => {
+    if (!node) return;
+    if (ts.isTypeNode(node)) return;
+
+    if (
+      ts.isArrowFunction(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node) ||
+      ts.isConstructorDeclaration(node)
+    ) {
+      const fnScope = new Set();
+      if (
+        (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
+        node.name
+      ) {
+        fnScope.add(node.name.text);
+      }
+      scopeStack.push(fnScope);
+      for (const param of node.parameters ?? []) {
+        if (param.initializer) visit(param.initializer);
+        collectBindingNames(param.name, fnScope);
+      }
+      if (node.body) {
+        if (ts.isBlock(node.body)) {
+          collectDirectBlockBindings(node.body, fnScope);
+          for (const stmt of node.body.statements) {
+            visit(stmt);
+          }
+        } else {
+          visit(node.body);
+        }
+      }
+      scopeStack.pop();
+      return;
+    }
+
+    if (ts.isBlock(node) || ts.isCaseBlock(node)) {
+      const blockScope = new Set();
+      if (ts.isBlock(node)) {
+        collectDirectBlockBindings(node, blockScope);
+      } else {
+        for (const clause of node.clauses) {
+          collectDirectBlockBindings(clause, blockScope);
+        }
+      }
+      scopeStack.push(blockScope);
+      ts.forEachChild(node, visit);
+      scopeStack.pop();
+      return;
+    }
+
+    if (
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node)
+    ) {
+      const loopScope = new Set();
+      if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+        for (const decl of node.initializer.declarations) {
+          collectBindingNames(decl.name, loopScope);
+        }
+      }
+      scopeStack.push(loopScope);
+      ts.forEachChild(node, visit);
+      scopeStack.pop();
+      return;
+    }
+
+    if (ts.isCatchClause(node)) {
+      const catchScope = new Set();
+      if (node.variableDeclaration) {
+        collectBindingNames(node.variableDeclaration.name, catchScope);
+      }
+      scopeStack.push(catchScope);
+      if (node.block) visit(node.block);
+      scopeStack.pop();
+      return;
+    }
+
+    if (ts.isIdentifier(node)) {
+      if (
+        isValueReferenceIdentifier(node) &&
+        !isInScopeStack(node.text, scopeStack) &&
+        outerBindings.has(node.text)
+      ) {
+        captured.add(node.text);
+      }
+      return;
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(fnNode);
+  return [...captured].sort();
+}
+
+function findExportedCallbackNode(sf, exportedName) {
+  for (const stmt of sf.statements) {
+    const isExported = Boolean(
+      stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+    );
+    if (!isExported) continue;
+    const isDefault = Boolean(
+      stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword),
+    );
+    if (ts.isFunctionDeclaration(stmt)) {
+      if (
+        (exportedName === "default" && isDefault) ||
+        stmt.name?.text === exportedName
+      ) {
+        return stmt;
+      }
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (
+          ts.isIdentifier(decl.name) &&
+          decl.name.text === exportedName &&
+          decl.initializer &&
+          (ts.isArrowFunction(decl.initializer) ||
+            ts.isFunctionExpression(decl.initializer))
+        ) {
+          return decl.initializer;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findLocalCallbackNode(sf, localName) {
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === localName) {
+      return stmt;
+    }
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (
+          ts.isIdentifier(decl.name) &&
+          decl.name.text === localName &&
+          decl.initializer &&
+          (ts.isArrowFunction(decl.initializer) ||
+            ts.isFunctionExpression(decl.initializer))
+        ) {
+          return decl.initializer;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function scanSandboxPageEvaluate(filesMap, entryFiles, resolveFn) {
+  const sfCache = new Map();
+  const getSf = (fileKey) => {
+    if (sfCache.has(fileKey)) return sfCache.get(fileKey);
+    const source = filesMap.get(fileKey);
+    if (source === undefined) return null;
+    const scriptKind = fileKey.endsWith(".tsx")
+      ? ts.ScriptKind.TSX
+      : ts.ScriptKind.TS;
+    const sf = ts.createSourceFile(
+      fileKey,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      scriptKind,
+    );
+    sfCache.set(fileKey, sf);
+    return sf;
+  };
+
+  const issues = [];
+  for (const entryFile of entryFiles) {
+    const sf = getSf(entryFile);
+    if (!sf) continue;
+    const moduleBindings = collectModuleValueBindings(sf);
+    const importMap = collectRelativeValueImports(sf);
+    const enclosingScopes = [];
+
+    const unionOuter = (excludeName = null) => {
+      const merged = new Set(moduleBindings);
+      for (const scope of enclosingScopes) {
+        for (const name of scope) merged.add(name);
+      }
+      if (excludeName) merged.delete(excludeName);
+      return merged;
+    };
+
+    const walk = (node) => {
+      if (!node) return;
+
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "evaluate" &&
+        node.arguments.length > 0
+      ) {
+        const arg0 = node.arguments[0];
+        if (ts.isArrowFunction(arg0) || ts.isFunctionExpression(arg0)) {
+          const captured = findCapturedOuterBindings(arg0, unionOuter());
+          if (captured.length > 0) {
+            const line =
+              sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1;
+            issues.push(
+              `${entryFile}:${line} inline page.evaluate() callback captures outer binding(s): ${captured.join(", ")}`,
+            );
+          }
+        } else if (ts.isIdentifier(arg0)) {
+          const localName = arg0.text;
+          const localFn = findLocalCallbackNode(sf, localName);
+          if (localFn) {
+            const captured = findCapturedOuterBindings(
+              localFn,
+              collectModuleValueBindings(sf, localName),
+            );
+            if (captured.length > 0) {
+              const line =
+                sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1;
+              issues.push(
+                `${entryFile}:${line} page.evaluate(${localName}) callback captures outer binding(s): ${captured.join(", ")}`,
+              );
+            }
+          } else {
+            const imp = importMap.get(localName);
+            if (imp) {
+              const targetFile = resolveFn(entryFile, imp.spec);
+              const targetSf = targetFile ? getSf(targetFile) : null;
+              const targetFn = targetSf
+                ? findExportedCallbackNode(targetSf, imp.importedName)
+                : null;
+              if (targetSf && targetFn) {
+                const captured = findCapturedOuterBindings(
+                  targetFn,
+                  collectModuleValueBindings(targetSf, imp.importedName),
+                );
+                if (captured.length > 0) {
+                  const line =
+                    sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line +
+                    1;
+                  issues.push(
+                    `${entryFile}:${line} page.evaluate(${localName}) references ${targetFile} callback capturing outer binding(s): ${captured.join(", ")}`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (
+        ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isGetAccessorDeclaration(node) ||
+        ts.isSetAccessorDeclaration(node) ||
+        ts.isConstructorDeclaration(node)
+      ) {
+        const fnScope = new Set();
+        if (
+          (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
+          node.name
+        ) {
+          fnScope.add(node.name.text);
+        }
+        for (const param of node.parameters ?? []) {
+          collectBindingNames(param.name, fnScope);
+        }
+        if (node.body && ts.isBlock(node.body)) {
+          collectDirectBlockBindings(node.body, fnScope);
+        }
+        enclosingScopes.push(fnScope);
+        ts.forEachChild(node, walk);
+        enclosingScopes.pop();
+        return;
+      }
+
+      if (ts.isBlock(node) || ts.isCaseBlock(node)) {
+        const blockScope = new Set();
+        if (ts.isBlock(node)) {
+          collectDirectBlockBindings(node, blockScope);
+        } else {
+          for (const clause of node.clauses) {
+            collectDirectBlockBindings(clause, blockScope);
+          }
+        }
+        enclosingScopes.push(blockScope);
+        ts.forEachChild(node, walk);
+        enclosingScopes.pop();
+        return;
+      }
+
+      if (ts.isCatchClause(node)) {
+        const catchScope = new Set();
+        if (node.variableDeclaration) {
+          collectBindingNames(node.variableDeclaration.name, catchScope);
+        }
+        enclosingScopes.push(catchScope);
+        ts.forEachChild(node, walk);
+        enclosingScopes.pop();
+        return;
+      }
+
+      ts.forEachChild(node, walk);
+    };
+
+    walk(sf);
+  }
+  return issues;
+}
+
+{
+  const evalFixtures = [
+    {
+      name: "valid inline self-contained page.evaluate",
+      files: {
+        "entry.ts":
+          "export async function run(page: any) { return page.evaluate(() => document.title); }",
+      },
+      expectCount: 0,
+    },
+    {
+      name: "valid imported self-contained callback with import type and sibling helpers",
+      files: {
+        "types.ts": "export interface Entry { id: string; }",
+        "eval.ts": [
+          'import type { Entry } from "./types.js";',
+          "export function evalFn(selector: string): Entry[] {",
+          "  const pick = (id: string): Entry => ({ id });",
+          "  return [pick(selector)];",
+          "}",
+        ].join("\n"),
+        "entry.ts": [
+          'import { evalFn } from "./eval.js";',
+          'export async function run(page: any) { return page.evaluate(evalFn, "input"); }',
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
+    {
+      name: "invalid inline callback capturing module-level const",
+      files: {
+        "entry.ts": [
+          "const OUTER = 42;",
+          "export async function run(page: any) { return page.evaluate(() => OUTER); }",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid inline callback capturing enclosing function parameter",
+      files: {
+        "entry.ts":
+          "export async function run(page: any, secret: string) { return page.evaluate(() => secret.length); }",
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid imported callback capturing imported runtime helper",
+      files: {
+        "helper.ts": "export const normalize = (v: string) => v.trim();",
+        "eval.ts": [
+          'import { normalize } from "./helper.js";',
+          "export function evalFn(raw: string) { return normalize(raw); }",
+        ].join("\n"),
+        "entry.ts": [
+          'import { evalFn } from "./eval.js";',
+          'export async function run(page: any) { return page.evaluate(evalFn, "x"); }',
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "invalid imported callback capturing module-level const in target file",
+      files: {
+        "eval.ts": [
+          'const TAG = "secret";',
+          "export const evalFn = () => document.querySelector(TAG);",
+        ].join("\n"),
+        "entry.ts": [
+          'import { evalFn } from "./eval.js";',
+          "export async function run(page: any) { return page.evaluate(evalFn); }",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+    {
+      name: "valid local shadowing, property access, and non-shorthand object key",
+      files: {
+        "entry.ts": [
+          "const OUTER = 1;",
+          "export async function run(page: any) {",
+          "  return page.evaluate((obj: any) => {",
+          "    const OUTER = 2;",
+          "    return { OUTER: obj.OUTER, val: OUTER };",
+          "  }, { OUTER: 3 });",
+          "}",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
+    {
+      name: "invalid shorthand object property capturing module const",
+      files: {
+        "entry.ts": [
+          "const OUTER = 1;",
+          "export async function run(page: any) { return page.evaluate(() => ({ OUTER })); }",
+        ].join("\n"),
+      },
+      expectCount: 1,
+    },
+  ];
+  const virtualRoot = "/__virtual_eval__";
+  for (const fixture of evalFixtures) {
+    const filesMap = new Map();
+    const absToRel = new Map();
+    for (const [k, v] of Object.entries(fixture.files)) {
+      filesMap.set(k, v);
+      absToRel.set(path.join(virtualRoot, k), k);
+    }
+    const resolveVirtual = (fromRel, spec) => {
+      const resolved = resolveTsImport(path.join(virtualRoot, fromRel), spec, {
+        existsFn: (candidate) => absToRel.has(candidate),
+      });
+      return resolved ? absToRel.get(resolved) : null;
+    };
+    const issues = scanSandboxPageEvaluate(
+      filesMap,
+      [...filesMap.keys()],
+      resolveVirtual,
+    );
+    if (issues.length !== fixture.expectCount) {
+      violations.push(
+        `[sandbox-page-evaluate] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) but found ${issues.length}: ${JSON.stringify(issues)}.`,
+      );
+    }
+  }
+}
+
+{
+  const sandboxSrcDir = path.join(REPO_ROOT, "packages/sandbox/src");
+  const sandboxFiles = walkFiles(
+    sandboxSrcDir,
+    (p) =>
+      /\.(ts|tsx)$/.test(p) &&
+      !/\.d\.ts$/.test(p) &&
+      !/\.test\.tsx?$/.test(p),
+  );
+  const filesMap = new Map();
+  for (const absPath of sandboxFiles) {
+    filesMap.set(rel(absPath), readFileSync(absPath, "utf8"));
+  }
+  const resolveRepo = (fromRel, spec) => {
+    const resolved = resolveTsImport(path.join(REPO_ROOT, fromRel), spec, {
+      existsFn: (candidate) =>
+        existsSync(candidate) && statSync(candidate).isFile(),
+    });
+    return resolved ? rel(resolved) : null;
+  };
+  for (const issue of scanSandboxPageEvaluate(
+    filesMap,
+    [...filesMap.keys()],
+    resolveRepo,
+  )) {
+    violations.push(`[sandbox-page-evaluate] ${issue}`);
+  }
+}
+
+// 4f-quater. Keep verify-muse check counts/IDs/evidence keys and ratchet
+// controlled file counts synchronized across skill docs
+// (principle-encode-lessons-in-structure).
+function checkVerifyDocSync({
+  expectedCheckIds,
+  expectedEvidenceKeys,
+  expectedControlledCount,
+  verifySkillText,
+  verifyFeatureDocs,
+  loopSkillText,
+}) {
+  const docIssues = [];
+  const expectedCheckCount = expectedCheckIds.length;
+
+  for (const id of expectedCheckIds) {
+    if (!verifySkillText.includes(`\`${id}\``)) {
+      docIssues.push(
+        `.agents/skills/verify-muse/SKILL.md is missing check ID \`${id}\`.`,
+      );
+    }
+  }
+  for (const key of expectedEvidenceKeys) {
+    if (!verifySkillText.includes(`evidence.${key}`)) {
+      docIssues.push(
+        `.agents/skills/verify-muse/SKILL.md is missing evidence key evidence.${key}.`,
+      );
+    }
+  }
+
+  const checkCountDocs = [
+    [".agents/skills/verify-muse/SKILL.md", verifySkillText],
+    ...verifyFeatureDocs,
+    [".agents/skills/muse-bootstrap-loop/SKILL.md", loopSkillText],
+  ];
+  const checkCountRe =
+    /\b(\d+)(?:-check\b|\s+live\s+checks\b)|\bLive checks\s*\((\d+)\s+total\b/gi;
+  for (const [docLabel, text] of checkCountDocs) {
+    const matches = [...text.matchAll(checkCountRe)];
+    if (matches.length === 0) {
+      docIssues.push(
+        `${docLabel} must state the live check count (${expectedCheckCount}).`,
+      );
+      continue;
+    }
+    for (const match of matches) {
+      const value = Number(match[1] ?? match[2]);
+      if (value !== expectedCheckCount) {
+        docIssues.push(
+          `${docLabel} mentions stale check count "${match[0]}" (expected ${expectedCheckCount}).`,
+        );
+      }
+    }
+  }
+
+  const hardGuardsIdx = loopSkillText.indexOf("## Hard Guards");
+  const hardGuardsBody =
+    hardGuardsIdx === -1 ? loopSkillText : loopSkillText.slice(hardGuardsIdx);
+  const controlledMatches = [
+    ...hardGuardsBody.matchAll(/\b(\d+)\s+controlled\s+files\b/gi),
+  ];
+  if (controlledMatches.length === 0) {
+    docIssues.push(
+      `.agents/skills/muse-bootstrap-loop/SKILL.md ## Hard Guards must state the ratchet controlled file count (${expectedControlledCount}).`,
+    );
+  } else {
+    for (const match of controlledMatches) {
+      const value = Number(match[1]);
+      if (value !== expectedControlledCount) {
+        docIssues.push(
+          `.agents/skills/muse-bootstrap-loop/SKILL.md mentions stale controlled file count "${match[0]}" (expected ${expectedControlledCount}).`,
+        );
+      }
+    }
+  }
+
+  return docIssues;
+}
+
+{
+  const baseArgs = {
+    expectedCheckIds: ["a.one", "b.two"],
+    expectedEvidenceKeys: ["alpha", "beta"],
+    expectedControlledCount: 118,
+    verifySkillText:
+      "Live checks (2 total): `a.one`, `b.two`. Evidence: evidence.alpha, evidence.beta. 2-check suite.",
+    verifyFeatureDocs: [["features/README.md", "Runs 2 live checks."]],
+    loopSkillText:
+      "## Hard Guards\nAcross all 118 controlled files in the 2-check suite.",
+  };
+  if (checkVerifyDocSync(baseArgs).length !== 0) {
+    violations.push(
+      "[verify-doc-sync] Self-test failed: synced fixture should return 0 issues.",
+    );
+  }
+  const staleCheckCases = [
+    [
+      "stale -check count",
+      {
+        ...baseArgs,
+        verifyFeatureDocs: [["features/a.md", "See the 43-check report."]],
+      },
+    ],
+    [
+      "stale live checks count",
+      {
+        ...baseArgs,
+        verifyFeatureDocs: [["features/README.md", "Records 43 live checks."]],
+      },
+    ],
+    [
+      "stale Live checks (N total",
+      {
+        ...baseArgs,
+        verifySkillText:
+          "Live checks (43 total): `a.one`, `b.two`. evidence.alpha, evidence.beta.",
+      },
+    ],
+    [
+      "stale controlled files count",
+      {
+        ...baseArgs,
+        loopSkillText:
+          "## Hard Guards\nAcross all 110 controlled files in the 2-check suite.",
+      },
+    ],
+    [
+      "missing check ID",
+      {
+        ...baseArgs,
+        verifySkillText:
+          "Live checks (2 total): `a.one`. evidence.alpha, evidence.beta.",
+      },
+    ],
+    [
+      "missing evidence key",
+      {
+        ...baseArgs,
+        verifySkillText:
+          "Live checks (2 total): `a.one`, `b.two`. evidence.alpha.",
+      },
+    ],
+  ];
+  for (const [label, fixture] of staleCheckCases) {
+    if (checkVerifyDocSync(fixture).length === 0) {
+      violations.push(
+        `[verify-doc-sync] Self-test failed: "${label}" fixture should be caught.`,
+      );
+    }
+  }
+}
+
+{
+  const verifyMusePath = path.join(REPO_ROOT, "scripts/verify-muse.mjs");
+  const verifySkillPath = path.join(
+    REPO_ROOT,
+    ".agents/skills/verify-muse/SKILL.md",
+  );
+  const verifyFeaturesDir = path.join(
+    REPO_ROOT,
+    ".agents/skills/verify-muse/features",
+  );
+  const loopSkillDocPath = path.join(
+    REPO_ROOT,
+    ".agents/skills/muse-bootstrap-loop/SKILL.md",
+  );
+  if (
+    existsSync(verifyMusePath) &&
+    existsSync(verifySkillPath) &&
+    existsSync(verifyFeaturesDir) &&
+    existsSync(loopSkillDocPath)
+  ) {
+    const vmSource = readFileSync(verifyMusePath, "utf8");
+    const staticCheckIds = [
+      ...vmSource.matchAll(/\brecord\(\s*["']([a-z0-9._-]+)["']/g),
+    ].map((m) => m[1]);
+    const dockingBlock = vmSource.match(
+      /const\s+dockingScenarios\s*=\s*\[([\s\S]*?)\n\s*\];/,
+    );
+    const dynamicDockIds = dockingBlock
+      ? [...dockingBlock[1].matchAll(/\bid:\s*["']([a-z0-9._-]+)["']/g)].map(
+          (m) => `parity.dock_${m[1]}`,
+        )
+      : [];
+    const expectedCheckIds = [...new Set([...staticCheckIds, ...dynamicDockIds])];
+    const expectedEvidenceKeys = [
+      ...new Set(
+        [...vmSource.matchAll(/\bevidence\.([A-Za-z0-9_]+)\s*=/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ].sort();
+    const expectedControlledCount = Object.keys(ratchetConfig.limits ?? {}).length;
+    const verifyFeatureDocs = walkFiles(verifyFeaturesDir, (p) =>
+      /\.md$/.test(p),
+    ).map((filePath) => [rel(filePath), readFileSync(filePath, "utf8")]);
+    for (const issue of checkVerifyDocSync({
+      expectedCheckIds,
+      expectedEvidenceKeys,
+      expectedControlledCount,
+      verifySkillText: readFileSync(verifySkillPath, "utf8"),
+      verifyFeatureDocs,
+      loopSkillText: readFileSync(loopSkillDocPath, "utf8"),
+    })) {
+      violations.push(`[verify-doc-sync] ${issue}`);
+    }
   }
 }
 
