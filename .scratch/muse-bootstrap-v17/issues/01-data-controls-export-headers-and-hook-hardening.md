@@ -1,6 +1,6 @@
 # Ticket #01: Data Controls Export Security Headers, Synchronous Concurrency Guards & shadcn/ui Busy Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -26,9 +26,12 @@
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/data/export` returns `Cache-Control: no-store`, `Content-Disposition: attachment; filename="muse-export.json"`, HTTP 200 JSON, and leaks zero Vault secrets.
-- [ ] `useDataControls` and `useSandboxReset` enforce `mountedRef` and synchronous `busyRef` concurrency guards across all async mutations.
-- [ ] `DataControlsPanel` renders `aria-busy` and `<Spinner data-icon="inline-start" />` on all 4 async action buttons while preserving all `data-testid`s and passing `[shadcn-button-icon]`.
-- [ ] `[data-export-security]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Behavior tests cover Control Plane export headers & zero-secret leakage (`packages/control-plane/test/ticket01-v17-data-controls-export-security.test.ts`), Web hook concurrency/unmount safety (`packages/web/test/ticket01-v17-data-controls-and-sandbox-reset.test.ts`), and `@vitest/browser-playwright` UI busy states (`packages/web/test/ticket01-v17-data-controls-and-sandbox-reset.browser.test.tsx`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `GET /api/data/export` returns `Cache-Control: no-store`, `Content-Disposition: attachment; filename="muse-export.json"`, HTTP 200 JSON, and leaks zero Vault secrets.
+- [x] `useDataControls` and `useSandboxReset` enforce `mountedRef` and synchronous `busyRef` concurrency guards across all async mutations.
+- [x] `DataControlsPanel` renders `aria-busy` and `<Spinner data-icon="inline-start" />` on all 4 async action buttons while preserving all `data-testid`s and passing `[shadcn-button-icon]`.
+- [x] `[data-export-security]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Behavior tests cover Control Plane export headers & zero-secret leakage (`packages/control-plane/test/ticket01-v17-data-controls-export-security.test.ts`), Web hook concurrency/unmount safety (`packages/web/test/ticket01-v17-data-controls-and-sandbox-reset.test.ts`), and `@vitest/browser-playwright` UI busy states (`packages/web/test/ticket01-v17-data-controls-and-sandbox-reset.browser.test.tsx`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T01:31:10.698Z] Integrated at 67f5490 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
