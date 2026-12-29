@@ -775,6 +775,7 @@ async function main() {
   const consoleErrors = [];
   const computedStyles = {};
   const evidence = {};
+  const sensitiveVerifySecrets = [];
 
   const record = (id, pass, detail) => {
     checks.push({ id, pass, detail });
@@ -8572,6 +8573,1183 @@ async function main() {
       );
     }
 
+    // 40. Web Search Vault API key tri-state lifecycle: save Tavily Vault key
+    // -> masked display with zero plaintext leak -> blank re-save preserves
+    // key -> explicit search-clear-api-key clears Vault key -> restore to
+    // duckduckgo cleanly in finally.
+    {
+      const tavilySecret = `tvly-verify-v16-${runId}-7k9x`;
+      const expectedLast4 = tavilySecret.slice(-4);
+      const expectedMask = `••••••••${expectedLast4}`;
+      sensitiveVerifySecrets.push({
+        label: "search_tavily_api_key",
+        value: tavilySecret,
+      });
+
+      const readSearchSettings = () =>
+        page.evaluate(async (secret) => {
+          const res = await fetch("/api/settings/search");
+          const rawText = await res.text();
+          let body = null;
+          try {
+            body = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            body = null;
+          }
+          return {
+            status: res.status,
+            rawTextHasSecret: rawText.includes(secret),
+            body: body
+              ? {
+                  provider: body.provider ?? null,
+                  searxngUrl: body.searxngUrl ?? null,
+                  configured: body.configured === true,
+                  hasApiKey: body.hasApiKey === true,
+                  apiKeyMasked: body.apiKeyMasked ?? null,
+                  keys: body.keys
+                    ? {
+                        tavily: {
+                          configured: body.keys.tavily?.configured === true,
+                          apiKeyMasked:
+                            body.keys.tavily?.apiKeyMasked ?? null,
+                        },
+                        brave: {
+                          configured: body.keys.brave?.configured === true,
+                          apiKeyMasked: body.keys.brave?.apiKeyMasked ?? null,
+                        },
+                      }
+                    : null,
+                }
+              : null,
+          };
+        }, tavilySecret);
+
+      const checkSearchDomLeak = () =>
+        page.evaluate((secret) => {
+          const bodyText = document.body?.innerText ?? "";
+          const cardText =
+            document.querySelector('[data-testid="search-settings-card"]')
+              ?.textContent ?? "";
+          return bodyText.includes(secret) || cardText.includes(secret);
+        }, tavilySecret);
+
+      const waitForSearchSaveIdle = () =>
+        page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="search-settings-save"]',
+            );
+            return (
+              btn instanceof HTMLButtonElement &&
+              !btn.disabled &&
+              btn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+      let initialSearchState = null;
+      let searchCapture = null;
+      let searchRestore = null;
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        initialSearchState = await readSearchSettings();
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/search") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-menu-settings"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="search-settings-card"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="search-provider"]', {
+          timeout: 8_000,
+        });
+
+        await page.locator('[data-testid="search-provider"]').selectOption("tavily");
+        await page.waitForSelector('[data-testid="search-api-key"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="search-api-key"]').fill(tavilySecret);
+
+        const [saveRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/search") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="search-settings-save"]').click(),
+        ]);
+        const saveReqJson = saveRes.request().postDataJSON();
+        const saveRawText = await saveRes.text();
+        const saveBody = saveRawText ? JSON.parse(saveRawText) : null;
+
+        await page.locator('[data-testid="search-clear-api-key"]').waitFor({
+          state: "visible",
+          timeout: 8_000,
+        });
+        await waitForSearchSaveIdle();
+        await page.waitForFunction(
+          () => {
+            const keyInput = document.querySelector(
+              '[data-testid="search-api-key"]',
+            );
+            const clearBox = document.querySelector(
+              '[data-testid="search-clear-api-key"]',
+            );
+            return (
+              keyInput instanceof HTMLInputElement &&
+              keyInput.value === "" &&
+              clearBox instanceof HTMLButtonElement &&
+              clearBox.getAttribute("aria-checked") === "false" &&
+              !clearBox.disabled
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        const stateAfterSave = await readSearchSettings();
+        const domLeakAfterSave = await checkSearchDomLeak();
+        const cardTextAfterSave =
+          (await page
+            .locator('[data-testid="search-settings-card"]')
+            .textContent()) ?? "";
+        const statusVisibleAfterSave = await page
+          .locator('[data-testid="search-settings-status"]')
+          .isVisible();
+
+        await page
+          .locator('[data-testid="search-settings-card"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "37-search-vault-key-preservation.png",
+          ),
+        });
+
+        // Blank re-save: must omit tavilyApiKey/apiKey and preserve mask.
+        const blankDraftBeforePreserve = await page
+          .locator('[data-testid="search-api-key"]')
+          .inputValue();
+        const clearCheckedBeforePreserve = await page
+          .locator('[data-testid="search-clear-api-key"]')
+          .getAttribute("aria-checked");
+        const [preserveRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/search") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="search-settings-save"]').click(),
+        ]);
+        const preserveReqJson = preserveRes.request().postDataJSON();
+        const preserveRawText = await preserveRes.text();
+        const preserveBody = preserveRawText
+          ? JSON.parse(preserveRawText)
+          : null;
+        await waitForSearchSaveIdle();
+        const stateAfterPreserve = await readSearchSettings();
+        const domLeakAfterPreserve = await checkSearchDomLeak();
+        const clearVisibleAfterPreserve = await page
+          .locator('[data-testid="search-clear-api-key"]')
+          .isVisible();
+        const clearCheckedAfterPreserve = clearVisibleAfterPreserve
+          ? await page
+              .locator('[data-testid="search-clear-api-key"]')
+              .getAttribute("aria-checked")
+          : null;
+
+        // Explicit clear via search-clear-api-key Checkbox.
+        await page.locator('[data-testid="search-clear-api-key"]').click();
+        await page.waitForFunction(
+          () => {
+            const clearBox = document.querySelector(
+              '[data-testid="search-clear-api-key"]',
+            );
+            return clearBox?.getAttribute("aria-checked") === "true";
+          },
+          null,
+          { timeout: 5_000 },
+        );
+        const [clearRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/search") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="search-settings-save"]').click(),
+        ]);
+        const clearReqJson = clearRes.request().postDataJSON();
+        const clearRawText = await clearRes.text();
+        const clearBody = clearRawText ? JSON.parse(clearRawText) : null;
+        await page.locator('[data-testid="search-clear-api-key"]').waitFor({
+          state: "detached",
+          timeout: 8_000,
+        });
+        await waitForSearchSaveIdle();
+        const clearCheckboxCountAfterClear = await page
+          .locator('[data-testid="search-clear-api-key"]')
+          .count();
+        const stateAfterClear = await readSearchSettings();
+        const domLeakAfterClear = await checkSearchDomLeak();
+
+        searchCapture = {
+          expectedMaskLast4: expectedLast4,
+          initialProvider: initialSearchState?.body?.provider ?? null,
+          save: {
+            responseStatus: saveRes.status(),
+            reqProvider: saveReqJson?.provider ?? null,
+            reqSentTavilySecret: saveReqJson?.tavilyApiKey === tavilySecret,
+            responseProvider: saveBody?.provider ?? null,
+            responseConfigured: saveBody?.configured === true,
+            responseHasApiKey: saveBody?.hasApiKey === true,
+            responseMaskMatches:
+              typeof saveBody?.apiKeyMasked === "string" &&
+              saveBody.apiKeyMasked === expectedMask &&
+              saveBody.apiKeyMasked.endsWith(expectedLast4),
+            responseTavilyKeyConfigured:
+              saveBody?.keys?.tavily?.configured === true,
+            responseTavilyMaskMatches:
+              saveBody?.keys?.tavily?.apiKeyMasked === expectedMask,
+            responseRawHasSecret: saveRawText.includes(tavilySecret),
+            apiState: stateAfterSave.body,
+            apiRawHasSecret: stateAfterSave.rawTextHasSecret,
+            cardShowsMask: cardTextAfterSave.includes(expectedMask),
+            statusBadgeVisible: statusVisibleAfterSave,
+            domLeak: domLeakAfterSave,
+          },
+          preserve: {
+            blankDraftBeforePreserve,
+            clearCheckedBeforePreserve,
+            responseStatus: preserveRes.status(),
+            reqHasTavilyApiKey: Object.prototype.hasOwnProperty.call(
+              preserveReqJson ?? {},
+              "tavilyApiKey",
+            ),
+            reqHasApiKey: Object.prototype.hasOwnProperty.call(
+              preserveReqJson ?? {},
+              "apiKey",
+            ),
+            responseProvider: preserveBody?.provider ?? null,
+            responseConfigured: preserveBody?.configured === true,
+            responseHasApiKey: preserveBody?.hasApiKey === true,
+            responseMaskMatches: preserveBody?.apiKeyMasked === expectedMask,
+            responseTavilyKeyConfigured:
+              preserveBody?.keys?.tavily?.configured === true,
+            responseTavilyMaskMatches:
+              preserveBody?.keys?.tavily?.apiKeyMasked === expectedMask,
+            responseRawHasSecret: preserveRawText.includes(tavilySecret),
+            apiState: stateAfterPreserve.body,
+            apiRawHasSecret: stateAfterPreserve.rawTextHasSecret,
+            clearVisibleAfterPreserve,
+            clearCheckedAfterPreserve,
+            domLeak: domLeakAfterPreserve,
+          },
+          clear: {
+            responseStatus: clearRes.status(),
+            reqTavilyApiKeyIsNull: clearReqJson?.tavilyApiKey === null,
+            responseProvider: clearBody?.provider ?? null,
+            responseConfigured: clearBody?.configured === true,
+            responseHasApiKey: clearBody?.hasApiKey === true,
+            responseApiKeyMasked: clearBody?.apiKeyMasked ?? null,
+            responseTavilyKeyConfigured:
+              clearBody?.keys?.tavily?.configured === true,
+            responseTavilyApiKeyMasked:
+              clearBody?.keys?.tavily?.apiKeyMasked ?? null,
+            responseRawHasSecret: clearRawText.includes(tavilySecret),
+            clearCheckboxCountAfterClear,
+            apiState: stateAfterClear.body,
+            apiRawHasSecret: stateAfterClear.rawTextHasSecret,
+            domLeak: domLeakAfterClear,
+          },
+        };
+      } finally {
+        try {
+          searchRestore = await page.evaluate(
+            async ({ searxngUrl, secret }) => {
+              const putRes = await fetch("/api/settings/search", {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  provider: "duckduckgo",
+                  searxngUrl,
+                  tavilyApiKey: null,
+                }),
+              });
+              const getRes = await fetch("/api/settings/search");
+              const rawText = await getRes.text();
+              let body = null;
+              try {
+                body = rawText ? JSON.parse(rawText) : null;
+              } catch {
+                body = null;
+              }
+              return {
+                putStatus: putRes.status,
+                getStatus: getRes.status,
+                rawTextHasSecret: rawText.includes(secret),
+                provider: body?.provider ?? null,
+                tavilyConfigured: body?.keys?.tavily?.configured === true,
+                tavilyApiKeyMasked: body?.keys?.tavily?.apiKeyMasked ?? null,
+              };
+            },
+            {
+              searxngUrl: initialSearchState?.body?.searxngUrl ?? null,
+              secret: tavilySecret,
+            },
+          );
+        } catch (restoreError) {
+          searchRestore = {
+            error:
+              restoreError instanceof Error
+                ? restoreError.message
+                : String(restoreError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.searchVaultKeyPreservation = {
+        ...searchCapture,
+        restore: searchRestore,
+        screenshot: "screenshots/37-search-vault-key-preservation.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      const searchEvidenceHasSecret = JSON.stringify(
+        evidence.searchVaultKeyPreservation,
+      ).includes(tavilySecret);
+      record(
+        "feature.search_vault_key_preservation_and_clear",
+        searchCapture !== null &&
+          !searchEvidenceHasSecret &&
+          searchCapture.save.responseStatus === 200 &&
+          searchCapture.save.reqProvider === "tavily" &&
+          searchCapture.save.reqSentTavilySecret &&
+          searchCapture.save.responseProvider === "tavily" &&
+          searchCapture.save.responseConfigured &&
+          searchCapture.save.responseHasApiKey &&
+          searchCapture.save.responseMaskMatches &&
+          searchCapture.save.responseTavilyKeyConfigured &&
+          searchCapture.save.responseTavilyMaskMatches &&
+          !searchCapture.save.responseRawHasSecret &&
+          searchCapture.save.apiState?.provider === "tavily" &&
+          searchCapture.save.apiState?.configured === true &&
+          searchCapture.save.apiState?.hasApiKey === true &&
+          searchCapture.save.apiState?.apiKeyMasked === expectedMask &&
+          !searchCapture.save.apiRawHasSecret &&
+          searchCapture.save.cardShowsMask &&
+          searchCapture.save.statusBadgeVisible &&
+          !searchCapture.save.domLeak &&
+          searchCapture.preserve.blankDraftBeforePreserve === "" &&
+          searchCapture.preserve.clearCheckedBeforePreserve === "false" &&
+          searchCapture.preserve.responseStatus === 200 &&
+          !searchCapture.preserve.reqHasTavilyApiKey &&
+          !searchCapture.preserve.reqHasApiKey &&
+          searchCapture.preserve.responseProvider === "tavily" &&
+          searchCapture.preserve.responseConfigured &&
+          searchCapture.preserve.responseHasApiKey &&
+          searchCapture.preserve.responseMaskMatches &&
+          searchCapture.preserve.responseTavilyKeyConfigured &&
+          searchCapture.preserve.responseTavilyMaskMatches &&
+          !searchCapture.preserve.responseRawHasSecret &&
+          searchCapture.preserve.apiState?.configured === true &&
+          searchCapture.preserve.apiState?.hasApiKey === true &&
+          searchCapture.preserve.apiState?.apiKeyMasked === expectedMask &&
+          !searchCapture.preserve.apiRawHasSecret &&
+          searchCapture.preserve.clearVisibleAfterPreserve &&
+          searchCapture.preserve.clearCheckedAfterPreserve === "false" &&
+          !searchCapture.preserve.domLeak &&
+          searchCapture.clear.responseStatus === 200 &&
+          searchCapture.clear.reqTavilyApiKeyIsNull &&
+          searchCapture.clear.responseProvider === "tavily" &&
+          !searchCapture.clear.responseConfigured &&
+          !searchCapture.clear.responseHasApiKey &&
+          searchCapture.clear.responseApiKeyMasked === null &&
+          !searchCapture.clear.responseTavilyKeyConfigured &&
+          searchCapture.clear.responseTavilyApiKeyMasked === null &&
+          !searchCapture.clear.responseRawHasSecret &&
+          searchCapture.clear.clearCheckboxCountAfterClear === 0 &&
+          searchCapture.clear.apiState?.keys?.tavily?.configured === false &&
+          searchCapture.clear.apiState?.apiKeyMasked === null &&
+          searchCapture.clear.apiState?.hasApiKey === false &&
+          !searchCapture.clear.apiRawHasSecret &&
+          !searchCapture.clear.domLeak &&
+          searchRestore?.error === undefined &&
+          searchRestore?.putStatus === 200 &&
+          searchRestore?.getStatus === 200 &&
+          searchRestore?.provider === "duckduckgo" &&
+          searchRestore?.tavilyConfigured === false &&
+          searchRestore?.tavilyApiKeyMasked === null &&
+          !searchRestore?.rawTextHasSecret &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.searchVaultKeyPreservation),
+      );
+    }
+
+    // 41. Website Credentials encrypted lifecycle (Settings -> Vault) and
+    // Sentinel Direct Network Passthrough domain management (Settings ->
+    // Permissions -> Direct network) with live Switch persistence and zero
+    // leaks/strays.
+    {
+      const credUrl = "https://vault-verify.example.invalid/login";
+      const credExpectedHost = "vault-verify.example.invalid";
+      const credInitialName = "Verify Vault Login";
+      const credRenamedName = "Verify Vault Login Renamed";
+      const credUsername = "owner-verify@example.invalid";
+      const credPassword = `MuseCred!v16-${runId}-9Q2z`;
+      sensitiveVerifySecrets.push({
+        label: "website_credential_password",
+        value: credPassword,
+      });
+
+      const passthroughDomain = "passthrough-verify.example.invalid";
+      const passthroughDescription = "Verify v16 live passthrough toggle";
+
+      const readCredentialsState = (targetId) =>
+        page.evaluate(
+          async ({ id, secret }) => {
+            const res = await fetch("/api/credentials");
+            const rawText = await res.text();
+            let body = null;
+            try {
+              body = rawText ? JSON.parse(rawText) : null;
+            } catch {
+              body = null;
+            }
+            const credentials = Array.isArray(body?.credentials)
+              ? body.credentials
+              : [];
+            const target = credentials.find((item) => item.id === id);
+            return {
+              status: res.status,
+              count: credentials.length,
+              rawTextHasSecret: rawText.includes(secret),
+              target: target
+                ? {
+                    id: target.id,
+                    url: target.url,
+                    host: target.host,
+                    name: target.name,
+                    username: target.username,
+                  }
+                : null,
+            };
+          },
+          { id: targetId, secret: credPassword },
+        );
+
+      const readPassthroughState = (targetId) =>
+        page.evaluate(async (id) => {
+          const res = await fetch("/api/sentinel/passthrough");
+          const body = await res.json().catch(() => null);
+          const domains = Array.isArray(body?.passthroughDomains)
+            ? body.passthroughDomains
+            : [];
+          const target = domains.find((item) => item.id === id);
+          return {
+            status: res.status,
+            count: domains.length,
+            target: target
+              ? {
+                  id: target.id,
+                  domain: target.domain,
+                  description: target.description ?? null,
+                  enabled: target.enabled === true,
+                }
+              : null,
+          };
+        }, targetId);
+
+      const checkCredDomLeak = () =>
+        page.evaluate((secret) => {
+          const bodyText = document.body?.innerText ?? "";
+          const listText =
+            document.querySelector('[data-testid="website-credential-list"]')
+              ?.textContent ?? "";
+          return bodyText.includes(secret) || listText.includes(secret);
+        }, credPassword);
+
+      const waitForCredSubmitIdle = () =>
+        page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="website-credential-submit"]',
+            );
+            return (
+              btn instanceof HTMLButtonElement &&
+              !btn.disabled &&
+              btn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+      let credentialsBeforeCount = 0;
+      let passthroughBeforeCount = 0;
+      let createdCredId = null;
+      let createdPassthroughId = null;
+      let credentialsCapture = null;
+      let passthroughCapture = null;
+      let credentialsCleanup = null;
+      let passthroughCleanup = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        credentialsBeforeCount = (await readCredentialsState(null)).count;
+        passthroughBeforeCount = (await readPassthroughState(null)).count;
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+
+        // Part A: Website Credentials in Settings -> Vault
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/credentials") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-vault"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="vault-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="website-credential-form"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="website-credential-list"]', {
+          timeout: 8_000,
+        });
+        await waitForCredSubmitIdle();
+
+        await page.locator('[data-testid="website-credential-url"]').fill(credUrl);
+        await page
+          .locator('[data-testid="website-credential-name"]')
+          .fill(credInitialName);
+        await page
+          .locator('[data-testid="website-credential-username"]')
+          .fill(credUsername);
+        await page
+          .locator('[data-testid="website-credential-password"]')
+          .fill(credPassword);
+
+        const [createCredRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/credentials") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="website-credential-submit"]').click(),
+        ]);
+        const createCredRawText = await createCredRes.text();
+        const createCredBody = createCredRawText
+          ? JSON.parse(createCredRawText)
+          : null;
+        createdCredId = createCredBody?.credential?.id ?? null;
+        if (!createdCredId) {
+          throw new Error("POST /api/credentials did not return credential.id");
+        }
+
+        const credRow = page.locator(
+          `[data-testid="website-credential-list"] [data-testid="website-credential-row"][data-credential-id="${createdCredId}"]`,
+        );
+        await credRow.waitFor({ state: "visible", timeout: 8_000 });
+        await waitForCredSubmitIdle();
+
+        const credStateAfterCreate = await readCredentialsState(createdCredId);
+        const credDomLeakAfterCreate = await checkCredDomLeak();
+
+        // Edit renaming name while leaving password blank to preserve secret.
+        await credRow.locator('[data-testid="website-credential-edit"]').click();
+        await page
+          .locator(
+            '[data-testid="website-credential-form"][data-editing="true"]',
+          )
+          .waitFor({ state: "visible", timeout: 5_000 });
+        const editNameValue = await page
+          .locator('[data-testid="website-credential-name"]')
+          .inputValue();
+        const editPasswordValue = await page
+          .locator('[data-testid="website-credential-password"]')
+          .inputValue();
+
+        await page
+          .locator('[data-testid="website-credential-name"]')
+          .fill(credRenamedName);
+        const [updateCredRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(`/api/credentials/${encodeURIComponent(createdCredId)}`) &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="website-credential-submit"]').click(),
+        ]);
+        const updateCredReqJson = updateCredRes.request().postDataJSON();
+        const updateCredRawText = await updateCredRes.text();
+        const updateCredBody = updateCredRawText
+          ? JSON.parse(updateCredRawText)
+          : null;
+
+        await page
+          .locator(
+            '[data-testid="website-credential-form"][data-editing="false"]',
+          )
+          .waitFor({ state: "visible", timeout: 8_000 });
+        await waitForCredSubmitIdle();
+        const credRowTextAfterEdit = (await credRow.textContent()) ?? "";
+        const credStateAfterEdit = await readCredentialsState(createdCredId);
+        const credDomLeakAfterEdit = await checkCredDomLeak();
+
+        // Reveal preserved password, screenshot, then hide cleanly.
+        const [revealRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/credentials/${encodeURIComponent(createdCredId)}/reveal`,
+                ) && response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          credRow.locator('[data-testid="website-credential-reveal"]').click(),
+        ]);
+        const revealBody = await revealRes.json().catch(() => null);
+        const revealedEl = credRow.locator(
+          '[data-testid="website-credential-revealed-password"]',
+        );
+        await revealedEl.waitFor({ state: "visible", timeout: 8_000 });
+        const revealedTextMatches =
+          ((await revealedEl.textContent()) ?? "").trim() === credPassword;
+
+        await page
+          .locator('[data-testid="website-credential-list"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "38-website-credentials-lifecycle.png",
+          ),
+        });
+
+        await credRow.locator('[data-testid="website-credential-reveal"]').click();
+        await revealedEl.waitFor({ state: "detached", timeout: 5_000 });
+        const credDomLeakAfterHide = await checkCredDomLeak();
+
+        // Delete credential via UI.
+        const [deleteCredRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(`/api/credentials/${encodeURIComponent(createdCredId)}`) &&
+              response.request().method() === "DELETE",
+            { timeout: 10_000 },
+          ),
+          credRow.locator('[data-testid="website-credential-delete"]').click(),
+        ]);
+        await credRow.waitFor({ state: "detached", timeout: 8_000 });
+        await waitForCredSubmitIdle();
+        const credRowDetached = (await credRow.count()) === 0;
+
+        credentialsCapture = {
+          credentialsBeforeCount,
+          create: {
+            responseStatus: createCredRes.status(),
+            credentialId: createdCredId,
+            responseHasSecret: createCredRawText.includes(credPassword),
+            apiTarget: credStateAfterCreate.target,
+            apiRawHasSecret: credStateAfterCreate.rawTextHasSecret,
+            domLeak: credDomLeakAfterCreate,
+          },
+          edit: {
+            editNameValue,
+            editPasswordValue,
+            reqHasPassword: Object.prototype.hasOwnProperty.call(
+              updateCredReqJson ?? {},
+              "password",
+            ),
+            responseStatus: updateCredRes.status(),
+            responseName: updateCredBody?.credential?.name ?? null,
+            responseHasSecret: updateCredRawText.includes(credPassword),
+            rowShowsRenamedName: credRowTextAfterEdit.includes(credRenamedName),
+            apiTarget: credStateAfterEdit.target,
+            apiRawHasSecret: credStateAfterEdit.rawTextHasSecret,
+            domLeak: credDomLeakAfterEdit,
+          },
+          reveal: {
+            responseStatus: revealRes.status(),
+            credentialIdMatches: revealBody?.credentialId === createdCredId,
+            passwordMatches: revealBody?.password === credPassword,
+            revealedTextMatches,
+            domLeakAfterHide: credDomLeakAfterHide,
+          },
+          uiDelete: {
+            responseStatus: deleteCredRes.status(),
+            rowDetached: credRowDetached,
+          },
+        };
+
+        // Part B: Sentinel Direct Network Passthrough in Settings -> Permissions
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/sentinel/passthrough") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/permissions-overview") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-permissions"]').click(),
+        ]);
+        await page.waitForSelector(
+          '[data-testid="permissions-group-direct_network"]',
+          { timeout: 8_000 },
+        );
+        await page
+          .locator('[data-testid="permissions-group-direct_network"]')
+          .click();
+        await page.waitForSelector(
+          '[data-testid="permissions-detail-direct-network"]',
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="passthrough-domain-input"]', {
+          timeout: 8_000,
+        });
+
+        await page
+          .locator('[data-testid="passthrough-domain-input"]')
+          .fill(passthroughDomain);
+        await page
+          .locator('[data-testid="passthrough-domain-description"]')
+          .fill(passthroughDescription);
+        const [addDomainRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/sentinel/passthrough") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="passthrough-domain-add"]').click(),
+        ]);
+        const addDomainBody = await addDomainRes.json().catch(() => null);
+        const createdDomainDto = addDomainBody?.passthroughDomain ?? null;
+        createdPassthroughId = createdDomainDto?.id ?? null;
+        if (!createdPassthroughId) {
+          throw new Error(
+            "POST /api/sentinel/passthrough did not return passthroughDomain.id",
+          );
+        }
+
+        const domainRow = page.locator(
+          `[data-testid="passthrough-domain-row"][data-domain-id="${createdPassthroughId}"]`,
+        );
+        await domainRow.waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForFunction(
+          (id) => {
+            const row = document.querySelector(
+              `[data-testid="passthrough-domain-row"][data-domain-id="${id}"]`,
+            );
+            const toggle = row?.querySelector(
+              '[data-testid="passthrough-domain-toggle"]',
+            );
+            const input = document.querySelector(
+              '[data-testid="passthrough-domain-input"]',
+            );
+            return (
+              row?.getAttribute("data-enabled") === "true" &&
+              toggle instanceof HTMLButtonElement &&
+              !toggle.disabled &&
+              input instanceof HTMLInputElement &&
+              !input.disabled
+            );
+          },
+          createdPassthroughId,
+          { timeout: 8_000 },
+        );
+
+        // Toggle off (disable) and screenshot persisted paused state.
+        const [disableRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/sentinel/passthrough/${encodeURIComponent(createdPassthroughId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          domainRow.locator('[data-testid="passthrough-domain-toggle"]').click(),
+        ]);
+        const disableReqJson = disableRes.request().postDataJSON();
+        const disableBody = await disableRes.json().catch(() => null);
+        const statusBadge = domainRow.locator(
+          '[data-testid="passthrough-domain-status"]',
+        );
+        await statusBadge.waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForFunction(
+          (id) => {
+            const row = document.querySelector(
+              `[data-testid="passthrough-domain-row"][data-domain-id="${id}"]`,
+            );
+            const toggle = row?.querySelector(
+              '[data-testid="passthrough-domain-toggle"]',
+            );
+            return (
+              row?.getAttribute("data-enabled") === "false" &&
+              toggle instanceof HTMLButtonElement &&
+              toggle.getAttribute("aria-checked") === "false" &&
+              !toggle.disabled
+            );
+          },
+          createdPassthroughId,
+          { timeout: 8_000 },
+        );
+        const passthroughStateDisabled =
+          await readPassthroughState(createdPassthroughId);
+
+        await page
+          .locator('[data-testid="permissions-detail-direct-network"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(screenshotsDir, "39-passthrough-domain-toggle.png"),
+        });
+
+        // Toggle back on (enable) and confirm persistence via GET.
+        const [enableRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/sentinel/passthrough/${encodeURIComponent(createdPassthroughId)}`,
+                ) && response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          domainRow.locator('[data-testid="passthrough-domain-toggle"]').click(),
+        ]);
+        const enableReqJson = enableRes.request().postDataJSON();
+        const enableBody = await enableRes.json().catch(() => null);
+        await statusBadge.waitFor({ state: "detached", timeout: 8_000 });
+        await page.waitForFunction(
+          (id) => {
+            const row = document.querySelector(
+              `[data-testid="passthrough-domain-row"][data-domain-id="${id}"]`,
+            );
+            const toggle = row?.querySelector(
+              '[data-testid="passthrough-domain-toggle"]',
+            );
+            return (
+              row?.getAttribute("data-enabled") === "true" &&
+              toggle instanceof HTMLButtonElement &&
+              toggle.getAttribute("aria-checked") === "true" &&
+              !toggle.disabled
+            );
+          },
+          createdPassthroughId,
+          { timeout: 8_000 },
+        );
+        const passthroughStateEnabled =
+          await readPassthroughState(createdPassthroughId);
+
+        // Delete passthrough domain via UI.
+        const [deleteDomainRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response
+                .url()
+                .endsWith(
+                  `/api/sentinel/passthrough/${encodeURIComponent(createdPassthroughId)}`,
+                ) && response.request().method() === "DELETE",
+            { timeout: 10_000 },
+          ),
+          domainRow.locator('[data-testid="passthrough-domain-delete"]').click(),
+        ]);
+        await domainRow.waitFor({ state: "detached", timeout: 8_000 });
+        const domainRowDetached = (await domainRow.count()) === 0;
+
+        passthroughCapture = {
+          passthroughBeforeCount,
+          domain: passthroughDomain,
+          description: passthroughDescription,
+          add: {
+            responseStatus: addDomainRes.status(),
+            id: createdPassthroughId,
+            domain: createdDomainDto?.domain ?? null,
+            description: createdDomainDto?.description ?? null,
+            enabled: createdDomainDto?.enabled === true,
+          },
+          disable: {
+            reqEnabled: disableReqJson?.enabled,
+            responseStatus: disableRes.status(),
+            responseEnabled: disableBody?.passthroughDomain?.enabled,
+            apiTarget: passthroughStateDisabled.target,
+          },
+          enable: {
+            reqEnabled: enableReqJson?.enabled,
+            responseStatus: enableRes.status(),
+            responseEnabled: enableBody?.passthroughDomain?.enabled,
+            apiTarget: passthroughStateEnabled.target,
+          },
+          uiDelete: {
+            responseStatus: deleteDomainRes.status(),
+            rowDetached: domainRowDetached,
+          },
+        };
+      } finally {
+        try {
+          credentialsCleanup = await page.evaluate(
+            async ({ targetId, tempNames, secret }) => {
+              const readAll = async () => {
+                const res = await fetch("/api/credentials");
+                const rawText = await res.text();
+                let body = null;
+                try {
+                  body = rawText ? JSON.parse(rawText) : null;
+                } catch {
+                  body = null;
+                }
+                return {
+                  status: res.status,
+                  rawTextHasSecret: rawText.includes(secret),
+                  credentials: Array.isArray(body?.credentials)
+                    ? body.credentials
+                    : [],
+                };
+              };
+              const before = await readAll();
+              const targets = before.credentials.filter(
+                (item) =>
+                  item.id === targetId || tempNames.includes(item.name),
+              );
+              const fallbackDeleted = [];
+              for (const item of targets) {
+                const res = await fetch(
+                  `/api/credentials/${encodeURIComponent(item.id)}`,
+                  { method: "DELETE" },
+                );
+                fallbackDeleted.push({ id: item.id, status: res.status });
+              }
+              const after = await readAll();
+              const remainingTemp = after.credentials.filter(
+                (item) =>
+                  item.id === targetId || tempNames.includes(item.name),
+              );
+              return {
+                status: after.status,
+                rawTextHasSecret: after.rawTextHasSecret,
+                fallbackDeleted,
+                remainingCount: after.credentials.length,
+                remainingTempCount: remainingTemp.length,
+              };
+            },
+            {
+              targetId: createdCredId,
+              tempNames: [credInitialName, credRenamedName],
+              secret: credPassword,
+            },
+          );
+        } catch (cleanupError) {
+          credentialsCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          passthroughCleanup = await page.evaluate(
+            async ({ targetId, tempDomain }) => {
+              const readAll = async () => {
+                const res = await fetch("/api/sentinel/passthrough");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  domains: Array.isArray(body?.passthroughDomains)
+                    ? body.passthroughDomains
+                    : [],
+                };
+              };
+              const before = await readAll();
+              const targets = before.domains.filter(
+                (item) => item.id === targetId || item.domain === tempDomain,
+              );
+              const fallbackDeleted = [];
+              for (const item of targets) {
+                const res = await fetch(
+                  `/api/sentinel/passthrough/${encodeURIComponent(item.id)}`,
+                  { method: "DELETE" },
+                );
+                fallbackDeleted.push({ id: item.id, status: res.status });
+              }
+              const after = await readAll();
+              const remainingTemp = after.domains.filter(
+                (item) => item.id === targetId || item.domain === tempDomain,
+              );
+              return {
+                status: after.status,
+                fallbackDeleted,
+                remainingCount: after.domains.length,
+                remainingTempCount: remainingTemp.length,
+              };
+            },
+            { targetId: createdPassthroughId, tempDomain: passthroughDomain },
+          );
+        } catch (cleanupError) {
+          passthroughCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.websiteCredentialsAndPassthrough = {
+        credentials: credentialsCapture,
+        passthrough: passthroughCapture,
+        cleanup: {
+          credentials: credentialsCleanup,
+          passthrough: passthroughCleanup,
+        },
+        screenshots: [
+          "screenshots/38-website-credentials-lifecycle.png",
+          "screenshots/39-passthrough-domain-toggle.png",
+        ],
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      const credEvidenceHasSecret = JSON.stringify(
+        evidence.websiteCredentialsAndPassthrough,
+      ).includes(credPassword);
+      record(
+        "feature.website_credentials_and_passthrough_lifecycle",
+        credentialsCapture !== null &&
+          passthroughCapture !== null &&
+          !credEvidenceHasSecret &&
+          credentialsCapture.create.responseStatus === 201 &&
+          Boolean(credentialsCapture.create.credentialId) &&
+          !credentialsCapture.create.responseHasSecret &&
+          credentialsCapture.create.apiTarget?.name === credInitialName &&
+          credentialsCapture.create.apiTarget?.username === credUsername &&
+          credentialsCapture.create.apiTarget?.host === credExpectedHost &&
+          !credentialsCapture.create.apiRawHasSecret &&
+          !credentialsCapture.create.domLeak &&
+          credentialsCapture.edit.editNameValue === credInitialName &&
+          credentialsCapture.edit.editPasswordValue === "" &&
+          !credentialsCapture.edit.reqHasPassword &&
+          credentialsCapture.edit.responseStatus === 200 &&
+          credentialsCapture.edit.responseName === credRenamedName &&
+          !credentialsCapture.edit.responseHasSecret &&
+          credentialsCapture.edit.rowShowsRenamedName &&
+          credentialsCapture.edit.apiTarget?.name === credRenamedName &&
+          !credentialsCapture.edit.apiRawHasSecret &&
+          !credentialsCapture.edit.domLeak &&
+          credentialsCapture.reveal.responseStatus === 200 &&
+          credentialsCapture.reveal.credentialIdMatches &&
+          credentialsCapture.reveal.passwordMatches &&
+          credentialsCapture.reveal.revealedTextMatches &&
+          !credentialsCapture.reveal.domLeakAfterHide &&
+          credentialsCapture.uiDelete.responseStatus === 204 &&
+          credentialsCapture.uiDelete.rowDetached &&
+          credentialsCleanup?.error === undefined &&
+          credentialsCleanup?.status === 200 &&
+          !credentialsCleanup?.rawTextHasSecret &&
+          Array.isArray(credentialsCleanup?.fallbackDeleted) &&
+          credentialsCleanup.fallbackDeleted.length === 0 &&
+          credentialsCleanup?.remainingTempCount === 0 &&
+          credentialsCleanup?.remainingCount ===
+            credentialsCapture.credentialsBeforeCount &&
+          passthroughCapture.add.responseStatus === 201 &&
+          passthroughCapture.add.domain === passthroughDomain &&
+          passthroughCapture.add.description === passthroughDescription &&
+          passthroughCapture.add.enabled === true &&
+          passthroughCapture.disable.reqEnabled === false &&
+          passthroughCapture.disable.responseStatus === 200 &&
+          passthroughCapture.disable.responseEnabled === false &&
+          passthroughCapture.disable.apiTarget?.enabled === false &&
+          passthroughCapture.disable.apiTarget?.description ===
+            passthroughDescription &&
+          passthroughCapture.enable.reqEnabled === true &&
+          passthroughCapture.enable.responseStatus === 200 &&
+          passthroughCapture.enable.responseEnabled === true &&
+          passthroughCapture.enable.apiTarget?.enabled === true &&
+          passthroughCapture.uiDelete.responseStatus === 204 &&
+          passthroughCapture.uiDelete.rowDetached &&
+          passthroughCleanup?.error === undefined &&
+          passthroughCleanup?.status === 200 &&
+          Array.isArray(passthroughCleanup?.fallbackDeleted) &&
+          passthroughCleanup.fallbackDeleted.length === 0 &&
+          passthroughCleanup?.remainingTempCount === 0 &&
+          passthroughCleanup?.remainingCount ===
+            passthroughCapture.passthroughBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.websiteCredentialsAndPassthrough),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -8589,7 +9767,36 @@ async function main() {
       consoleErrors,
       screenshotsDir: path.relative(REPO_ROOT, screenshotsDir),
     };
-    writeFileSync(path.join(artifactDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
+    let serializedReport = `${JSON.stringify(report, null, 2)}\n`;
+    const leakedSecrets = sensitiveVerifySecrets
+      .filter(({ value }) => value && serializedReport.includes(value))
+      .map(({ label }) => label);
+    if (leakedSecrets.length > 0) {
+      const secretLabelToCheckId = {
+        search_tavily_api_key:
+          "feature.search_vault_key_preservation_and_clear",
+        website_credential_password:
+          "feature.website_credentials_and_passthrough_lifecycle",
+      };
+      for (const label of leakedSecrets) {
+        const targetCheckId = secretLabelToCheckId[label];
+        const targetCheck = checks.find((c) => c.id === targetCheckId);
+        if (targetCheck) {
+          targetCheck.pass = false;
+          targetCheck.detail = `Plaintext secret leaked into report.json (${label})`;
+        }
+      }
+      serializedReport = `${JSON.stringify(report, null, 2)}\n`;
+      for (const { value } of sensitiveVerifySecrets) {
+        if (value) serializedReport = serializedReport.split(value).join("[REDACTED_LEAK]");
+      }
+      console.error(
+        "[verify-muse] Plaintext secret leaked into report.json:",
+        leakedSecrets,
+      );
+      process.exitCode = 1;
+    }
+    writeFileSync(path.join(artifactDir, "report.json"), serializedReport, "utf8");
     console.log(`[verify-muse] Proof report saved to ${path.relative(REPO_ROOT, artifactDir)}/report.json`);
 
     const failed = checks.filter((c) => !c.pass);

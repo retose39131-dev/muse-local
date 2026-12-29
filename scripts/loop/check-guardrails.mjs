@@ -1598,6 +1598,43 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  for (const token of [
+    "feature.search_vault_key_preservation_and_clear",
+    "search-settings-card",
+    "search-provider",
+    "search-api-key",
+    "search-clear-api-key",
+    "search-settings-save",
+    "37-search-vault-key-preservation.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-search-keys] scripts/verify-muse.mjs must prove Web Search Vault API key save, blank re-save preservation, explicit clear, and duckduckgo restore (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "feature.website_credentials_and_passthrough_lifecycle",
+    "website-credential-form",
+    "website-credential-edit",
+    "website-credential-reveal",
+    "website-credential-revealed-password",
+    "website-credential-delete",
+    "permissions-detail-direct-network",
+    "passthrough-domain-input",
+    "passthrough-domain-description",
+    "passthrough-domain-add",
+    "passthrough-domain-toggle",
+    "passthrough-domain-delete",
+    "38-website-credentials-lifecycle.png",
+    "39-passthrough-domain-toggle.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-credentials-passthrough] scripts/verify-muse.mjs must prove Website Credentials encrypted lifecycle and Sentinel Direct Network Passthrough toggle persistence (${token}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
