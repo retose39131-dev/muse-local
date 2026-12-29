@@ -3476,8 +3476,23 @@ function checkSharedNoStoreRegistration(
     );
   }
 
+  const findCoveringRegistrationPos = (pattern) => {
+    const exactPos = registeredPosByPattern.get(pattern);
+    if (exactPos !== undefined) return exactPos;
+    if (pattern.endsWith("/*")) return -1;
+    let earliest = -1;
+    for (const [registered, pos] of registeredPosByPattern.entries()) {
+      if (!registered.endsWith("/*")) continue;
+      const base = registered.slice(0, -2);
+      if (pattern.startsWith(`${base}/`) && (earliest < 0 || pos < earliest)) {
+        earliest = pos;
+      }
+    }
+    return earliest;
+  };
+
   for (const pattern of requiredPatterns) {
-    const regPos = registeredPosByPattern.get(pattern) ?? -1;
+    const regPos = findCoveringRegistrationPos(pattern);
     if (regPos < 0) {
       issues.push(
         `${fileLabel} must register ${pattern} via registerNoStorePaths(app, [...]).`,
@@ -4591,6 +4606,257 @@ function checkSharedNoStoreRegistration(
     ) {
       violations.push(
         '[attachment-avatar-and-api-no-store] system-file-row.tsx must omit hardcoded "Sandbox 工作区目录", render data-testid="system-file-description", and localize descriptions via t().',
+      );
+    }
+  }
+}
+
+// 4a-ter-quattuordecies. Transactional write-before-delete Assistant avatar
+// updates and remaining sensitive API Cache-Control: no-store coverage
+// (principle-encode-lessons-in-structure).
+{
+  const wildcardSubsumptionFixtures = [
+    {
+      name: "valid wildcard registration covers child path before routes",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/settings/assistant", "/api/assistant/*"]);',
+        'app.get("/api/assistant/avatar", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/assistant/avatar"],
+      expectValid: true,
+    },
+    {
+      name: "invalid wildcard registration after child route",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'app.get("/api/assistant/avatar", () => {});',
+        'registerNoStorePaths(app, ["/api/assistant/*"]);',
+      ].join("\n"),
+      requiredPatterns: ["/api/assistant/avatar"],
+      expectValid: false,
+    },
+    {
+      name: "invalid child registration does not cover wildcard requirement",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/assistant/avatar"]);',
+        'app.get("/api/assistant/avatar", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/assistant/*"],
+      expectValid: false,
+    },
+  ];
+  for (const fixture of wildcardSubsumptionFixtures) {
+    const fixtureIssues = checkSharedNoStoreRegistration(fixture.source, {
+      fileLabel: "fixture.ts",
+      requiredPatterns: fixture.requiredPatterns,
+    });
+    if (fixture.expectValid && fixtureIssues.length !== 0) {
+      violations.push(
+        `[avatar-atomicity-and-remaining-no-store] Self-test fixture "${fixture.name}" expected 0 issue(s) but found ${fixtureIssues.length}: ${JSON.stringify(fixtureIssues)}.`,
+      );
+    } else if (!fixture.expectValid && fixtureIssues.length === 0) {
+      violations.push(
+        `[avatar-atomicity-and-remaining-no-store] Self-test fixture "${fixture.name}" expected violation(s) but found 0.`,
+      );
+    }
+  }
+
+  const avatarHelperPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/assistant/assistant-avatar.ts",
+  );
+  if (!existsSync(avatarHelperPath)) {
+    violations.push(
+      "[avatar-atomicity-and-remaining-no-store] Missing packages/control-plane/src/assistant/assistant-avatar.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(avatarHelperPath, "utf8"));
+    if (!/export\s+function\s+removeAvatarFile\s*\(/.test(source)) {
+      violations.push(
+        "[avatar-atomicity-and-remaining-no-store] assistant-avatar.ts must export removeAvatarFile().",
+      );
+    }
+    const prepareBody = extractMethodBody(
+      source,
+      /export\s+function\s+prepareAssistantAvatarUpdate\s*\([\s\S]*?\)\s*:\s*PreparedAssistantAvatarUpdate\s*\{/,
+    );
+    if (
+      !prepareBody ||
+      !prepareBody.includes("decodeAvatarDataUrl(") ||
+      !prepareBody.includes("writeFileSync(") ||
+      prepareBody.includes("removeAvatarFile(") ||
+      prepareBody.includes("rmSync(")
+    ) {
+      violations.push(
+        "[avatar-atomicity-and-remaining-no-store] prepareAssistantAvatarUpdate() must decode and write the replacement file without deleting the previous avatar file.",
+      );
+    }
+    const applyBody = extractMethodBody(
+      source,
+      /export\s+function\s+applyTransactionalAvatarUpdate(?:<[^>]+>)?\s*\([\s\S]*?\)\s*:\s*T\s*\{/,
+    );
+    const prepareIdx = applyBody
+      ? applyBody.indexOf("prepareAssistantAvatarUpdate(")
+      : -1;
+    const tryIdx = applyBody ? applyBody.indexOf("try {") : -1;
+    const commitIdx = applyBody ? applyBody.indexOf("commit(") : -1;
+    const catchIdx = applyBody ? applyBody.search(/\}\s*catch\b/) : -1;
+    const catchSection =
+      applyBody && catchIdx >= 0
+        ? applyBody.slice(catchIdx, applyBody.indexOf("throw error;", catchIdx) + "throw error;".length)
+        : "";
+    const throwIdx =
+      applyBody && catchIdx >= 0 ? applyBody.indexOf("throw error;", catchIdx) : -1;
+    const postCommitSection =
+      applyBody && throwIdx >= 0 ? applyBody.slice(throwIdx + "throw error;".length) : "";
+    if (
+      !applyBody ||
+      prepareIdx < 0 ||
+      tryIdx < 0 ||
+      commitIdx < 0 ||
+      catchIdx < 0 ||
+      throwIdx < 0 ||
+      !(prepareIdx < tryIdx && tryIdx < commitIdx && commitIdx < catchIdx) ||
+      !catchSection.includes("prepared.createdFile") ||
+      !catchSection.includes("removeAvatarFile(") ||
+      !postCommitSection.includes("prepared.obsoleteFile") ||
+      !postCommitSection.includes("prepared.obsoleteFile !== prepared.fields.avatarFile") ||
+      !postCommitSection.includes("removeAvatarFile(")
+    ) {
+      violations.push(
+        "[avatar-atomicity-and-remaining-no-store] applyTransactionalAvatarUpdate() must prepare before commit, roll back createdFile on commit error, rethrow, and remove obsoleteFile (guarded !== avatarFile) only after commit succeeds.",
+      );
+    }
+  }
+
+  const assistantServicePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/assistant/service.ts",
+  );
+  if (!existsSync(assistantServicePath)) {
+    violations.push(
+      "[avatar-atomicity-and-remaining-no-store] Missing packages/control-plane/src/assistant/service.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(assistantServicePath, "utf8"),
+    );
+    if (
+      !/import\s*\{[^}]*\bapplyTransactionalAvatarUpdate\b[^}]*\}\s*from\s*["']\.\/assistant-avatar\.js["']/.test(
+        source,
+      )
+    ) {
+      violations.push(
+        '[avatar-atomicity-and-remaining-no-store] assistant/service.ts must import applyTransactionalAvatarUpdate from "./assistant-avatar.js".',
+      );
+    }
+    const updateProfileBody = extractMethodBody(
+      source,
+      /updateProfile\s*\([\s\S]*?\)\s*:\s*AssistantProfileDto\s*\{/,
+    );
+    const txIdx = updateProfileBody
+      ? updateProfileBody.indexOf("applyTransactionalAvatarUpdate(")
+      : -1;
+    const dbUpdateIdx = updateProfileBody
+      ? updateProfileBody.indexOf("this.db")
+      : -1;
+    if (
+      !updateProfileBody ||
+      txIdx < 0 ||
+      dbUpdateIdx < 0 ||
+      txIdx > dbUpdateIdx ||
+      updateProfileBody.includes("resolveAssistantAvatarUpdate(")
+    ) {
+      violations.push(
+        "[avatar-atomicity-and-remaining-no-store] AssistantService.updateProfile() must execute its SQLite update inside applyTransactionalAvatarUpdate() and omit resolveAssistantAvatarUpdate().",
+      );
+    }
+  }
+
+  for (const [fileRel, requiredPatterns] of [
+    ["packages/control-plane/src/http/routes/data-controls-routes.ts", ["/api/data/*"]],
+    [
+      "packages/control-plane/src/http/routes/usage-routes.ts",
+      ["/api/usage/*", "/api/runs/:runId/budget/relax"],
+    ],
+    ["packages/control-plane/src/http/routes/system-routes.ts", ["/api/system/*"]],
+    [
+      "packages/control-plane/src/http/routes/assistant-settings-routes.ts",
+      ["/api/settings/assistant", "/api/assistant/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/owner-settings-routes.ts",
+      [
+        "/api/settings/search",
+        "/api/settings/search/*",
+        "/api/settings/owner",
+        "/api/heartbeat/settings",
+      ],
+    ],
+    [
+      "packages/control-plane/src/http/routes/sandbox-file-routes.ts",
+      ["/api/sandbox/*", "/api/system-files", "/api/system-files/*"],
+    ],
+    ["packages/control-plane/src/http/routes/sandbox-routes.ts", ["/api/browser/*"]],
+  ]) {
+    const absPath = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(absPath)) {
+      violations.push(
+        `[avatar-atomicity-and-remaining-no-store] Missing ${fileRel}.`,
+      );
+      continue;
+    }
+    for (const issue of checkSharedNoStoreRegistration(
+      readFileSync(absPath, "utf8"),
+      { fileLabel: path.basename(fileRel), requiredPatterns },
+    )) {
+      violations.push(`[avatar-atomicity-and-remaining-no-store] ${issue}`);
+    }
+  }
+
+  const sandboxRoutesPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/routes/sandbox-routes.ts",
+  );
+  if (!existsSync(sandboxRoutesPath)) {
+    violations.push(
+      "[avatar-atomicity-and-remaining-no-store] Missing packages/control-plane/src/http/routes/sandbox-routes.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(sandboxRoutesPath, "utf8"));
+    if (
+      !/import\s*\{[^}]*\bbuildSafeDownloadHeaders\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
+        source,
+      )
+    ) {
+      violations.push(
+        '[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must import buildSafeDownloadHeaders from "../content-headers.js".',
+      );
+    }
+    const registerFileRoutesIdx = source.indexOf("registerSandboxFileRoutes(");
+    const healthRouteIdx = source.indexOf('app.get("/api/sandbox/health"');
+    if (
+      registerFileRoutesIdx < 0 ||
+      healthRouteIdx < 0 ||
+      registerFileRoutesIdx > healthRouteIdx
+    ) {
+      violations.push(
+        "[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must invoke registerSandboxFileRoutes() before GET /api/sandbox/health so /api/sandbox/* no-store covers health responses.",
+      );
+    }
+    const thumbBody = extractMethodBody(
+      source,
+      /app\.get\(\s*["']\/api\/browser\/thumbnail["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
+    );
+    if (
+      !thumbBody ||
+      !thumbBody.includes("buildSafeDownloadHeaders(") ||
+      !/"x-browser-url"\s*:\s*thumbnail\.url/.test(thumbBody)
+    ) {
+      violations.push(
+        '[avatar-atomicity-and-remaining-no-store] GET /api/browser/thumbnail in sandbox-routes.ts must route 200 headers through buildSafeDownloadHeaders() while preserving "x-browser-url": thumbnail.url.',
       );
     }
   }

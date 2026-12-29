@@ -12,6 +12,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface DataControlsRouteDeps {
   auth: AuthService;
@@ -23,6 +24,7 @@ export function registerDataControlsRoutes(
   deps: DataControlsRouteDeps,
 ): void {
   const { auth, dataControls } = deps;
+  registerNoStorePaths(app, ["/api/data/*"]);
   app.get("/api/data/export", async (c) => {
     const owner = c.get("owner");
     const body: DataExportResponse = await dataControls.buildExport(

@@ -13,6 +13,7 @@ import type { SandboxClientLike } from "../../sandbox/client.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import { buildAssistantStatus } from "../assistant-status.js";
 import type { MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface SystemRouteDeps {
   version: string;
@@ -28,6 +29,7 @@ export function registerSystemRoutes(
   deps: SystemRouteDeps,
 ): void {
   const { version, assistant, auth, chat, sentinel, sandboxClient } = deps;
+  registerNoStorePaths(app, ["/api/system/*"]);
   app.get("/api/system/overview", async (c) => {
     const owner = c.get("owner");
     let sandbox: SandboxReachability;

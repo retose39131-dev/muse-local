@@ -22,6 +22,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 const SANDBOX_RPC_PASS_THROUGH_STATUSES = [
   400, 403, 404, 409, 413, 503,
@@ -70,6 +71,11 @@ export function registerSandboxFileRoutes(
   deps: SandboxFileRouteDeps,
 ): void {
   const { sandboxClient, systemFiles } = deps;
+  registerNoStorePaths(app, [
+    "/api/sandbox/*",
+    "/api/system-files",
+    "/api/system-files/*",
+  ]);
 
   app.get("/api/sandbox/files", async (c) => {
     const dirPath = c.req.query("path")?.trim() || ".";

@@ -12,10 +12,10 @@ import {
 import type { MuseDatabase } from "../db/client.js";
 import { assistantProfile } from "../db/schema.js";
 import {
+  applyTransactionalAvatarUpdate,
   normalizeAssistantLocale,
   normalizeAssistantName,
   readStoredAssistantAvatar,
-  resolveAssistantAvatarUpdate,
   toAssistantProfileDto,
   type AssistantProfileRow,
 } from "./assistant-avatar.js";
@@ -121,23 +121,19 @@ export class AssistantService {
     const now = this.nowMs();
     const name = normalizeAssistantName(request.name, current.name);
     const locale = normalizeAssistantLocale(request.locale, current.locale);
-    const avatar = resolveAssistantAvatarUpdate(
+    applyTransactionalAvatarUpdate(
       this.dataDir,
       current,
       request,
       now,
+      (avatar) => {
+        this.db
+          .update(assistantProfile)
+          .set({ name, locale, ...avatar, updatedAt: now })
+          .where(eq(assistantProfile.id, PROFILE_ID))
+          .run();
+      },
     );
-
-    this.db
-      .update(assistantProfile)
-      .set({
-        name,
-        locale,
-        ...avatar,
-        updatedAt: now,
-      })
-      .where(eq(assistantProfile.id, PROFILE_ID))
-      .run();
     return this.getProfile();
   }
 
