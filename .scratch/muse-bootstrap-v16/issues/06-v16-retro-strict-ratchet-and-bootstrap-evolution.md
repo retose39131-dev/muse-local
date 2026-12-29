@@ -1,6 +1,6 @@
 # Ticket #06: v16 Retrospective, Strict Ratchet Lock-In (102 Files) & v17 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -32,8 +32,11 @@ After completing Tickets #01–#05, v16 requires a thorough retrospective audit,
 
 ## Acceptance Criteria
 
-- [ ] Any recurring mechanical lesson from v16 is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md` (`[guard-doc-sync]`).
-- [ ] `scripts/loop/ratchet-limits.json` locks all 102 controlled files (94 existing + 8 v17 targets) with exact `countLines()` ceilings and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 shrink notices.
-- [ ] `.scratch/muse-bootstrap-v16/retro.md` is complete, factually accurate, uses portable repo-relative paths, and `.agents/skills/muse-bootstrap-loop/SKILL.md` stays synchronized (`[guard-doc-sync]`, `[docs-current-state]`).
-- [ ] Fresh `pnpm run verify:muse` passes **41/41** with 0 pageErrors & 0 consoleErrors and its `.cache/verify-muse/<runId>/report.json` path is logged in `.scratch/muse-bootstrap-v16/decisions.tsv`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v16 --base main` all pass.
+- [x] Any recurring mechanical lesson from v16 is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md` (`[guard-doc-sync]`).
+- [x] `scripts/loop/ratchet-limits.json` locks all 102 controlled files (94 existing + 8 v17 targets) with exact `countLines()` ceilings and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 shrink notices.
+- [x] `.scratch/muse-bootstrap-v16/retro.md` is complete, factually accurate, uses portable repo-relative paths, and `.agents/skills/muse-bootstrap-loop/SKILL.md` stays synchronized (`[guard-doc-sync]`, `[docs-current-state]`).
+- [x] Fresh `pnpm run verify:muse` passes **41/41** with 0 pageErrors & 0 consoleErrors and its `.cache/verify-muse/<runId>/report.json` path is logged in `.scratch/muse-bootstrap-v16/decisions.tsv`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v16 --base main` all pass.
+
+## Resolution
+- [2026-12-29T00:43:16.721Z] Integrated at 726d379 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
