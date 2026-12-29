@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RunStatus } from "./chat.js";
 import type { AssistantProfileDto, AssistantStatus } from "./assistant.js";
 
+export * from "./auth.js";
 export * from "./models.js";
 export * from "./assistant.js";
 export * from "./chat.js";
