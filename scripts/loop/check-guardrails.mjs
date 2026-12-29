@@ -6683,6 +6683,33 @@ if (!existsSync(promptInjectionToolExecutionPath)) {
     );
   }
 }
+const takeoverBrowserHelpersPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/chat/takeover-browser-helpers.ts",
+);
+if (!existsSync(takeoverBrowserHelpersPath)) {
+  violations.push(
+    "[sentinel-prompt-injection] Missing packages/control-plane/src/chat/takeover-browser-helpers.ts.",
+  );
+} else {
+  const takeoverHelpersSource = stripSourceComments(
+    readFileSync(takeoverBrowserHelpersPath, "utf8"),
+  );
+  const buildSyncBody = extractMethodBody(
+    takeoverHelpersSource,
+    /export\s+function\s+buildTakeoverSyncPayload\s*\([^)]*\)\s*(?::[^{]+)?\{/,
+  );
+  if (
+    !buildSyncBody ||
+    !buildSyncBody.includes("detectPromptInjection(") ||
+    !buildSyncBody.includes("wrapUntrustedToolOutput(") ||
+    !buildSyncBody.includes("injectionDetection")
+  ) {
+    violations.push(
+      "[sentinel-prompt-injection] takeover-browser-helpers.ts buildTakeoverSyncPayload() must scan with detectPromptInjection(), fence with wrapUntrustedToolOutput(), and return injectionDetection.",
+    );
+  }
+}
 const takeoverBrowserOpsPath = path.join(
   REPO_ROOT,
   "packages/control-plane/src/chat/takeover-browser-ops.ts",
@@ -6695,18 +6722,19 @@ if (!existsSync(takeoverBrowserOpsPath)) {
   const takeoverOpsSource = stripSourceComments(
     readFileSync(takeoverBrowserOpsPath, "utf8"),
   );
-  const buildSyncBody = extractMethodBody(
-    takeoverOpsSource,
-    /export\s+function\s+buildTakeoverSyncPayload\s*\([^)]*\)\s*(?::[^{]+)?\{/,
-  );
   if (
-    !buildSyncBody ||
-    !buildSyncBody.includes("detectPromptInjection(") ||
-    !buildSyncBody.includes("wrapUntrustedToolOutput(") ||
-    !buildSyncBody.includes("injectionDetection")
+    !/import\s*\{[^}]*\bbuildTakeoverSyncPayload\b[^}]*\}\s*from\s*["']\.\/takeover-browser-helpers\.js["']/.test(
+      takeoverOpsSource,
+    ) ||
+    !/export\s*\{[^}]*\bbuildTakeoverSyncPayload\b[^}]*\}\s*from\s*["']\.\/takeover-browser-helpers\.js["']/.test(
+      takeoverOpsSource,
+    ) ||
+    !/storePendingSync\([^,]+,\s*buildTakeoverSyncPayload\(/.test(
+      takeoverOpsSource,
+    )
   ) {
     violations.push(
-      "[sentinel-prompt-injection] takeover-browser-ops.ts buildTakeoverSyncPayload() must scan with detectPromptInjection(), fence with wrapUntrustedToolOutput(), and return injectionDetection.",
+      "[sentinel-prompt-injection] takeover-browser-ops.ts must import/re-export buildTakeoverSyncPayload from ./takeover-browser-helpers.js and pass buildTakeoverSyncPayload() into storePendingSync().",
     );
   }
 }

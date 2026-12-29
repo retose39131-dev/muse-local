@@ -3,88 +3,29 @@ import { asc, eq, sql } from "drizzle-orm";
 import type {
   PolicyCreateRequest,
   PolicyDto,
-  PolicyEffect,
   PolicyUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import {
+  assertPolicyHasConstraint,
+  buildRememberedPolicySpec,
+  buildRememberedSitePolicyRequest,
+  matchesAllowPolicyConstraints,
+  matchesSiteAllowPolicy,
+  mergePolicyConstraints,
+  normalizeConstraintFields,
+  normalizeNullable,
+  toPolicyDto,
+  type PolicyRow,
+} from "./policy-helpers.js";
+import {
   classifyActionRisk,
   deriveRememberRule,
   type RememberRuleSpec,
   type SentinelAction,
 } from "./policy.js";
-
-type PolicyRow = typeof sentinelPolicies.$inferSelect;
-
-function normalizeNullable(value: string | null | undefined): string | null {
-  if (value === undefined || value === null) return null;
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
-}
-
-function normalizeConstraintFields(input: {
-  target?: string | null;
-  connector?: string | null;
-  action?: string | null;
-  host?: string | null;
-  method?: string | null;
-  path?: string | null;
-}): {
-  target: string | null;
-  connector: string | null;
-  action: string | null;
-  host: string | null;
-  method: string | null;
-  path: string | null;
-} {
-  return {
-    target: normalizeNullable(input.target)?.toLowerCase() ?? null,
-    connector: normalizeNullable(input.connector)?.toLowerCase() ?? null,
-    action: normalizeNullable(input.action)?.toLowerCase() ?? null,
-    host: normalizeNullable(input.host)?.toLowerCase() ?? null,
-    method: normalizeNullable(input.method)?.toUpperCase() ?? null,
-    path: normalizeNullable(input.path),
-  };
-}
-
-function hasConstraint(fields: {
-  target: string | null;
-  connector: string | null;
-  action: string | null;
-  host: string | null;
-  method: string | null;
-  path: string | null;
-}): boolean {
-  return Boolean(
-    fields.target ||
-      fields.connector ||
-      fields.action ||
-      fields.host ||
-      fields.method ||
-      fields.path,
-  );
-}
-
-function toDto(row: PolicyRow): PolicyDto {
-  return {
-    id: row.id,
-    name: row.name,
-    effect: row.effect as PolicyEffect,
-    target: row.target,
-    connector: row.connector,
-    action: row.action,
-    host: row.host,
-    method: row.method,
-    path: row.path,
-    description: row.description,
-    enabled: row.enabled,
-    priority: row.priority,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
-  };
-}
 
 export class PolicyService {
   private readonly db: MuseDatabase;
@@ -109,7 +50,7 @@ export class PolicyService {
         asc(sentinelPolicies.id),
       )
       .all()
-      .map(toDto);
+      .map(toPolicyDto);
   }
 
   get(id: string): PolicyDto | null {
@@ -118,7 +59,7 @@ export class PolicyService {
       .from(sentinelPolicies)
       .where(eq(sentinelPolicies.id, id))
       .get();
-    return row ? toDto(row) : null;
+    return row ? toPolicyDto(row) : null;
   }
 
   private nextPriority(): number {
@@ -132,13 +73,7 @@ export class PolicyService {
   create(input: PolicyCreateRequest): PolicyDto {
     const now = this.nowMs();
     const constraints = normalizeConstraintFields(input);
-    if (!hasConstraint(constraints)) {
-      throw new AppError(
-        400,
-        "POLICY_CONSTRAINT_REQUIRED",
-        "A policy must constrain at least one match field",
-      );
-    }
+    assertPolicyHasConstraint(constraints);
     const row: PolicyRow = {
       id: randomUUID(),
       name: input.name.trim(),
@@ -151,7 +86,7 @@ export class PolicyService {
       updatedAt: now,
     };
     this.db.insert(sentinelPolicies).values(row).run();
-    return toDto(row);
+    return toPolicyDto(row);
   }
 
   update(id: string, input: PolicyUpdateRequest): PolicyDto {
@@ -159,21 +94,8 @@ export class PolicyService {
     if (!existing) {
       throw new AppError(404, "POLICY_NOT_FOUND", `Policy ${id} was not found`);
     }
-    const nextConstraints = normalizeConstraintFields({
-      target: input.target !== undefined ? input.target : existing.target,
-      connector: input.connector !== undefined ? input.connector : existing.connector,
-      action: input.action !== undefined ? input.action : existing.action,
-      host: input.host !== undefined ? input.host : existing.host,
-      method: input.method !== undefined ? input.method : existing.method,
-      path: input.path !== undefined ? input.path : existing.path,
-    });
-    if (!hasConstraint(nextConstraints)) {
-      throw new AppError(
-        400,
-        "POLICY_CONSTRAINT_REQUIRED",
-        "A policy must constrain at least one match field",
-      );
-    }
+    const nextConstraints = mergePolicyConstraints(existing, input);
+    assertPolicyHasConstraint(nextConstraints);
     const now = this.nowMs();
     this.db
       .update(sentinelPolicies)
@@ -218,7 +140,10 @@ export class PolicyService {
       }
     }
     const now = this.nowMs();
-    const ordered = [...ids, ...existing.map((p) => p.id).filter((id) => !unique.has(id))];
+    const ordered = [
+      ...ids,
+      ...existing.map((p) => p.id).filter((id) => !unique.has(id)),
+    ];
     ordered.forEach((id, index) => {
       this.db
         .update(sentinelPolicies)
@@ -229,10 +154,7 @@ export class PolicyService {
     return this.list();
   }
 
-  assertRememberable(
-    action: SentinelAction,
-    scope: "always" | "site",
-  ): void {
+  assertRememberable(action: SentinelAction, scope: "always" | "site"): void {
     const risk = classifyActionRisk(action);
     if (risk.riskLevel === "sensitive_write") {
       throw new AppError(
@@ -249,25 +171,9 @@ export class PolicyService {
       .select()
       .from(sentinelPolicies)
       .all()
-      .find(
-        (row) =>
-          row.effect === "allow" &&
-          row.enabled &&
-          row.target === null &&
-          row.connector === null &&
-          row.action === null &&
-          row.host === normalizedSite &&
-          row.method === null &&
-          row.path === null &&
-          row.description === "Auto-created by Allow for this site",
-      );
-    if (existing) return toDto(existing);
-    return this.create({
-      name: `Remembered site: ${normalizedSite}`,
-      effect: "allow",
-      host: normalizedSite,
-      description: "Auto-created by Allow for this site",
-    });
+      .find((row) => matchesSiteAllowPolicy(row, normalizedSite));
+    if (existing) return toPolicyDto(existing);
+    return this.create(buildRememberedSitePolicyRequest(normalizedSite));
   }
 
   rememberAllowRule(action: SentinelAction): PolicyDto {
@@ -282,28 +188,13 @@ export class PolicyService {
         error instanceof Error ? error.message : String(error),
       );
     }
-    const constraints = normalizeConstraintFields(spec);
+    const { constraints, request } = buildRememberedPolicySpec(spec);
     const existing = this.db
       .select()
       .from(sentinelPolicies)
       .all()
-      .find(
-        (row) =>
-          row.effect === "allow" &&
-          row.enabled &&
-          row.target === constraints.target &&
-          row.connector === constraints.connector &&
-          row.action === constraints.action &&
-          row.host === constraints.host &&
-          row.method === constraints.method &&
-          row.path === constraints.path,
-      );
-    if (existing) return toDto(existing);
-    return this.create({
-      name: spec.name,
-      effect: "allow",
-      ...constraints,
-      description: spec.description,
-    });
+      .find((row) => matchesAllowPolicyConstraints(row, constraints));
+    if (existing) return toPolicyDto(existing);
+    return this.create(request);
   }
 }

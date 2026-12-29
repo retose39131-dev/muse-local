@@ -732,8 +732,8 @@
       "ownerTicket": "23"
     },
     "packages/shared/src/sentinel-types.ts": {
-      "maxLines": 315,
-      "targetLines": 260,
+      "maxLines": 240,
+      "targetLines": 240,
       "ownerTicket": "23"
     },
     "packages/web/src/components/views/main-chat/chat-message-bubble.tsx": {
@@ -742,18 +742,18 @@
       "ownerTicket": "23"
     },
     "packages/control-plane/src/chat/takeover-browser-ops.ts": {
-      "maxLines": 310,
-      "targetLines": 260,
+      "maxLines": 252,
+      "targetLines": 252,
       "ownerTicket": "23"
     },
     "packages/control-plane/src/chat/thread-tools.ts": {
-      "maxLines": 310,
-      "targetLines": 260,
+      "maxLines": 159,
+      "targetLines": 159,
       "ownerTicket": "23"
     },
     "packages/control-plane/src/sentinel/policy-service.ts": {
-      "maxLines": 310,
-      "targetLines": 260,
+      "maxLines": 201,
+      "targetLines": 201,
       "ownerTicket": "23"
     }
   },
