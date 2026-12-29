@@ -1,8 +1,9 @@
 import type { KeyboardEvent } from "react";
 import type { ArtifactDto, ThreadDto } from "@muse/shared";
 import { useCommandPalette } from "../hooks/use-command-palette";
+import { groupCommandPaletteResults } from "../lib/command-palette-results";
 import { useI18n } from "../lib/i18n";
-import { CommandPaletteDialog, type CommandPaletteGroup } from "./common/command-palette-dialog";
+import { CommandPaletteDialog } from "./common/command-palette-dialog";
 
 export function CommandPalette({
   open,
@@ -52,37 +53,8 @@ export function CommandPalette({
 
   if (!open) return null;
 
-  const groups: CommandPaletteGroup[] = [];
   const trimmed = query.trim();
-  const groupLabel: Record<string, string> = {
-    thread: trimmed ? t("Threads") : t("Recent Chats"),
-    artifact: t("Artifacts"),
-    goal: t("Goals"),
-    system_file: t("System Files"),
-    memory: t("Memory"),
-    routine: t("Routines"),
-  };
-  for (const result of results) {
-    const id = trimmed ? result.kind : "recent";
-    let group = groups.find((item) => item.id === id);
-    if (!group) {
-      group = {
-        id,
-        label: trimmed ? groupLabel[result.kind] : t("Recent Chats"),
-        items: [],
-      };
-      groups.push(group);
-    }
-    group.items.push({
-      id: result.id,
-      kind: result.kind,
-      title: result.title,
-      subtitle: result.subtitle,
-      icon: result.icon,
-      action: result.action,
-      timeLabel: result.timeLabel,
-    });
-  }
+  const groups = groupCommandPaletteResults(results, query, t);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {

@@ -687,8 +687,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/hooks/use-command-palette.ts": {
-      "maxLines": 322,
-      "targetLines": 260,
+      "maxLines": 216,
+      "targetLines": 216,
       "ownerTicket": "22"
     },
     "packages/web/src/components/sentinel/sentinel-policies-panel.tsx": {
@@ -702,18 +702,18 @@
       "ownerTicket": "22"
     },
     "packages/control-plane/src/connectors/mcp/mcp-transport.ts": {
-      "maxLines": 319,
-      "targetLines": 260,
+      "maxLines": 258,
+      "targetLines": 258,
       "ownerTicket": "22"
     },
     "packages/web/src/lib/schedule.ts": {
-      "maxLines": 319,
-      "targetLines": 260,
+      "maxLines": 210,
+      "targetLines": 210,
       "ownerTicket": "22"
     },
     "packages/control-plane/src/sentinel/security-overview-builder.ts": {
-      "maxLines": 317,
-      "targetLines": 260,
+      "maxLines": 109,
+      "targetLines": 109,
       "ownerTicket": "22"
     }
   },

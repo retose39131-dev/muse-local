@@ -5,113 +5,14 @@ import {
   resolveLocalDateTimeInTimeZone,
 } from "@muse/shared";
 import { localeCode, type Locale } from "./i18n";
+import { padTwoDigits } from "./schedule-cron";
 
-export const COMMON_OWNER_TIMEZONES = [
-  "Asia/Shanghai",
-  "Asia/Tokyo",
-  "Asia/Singapore",
-  "Asia/Kolkata",
-  "Europe/London",
-  "Europe/Berlin",
-  "America/New_York",
-  "America/Los_Angeles",
-  "UTC",
-] as const;
-
-export function buildOwnerTimezoneOptions(
-  ...currentZones: Array<string | null | undefined>
-): string[] {
-  const zones = new Set<string>(COMMON_OWNER_TIMEZONES);
-  for (const zone of currentZones) {
-    const trimmed = zone?.trim();
-    if (trimmed) zones.add(trimmed);
-  }
-  return [...zones];
-}
-
-const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-/** Friendly localized description for common 5-field Cron expressions. */
-export function describeCronSchedule(
-  expression: string | null | undefined,
-  locale: Locale = "zh-CN",
-): string {
-  const zh = locale === "zh-CN";
-  const trimmed = (expression ?? "").trim();
-  if (!trimmed) return "";
-  const shortcut = trimmed.toLowerCase();
-  if (shortcut === "@hourly") return zh ? "每小时" : "Every hour";
-  if (shortcut === "@daily" || shortcut === "@midnight") {
-    return zh ? "每天 0:00" : "Daily 0:00";
-  }
-  if (shortcut === "@weekly") return zh ? "每周日 0:00" : "Sundays 0:00";
-  if (shortcut === "@monthly") return zh ? "每月 1 日 0:00" : "Monthly 1st 0:00";
-  if (shortcut === "@yearly" || shortcut === "@annually") {
-    return zh ? "每年 1 月 1 日 0:00" : "Yearly Jan 1 0:00";
-  }
-  const parts = trimmed.split(/\s+/);
-  if (parts.length !== 5) return trimmed;
-  const [minute, hour, dom, month, dow] = parts as [
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
-  const everyMinutes = /^\*\/(\d+)$/.exec(minute);
-  if (
-    everyMinutes &&
-    hour === "*" &&
-    dom === "*" &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return zh
-      ? `每${everyMinutes[1]}分钟`
-      : `Every ${everyMinutes[1]} min`;
-  }
-  const everyHours = /^\*\/(\d+)$/.exec(hour);
-  if (
-    minute === "0" &&
-    everyHours &&
-    dom === "*" &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return zh ? `每${everyHours[1]}小时` : `Every ${everyHours[1]}h`;
-  }
-  if (
-    /^\d+$/.test(minute) &&
-    hour === "*" &&
-    dom === "*" &&
-    month === "*" &&
-    dow === "*"
-  ) {
-    return zh
-      ? `每小时第 ${Number(minute)} 分`
-      : `Hourly at :${pad2(Number(minute))}`;
-  }
-  if (/^\d+$/.test(minute) && /^\d+$/.test(hour) && month === "*") {
-    const time = zh
-      ? `${Number(hour)}:${pad2(Number(minute))}`
-      : `${pad2(Number(hour))}:${pad2(Number(minute))}`;
-    if (dom === "*" && dow === "*") {
-      return zh ? `每天 ${time}` : `Daily ${time}`;
-    }
-    if (dom === "*" && /^[0-7]$/.test(dow)) {
-      const day = Number(dow) % 7;
-      return zh
-        ? `每${WEEKDAYS_ZH[day]} ${time}`
-        : `Every ${WEEKDAYS_EN[day]} ${time}`;
-    }
-  }
-  return trimmed;
-}
+export {
+  COMMON_OWNER_TIMEZONES,
+  buildOwnerTimezoneOptions,
+  describeCronSchedule,
+  describeRoutineCadence,
+} from "./schedule-cron";
 
 interface CivilParts {
   year: number;
@@ -180,8 +81,8 @@ export function formatScheduleTime(
       86_400_000,
   );
   const time = zh
-    ? `${target.hour}:${pad2(target.minute)}`
-    : `${pad2(target.hour)}:${pad2(target.minute)}`;
+    ? `${target.hour}:${padTwoDigits(target.minute)}`
+    : `${padTwoDigits(target.hour)}:${padTwoDigits(target.minute)}`;
   if (dayDifference === 0) return `${zh ? "今天" : "Today"} ${time}`;
   if (dayDifference === 1) return `${zh ? "明天" : "Tomorrow"} ${time}`;
   if (dayDifference === -1) return `${zh ? "昨天" : "Yesterday"} ${time}`;
@@ -208,9 +109,9 @@ export function toDateTimeLocalInput(
       // Fall back to the browser timezone if the zone is unavailable.
     }
   }
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(
     date.getDate(),
-  )}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  )}T${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}`;
 }
 
 /**
@@ -236,16 +137,6 @@ export function fromDateTimeLocalInput(
   return date.toISOString();
 }
 
-/** Localized cadence label distinguishing recurring Routines from one-shots. */
-export function describeRoutineCadence(
-  scheduleType: "cron" | "once" | undefined,
-  cronExpression: string | null | undefined,
-  locale: Locale = "zh-CN",
-): string {
-  if (scheduleType === "once") return locale === "zh-CN" ? "一次" : "One-time";
-  return describeCronSchedule(cronExpression, locale);
-}
-
 function validTimeZone(timeZone?: string | null): string | null {
   const zone = timeZone?.trim();
   if (!zone) return null;
@@ -262,9 +153,9 @@ export function dateKeyInTimeZone(
   const zone = validTimeZone(timeZone);
   if (zone) {
     const parts = getZonedDateTimeParts(date, zone);
-    return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+    return `${parts.year}-${padTwoDigits(parts.month)}-${padTwoDigits(parts.day)}`;
   }
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`;
 }
 
 /** Collapsible Activity section label in the Owner timezone. */
@@ -313,6 +204,6 @@ export function formatActivityTime(
       ...(zone ? { timeZone: zone } : {}),
     }).format(date);
   } catch {
-    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    return `${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}`;
   }
 }
