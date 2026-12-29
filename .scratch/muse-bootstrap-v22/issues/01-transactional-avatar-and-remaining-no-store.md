@@ -1,6 +1,6 @@
 # Ticket #01: Transactional Assistant Avatar Updates & Remaining Sensitive API `Cache-Control: no-store` Coverage
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v22/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -35,7 +35,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `assistant-avatar.ts` + `assistant/service.ts` perform transactional write-before-delete avatar updates with rollback cleanup on DB failure and post-commit obsolete deletion (`assistant/service.ts <= 179` lines).
-- [ ] All 7 remaining sensitive route files register shared `registerNoStorePaths()` before matching handlers, and `GET /api/browser/thumbnail` uses `buildSafeDownloadHeaders()` while preserving `x-browser-url` (`sandbox-routes.ts <= 173` lines).
-- [ ] `[avatar-atomicity-and-remaining-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] New TDD tests in `packages/control-plane/test/ticket01-v22-avatar-atomicity-and-no-store.test.ts` pass, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `assistant-avatar.ts` + `assistant/service.ts` perform transactional write-before-delete avatar updates with rollback cleanup on DB failure and post-commit obsolete deletion (`assistant/service.ts <= 179` lines).
+- [x] All 7 remaining sensitive route files register shared `registerNoStorePaths()` before matching handlers, and `GET /api/browser/thumbnail` uses `buildSafeDownloadHeaders()` while preserving `x-browser-url` (`sandbox-routes.ts <= 173` lines).
+- [x] `[avatar-atomicity-and-remaining-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] New TDD tests in `packages/control-plane/test/ticket01-v22-avatar-atomicity-and-no-store.test.ts` pass, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-29T19:12:32.166Z] Integrated at 39db3ab via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
