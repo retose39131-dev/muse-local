@@ -27,7 +27,7 @@
       "ownerTicket": "03"
     },
     "packages/control-plane/src/http/routes/workspace-routes.ts": {
-      "maxLines": 442,
+      "maxLines": 436,
       "targetLines": 400,
       "ownerTicket": "02"
     },
@@ -242,8 +242,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 139,
-      "targetLines": 139,
+      "maxLines": 136,
+      "targetLines": 136,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
@@ -272,8 +272,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 228,
-      "targetLines": 228,
+      "maxLines": 224,
+      "targetLines": 224,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
@@ -527,8 +527,8 @@
       "ownerTicket": "18"
     },
     "packages/control-plane/src/http/routes/google-connector-routes.ts": {
-      "maxLines": 253,
-      "targetLines": 253,
+      "maxLines": 247,
+      "targetLines": 247,
       "ownerTicket": "18"
     },
     "packages/sandbox/src/a11y-parser.ts": {
@@ -635,6 +635,46 @@
       "maxLines": 171,
       "targetLines": 171,
       "ownerTicket": "20"
+    },
+    "packages/web/src/components/common/calendar-agenda-panel.tsx": {
+      "maxLines": 333,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/control-plane/src/http/routes/auth-routes.ts": {
+      "maxLines": 331,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/control-plane/src/assistant/service.ts": {
+      "maxLines": 330,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/web/src/hooks/use-shell-navigation.ts": {
+      "maxLines": 326,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/control-plane/src/connectors/mcp/mcp-store.ts": {
+      "maxLines": 325,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/web/src/components/notifications/webhook-section-card.tsx": {
+      "maxLines": 325,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/web/src/hooks/use-system-file-mutations.ts": {
+      "maxLines": 325,
+      "targetLines": 260,
+      "ownerTicket": "21"
+    },
+    "packages/control-plane/src/sentinel/approval-presenter.ts": {
+      "maxLines": 323,
+      "targetLines": 260,
+      "ownerTicket": "21"
     }
   },
   "rawHexAllowlist": {
