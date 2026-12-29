@@ -1,6 +1,6 @@
 # Ticket #04: Sandbox A11y Parser/Sensitive & Web Website Credentials/Markdown Parser Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -30,7 +30,10 @@ Decompose all 4 targets into cohesive, acyclic deep leaf modules with zero break
 
 ## Acceptance Criteria
 
-- [ ] All 4 Sandbox and Web targets (`a11y-parser.ts`, `a11y-sensitive.ts`, `use-website-credentials.ts`, `markdown/parse.ts`) are `<= 260` lines with zero breaking export removals and exact tightened ceilings in `scripts/loop/ratchet-limits.json`.
-- [ ] `[credentials-passthrough-hardening]`, `[isolation]`, `[i18n-keys]`, and `[esm-no-cycles]` all pass with zero circular ESM imports.
-- [ ] New behavior tests cover Sandbox a11y parsing/masking (`packages/sandbox/test/ticket04-v18-a11y-modules.test.ts`) and Web credentials draft + Markdown block parsing (`packages/web/test/ticket04-v18-credentials-and-markdown-modules.test.ts`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Sandbox and Web targets (`a11y-parser.ts`, `a11y-sensitive.ts`, `use-website-credentials.ts`, `markdown/parse.ts`) are `<= 260` lines with zero breaking export removals and exact tightened ceilings in `scripts/loop/ratchet-limits.json`.
+- [x] `[credentials-passthrough-hardening]`, `[isolation]`, `[i18n-keys]`, and `[esm-no-cycles]` all pass with zero circular ESM imports.
+- [x] New behavior tests cover Sandbox a11y parsing/masking (`packages/sandbox/test/ticket04-v18-a11y-modules.test.ts`) and Web credentials draft + Markdown block parsing (`packages/web/test/ticket04-v18-credentials-and-markdown-modules.test.ts`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T06:15:37.109Z] Integrated at 47a792d via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
