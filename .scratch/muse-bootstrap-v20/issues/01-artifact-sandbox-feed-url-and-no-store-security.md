@@ -1,6 +1,6 @@
 # Ticket #01: Artifact Sandbox Download Headers, Feed Backend URL Scheme Defense & Sensitive Route `Cache-Control: no-store` Unification
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v20/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -37,8 +37,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/artifacts/:artifactId/content` and `GET /api/sandbox/files/raw` share `buildSafeDownloadHeaders()` and enforce `nosniff`, `sandbox; default-src 'none'`, `no-store`, and forced `attachment` on `.html`/`.htm`/`.xhtml`/`.svg`/`.xml` and active MIME types.
-- [ ] `POST /api/feed`, `feedPostCreateRequestSchema`, and `FeedService.create()` reject non-`http:`/`https:` URLs with `400 VALIDATION_ERROR` and normalize blank URLs to `null`; `FeedPostMeta` reuses the shared validator.
-- [ ] `/api/auth/*`, `/api/settings/models*`, `/api/settings/search*`, `/api/connectors/mcp*`, `/api/connectors/google*`, `/api/notifications/webhooks*`, and `/api/webhooks*` all return `Cache-Control: no-store` on success and error responses via `http/no-store.ts`.
-- [ ] `[content-and-feed-security]` guardrail passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`; all existing ratchet ceilings (`workspace-routes.ts <= 442`, `google-connector-routes.ts <= 253`) remain satisfied.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `GET /api/artifacts/:artifactId/content` and `GET /api/sandbox/files/raw` share `buildSafeDownloadHeaders()` and enforce `nosniff`, `sandbox; default-src 'none'`, `no-store`, and forced `attachment` on `.html`/`.htm`/`.xhtml`/`.svg`/`.xml` and active MIME types.
+- [x] `POST /api/feed`, `feedPostCreateRequestSchema`, and `FeedService.create()` reject non-`http:`/`https:` URLs with `400 VALIDATION_ERROR` and normalize blank URLs to `null`; `FeedPostMeta` reuses the shared validator.
+- [x] `/api/auth/*`, `/api/settings/models*`, `/api/settings/search*`, `/api/connectors/mcp*`, `/api/connectors/google*`, `/api/notifications/webhooks*`, and `/api/webhooks*` all return `Cache-Control: no-store` on success and error responses via `http/no-store.ts`.
+- [x] `[content-and-feed-security]` guardrail passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`; all existing ratchet ceilings (`workspace-routes.ts <= 442`, `google-connector-routes.ts <= 253`) remain satisfied.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T11:33:19.383Z] Integrated at 3455e70 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
