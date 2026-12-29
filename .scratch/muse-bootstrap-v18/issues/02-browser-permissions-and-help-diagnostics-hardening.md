@@ -1,6 +1,6 @@
 # Ticket #02: Browser Permissions Matrix, Permissions Presets & Help Diagnostics Concurrency/Tone Hardening
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -25,10 +25,13 @@
 
 ## Acceptance Criteria
 
-- [ ] `useBrowserSettings` merges concurrent per-key `setPermission` updates without clobbering sibling keys, protects against stale initial `GET` overwrites, and rolls back only the failing key when no newer mutation superseded it.
-- [ ] `BrowserSettingsPanel` renders `aria-busy` and `<Spinner data-icon="inline-start" />` on `browser-clear-cookies` while clearing and passes `[shadcn-button-icon]`.
-- [ ] `usePermissionsSettings` prevents stale initial loads and in-flight preset updates from overwriting `setConnector`, `setNetwork`, or `resetDefaults`.
-- [ ] `useHelpDiagnostics` guards `copyDiagnostics()` with `mountedRef` and `busyRef` and surfaces `kind: "error"` so `HelpPanel` renders `AlertBanner` with `tone="error"` on failure and `tone="ok"` on success.
-- [ ] `[browser-permissions-hardening]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Behavior tests cover all 3 hooks (`packages/web/test/ticket02-v18-browser-permissions-and-help.test.ts`) and real-browser UI (`packages/web/test/ticket02-v18-browser-permissions-and-help.browser.test.tsx`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `useBrowserSettings` merges concurrent per-key `setPermission` updates without clobbering sibling keys, protects against stale initial `GET` overwrites, and rolls back only the failing key when no newer mutation superseded it.
+- [x] `BrowserSettingsPanel` renders `aria-busy` and `<Spinner data-icon="inline-start" />` on `browser-clear-cookies` while clearing and passes `[shadcn-button-icon]`.
+- [x] `usePermissionsSettings` prevents stale initial loads and in-flight preset updates from overwriting `setConnector`, `setNetwork`, or `resetDefaults`.
+- [x] `useHelpDiagnostics` guards `copyDiagnostics()` with `mountedRef` and `busyRef` and surfaces `kind: "error"` so `HelpPanel` renders `AlertBanner` with `tone="error"` on failure and `tone="ok"` on success.
+- [x] `[browser-permissions-hardening]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Behavior tests cover all 3 hooks (`packages/web/test/ticket02-v18-browser-permissions-and-help.test.ts`) and real-browser UI (`packages/web/test/ticket02-v18-browser-permissions-and-help.browser.test.tsx`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T05:07:23.996Z] Integrated at 8c8c029 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
