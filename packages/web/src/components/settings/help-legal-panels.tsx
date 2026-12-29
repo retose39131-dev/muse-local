@@ -123,8 +123,8 @@ export function HelpPanel() {
         )}
       </p>
       {notice ? (
-        <AlertBanner tone="ok" testId="help-notice">
-          {notice}
+        <AlertBanner tone={notice.kind} testId="help-notice">
+          {notice.text}
         </AlertBanner>
       ) : null}
       <SettingsGroup label={t("Help & support")}>

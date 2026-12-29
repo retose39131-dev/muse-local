@@ -19,6 +19,7 @@ import {
 } from "../ui/card";
 import { ConfirmBar } from "../ui/confirm-bar";
 import { Select } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 
 export interface BrowserPermissionItem {
   id: BrowserPermissionKey;
@@ -187,11 +188,13 @@ export function BrowserSettingsPanel() {
             variant="secondary"
             size="sm"
             data-testid="browser-clear-cookies"
+            aria-busy={clearing}
             disabled={clearing}
             onClick={() => setConfirmClearCookies(true)}
             className="rounded-full"
           >
-            {t("Clear cookies")}
+            {clearing ? <Spinner data-icon="inline-start" /> : null}
+            {clearing ? t("Clearing…") : t("Clear cookies")}
           </Button>
         </CardHeader>
         {confirmClearCookies ? (

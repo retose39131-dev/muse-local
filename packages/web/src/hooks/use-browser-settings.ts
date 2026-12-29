@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BROWSER_PERMISSION_DEFAULTS,
+  BROWSER_PERMISSION_KEYS,
   type BrowserPermissionEffect,
   type BrowserPermissionKey,
   type BrowserPermissionMatrix,
@@ -10,6 +11,16 @@ import {
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+
+function createZeroPermSeq(): Record<BrowserPermissionKey, number> {
+  return {
+    visit: 0,
+    form: 0,
+    download: 0,
+    upload: 0,
+    credentials: 0,
+  };
+}
 
 export function useBrowserSettings() {
   const { t } = useI18n();
@@ -24,67 +35,91 @@ export function useBrowserSettings() {
     text: string;
   } | null>(null);
   const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const permSeqRef = useRef<Record<BrowserPermissionKey, number>>(
+    createZeroPermSeq(),
+  );
+  const committedSeqRef = useRef<Record<BrowserPermissionKey, number>>(
+    createZeroPermSeq(),
+  );
+  const committedRef = useRef<BrowserPermissionMatrix>({
+    ...BROWSER_PERMISSION_DEFAULTS,
+  });
   const clearingRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
+    const requestId = ++loadSeqRef.current;
     api
       .browserPermissions()
       .then((result) => {
-        if (!cancelled && mountedRef.current) setValues({ ...result.permissions });
+        if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+        for (const key of BROWSER_PERMISSION_KEYS) {
+          if (committedSeqRef.current[key] === 0) {
+            committedRef.current[key] = result.permissions[key];
+          }
+        }
+        setValues((current) => {
+          const next: BrowserPermissionMatrix = { ...current };
+          for (const key of BROWSER_PERMISSION_KEYS) {
+            if (permSeqRef.current[key] === 0) {
+              next[key] = result.permissions[key];
+            }
+          }
+          return next;
+        });
       })
       .catch((error) => {
-        if (!cancelled && mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
+        if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+        setNotice({ kind: "error", text: errorMessage(error) });
       })
       .finally(() => {
-        if (!cancelled && mountedRef.current) setLoading(false);
+        if (mountedRef.current && requestId === loadSeqRef.current) {
+          setLoading(false);
+        }
       });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
-  useEffect(() => {
-    let cancelled = false;
     api
       .browserState()
       .then((result) => {
-        if (!cancelled && mountedRef.current) setBrowser(result.browser);
+        if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+        setBrowser(result.browser);
       })
       .catch(() => {
-        if (!cancelled && mountedRef.current) setBrowser(null);
+        if (!mountedRef.current || requestId !== loadSeqRef.current) return;
+        setBrowser(null);
       });
+
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
     };
   }, []);
 
   const setPermission = useCallback(
     async (key: BrowserPermissionKey, value: BrowserPermissionEffect) => {
-      const previous = values[key];
+      const seq = ++permSeqRef.current[key];
       setValues((current) => ({ ...current, [key]: value }));
       setNotice(null);
       try {
         const patch: BrowserPermissionsUpdateRequest = { [key]: value };
         const result = await api.updateBrowserPermissions(patch);
         if (!mountedRef.current) return;
-        setValues({ ...result.permissions });
+        const confirmed = result.permissions[key];
+        if (seq > committedSeqRef.current[key]) {
+          committedSeqRef.current[key] = seq;
+          committedRef.current[key] = confirmed;
+        }
+        if (seq !== permSeqRef.current[key]) return;
+        setValues((current) => ({ ...current, [key]: confirmed }));
       } catch (error) {
-        if (!mountedRef.current) return;
-        setValues((current) => ({ ...current, [key]: previous }));
+        if (!mountedRef.current || seq !== permSeqRef.current[key]) return;
+        const fallback = committedRef.current[key];
+        setValues((current) => ({ ...current, [key]: fallback }));
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
-    [values],
+    [],
   );
 
   const clearCookies = useCallback(async () => {
