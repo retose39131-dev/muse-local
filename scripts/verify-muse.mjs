@@ -775,7 +775,11 @@ async function main() {
   const consoleErrors = [];
   const computedStyles = {};
   const evidence = {};
-  const sensitiveVerifySecrets = [];
+  const sensitiveVerifySecrets = [
+    { label: "owner_password", value: ownerPassword },
+    { label: "master_key", value: masterKey },
+    { label: "fixture_provider_api_key", value: "sk-verify-muse-fixture-key" },
+  ];
 
   const record = (id, pass, detail) => {
     checks.push({ id, pass, detail });
@@ -9750,6 +9754,722 @@ async function main() {
       );
     }
 
+    // 42. Data Controls secret-free export headers & live Markdown memory import
+    // with clean fixture deletion.
+    {
+      const tempMemoryContent = `Verify Muse live memory import fixture (${runId})`;
+      const importMarkdownFixture = [
+        "# Muse Memory",
+        "",
+        "<!-- muse-memory:start -->",
+        "category: preference",
+        "pinned: false",
+        "",
+        tempMemoryContent,
+        "<!-- muse-memory:end -->",
+        "",
+      ].join("\n");
+
+      let memoriesBeforeCount = null;
+      let exportCapture = null;
+      let importCapture = null;
+      let importedMemoryId = null;
+      let memoryCleanup = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        memoriesBeforeCount = await page.evaluate(async () => {
+          const res = await fetch("/api/memories");
+          const body = await res.json().catch(() => null);
+          return Array.isArray(body?.memories) ? body.memories.length : null;
+        });
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="settings-data-panel"]', {
+          timeout: 8_000,
+        });
+
+        const cardsVisible = {
+          privacy: await page
+            .locator('[data-testid="data-privacy-card"]')
+            .isVisible(),
+          memory: await page
+            .locator('[data-testid="data-memory-card"]')
+            .isVisible(),
+          exportCard: await page
+            .locator('[data-testid="data-export-card"]')
+            .isVisible(),
+          exportAllButton: await page
+            .locator('[data-testid="data-export-all"]')
+            .isVisible(),
+          reset: await page
+            .locator('[data-testid="data-reset-card"]')
+            .isVisible(),
+        };
+
+        exportCapture = await page.evaluate(async (secrets) => {
+          const res = await fetch("/api/data/export");
+          const rawText = await res.text();
+          const cacheControl = res.headers.get("cache-control") ?? "";
+          const contentDisposition =
+            res.headers.get("content-disposition") ?? "";
+          let bundle = null;
+          try {
+            bundle = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            bundle = null;
+          }
+          const leakedSecretLabels = secrets
+            .filter(({ value }) => value && rawText.includes(value))
+            .map(({ label }) => label);
+          return {
+            status: res.status,
+            cacheControl,
+            contentDisposition,
+            rawBytes: rawText.length,
+            schemaVersion: bundle?.schemaVersion ?? null,
+            threadsCount: Array.isArray(bundle?.threads)
+              ? bundle.threads.length
+              : null,
+            memoriesCount: Array.isArray(bundle?.memories)
+              ? bundle.memories.length
+              : null,
+            hasSettings:
+              typeof bundle?.settings === "object" && bundle.settings !== null,
+            checkedSecretCount: secrets.length,
+            leakedSecretLabels,
+            rawExportHasSecrets: leakedSecretLabels.length > 0,
+          };
+        }, sensitiveVerifySecrets);
+        exportCapture.cardsVisible = cardsVisible;
+
+        await page.locator('[data-testid="data-memory-import-open"]').click();
+        await page.waitForSelector('[data-testid="data-memory-import-form"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="data-memory-import-text"]', {
+          timeout: 5_000,
+        });
+        await page
+          .locator('[data-testid="data-memory-import-text"]')
+          .fill(importMarkdownFixture);
+
+        const [importRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/memories/import") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="data-memory-import-submit"]').click(),
+        ]);
+        const importBody = await importRes.json().catch(() => null);
+
+        const noticeLocator = page.locator(
+          '[data-testid="data-controls-notice"]',
+        );
+        await noticeLocator.waitFor({ state: "visible", timeout: 8_000 });
+        await page
+          .locator('[data-testid="data-memory-import-form"]')
+          .waitFor({ state: "detached", timeout: 8_000 });
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="data-memory-import-open"]',
+            );
+            return btn instanceof HTMLButtonElement && !btn.disabled;
+          },
+          null,
+          { timeout: 8_000 },
+        );
+        const noticeText = ((await noticeLocator.textContent()) ?? "").trim();
+
+        const lookupAfterImport = await page.evaluate(async (targetContent) => {
+          const res = await fetch("/api/memories");
+          const body = await res.json().catch(() => null);
+          const list = Array.isArray(body?.memories) ? body.memories : [];
+          const match =
+            list.find((item) => item?.content === targetContent) ?? null;
+          return {
+            status: res.status,
+            totalCount: list.length,
+            existsInMemories: match !== null,
+            importedMemoryId: match?.id ?? null,
+            importedMemoryCategory: match?.category ?? null,
+          };
+        }, tempMemoryContent);
+        importedMemoryId = lookupAfterImport.importedMemoryId;
+
+        await noticeLocator.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "40-data-controls-export-import.png",
+          ),
+        });
+
+        importCapture = {
+          responseStatus: importRes.status(),
+          imported: importBody?.imported ?? null,
+          skipped: importBody?.skipped ?? null,
+          total: importBody?.total ?? null,
+          noticeVisible: noticeText.length > 0,
+          noticeLength: noticeText.length,
+          lookupAfterImport,
+        };
+      } finally {
+        try {
+          memoryCleanup = await page.evaluate(
+            async ({ targetId, targetContent }) => {
+              const readAll = async () => {
+                const res = await fetch("/api/memories");
+                const body = await res.json().catch(() => null);
+                return {
+                  status: res.status,
+                  memories: Array.isArray(body?.memories) ? body.memories : [],
+                };
+              };
+              const before = await readAll();
+              const targets = before.memories.filter(
+                (item) =>
+                  item?.id === targetId || item?.content === targetContent,
+              );
+              const deleted = [];
+              for (const item of targets) {
+                const res = await fetch(
+                  `/api/memories/${encodeURIComponent(String(item.id))}`,
+                  { method: "DELETE" },
+                );
+                deleted.push({ id: item.id, status: res.status });
+              }
+              const after = await readAll();
+              const remainingTemp = after.memories.filter(
+                (item) =>
+                  item?.id === targetId || item?.content === targetContent,
+              );
+              return {
+                status: after.status,
+                deleted,
+                remainingCount: after.memories.length,
+                remainingTempCount: remainingTemp.length,
+              };
+            },
+            { targetId: importedMemoryId, targetContent: tempMemoryContent },
+          );
+        } catch (cleanupError) {
+          memoryCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.dataControlsExportAndMemoryImport = {
+        memoriesBeforeCount,
+        export: exportCapture,
+        import: importCapture,
+        cleanup: memoryCleanup,
+        screenshot: "screenshots/40-data-controls-export-import.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.data_controls_export_and_memory_import",
+        exportCapture !== null &&
+          importCapture !== null &&
+          memoriesBeforeCount !== null &&
+          exportCapture.cardsVisible?.privacy === true &&
+          exportCapture.cardsVisible?.memory === true &&
+          exportCapture.cardsVisible?.exportCard === true &&
+          exportCapture.cardsVisible?.exportAllButton === true &&
+          exportCapture.cardsVisible?.reset === true &&
+          exportCapture.status === 200 &&
+          exportCapture.cacheControl.toLowerCase().includes("no-store") &&
+          exportCapture.contentDisposition.toLowerCase().includes("attachment") &&
+          exportCapture.contentDisposition.includes("muse-export.json") &&
+          exportCapture.schemaVersion === 1 &&
+          exportCapture.threadsCount !== null &&
+          exportCapture.memoriesCount !== null &&
+          exportCapture.hasSettings === true &&
+          exportCapture.leakedSecretLabels.length === 0 &&
+          !exportCapture.rawExportHasSecrets &&
+          importCapture.responseStatus === 200 &&
+          typeof importCapture.imported === "number" &&
+          importCapture.imported >= 1 &&
+          importCapture.noticeVisible === true &&
+          importCapture.lookupAfterImport?.status === 200 &&
+          importCapture.lookupAfterImport?.existsInMemories === true &&
+          importCapture.lookupAfterImport?.importedMemoryCategory ===
+            "preference" &&
+          memoryCleanup?.error === undefined &&
+          memoryCleanup?.status === 200 &&
+          Array.isArray(memoryCleanup?.deleted) &&
+          memoryCleanup.deleted.length >= 1 &&
+          memoryCleanup.deleted.every((entry) => entry.status === 204) &&
+          memoryCleanup.remainingTempCount === 0 &&
+          memoryCleanup.remainingCount === memoriesBeforeCount &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.dataControlsExportAndMemoryImport),
+      );
+    }
+
+    // 43. Owner timezone and Heartbeat settings persistence, pause/resume, and
+    // clean restoration.
+    {
+      const readOwnerSettings = () =>
+        page.evaluate(async () => {
+          const res = await fetch("/api/settings/owner");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            timezone: body?.timezone ?? null,
+            updatedAt: body?.updatedAt ?? null,
+          };
+        });
+
+      const readHeartbeatSettings = () =>
+        page.evaluate(async () => {
+          const res = await fetch("/api/heartbeat/settings");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            enabled: body?.enabled ?? null,
+            intervalMinutes: body?.intervalMinutes ?? null,
+            nextCheckAt: body?.nextCheckAt ?? null,
+            lastCheckedAt: body?.lastCheckedAt ?? null,
+            updatedAt: body?.updatedAt ?? null,
+          };
+        });
+
+      const waitForButtonIdle = (testId) =>
+        page.waitForFunction(
+          (id) => {
+            const btn = document.querySelector(`[data-testid="${id}"]`);
+            return (
+              btn instanceof HTMLButtonElement &&
+              !btn.disabled &&
+              btn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          testId,
+          { timeout: 8_000 },
+        );
+
+      let initialOwner = null;
+      let initialHeartbeat = null;
+      let targetTimezone = null;
+      let ownerCapture = null;
+      let heartbeatCapture = null;
+      let ownerRestore = null;
+      let heartbeatRestore = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        initialOwner = await readOwnerSettings();
+        initialHeartbeat = await readHeartbeatSettings();
+        targetTimezone =
+          initialOwner?.timezone !== "Asia/Tokyo"
+            ? "Asia/Tokyo"
+            : "Europe/London";
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/owner") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-menu-settings"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="owner-timezone-card"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="owner-timezone-select"]', {
+          timeout: 8_000,
+        });
+        await waitForButtonIdle("owner-timezone-save");
+
+        await page
+          .locator('[data-testid="owner-timezone-select"]')
+          .selectOption(targetTimezone);
+        const [ownerUpdateRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/owner") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="owner-timezone-save"]').click(),
+        ]);
+        const ownerUpdateBody = await ownerUpdateRes.json().catch(() => null);
+        const ownerNotice = page.locator(
+          '[data-testid="owner-timezone-notice"]',
+        );
+        await ownerNotice.waitFor({ state: "visible", timeout: 8_000 });
+        await waitForButtonIdle("owner-timezone-save");
+        const ownerNoticeText = (
+          (await ownerNotice.textContent()) ?? ""
+        ).trim();
+        await page.waitForFunction(
+          (expected) => {
+            const current = document.querySelector(
+              '[data-testid="owner-timezone-current"]',
+            );
+            return (current?.textContent ?? "").trim() === expected;
+          },
+          targetTimezone,
+          { timeout: 8_000 },
+        );
+        const ownerAfterUpdate = await readOwnerSettings();
+
+        ownerCapture = {
+          initialTimezone: initialOwner?.timezone ?? null,
+          targetTimezone,
+          updateStatus: ownerUpdateRes.status(),
+          updateTimezone: ownerUpdateBody?.timezone ?? null,
+          noticeVisible: ownerNoticeText.length > 0,
+          persistedTimezone: ownerAfterUpdate.timezone,
+          getStatus: ownerAfterUpdate.status,
+        };
+
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/heartbeat/settings") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-notifications"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="heartbeat-settings-card"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="heartbeat-interval-input"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="heartbeat-save"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="heartbeat-enabled-toggle"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const input = document.querySelector(
+              '[data-testid="heartbeat-interval-input"]',
+            );
+            const toggle = document.querySelector(
+              '[data-testid="heartbeat-enabled-toggle"]',
+            );
+            const save = document.querySelector(
+              '[data-testid="heartbeat-save"]',
+            );
+            return (
+              input instanceof HTMLInputElement &&
+              !input.disabled &&
+              toggle instanceof HTMLButtonElement &&
+              !toggle.disabled &&
+              save instanceof HTMLButtonElement &&
+              !save.disabled
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        const toggleLocator = page.locator(
+          '[data-testid="heartbeat-enabled-toggle"]',
+        );
+        if ((await toggleLocator.getAttribute("aria-checked")) !== "true") {
+          await toggleLocator.click();
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector('[data-testid="heartbeat-enabled-toggle"]')
+                ?.getAttribute("aria-checked") === "true",
+            null,
+            { timeout: 5_000 },
+          );
+        }
+
+        await page
+          .locator('[data-testid="heartbeat-interval-input"]')
+          .fill("45");
+        const [hbEnableRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/heartbeat/settings") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="heartbeat-save"]').click(),
+        ]);
+        const hbEnableBody = await hbEnableRes.json().catch(() => null);
+        const hbNotice = page.locator('[data-testid="heartbeat-notice"]');
+        await hbNotice.waitFor({ state: "visible", timeout: 8_000 });
+        await waitForButtonIdle("heartbeat-save");
+        const hbNoticeText = ((await hbNotice.textContent()) ?? "").trim();
+        const hbAfterEnable = await readHeartbeatSettings();
+
+        await page
+          .locator('[data-testid="heartbeat-settings-card"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "41-heartbeat-and-timezone-settings.png",
+          ),
+        });
+
+        // Pause Heartbeat and verify nextCheckAt becomes null.
+        await toggleLocator.click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="heartbeat-enabled-toggle"]')
+              ?.getAttribute("aria-checked") === "false",
+          null,
+          { timeout: 5_000 },
+        );
+        const [hbDisableRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/heartbeat/settings") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="heartbeat-save"]').click(),
+        ]);
+        const hbDisableBody = await hbDisableRes.json().catch(() => null);
+        await waitForButtonIdle("heartbeat-save");
+        const hbAfterDisable = await readHeartbeatSettings();
+
+        // Resume Heartbeat and verify nextCheckAt is recomputed.
+        await toggleLocator.click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="heartbeat-enabled-toggle"]')
+              ?.getAttribute("aria-checked") === "true",
+          null,
+          { timeout: 5_000 },
+        );
+        const [hbResumeRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/heartbeat/settings") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="heartbeat-save"]').click(),
+        ]);
+        const hbResumeBody = await hbResumeRes.json().catch(() => null);
+        await waitForButtonIdle("heartbeat-save");
+        const hbAfterResume = await readHeartbeatSettings();
+
+        heartbeatCapture = {
+          initial: initialHeartbeat,
+          enable45: {
+            updateStatus: hbEnableRes.status(),
+            intervalMinutes: hbEnableBody?.intervalMinutes ?? null,
+            enabled: hbEnableBody?.enabled ?? null,
+            nextCheckAt: hbEnableBody?.nextCheckAt ?? null,
+            noticeVisible: hbNoticeText.length > 0,
+            persisted: hbAfterEnable,
+          },
+          pause: {
+            updateStatus: hbDisableRes.status(),
+            intervalMinutes: hbDisableBody?.intervalMinutes ?? null,
+            enabled: hbDisableBody?.enabled ?? null,
+            nextCheckAt: hbDisableBody?.nextCheckAt ?? null,
+            persisted: hbAfterDisable,
+          },
+          resume: {
+            updateStatus: hbResumeRes.status(),
+            intervalMinutes: hbResumeBody?.intervalMinutes ?? null,
+            enabled: hbResumeBody?.enabled ?? null,
+            nextCheckAt: hbResumeBody?.nextCheckAt ?? null,
+            persisted: hbAfterResume,
+          },
+        };
+      } finally {
+        if (initialOwner?.timezone) {
+          try {
+            ownerRestore = await page.evaluate(async (tz) => {
+              const putRes = await fetch("/api/settings/owner", {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ timezone: tz }),
+              });
+              const getRes = await fetch("/api/settings/owner");
+              const body = await getRes.json().catch(() => null);
+              return {
+                putStatus: putRes.status,
+                getStatus: getRes.status,
+                timezone: body?.timezone ?? null,
+              };
+            }, initialOwner.timezone);
+          } catch (restoreError) {
+            ownerRestore = {
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            };
+          }
+        }
+        if (
+          initialHeartbeat &&
+          typeof initialHeartbeat.intervalMinutes === "number"
+        ) {
+          try {
+            heartbeatRestore = await page.evaluate(async (hb) => {
+              const putRes = await fetch("/api/heartbeat/settings", {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  enabled: hb.enabled,
+                  intervalMinutes: hb.intervalMinutes,
+                }),
+              });
+              const getRes = await fetch("/api/heartbeat/settings");
+              const body = await getRes.json().catch(() => null);
+              return {
+                putStatus: putRes.status,
+                getStatus: getRes.status,
+                enabled: body?.enabled ?? null,
+                intervalMinutes: body?.intervalMinutes ?? null,
+                nextCheckAt: body?.nextCheckAt ?? null,
+              };
+            }, initialHeartbeat);
+          } catch (restoreError) {
+            heartbeatRestore = {
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            };
+          }
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.heartbeatAndOwnerTimezone = {
+        owner: ownerCapture,
+        heartbeat: heartbeatCapture,
+        restore: {
+          owner: ownerRestore,
+          heartbeat: heartbeatRestore,
+        },
+        screenshot: "screenshots/41-heartbeat-and-timezone-settings.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.heartbeat_and_owner_timezone_persistence",
+        ownerCapture !== null &&
+          heartbeatCapture !== null &&
+          initialOwner?.status === 200 &&
+          initialHeartbeat?.status === 200 &&
+          ownerCapture.updateStatus === 200 &&
+          ownerCapture.updateTimezone === targetTimezone &&
+          ownerCapture.noticeVisible === true &&
+          ownerCapture.getStatus === 200 &&
+          ownerCapture.persistedTimezone === targetTimezone &&
+          heartbeatCapture.enable45.updateStatus === 200 &&
+          heartbeatCapture.enable45.intervalMinutes === 45 &&
+          heartbeatCapture.enable45.enabled === true &&
+          typeof heartbeatCapture.enable45.nextCheckAt === "string" &&
+          heartbeatCapture.enable45.nextCheckAt.length > 0 &&
+          heartbeatCapture.enable45.noticeVisible === true &&
+          heartbeatCapture.enable45.persisted?.status === 200 &&
+          heartbeatCapture.enable45.persisted?.intervalMinutes === 45 &&
+          heartbeatCapture.enable45.persisted?.enabled === true &&
+          typeof heartbeatCapture.enable45.persisted?.nextCheckAt === "string" &&
+          heartbeatCapture.enable45.persisted.nextCheckAt.length > 0 &&
+          heartbeatCapture.pause.updateStatus === 200 &&
+          heartbeatCapture.pause.enabled === false &&
+          heartbeatCapture.pause.nextCheckAt === null &&
+          heartbeatCapture.pause.intervalMinutes === 45 &&
+          heartbeatCapture.pause.persisted?.status === 200 &&
+          heartbeatCapture.pause.persisted?.enabled === false &&
+          heartbeatCapture.pause.persisted?.nextCheckAt === null &&
+          heartbeatCapture.pause.persisted?.intervalMinutes === 45 &&
+          heartbeatCapture.resume.updateStatus === 200 &&
+          heartbeatCapture.resume.enabled === true &&
+          heartbeatCapture.resume.intervalMinutes === 45 &&
+          typeof heartbeatCapture.resume.nextCheckAt === "string" &&
+          heartbeatCapture.resume.nextCheckAt.length > 0 &&
+          heartbeatCapture.resume.persisted?.status === 200 &&
+          heartbeatCapture.resume.persisted?.enabled === true &&
+          heartbeatCapture.resume.persisted?.intervalMinutes === 45 &&
+          typeof heartbeatCapture.resume.persisted?.nextCheckAt === "string" &&
+          heartbeatCapture.resume.persisted.nextCheckAt.length > 0 &&
+          ownerRestore?.error === undefined &&
+          ownerRestore?.putStatus === 200 &&
+          ownerRestore?.getStatus === 200 &&
+          ownerRestore?.timezone === initialOwner.timezone &&
+          heartbeatRestore?.error === undefined &&
+          heartbeatRestore?.putStatus === 200 &&
+          heartbeatRestore?.getStatus === 200 &&
+          heartbeatRestore?.enabled === initialHeartbeat.enabled &&
+          heartbeatRestore?.intervalMinutes ===
+            initialHeartbeat.intervalMinutes &&
+          (initialHeartbeat.enabled
+            ? typeof heartbeatRestore?.nextCheckAt === "string" &&
+              heartbeatRestore.nextCheckAt.length > 0
+            : heartbeatRestore?.nextCheckAt === null) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.heartbeatAndOwnerTimezone),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -9773,6 +10493,10 @@ async function main() {
       .map(({ label }) => label);
     if (leakedSecrets.length > 0) {
       const secretLabelToCheckId = {
+        owner_password: "feature.data_controls_export_and_memory_import",
+        master_key: "feature.data_controls_export_and_memory_import",
+        fixture_provider_api_key:
+          "feature.data_controls_export_and_memory_import",
         search_tavily_api_key:
           "feature.search_vault_key_preservation_and_clear",
         website_credential_password:

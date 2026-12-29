@@ -2438,6 +2438,51 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  for (const token of [
+    "feature.data_controls_export_and_memory_import",
+    "settings-nav-data",
+    "settings-data-panel",
+    "data-privacy-card",
+    "data-memory-card",
+    "data-export-card",
+    "data-reset-card",
+    "/api/data/export",
+    "no-store",
+    "muse-export.json",
+    "data-memory-import-open",
+    "data-memory-import-form",
+    "data-memory-import-text",
+    "data-memory-import-submit",
+    "/api/memories/import",
+    "data-controls-notice",
+    "40-data-controls-export-import.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-data-controls] scripts/verify-muse.mjs must prove Data Controls secret-free export headers and live Markdown memory import with cleanup (${token}).`,
+      );
+    }
+  }
+  for (const token of [
+    "feature.heartbeat_and_owner_timezone_persistence",
+    "owner-timezone-card",
+    "owner-timezone-select",
+    "owner-timezone-save",
+    "owner-timezone-notice",
+    "/api/settings/owner",
+    "heartbeat-settings-card",
+    "heartbeat-interval-input",
+    "heartbeat-enabled-toggle",
+    "heartbeat-save",
+    "/api/heartbeat/settings",
+    "41-heartbeat-and-timezone-settings.png",
+  ]) {
+    if (!verifyMuse.includes(token)) {
+      violations.push(
+        `[verify-heartbeat-timezone] scripts/verify-muse.mjs must prove Owner timezone and Heartbeat settings persistence, pause/resume, and restoration (${token}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
