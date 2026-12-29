@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Hono, MiddlewareHandler } from "hono";
 import {
   browserPermissionsUpdateRequestSchema,
   passthroughDomainCreateRequestSchema,
@@ -33,6 +33,17 @@ export function registerSentinelSecurityRoutes(
   deps: SentinelSecurityRouteDeps,
 ): void {
   const { sentinel, credentials } = deps;
+
+  const setNoStore: MiddlewareHandler<MuseAppEnv> = async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+    c.header("Cache-Control", "no-store");
+  };
+
+  app.use("/api/sentinel/standin-tokens", setNoStore);
+  app.use("/api/sentinel/standin-tokens/*", setNoStore);
+  app.use("/api/credentials", setNoStore);
+  app.use("/api/credentials/*", setNoStore);
 
   app.get("/api/sentinel/passthrough", (c) => {
     const body: PassthroughDomainListResponse = {

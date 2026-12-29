@@ -57,6 +57,14 @@ function toRecord(row: StandInRow): StandInTokenRecord {
   };
 }
 
+function requireTrimmedField(raw: string, message: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new AppError(400, "VALIDATION_ERROR", message);
+  }
+  return trimmed;
+}
+
 function normalizeHostListOrThrow(rawHosts: readonly string[]): string[] {
   const normalized: string[] = [];
   for (const raw of rawHosts) {
@@ -132,6 +140,15 @@ export class StandInTokenService {
   }
 
   create(input: StandInTokenCreateRequest): StandInTokenCreatedDto {
+    const label = requireTrimmedField(input.label, "Label is required");
+    const vaultScope = requireTrimmedField(
+      input.vaultScope,
+      "Vault scope is required",
+    );
+    const vaultName = requireTrimmedField(
+      input.vaultName,
+      "Vault secret name is required",
+    );
     const allowedHosts = normalizeHostListOrThrow(input.allowedHosts);
     const allowedMethods = normalizeMethods(input.allowedMethods);
     const token = `${STANDIN_TOKEN_PREFIX}${randomBytes(24).toString("base64url")}`;
@@ -139,13 +156,13 @@ export class StandInTokenService {
     const tokenPrefix = token.slice(0, STANDIN_TOKEN_PREFIX.length + 6);
     const row: StandInRow = {
       id: randomUUID(),
-      label: input.label.trim(),
+      label,
       tokenHash,
       tokenPrefix,
       allowedHosts: JSON.stringify(allowedHosts),
       allowedMethods: allowedMethods ? JSON.stringify(allowedMethods) : null,
-      vaultScope: input.vaultScope.trim(),
-      vaultName: input.vaultName.trim(),
+      vaultScope,
+      vaultName,
       createdAt: this.clock().getTime(),
     };
     this.db.insert(sentinelStandInTokens).values(row).run();
