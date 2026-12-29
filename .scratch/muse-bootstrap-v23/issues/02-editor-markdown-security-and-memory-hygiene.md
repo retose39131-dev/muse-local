@@ -1,6 +1,6 @@
 # Ticket #02: DocumentEditor Strict Markdown URL/Image Sanitization, `useMemory` Concurrency & Localized Errors, and `MemoryView` `<Skeleton />` / Busy A11y
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v23/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -36,8 +36,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `markdown-editor.ts` (`<= 192` lines) exports `sanitizeMarkdownUrl` & `sanitizeMarkdownImageUrl`, blocks protocol-relative `//` / `/\`, control chars, and `mailto:`/`#` images, and escapes attribute output while keeping existing v16 tests green.
-- [ ] `use-memory.ts` (`<= 316` lines) enforces `mountedRef`, `loadSeqRef`, synchronous `busyRef` (before `await file.text()`), and `translateError(locale, error)`.
-- [ ] `memory-view.tsx` (`<= 222` lines) renders `<Skeleton />` (`data-testid="memory-loading"`, `aria-busy="true"`) and busy `aria-busy` attributes.
-- [ ] `[editor-markdown-and-memory-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `markdown-editor.ts` (`<= 192` lines) exports `sanitizeMarkdownUrl` & `sanitizeMarkdownImageUrl`, blocks protocol-relative `//` / `/\`, control chars, and `mailto:`/`#` images, and escapes attribute output while keeping existing v16 tests green.
+- [x] `use-memory.ts` (`<= 316` lines) enforces `mountedRef`, `loadSeqRef`, synchronous `busyRef` (before `await file.text()`), and `translateError(locale, error)`.
+- [x] `memory-view.tsx` (`<= 222` lines) renders `<Skeleton />` (`data-testid="memory-loading"`, `aria-busy="true"`) and busy `aria-busy` attributes.
+- [x] `[editor-markdown-and-memory-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-29T23:00:58.973Z] Integrated at 945f558 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
