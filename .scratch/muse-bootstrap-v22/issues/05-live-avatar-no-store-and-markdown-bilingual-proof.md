@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 53 Checks (Avatar Atomicity & Remaining `no-store` + Markdown Sanitization & Bilingual File Types)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Spec:** `.scratch/muse-bootstrap-v22/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,7 +25,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `pnpm run verify:muse` passes **53/53** checks with `pageErrors = 0`, `consoleErrors = 0`, screenshots `01`–`51`, and zero stray test artifacts or avatar mutations.
-- [ ] `[verify-avatar-no-store]` and `[verify-markdown-file-types]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` pass with 0 violations.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass.
+- [x] `pnpm run verify:muse` passes **53/53** checks with `pageErrors = 0`, `consoleErrors = 0`, screenshots `01`–`51`, and zero stray test artifacts or avatar mutations.
+- [x] `[verify-avatar-no-store]` and `[verify-markdown-file-types]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` pass with 0 violations.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass.
+
+## Resolution
+- [2026-12-29T21:16:41.653Z] Integrated at 501e0bc via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
