@@ -1,6 +1,6 @@
 # Ticket #04: Chat Storage/Model, Sandbox Browser Actions & Web Thread Actions Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -33,7 +33,10 @@ Decompose all 4 remaining v17 targets into cohesive, acyclic deep modules with z
 
 ## Acceptance Criteria
 
-- [ ] All 4 v17 targets drop to `<= 260` lines (`thread-message-store.ts`, `run-model.ts`, `sandbox/src/browser-actions.ts`, `use-thread-actions.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
-- [ ] Zero breaking export removals and zero circular ESM imports across Control Plane, Sandbox, and Web.
-- [ ] Behavior tests and acyclic ESM checks pass across all three packages.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 v17 targets drop to `<= 260` lines (`thread-message-store.ts`, `run-model.ts`, `sandbox/src/browser-actions.ts`, `use-thread-actions.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
+- [x] Zero breaking export removals and zero circular ESM imports across Control Plane, Sandbox, and Web.
+- [x] Behavior tests and acyclic ESM checks pass across all three packages.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T02:51:54.199Z] Integrated at 7e94704 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
