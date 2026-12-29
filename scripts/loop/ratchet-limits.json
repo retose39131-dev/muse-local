@@ -642,13 +642,13 @@
       "ownerTicket": "21"
     },
     "packages/control-plane/src/http/routes/auth-routes.ts": {
-      "maxLines": 331,
-      "targetLines": 260,
+      "maxLines": 235,
+      "targetLines": 235,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/assistant/service.ts": {
-      "maxLines": 330,
-      "targetLines": 260,
+      "maxLines": 179,
+      "targetLines": 179,
       "ownerTicket": "21"
     },
     "packages/web/src/hooks/use-shell-navigation.ts": {
@@ -657,8 +657,8 @@
       "ownerTicket": "21"
     },
     "packages/control-plane/src/connectors/mcp/mcp-store.ts": {
-      "maxLines": 325,
-      "targetLines": 260,
+      "maxLines": 158,
+      "targetLines": 158,
       "ownerTicket": "21"
     },
     "packages/web/src/components/notifications/webhook-section-card.tsx": {
@@ -672,8 +672,8 @@
       "ownerTicket": "21"
     },
     "packages/control-plane/src/sentinel/approval-presenter.ts": {
-      "maxLines": 323,
-      "targetLines": 260,
+      "maxLines": 191,
+      "targetLines": 191,
       "ownerTicket": "21"
     }
   },
