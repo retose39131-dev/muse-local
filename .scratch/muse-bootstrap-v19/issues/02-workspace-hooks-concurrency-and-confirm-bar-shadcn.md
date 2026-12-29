@@ -1,6 +1,6 @@
 # Ticket #02: Workspace Hooks (`useFeed`, `useGoals`, `useIdeas`) Concurrency Hardening & `<ConfirmBar>` `shadcn/ui` Migration
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v19/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,7 +25,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `useFeed`, `useGoals`, and `useIdeas` enforce StrictMode-safe `mountedRef`, `loadSeqRef`, and synchronous concurrency/re-entrancy locks (`whySeqRef` + `savingPromptRef` in `useFeed`, `busyRef` in `useGoals`/`useIdeas`, `generatingRef` in `useIdeas`).
-- [ ] `packages/web/src/components/ui/confirm-bar.tsx` renders `<Button>` and `<Spinner data-icon="inline-start" />` with `aria-busy={busy}` and zero raw `<button>` tags.
-- [ ] `[workspace-hooks-and-confirm-bar]` is enforced in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+- [x] `useFeed`, `useGoals`, and `useIdeas` enforce StrictMode-safe `mountedRef`, `loadSeqRef`, and synchronous concurrency/re-entrancy locks (`whySeqRef` + `savingPromptRef` in `useFeed`, `busyRef` in `useGoals`/`useIdeas`, `generatingRef` in `useIdeas`).
+- [x] `packages/web/src/components/ui/confirm-bar.tsx` renders `<Button>` and `<Spinner data-icon="inline-start" />` with `aria-busy={busy}` and zero raw `<button>` tags.
+- [x] `[workspace-hooks-and-confirm-bar]` is enforced in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+
+## Resolution
+- [2026-12-29T08:38:50.956Z] Integrated at e3b4a39 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
