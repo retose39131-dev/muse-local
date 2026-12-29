@@ -1,56 +1,32 @@
 import { eq } from "drizzle-orm";
-import {
-  DEFAULT_HEARTBEAT_INTERVAL_MINUTES,
-  MAX_HEARTBEAT_INTERVAL_MINUTES,
-  MIN_HEARTBEAT_INTERVAL_MINUTES,
-  type HeartbeatSettingsDto,
-  type HeartbeatSettingsUpdateRequest,
+import type {
+  HeartbeatSettingsDto,
+  HeartbeatSettingsUpdateRequest,
 } from "@muse/shared";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import type { MuseDatabase } from "../db/client.js";
 import { heartbeatSettings } from "../db/schema.js";
-import { AppError } from "../errors.js";
 import type { SystemFilesService } from "../system-files/service.js";
+import {
+  advanceHeartbeatSchedule,
+  applyHeartbeatSettingsUpdate,
+  createInitialHeartbeatState,
+  DEFAULT_HEARTBEAT_SWEEP_INTERVAL_MS,
+  extractHeartbeatChecklistItems,
+  formatHeartbeatNextCheckAt,
+  restoreHeartbeatState,
+  toHeartbeatSettingsDto,
+  type HeartbeatSettingsRow,
+  type HeartbeatTickResult,
+} from "./heartbeat-schedule.js";
 
-export const DEFAULT_HEARTBEAT_INTERVAL_MS =
-  DEFAULT_HEARTBEAT_INTERVAL_MINUTES * 60 * 1000;
-export const DEFAULT_HEARTBEAT_SWEEP_INTERVAL_MS = 60 * 1000;
-
-/** Persisted Heartbeat settings and schedule state. */
-export type HeartbeatSettingsRow = typeof heartbeatSettings.$inferSelect;
-
-/**
- * Extract only explicit unchecked Markdown checklist items (`- [ ] ...` or
- * `* [ ] ...`). Headings, comments, completed `[x]` items and plain prose are
- * ignored so explanatory text in HEARTBEAT.md cannot trigger empty Runs.
- */
-export function extractHeartbeatChecklistItems(markdown: string): string[] {
-  const withoutComments = markdown.replace(/<!--[\s\S]*?-->/g, "");
-  const items: string[] = [];
-  let inFence = false;
-  for (const rawLine of withoutComments.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (/^(```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const match = /^[-*]\s+\[ \]\s+(.+)$/.exec(line);
-    if (!match) continue;
-    const item = match[1]!.trim();
-    if (item.length > 0) items.push(item);
-  }
-  return items;
-}
-
-export interface HeartbeatTickResult {
-  checked: boolean;
-  triggered: boolean;
-  skipped: boolean;
-  reason: "disabled" | "not_due" | "empty" | "active_run" | "closed" | "error" | null;
-  runId: string | null;
-  nextCheckAt: string | null;
-}
+export {
+  DEFAULT_HEARTBEAT_INTERVAL_MS,
+  DEFAULT_HEARTBEAT_SWEEP_INTERVAL_MS,
+  extractHeartbeatChecklistItems,
+  type HeartbeatSettingsRow,
+  type HeartbeatTickResult,
+} from "./heartbeat-schedule.js";
 
 export interface HeartbeatServiceOptions {
   db?: MuseDatabase;
@@ -61,21 +37,8 @@ export interface HeartbeatServiceOptions {
   sweepIntervalMs?: number;
 }
 
-function toSettingsDto(row: HeartbeatSettingsRow): HeartbeatSettingsDto {
-  return {
-    enabled: row.enabled,
-    intervalMinutes: row.intervalMinutes,
-    nextCheckAt:
-      row.nextCheckAt !== null
-        ? new Date(row.nextCheckAt).toISOString()
-        : null,
-    lastCheckedAt:
-      row.lastCheckedAt !== null
-        ? new Date(row.lastCheckedAt).toISOString()
-        : null,
-    updatedAt: new Date(row.updatedAt).toISOString(),
-  };
-}
+const HEARTBEAT_RUN_INSTRUCTION =
+  "请逐项检查 HEARTBEAT.md 中的巡检清单，执行需要处理的行动；只有出现实质结果或需要主人关注的事项时才在回复中汇报，若无实质进展或无需主人关注请只回复 [NO_ACTION]。";
 
 export class HeartbeatService {
   private readonly db?: MuseDatabase;
@@ -108,17 +71,6 @@ export class HeartbeatService {
     return this.clock().getTime();
   }
 
-  private intervalMinutesFromOptions(intervalMs?: number): number {
-    if (intervalMs === undefined) return DEFAULT_HEARTBEAT_INTERVAL_MINUTES;
-    return Math.min(
-      MAX_HEARTBEAT_INTERVAL_MINUTES,
-      Math.max(
-        MIN_HEARTBEAT_INTERVAL_MINUTES,
-        Math.round(intervalMs / 60_000),
-      ),
-    );
-  }
-
   private initializeState(intervalMs?: number): HeartbeatSettingsRow {
     const now = this.nowMs();
     if (this.db) {
@@ -128,31 +80,10 @@ export class HeartbeatService {
         .where(eq(heartbeatSettings.id, 1))
         .get();
       if (existing) {
-        const restored: HeartbeatSettingsRow = {
-          id: existing.id,
-          enabled: existing.enabled,
-          intervalMinutes: existing.intervalMinutes,
-          nextCheckAt: existing.nextCheckAt,
-          lastCheckedAt: existing.lastCheckedAt,
-          updatedAt: existing.updatedAt,
-        };
-        if (restored.enabled && restored.nextCheckAt === null) {
-          restored.nextCheckAt =
-            now + restored.intervalMinutes * 60_000;
-          restored.updatedAt = now;
-        }
-        return restored;
+        return restoreHeartbeatState(existing, now);
       }
     }
-    const intervalMinutes = this.intervalMinutesFromOptions(intervalMs);
-    const row: HeartbeatSettingsRow = {
-      id: 1,
-      enabled: true,
-      intervalMinutes,
-      nextCheckAt: now + intervalMinutes * 60_000,
-      lastCheckedAt: null,
-      updatedAt: now,
-    };
+    const row = createInitialHeartbeatState(now, intervalMs);
     this.persistState(row);
     return row;
   }
@@ -183,141 +114,72 @@ export class HeartbeatService {
   }
 
   getSettings(): HeartbeatSettingsDto {
-    return toSettingsDto(this.state);
+    return toHeartbeatSettingsDto(this.state);
   }
 
   updateSettings(
     request: HeartbeatSettingsUpdateRequest,
   ): HeartbeatSettingsDto {
-    const now = this.nowMs();
-    const nextEnabled = request.enabled ?? this.state.enabled;
-    const nextIntervalMinutes =
-      request.intervalMinutes ?? this.state.intervalMinutes;
-    if (
-      !Number.isInteger(nextIntervalMinutes) ||
-      nextIntervalMinutes < MIN_HEARTBEAT_INTERVAL_MINUTES ||
-      nextIntervalMinutes > MAX_HEARTBEAT_INTERVAL_MINUTES
-    ) {
-      throw new AppError(
-        400,
-        "VALIDATION_ERROR",
-        "Heartbeat interval must be between 1 and 1440 minutes",
-      );
-    }
-    const intervalChanged =
-      nextIntervalMinutes !== this.state.intervalMinutes;
-    let nextCheckAt = this.state.nextCheckAt;
-    if (!nextEnabled) {
-      nextCheckAt = null;
-    } else if (
-      !this.state.enabled ||
-      intervalChanged ||
-      nextCheckAt === null
-    ) {
-      nextCheckAt = now + nextIntervalMinutes * 60_000;
-    }
-    this.state = {
-      ...this.state,
-      enabled: nextEnabled,
-      intervalMinutes: nextIntervalMinutes,
-      nextCheckAt,
-      updatedAt: now,
-    };
+    this.state = applyHeartbeatSettingsUpdate(
+      this.state,
+      request,
+      this.nowMs(),
+    );
     this.persistState();
-    return toSettingsDto(this.state);
+    return toHeartbeatSettingsDto(this.state);
   }
 
   getNextCheckAt(): string | null {
-    return this.state.nextCheckAt !== null
-      ? new Date(this.state.nextCheckAt).toISOString()
-      : null;
+    return formatHeartbeatNextCheckAt(this.state.nextCheckAt);
+  }
+
+  private skipResult(
+    checked: boolean,
+    reason: Exclude<HeartbeatTickResult["reason"], null>,
+    nextCheckAt: string | null = this.getNextCheckAt(),
+  ): HeartbeatTickResult {
+    return {
+      checked,
+      triggered: false,
+      skipped: true,
+      reason,
+      runId: null,
+      nextCheckAt,
+    };
   }
 
   tick(now: Date = this.clock()): HeartbeatTickResult {
-    if (this.closed) {
-      return {
-        checked: false,
-        triggered: false,
-        skipped: true,
-        reason: "closed",
-        runId: null,
-        nextCheckAt: this.getNextCheckAt(),
-      };
-    }
-    if (!this.state.enabled) {
-      return {
-        checked: false,
-        triggered: false,
-        skipped: true,
-        reason: "disabled",
-        runId: null,
-        nextCheckAt: null,
-      };
-    }
+    if (this.closed) return this.skipResult(false, "closed");
+    if (!this.state.enabled) return this.skipResult(false, "disabled", null);
     const nowMs = now.getTime();
     if (this.state.nextCheckAt === null || nowMs < this.state.nextCheckAt) {
-      return {
-        checked: false,
-        triggered: false,
-        skipped: true,
-        reason: "not_due",
-        runId: null,
-        nextCheckAt: this.getNextCheckAt(),
-      };
+      return this.skipResult(false, "not_due");
     }
     if (this.orchestrator.hasActiveRun("main")) {
-      return {
-        checked: true,
-        triggered: false,
-        skipped: true,
-        reason: "active_run",
-        runId: null,
-        nextCheckAt: this.getNextCheckAt(),
-      };
+      return this.skipResult(true, "active_run");
     }
 
     // Advance and persist the schedule slot even when the checklist is empty
     // or the Run cannot start, so restarts do not re-check immediately.
-    this.state = {
-      ...this.state,
-      nextCheckAt: nowMs + this.state.intervalMinutes * 60_000,
-      lastCheckedAt: nowMs,
-      updatedAt: nowMs,
-    };
+    this.state = advanceHeartbeatSchedule(this.state, nowMs);
     const content = this.systemFiles
       .getCoreContentSync("HEARTBEAT.md")
       .trim();
-    const items = extractHeartbeatChecklistItems(content);
-    if (items.length === 0) {
+    if (extractHeartbeatChecklistItems(content).length === 0) {
       this.persistState();
-      return {
-        checked: true,
-        triggered: false,
-        skipped: true,
-        reason: "empty",
-        runId: null,
-        nextCheckAt: this.getNextCheckAt(),
-      };
+      return this.skipResult(true, "empty");
     }
     let runId: string;
     try {
       const run = this.orchestrator.startHeartbeatRun({
-        instruction:
-          "请逐项检查 HEARTBEAT.md 中的巡检清单，执行需要处理的行动；只有出现实质结果或需要主人关注的事项时才在回复中汇报，若无实质进展或无需主人关注请只回复 [NO_ACTION]。",
+        instruction: HEARTBEAT_RUN_INSTRUCTION,
         content,
       });
       runId = run.id;
     } catch {
       // Model not configured or Run creation failed: stay quiet until next slot.
       this.persistState();
-      return {
-        checked: true,
-        triggered: false,
-        skipped: true,
-        reason: "error",
-        runId: null,
-        nextCheckAt: this.getNextCheckAt(),
-      };
+      return this.skipResult(true, "error");
     }
     this.persistState();
     return {
