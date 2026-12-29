@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 49 Checks (Artifact Sandbox, Feed URL Defense & Sensitive `no-store` Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Spec:** `.scratch/muse-bootstrap-v20/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -24,7 +24,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` passes **49/49** live checks with `pageErrors: 0`, `consoleErrors: 0`, 47 non-empty screenshots (`01`–`47`), and clean `finally` restoration.
-- [ ] `[verify-artifact-feed-security]` and `[verify-sensitive-no-store]` pass in `check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` all pass across `.agents/skills/verify-muse/` and `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `scripts/verify-muse.mjs` passes **49/49** live checks with `pageErrors: 0`, `consoleErrors: 0`, 47 non-empty screenshots (`01`–`47`), and clean `finally` restoration.
+- [x] `[verify-artifact-feed-security]` and `[verify-sensitive-no-store]` pass in `check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` all pass across `.agents/skills/verify-muse/` and `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T13:50:13.052Z] Integrated at cead0f4 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
