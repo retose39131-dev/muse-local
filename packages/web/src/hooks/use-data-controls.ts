@@ -10,7 +10,13 @@ import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 
-type BusyKind = "export-all" | "reset" | "memory-export" | "memory-import" | null;
+export type DataControlsBusyKind =
+  | "export-all"
+  | "reset"
+  | "memory-export"
+  | "memory-import"
+  | null;
+type BusyKind = DataControlsBusyKind;
 
 export interface DataControlsNotice {
   kind: "ok" | "error";

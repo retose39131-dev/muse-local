@@ -1787,27 +1787,31 @@ if (!existsSync(useSandboxResetPath)) {
     }
   }
 }
-const dataControlsPanelPath = path.join(
-  REPO_ROOT,
-  "packages/web/src/components/settings/data-controls-panel.tsx",
-);
-if (!existsSync(dataControlsPanelPath)) {
-  violations.push(
-    "[data-export-security] Missing packages/web/src/components/settings/data-controls-panel.tsx.",
-  );
-} else {
-  const dataControlsPanelSource = stripSourceComments(
-    readFileSync(dataControlsPanelPath, "utf8"),
-  );
-  for (const token of [
-    "aria-busy",
-    '<Spinner data-icon="inline-start"',
-    "<FieldGroup",
-    "<Field",
-  ]) {
-    if (!dataControlsPanelSource.includes(token)) {
+const dataControlsPanelChecks = [
+  {
+    fileRel: "packages/web/src/components/settings/data-controls-panel.tsx",
+    tokens: ["aria-busy", '<Spinner data-icon="inline-start"', "DataMemoryCard", "DataResetCard"],
+  },
+  {
+    fileRel: "packages/web/src/components/settings/data-memory-card.tsx",
+    tokens: ["aria-busy", '<Spinner data-icon="inline-start"', "<FieldGroup", "<Field"],
+  },
+  {
+    fileRel: "packages/web/src/components/settings/data-reset-card.tsx",
+    tokens: ["aria-busy", '<Spinner data-icon="inline-start"', "<FieldGroup", "<Field"],
+  },
+];
+for (const check of dataControlsPanelChecks) {
+  const fullPath = path.join(REPO_ROOT, check.fileRel);
+  if (!existsSync(fullPath)) {
+    violations.push(`[data-export-security] Missing ${check.fileRel}.`);
+    continue;
+  }
+  const source = stripSourceComments(readFileSync(fullPath, "utf8"));
+  for (const token of check.tokens) {
+    if (!source.includes(token)) {
       violations.push(
-        `[data-export-security] data-controls-panel.tsx must enforce busy and Field layout hygiene (${token}).`,
+        `[data-export-security] ${check.fileRel} must enforce busy and Field layout hygiene (${token}).`,
       );
     }
   }
@@ -1857,6 +1861,14 @@ const settingsHooksLifecycleRules = [
   },
   {
     fileRel: "packages/web/src/components/connectors/google-oauth-card.tsx",
+    requiredTokens: [
+      '<ExternalLink data-icon="inline-start"',
+      '<Trash2 data-icon="inline-start"',
+      "GoogleOAuthGuide",
+    ],
+  },
+  {
+    fileRel: "packages/web/src/components/connectors/google-oauth-guide.tsx",
     requiredTokens: [
       "aria-busy",
       '<Spinner data-icon="inline-start"',
@@ -2652,12 +2664,9 @@ function checkNoStoreMiddlewareCoverage(
       "loadSeqRef",
       "++loadSeqRef.current",
       "loadSeqRef.current += 1",
-      "whySeqRef",
-      "++whySeqRef.current",
-      "whySeqRef.current += 1",
-      "savingPromptRef.current = true",
-      "savingPromptRef.current = false",
       "mutatingPostsRef",
+      "useFeedProvenance",
+      "useFeedGuidance",
     ]) {
       if (!useFeedSource.includes(token)) {
         violations.push(
@@ -2686,21 +2695,6 @@ function checkNoStoreMiddlewareCoverage(
         );
       }
     }
-    const savePromptBody = extractMethodBody(
-      useFeedSource,
-      /const\s+savePrompt\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
-    );
-    if (
-      !savePromptBody ||
-      !savePromptBody.includes("if (savingPromptRef.current)") ||
-      !savePromptBody.includes("savingPromptRef.current = true") ||
-      !savePromptBody.includes("savingPromptRef.current = false") ||
-      !savePromptBody.includes("mountedRef.current")
-    ) {
-      violations.push(
-        "[workspace-hooks-and-confirm-bar] savePrompt() in use-feed.ts must lock via savingPromptRef.current and guard mountedRef.current.",
-      );
-    }
     for (const [fnLabel, fnRe] of [
       [
         "toggleLike",
@@ -2718,15 +2712,43 @@ function checkNoStoreMiddlewareCoverage(
         !fnBody.includes("mutatingPostsRef.current.add(") ||
         !fnBody.includes("mutatingPostsRef.current.delete(") ||
         !fnBody.includes("loadSeqRef.current += 1") ||
-        !fnBody.includes("mountedRef.current")
+        !fnBody.includes("mountedRef.current") ||
+        (fnLabel === "deletePost" && !fnBody.includes("invalidateWhyForPost("))
       ) {
         violations.push(
-          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-feed.ts must lock per post via mutatingPostsRef, bump loadSeqRef.current += 1, and guard mountedRef.current.`,
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-feed.ts must lock per post via mutatingPostsRef, bump loadSeqRef.current += 1, and guard mountedRef.current${fnLabel === "deletePost" ? " while calling invalidateWhyForPost()" : ""}.`,
+        );
+      }
+    }
+  }
+
+  const useFeedProvenancePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-feed-provenance.ts",
+  );
+  if (!existsSync(useFeedProvenancePath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/hooks/use-feed-provenance.ts.",
+    );
+  } else {
+    const provenanceSource = stripSourceComments(
+      readFileSync(useFeedProvenancePath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "whySeqRef",
+      "++whySeqRef.current",
+      "whySeqRef.current += 1",
+    ]) {
+      if (!provenanceSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] use-feed-provenance.ts must include ${token}.`,
         );
       }
     }
     const openWhyBody = extractMethodBody(
-      useFeedSource,
+      provenanceSource,
       /const\s+openWhy\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
     );
     if (
@@ -2735,16 +2757,69 @@ function checkNoStoreMiddlewareCoverage(
       !openWhyBody.includes("mountedRef.current")
     ) {
       violations.push(
-        "[workspace-hooks-and-confirm-bar] openWhy() in use-feed.ts must guard stale provenance responses with ++whySeqRef.current and mountedRef.current.",
+        "[workspace-hooks-and-confirm-bar] openWhy() in use-feed-provenance.ts must guard stale provenance responses with ++whySeqRef.current and mountedRef.current.",
       );
     }
-    const closeWhyBody = extractMethodBody(
-      useFeedSource,
-      /const\s+closeWhy\s*=\s*useCallback\(\s*\(\)\s*=>\s*\{/,
+    for (const [fnLabel, fnRe] of [
+      [
+        "closeWhy",
+        /const\s+closeWhy\s*=\s*useCallback\(\s*\(\)\s*=>\s*\{/,
+      ],
+      [
+        "invalidateWhyForPost",
+        /const\s+invalidateWhyForPost\s*=\s*useCallback\(\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(provenanceSource, fnRe);
+      if (!fnBody || !fnBody.includes("whySeqRef.current += 1")) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-feed-provenance.ts must invalidate in-flight provenance requests via whySeqRef.current += 1.`,
+        );
+      }
+    }
+  }
+
+  const useFeedGuidancePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-feed-guidance.ts",
+  );
+  if (!existsSync(useFeedGuidancePath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/hooks/use-feed-guidance.ts.",
     );
-    if (!closeWhyBody || !closeWhyBody.includes("whySeqRef.current += 1")) {
+  } else {
+    const guidanceSource = stripSourceComments(
+      readFileSync(useFeedGuidancePath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "promptSeqRef",
+      "++promptSeqRef.current",
+      "promptSeqRef.current += 1",
+      "savingPromptRef.current = true",
+      "savingPromptRef.current = false",
+    ]) {
+      if (!guidanceSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] use-feed-guidance.ts must include ${token}.`,
+        );
+      }
+    }
+    const savePromptBody = extractMethodBody(
+      guidanceSource,
+      /const\s+savePrompt\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !savePromptBody ||
+      !savePromptBody.includes("if (savingPromptRef.current)") ||
+      !savePromptBody.includes("savingPromptRef.current = true") ||
+      !savePromptBody.includes("savingPromptRef.current = false") ||
+      !savePromptBody.includes("mountedRef.current") ||
+      !savePromptBody.includes("promptSeqRef.current += 1")
+    ) {
       violations.push(
-        "[workspace-hooks-and-confirm-bar] closeWhy() in use-feed.ts must invalidate in-flight provenance requests via whySeqRef.current += 1.",
+        "[workspace-hooks-and-confirm-bar] savePrompt() in use-feed-guidance.ts must lock via savingPromptRef.current, bump promptSeqRef.current += 1, and guard mountedRef.current.",
       );
     }
   }

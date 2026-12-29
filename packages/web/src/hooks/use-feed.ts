@@ -1,24 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  ChatMessageDto,
-  FeedPostDto,
-  FeedPostProvenanceDto,
-} from "@muse/shared";
+import type { ChatMessageDto, FeedPostDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { tr } from "../lib/i18n";
 import { useDockedDiscussion } from "./use-docked-discussion";
+import { useFeedGuidance } from "./use-feed-guidance";
+import { useFeedProvenance } from "./use-feed-provenance";
 import { useRealtimeEvents } from "./use-realtime-events";
 
-const DEFAULT_PROMPT_KEY =
-  "Make me a feed about my interests. Keep the tone clear and direct. Ensure that it is quick to skim. Try to avoid clickbait.";
-
-export interface FeedWhyState {
-  post: FeedPostDto;
-  provenance: FeedPostProvenanceDto | null;
-  loading: boolean;
-  error: string | null;
-}
+export type { FeedWhyState } from "./use-feed-provenance";
 
 export interface FeedDiscussState {
   post: FeedPostDto;
@@ -30,39 +19,20 @@ export interface FeedDiscussState {
 }
 
 export function useFeed() {
-  const [prompt, setPrompt] = useState(() => tr(DEFAULT_PROMPT_KEY));
-  const [promptDraft, setPromptDraft] = useState(() => tr(DEFAULT_PROMPT_KEY));
-  const [editingPrompt, setEditingPrompt] = useState(false);
-  const [savingPrompt, setSavingPrompt] = useState(false);
   const [posts, setPosts] = useState<FeedPostDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [why, setWhy] = useState<FeedWhyState | null>(null);
   const [discussPost, setDiscussPost] = useState<FeedPostDto | null>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
-  const promptSeqRef = useRef(0);
-  const whySeqRef = useRef(0);
-  const whyPostIdRef = useRef<string | null>(null);
   const discussPostRef = useRef<FeedPostDto | null>(null);
-  const savingPromptRef = useRef(false);
   const mutatingPostsRef = useRef(new Set<string>());
-  const {
-    target: discussTarget,
-    threadId: discussThreadId,
-    messages: discussMessages,
-    loading: discussLoading,
-    sending: discussSending,
-    error: discussError,
-    quoteDismissed: discussQuoteDismissed,
-    draft: discussDraft,
-    setDraft: setDiscussDraft,
-    open: openDiscussion,
-    close: closeDiscussion,
-    dismissQuote: dismissDiscussQuote,
-    send: sendDiscussion,
-    submitDraft: submitDiscussDraft,
-  } = useDockedDiscussion({
+  const { invalidateWhyForPost, ...provenance } = useFeedProvenance();
+  const { beginPromptSync, applySyncedPrompt, ...guidance } = useFeedGuidance({
+    onError: setError,
+  });
+
+  const docked = useDockedDiscussion({
     onThreadLinked: async (target, threadId) => {
       const updated = await api.updateFeedPost(target.key, { threadId });
       if (!mountedRef.current) return;
@@ -100,7 +70,7 @@ export function useFeed() {
 
   const load = useCallback(async () => {
     const requestId = ++loadSeqRef.current;
-    const promptRequestId = ++promptSeqRef.current;
+    const promptRequestId = beginPromptSync();
     try {
       const [postsResult, settingsResult] = await Promise.all([
         api.feedPosts(),
@@ -111,10 +81,7 @@ export function useFeed() {
         setPosts(postsResult.posts);
         setError(null);
       }
-      if (promptRequestId === promptSeqRef.current) {
-        setPrompt(settingsResult.settings.guidance);
-        setPromptDraft(settingsResult.settings.guidance);
-      }
+      applySyncedPrompt(promptRequestId, settingsResult.settings.guidance);
     } catch (caught) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setError(errorMessage(caught));
@@ -123,7 +90,7 @@ export function useFeed() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [applySyncedPrompt, beginPromptSync]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -131,8 +98,6 @@ export function useFeed() {
     return () => {
       mountedRef.current = false;
       loadSeqRef.current += 1;
-      promptSeqRef.current += 1;
-      whySeqRef.current += 1;
     };
   }, [load]);
 
@@ -146,44 +111,15 @@ export function useFeed() {
         if (deletedPostId && discussPostRef.current?.id === deletedPostId) {
           discussPostRef.current = null;
           setDiscussPost(null);
-          closeDiscussion();
+          docked.close();
         }
-        if (deletedPostId && whyPostIdRef.current === deletedPostId) {
-          whySeqRef.current += 1;
-          whyPostIdRef.current = null;
-          setWhy(null);
+        if (deletedPostId) {
+          invalidateWhyForPost(deletedPostId);
         }
       }
       void loadPosts();
     },
   );
-
-  const savePrompt = useCallback(async () => {
-    if (savingPromptRef.current) return;
-    savingPromptRef.current = true;
-    const next = promptDraft.trim() || tr(DEFAULT_PROMPT_KEY);
-    setSavingPrompt(true);
-    try {
-      const result = await api.updateFeedSettings({ guidance: next });
-      if (!mountedRef.current) return;
-      promptSeqRef.current += 1;
-      setPrompt(result.settings.guidance);
-      setPromptDraft(result.settings.guidance);
-      setEditingPrompt(false);
-      setError(null);
-    } catch (caught) {
-      if (!mountedRef.current) return;
-      setError(errorMessage(caught));
-    } finally {
-      savingPromptRef.current = false;
-      if (mountedRef.current) setSavingPrompt(false);
-    }
-  }, [promptDraft]);
-
-  const cancelPromptEdit = useCallback(() => {
-    setPromptDraft(prompt);
-    setEditingPrompt(false);
-  }, [prompt]);
 
   const toggleLike = useCallback(async (post: FeedPostDto) => {
     if (mutatingPostsRef.current.has(post.id)) return;
@@ -224,13 +160,9 @@ export function useFeed() {
         if (discussPostRef.current?.id === post.id) {
           discussPostRef.current = null;
           setDiscussPost(null);
-          closeDiscussion();
+          docked.close();
         }
-        if (whyPostIdRef.current === post.id) {
-          whySeqRef.current += 1;
-          whyPostIdRef.current = null;
-          setWhy(null);
-        }
+        invalidateWhyForPost(post.id);
         setError(null);
       } catch (caught) {
         if (!mountedRef.current) return;
@@ -239,113 +171,66 @@ export function useFeed() {
         mutatingPostsRef.current.delete(post.id);
       }
     },
-    [closeDiscussion],
+    [docked.close, invalidateWhyForPost],
   );
-
-  const openWhy = useCallback(async (post: FeedPostDto) => {
-    const requestId = ++whySeqRef.current;
-    whyPostIdRef.current = post.id;
-    setWhy({ post, provenance: null, loading: true, error: null });
-    try {
-      const result = await api.feedProvenance(post.id);
-      if (!mountedRef.current || requestId !== whySeqRef.current) return;
-      setWhy((current) =>
-        current && current.post.id === post.id
-          ? {
-              post,
-              provenance: result.provenance,
-              loading: false,
-              error: null,
-            }
-          : current,
-      );
-    } catch (caught) {
-      if (!mountedRef.current || requestId !== whySeqRef.current) return;
-      setWhy((current) =>
-        current && current.post.id === post.id
-          ? {
-              post,
-              provenance: null,
-              loading: false,
-              error: errorMessage(caught),
-            }
-          : current,
-      );
-    }
-  }, []);
-
-  const closeWhy = useCallback(() => {
-    whySeqRef.current += 1;
-    whyPostIdRef.current = null;
-    setWhy(null);
-  }, []);
 
   const openDiscuss = useCallback(
     async (post: FeedPostDto) => {
       discussPostRef.current = post;
       setDiscussPost(post);
-      await openDiscussion({
+      await docked.open({
         key: post.id,
         title: post.title,
         summary: post.summary ?? post.content ?? "",
         threadId: post.threadId,
       });
     },
-    [openDiscussion],
+    [docked.open],
   );
 
   const closeDiscuss = useCallback(() => {
     discussPostRef.current = null;
     setDiscussPost(null);
-    closeDiscussion();
-  }, [closeDiscussion]);
+    docked.close();
+  }, [docked.close]);
 
   const discuss = useMemo<FeedDiscussState | null>(() => {
-    if (!discussTarget || !discussPost) return null;
+    if (!docked.target || !discussPost) return null;
     return {
       post: discussPost,
-      threadId: discussThreadId,
-      messages: discussMessages,
-      loading: discussLoading,
-      sending: discussSending,
-      error: discussError,
+      threadId: docked.threadId,
+      messages: docked.messages,
+      loading: docked.loading,
+      sending: docked.sending,
+      error: docked.error,
     };
   }, [
-    discussTarget,
+    docked.target,
     discussPost,
-    discussThreadId,
-    discussMessages,
-    discussLoading,
-    discussSending,
-    discussError,
+    docked.threadId,
+    docked.messages,
+    docked.loading,
+    docked.sending,
+    docked.error,
   ]);
 
   return {
-    prompt,
-    promptDraft,
-    setPromptDraft,
-    editingPrompt,
-    setEditingPrompt,
-    cancelPromptEdit,
-    savePrompt,
-    savingPrompt,
+    ...guidance,
     posts,
     loading,
     error,
     load,
     toggleLike,
     deletePost,
-    why,
-    openWhy,
-    closeWhy,
+    ...provenance,
     discuss,
     openDiscuss,
     closeDiscuss,
-    sendDiscuss: sendDiscussion,
-    discussQuoteDismissed,
-    dismissDiscussQuote,
-    discussDraft,
-    setDiscussDraft,
-    submitDiscussDraft,
+    sendDiscuss: docked.send,
+    discussQuoteDismissed: docked.quoteDismissed,
+    dismissDiscussQuote: docked.dismissQuote,
+    discussDraft: docked.draft,
+    setDiscussDraft: docked.setDraft,
+    submitDiscussDraft: docked.submitDraft,
   };
 }
