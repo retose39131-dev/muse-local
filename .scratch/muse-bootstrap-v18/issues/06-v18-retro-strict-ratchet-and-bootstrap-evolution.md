@@ -1,6 +1,6 @@
 # Ticket #06: v18 Retrospective, Strict Ratchet Lock-In (118 Controlled Files) & v19 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -26,8 +26,11 @@ After completing Tickets #01–#05, v18 needs a grounded retrospective capturing
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v18/retro.md` is complete, factually accurate, uses portable repo-relative paths, and records all T01–T05 findings and dispositions.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact ceilings across all 118 controlled files (110 existing + exact top-8 unratcheted v19 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
-- [ ] `.agents/skills/muse-bootstrap-loop/SKILL.md` and `.agents/skills/verify-muse/` stay current-state synced with `[docs-current-state]` and `[guard-doc-sync]` passing.
-- [ ] Fresh `verify:muse` run passes 45/45 with `pageErrors === 0`, `consoleErrors === 0`, and its report path is logged in `.scratch/muse-bootstrap-v18/decisions.tsv`.
-- [ ] `pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v18 --base main` all pass.
+- [x] `.scratch/muse-bootstrap-v18/retro.md` is complete, factually accurate, uses portable repo-relative paths, and records all T01–T05 findings and dispositions.
+- [x] `scripts/loop/ratchet-limits.json` locks exact ceilings across all 118 controlled files (110 existing + exact top-8 unratcheted v19 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
+- [x] `.agents/skills/muse-bootstrap-loop/SKILL.md` and `.agents/skills/verify-muse/` stay current-state synced with `[docs-current-state]` and `[guard-doc-sync]` passing.
+- [x] Fresh `verify:muse` run passes 45/45 with `pageErrors === 0`, `consoleErrors === 0`, and its report path is logged in `.scratch/muse-bootstrap-v18/decisions.tsv`.
+- [x] `pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && node scripts/loop/check-guardrails.mjs --strict-ratchet && pnpm run check:traceability -- --feature muse-bootstrap-v18 --base main` all pass.
+
+## Resolution
+- [2026-12-29T07:16:27.143Z] Integrated at d660126 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
