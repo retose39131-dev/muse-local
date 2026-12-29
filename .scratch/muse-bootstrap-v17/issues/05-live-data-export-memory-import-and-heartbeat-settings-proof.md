@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 43 Checks (Data Controls Export/Import & Heartbeat/Timezone Persistence)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -29,8 +29,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` runs **43 checks** and saves screenshots `01`–`41`, including `feature.data_controls_export_and_memory_import` (`40-data-controls-export-import.png`) and `feature.heartbeat_and_owner_timezone_persistence` (`41-heartbeat-and-timezone-settings.png`), with zero leaks and zero stray fixtures.
-- [ ] `[verify-data-controls]` and `[verify-heartbeat-timezone]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs reflect all 43 checks and screenshots `01`–`41` cleanly (`[docs-current-state]`, `[guard-doc-sync]`).
-- [ ] Live `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **43/43** with `pageErrors = 0`, `consoleErrors = 0`.
-- [ ] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `scripts/verify-muse.mjs` runs **43 checks** and saves screenshots `01`–`41`, including `feature.data_controls_export_and_memory_import` (`40-data-controls-export-import.png`) and `feature.heartbeat_and_owner_timezone_persistence` (`41-heartbeat-and-timezone-settings.png`), with zero leaks and zero stray fixtures.
+- [x] `[verify-data-controls]` and `[verify-heartbeat-timezone]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs reflect all 43 checks and screenshots `01`–`41` cleanly (`[docs-current-state]`, `[guard-doc-sync]`).
+- [x] Live `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **43/43** with `pageErrors = 0`, `consoleErrors = 0`.
+- [x] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T03:20:50.943Z] Integrated at aa5822d via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
