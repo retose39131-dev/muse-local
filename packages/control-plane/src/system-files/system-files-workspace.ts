@@ -87,7 +87,7 @@ export async function listSandboxWorkspaceEntries(
       kind: isDirectory ? "directory" : "file",
       size: isDirectory ? null : entry.size,
       updatedAt: null,
-      description: isDirectory ? "Sandbox 工作区目录" : null,
+      description: isDirectory ? "Sandbox workspace directory" : null,
       editable: !isDirectory,
       isCore: false,
     });

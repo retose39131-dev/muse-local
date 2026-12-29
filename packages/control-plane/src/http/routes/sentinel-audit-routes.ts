@@ -19,6 +19,7 @@ import {
 import type { AuditQuery } from "../../sentinel/audit-service.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import { apiError, readValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface SentinelAuditRouteDeps {
   sentinel: SentinelService;
@@ -147,6 +148,12 @@ export function registerSentinelAuditRoutes(
   deps: SentinelAuditRouteDeps,
 ): void {
   const { sentinel } = deps;
+
+  registerNoStorePaths(app, [
+    "/api/sentinel/audit",
+    "/api/sentinel/audit/*",
+    "/api/sentinel/simulate",
+  ]);
 
   app.post("/api/sentinel/simulate", async (c) => {
     const parsed = await readValidatedBody(c, sentinelSimulateRequestSchema);
