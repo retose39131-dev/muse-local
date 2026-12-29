@@ -4862,6 +4862,165 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-quindecies. Strict Markdown URL/image sanitization, bilingual System
+// Files type labels, and keyboard focus-visible accessibility
+// (principle-encode-lessons-in-structure).
+{
+  const sanitizeUrlPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/ui/markdown/sanitize-url.ts",
+  );
+  if (!existsSync(sanitizeUrlPath)) {
+    violations.push(
+      "[markdown-url-and-file-row-hygiene] Missing packages/web/src/components/ui/markdown/sanitize-url.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(sanitizeUrlPath, "utf8"));
+    const hasExports =
+      /export\s+function\s+sanitizeMarkdownHref\s*\(/.test(source) &&
+      /export\s+function\s+sanitizeMarkdownImageSrc\s*\(/.test(source);
+    const hasControlCharCheck =
+      /\\u0000-\\u001[fF]/.test(source) && /\\u007[fF]/.test(source);
+    const hasUrlConstructor = source.includes("new URL(");
+    const imageBody = extractMethodBody(
+      source,
+      /export\s+function\s+sanitizeMarkdownImageSrc\s*\([\s\S]*?\)\s*:\s*string\s*\|\s*null\s*\{/,
+    );
+    const hrefBody = extractMethodBody(
+      source,
+      /export\s+function\s+sanitizeMarkdownHref\s*\([\s\S]*?\)\s*:\s*string\s*\|\s*null\s*\{/,
+    );
+    if (!hasExports) {
+      violations.push(
+        "[markdown-url-and-file-row-hygiene] sanitize-url.ts must export sanitizeMarkdownHref() and sanitizeMarkdownImageSrc().",
+      );
+    }
+    if (!hasControlCharCheck || !hasUrlConstructor) {
+      violations.push(
+        "[markdown-url-and-file-row-hygiene] sanitize-url.ts must reject ASCII control characters (\\u0000-\\u001F/\\u007F) and validate via new URL().",
+      );
+    }
+    if (
+      !imageBody ||
+      !imageBody.includes('"http:"') ||
+      !imageBody.includes('"https:"') ||
+      !imageBody.includes("hostname") ||
+      imageBody.includes('"mailto:"')
+    ) {
+      violations.push(
+        "[markdown-url-and-file-row-hygiene] sanitizeMarkdownImageSrc() must restrict images strictly to http:/https: with non-empty hostname and reject mailto:.",
+      );
+    }
+    if (
+      !hrefBody ||
+      !hrefBody.includes('"http:"') ||
+      !hrefBody.includes('"https:"') ||
+      !hrefBody.includes('"mailto:"') ||
+      !hrefBody.includes("hostname")
+    ) {
+      violations.push(
+        "[markdown-url-and-file-row-hygiene] sanitizeMarkdownHref() must permit only http:, https: (with non-empty hostname), and mailto:.",
+      );
+    }
+  }
+
+  const inlineMarkdownPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/ui/markdown/inline.tsx",
+  );
+  if (!existsSync(inlineMarkdownPath)) {
+    violations.push(
+      "[markdown-url-and-file-row-hygiene] Missing packages/web/src/components/ui/markdown/inline.tsx.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(inlineMarkdownPath, "utf8"),
+    );
+    const importsHref =
+      /import\s*\{[^}]*\bsanitizeMarkdownHref\b[^}]*\}\s*from\s*["']\.\/sanitize-url(?:\.js|\.ts)?["']/.test(
+        source,
+      );
+    const importsImage =
+      /import\s*\{[^}]*\bsanitizeMarkdownImageSrc\b[^}]*\}\s*from\s*["']\.\/sanitize-url(?:\.js|\.ts)?["']/.test(
+        source,
+      );
+    if (
+      !importsHref ||
+      !importsImage ||
+      !source.includes("sanitizeMarkdownHref(") ||
+      !source.includes("sanitizeMarkdownImageSrc(") ||
+      /\bsanitizeUrl\s*\(/.test(source)
+    ) {
+      violations.push(
+        '[markdown-url-and-file-row-hygiene] markdown/inline.tsx must import and call both sanitizeMarkdownHref() and sanitizeMarkdownImageSrc() from "./sanitize-url" without local sanitizeUrl().',
+      );
+    }
+    if (
+      !source.includes('data-testid="markdown-unsafe-image"') ||
+      !source.includes('data-testid="markdown-unsafe-link"')
+    ) {
+      violations.push(
+        '[markdown-url-and-file-row-hygiene] markdown/inline.tsx must render data-testid="markdown-unsafe-image" and data-testid="markdown-unsafe-link" fallbacks.',
+      );
+    }
+  }
+
+  const systemFileRowPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/common/system-file-row.tsx",
+  );
+  if (!existsSync(systemFileRowPath)) {
+    violations.push(
+      "[markdown-url-and-file-row-hygiene] Missing packages/web/src/components/common/system-file-row.tsx.",
+    );
+  } else {
+    const rawSystemFileRow = readFileSync(systemFileRowPath, "utf8");
+    const source = stripSourceComments(rawSystemFileRow);
+    const sf = ts.createSourceFile(
+      "system-file-row.tsx",
+      rawSystemFileRow,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const trTags = [];
+    const visitTr = (node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        node.tagName.getText(sf) === "tr"
+      ) {
+        trTags.push(node.getText(sf));
+      }
+      ts.forEachChild(node, visitTr);
+    };
+    visitTr(sf);
+    const hasFocusableTr = trTags.some(
+      (tag) => tag.includes("tabIndex={0}") && tag.includes("focus-visible:"),
+    );
+    if (
+      !/\bt\(\s*fileTypeLabel\s*\(/.test(source) ||
+      !source.includes('data-testid="system-file-type"')
+    ) {
+      violations.push(
+        '[markdown-url-and-file-row-hygiene] system-file-row.tsx must pass fileTypeLabel() through t() and render data-testid="system-file-type".',
+      );
+    }
+    if (!hasFocusableTr) {
+      violations.push(
+        "[markdown-url-and-file-row-hygiene] system-file-row.tsx <tr tabIndex={0}> must include focus-visible: keyboard focus styling.",
+      );
+    }
+    if (
+      !/<Folder\b[^>]*\baria-hidden="true"[^>]*\/>/.test(source) ||
+      !/<FileText\b[^>]*\baria-hidden="true"[^>]*\/>/.test(source)
+    ) {
+      violations.push(
+        '[markdown-url-and-file-row-hygiene] system-file-row.tsx must mark decorative <Folder /> and <FileText /> icons aria-hidden="true".',
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

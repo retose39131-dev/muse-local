@@ -1631,6 +1631,8 @@ export const zhExtra: Record<string, string> = {
   "Revoked": "已撤销",
   "Hide approval details": "隐藏批准详情",
   "Folder": "文件夹",
+  "Binary": "二进制文件",
+  "Text": "文本",
   "Up one level": "返回上级",
   "Last modified": "上次修改",
   "Size": "大小",
