@@ -1,4 +1,11 @@
-import { useCallback, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
@@ -34,13 +41,24 @@ export function useDataControls() {
   const [resetConfirmation, setResetConfirmation] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  const mountedRef = useRef(true);
+  const busyRef = useRef<BusyKind>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const exportAll = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current !== null) return;
+    busyRef.current = "export-all";
     setBusy("export-all");
     setNotice(null);
     try {
       const bundle = await api.exportData();
+      if (!mountedRef.current) return;
       downloadBlob(
         JSON.stringify(bundle, null, 2),
         "application/json;charset=utf-8",
@@ -58,23 +76,28 @@ export function useDataControls() {
         ),
       });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(null);
+      busyRef.current = null;
+      if (mountedRef.current) setBusy(null);
     }
-  }, [busy, t]);
+  }, [t]);
 
   const resetMuse = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current !== null) return;
     const confirmation = resetConfirmation.trim();
     if (!confirmation) {
       setNotice({ kind: "error", text: t("Type RESET to confirm.") });
       return;
     }
+    busyRef.current = "reset";
     setBusy("reset");
     setNotice(null);
     try {
       const result = await api.resetData(confirmation);
+      if (!mountedRef.current) return;
       setResetConfirmation("");
       setNotice({
         kind: "ok",
@@ -90,38 +113,48 @@ export function useDataControls() {
         window.dispatchEvent(new CustomEvent("muse-data-reset"));
       }
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(null);
+      busyRef.current = null;
+      if (mountedRef.current) setBusy(null);
     }
-  }, [busy, resetConfirmation, t]);
+  }, [resetConfirmation, t]);
 
   const exportMemory = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current !== null) return;
+    busyRef.current = "memory-export";
     setBusy("memory-export");
     setNotice(null);
     try {
       const markdown = await api.exportMemoryMarkdown();
+      if (!mountedRef.current) return;
       downloadBlob(markdown, "text/markdown;charset=utf-8", "muse-memory.md");
       setNotice({ kind: "ok", text: t("Memory library exported as Markdown.") });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(null);
+      busyRef.current = null;
+      if (mountedRef.current) setBusy(null);
     }
-  }, [busy, t]);
+  }, [t]);
 
   const importMemory = useCallback(
     async (markdown: string) => {
-      if (busy) return;
+      if (busyRef.current !== null) return;
       if (!markdown.trim()) {
         setNotice({ kind: "error", text: t("Paste Markdown to import.") });
         return;
       }
+      busyRef.current = "memory-import";
       setBusy("memory-import");
       setNotice(null);
       try {
         const result = await api.importMemoryMarkdown({ markdown });
+        if (!mountedRef.current) return;
         setImportText("");
         setImportOpen(false);
         setNotice({
@@ -132,12 +165,15 @@ export function useDataControls() {
           }),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setBusy(null);
+        busyRef.current = null;
+        if (mountedRef.current) setBusy(null);
       }
     },
-    [busy, t],
+    [t],
   );
 
   const submitImport = useCallback(
@@ -150,14 +186,23 @@ export function useDataControls() {
 
   const importFile = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
+      const input = event.target;
+      const file = input.files?.[0];
       if (!file) return;
+      if (busyRef.current !== null) {
+        input.value = "";
+        return;
+      }
       try {
-        await importMemory(await file.text());
+        const text = await file.text();
+        if (!mountedRef.current) return;
+        await importMemory(text);
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        event.target.value = "";
+        input.value = "";
       }
     },
     [importMemory],

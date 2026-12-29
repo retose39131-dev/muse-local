@@ -1831,6 +1831,107 @@ if (!existsSync(passkeySettingsPanelPath)) {
   }
 }
 
+// 4a-ter-quinquies. Data Controls export security headers, synchronous hook
+// concurrency guards, and shadcn/ui busy hygiene (principle-encode-lessons-in-structure).
+const dataControlsRoutesPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/data-controls-routes.ts",
+);
+if (!existsSync(dataControlsRoutesPath)) {
+  violations.push(
+    "[data-export-security] Missing packages/control-plane/src/http/routes/data-controls-routes.ts.",
+  );
+} else {
+  const dataControlsRoutesSource = stripSourceComments(
+    readFileSync(dataControlsRoutesPath, "utf8"),
+  );
+  const exportHandlerBody = extractMethodBody(
+    dataControlsRoutesSource,
+    /app\.get\(\s*["']\/api\/data\/export["']\s*,\s*async\s*\([^)]*\)\s*=>\s*\{/,
+  );
+  if (
+    !exportHandlerBody ||
+    !/cache-control[\s\S]*?no-store/i.test(exportHandlerBody)
+  ) {
+    violations.push(
+      "[data-export-security] GET /api/data/export in data-controls-routes.ts must set Cache-Control: no-store.",
+    );
+  }
+  if (
+    !exportHandlerBody ||
+    !/content-disposition[\s\S]*?attachment/i.test(exportHandlerBody)
+  ) {
+    violations.push(
+      "[data-export-security] GET /api/data/export in data-controls-routes.ts must set Content-Disposition: attachment.",
+    );
+  }
+}
+const useDataControlsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-data-controls.ts",
+);
+if (!existsSync(useDataControlsPath)) {
+  violations.push(
+    "[data-export-security] Missing packages/web/src/hooks/use-data-controls.ts.",
+  );
+} else {
+  const useDataControlsSource = stripSourceComments(
+    readFileSync(useDataControlsPath, "utf8"),
+  );
+  for (const token of ["mountedRef", "busyRef"]) {
+    if (!useDataControlsSource.includes(token)) {
+      violations.push(
+        `[data-export-security] use-data-controls.ts must guard async actions with ${token}.`,
+      );
+    }
+  }
+}
+const useSandboxResetPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-sandbox-reset.ts",
+);
+if (!existsSync(useSandboxResetPath)) {
+  violations.push(
+    "[data-export-security] Missing packages/web/src/hooks/use-sandbox-reset.ts.",
+  );
+} else {
+  const useSandboxResetSource = stripSourceComments(
+    readFileSync(useSandboxResetPath, "utf8"),
+  );
+  for (const token of ["mountedRef", "busyRef"]) {
+    if (!useSandboxResetSource.includes(token)) {
+      violations.push(
+        `[data-export-security] use-sandbox-reset.ts must guard async actions with ${token}.`,
+      );
+    }
+  }
+}
+const dataControlsPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/data-controls-panel.tsx",
+);
+if (!existsSync(dataControlsPanelPath)) {
+  violations.push(
+    "[data-export-security] Missing packages/web/src/components/settings/data-controls-panel.tsx.",
+  );
+} else {
+  const dataControlsPanelSource = stripSourceComments(
+    readFileSync(dataControlsPanelPath, "utf8"),
+  );
+  for (const token of [
+    "aria-busy",
+    '<Spinner data-icon="inline-start"',
+    "<FieldGroup",
+    "<Field",
+  ]) {
+    if (!dataControlsPanelSource.includes(token)) {
+      violations.push(
+        `[data-export-security] data-controls-panel.tsx must enforce busy and Field layout hygiene (${token}).`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

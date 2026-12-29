@@ -28,7 +28,14 @@ export function registerDataControlsRoutes(
     const body: DataExportResponse = await dataControls.buildExport(
       auth.toProfile(owner),
     );
-    return c.json(body, 200);
+    c.header("Cache-Control", "no-store");
+    c.header(
+      "Content-Disposition",
+      'attachment; filename="muse-export.json"',
+    );
+    return c.json(body, 200, {
+      "Content-Type": "application/json; charset=utf-8",
+    });
   });
 
   app.post("/api/data/reset", async (c) => {
