@@ -25,6 +25,8 @@ export function WebhookListItem({
 }: WebhookListItemProps) {
   const { t } = useI18n();
   const testing = busy === `test-${webhook.id}`;
+  const toggling = busy === `toggle-${webhook.id}`;
+  const deleting = busy === `delete-${webhook.id}`;
 
   return (
     <li
@@ -78,10 +80,15 @@ export function WebhookListItem({
             variant="ghost"
             size="sm"
             data-testid="webhook-toggle"
+            aria-busy={toggling}
             disabled={busy !== null}
             onClick={() => void onToggle(webhook)}
           >
-            <RefreshCw data-icon="inline-start" />
+            {toggling ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <RefreshCw data-icon="inline-start" />
+            )}
             {t(webhook.enabled ? "Pause" : "Enable")}
           </Button>
           <Button
@@ -90,10 +97,11 @@ export function WebhookListItem({
             size="icon-sm"
             data-testid="webhook-delete"
             aria-label={t("Delete")}
+            aria-busy={deleting}
             disabled={busy !== null}
             onClick={() => void onDelete(webhook)}
           >
-            <Trash2 />
+            {deleting ? <Spinner /> : <Trash2 />}
           </Button>
         </div>
       </div>

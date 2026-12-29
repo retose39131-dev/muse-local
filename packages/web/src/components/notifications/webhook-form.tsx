@@ -181,6 +181,7 @@ export function WebhookForm({
               type="submit"
               size="sm"
               data-testid="webhook-submit"
+              aria-busy={submitting}
               disabled={busy !== null}
             >
               {submitting ? (

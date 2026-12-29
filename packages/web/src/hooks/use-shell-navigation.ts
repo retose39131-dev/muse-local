@@ -28,9 +28,7 @@ export function useShellNavigation({
   const [activeView, setActiveView] = useState<ViewId>(initial.view);
   const [activeThreadId, setActiveThreadId] = useState(initial.threadId);
   const [settingsOpen, setSettingsOpen] = useState(initial.settingsTab !== null);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>(
-    initial.settingsTab ?? "general",
-  );
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(initial.settingsTab ?? "general");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -132,6 +130,7 @@ export function useShellNavigation({
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       const deepLink = extractNavigateMessageDeepLink(event.data);
       if (deepLink) applyDeepLink(deepLink);
     };

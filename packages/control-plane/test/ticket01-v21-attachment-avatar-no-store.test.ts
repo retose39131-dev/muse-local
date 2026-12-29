@@ -467,6 +467,15 @@ describe("Slice 3: Unauthenticated 401 and remaining sensitive API Cache-Control
         /\bno-store\b/i,
       );
     }
+
+    const missingAttachment = await fetch(
+      `${harness.server.url}/api/attachments/missing-v21-attachment/raw`,
+      { headers: authHeaders },
+    );
+    expect(missingAttachment.status).toBe(404);
+    expect(missingAttachment.headers.get("cache-control") ?? "").toMatch(
+      /\bno-store\b/i,
+    );
   });
 });
 

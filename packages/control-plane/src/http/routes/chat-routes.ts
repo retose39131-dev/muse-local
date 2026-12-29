@@ -25,13 +25,8 @@ import type { AttachmentService } from "../../chat/attachment-service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { DatabaseHandle } from "../../db/client.js";
 import { buildSafeDownloadHeaders } from "../content-headers.js";
-import {
-  apiError,
-  parsePositiveMessageId,
-  readOptionalValidatedBody,
-  readValidatedBody,
-  type MuseAppEnv,
-} from "../context.js";
+import { apiError, parsePositiveMessageId, readOptionalValidatedBody, readValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface ChatRouteDeps {
   chat: ChatOrchestrator;
@@ -44,6 +39,7 @@ export function registerChatRoutes(
   deps: ChatRouteDeps,
 ): void {
   const { chat, attachments, sqlite } = deps;
+  registerNoStorePaths(app, ["/api/attachments/*"]);
   app.get("/api/threads", (c) => {
     const archivedParsed = threadArchiveFilterSchema.safeParse(
       c.req.query("archived") || undefined,

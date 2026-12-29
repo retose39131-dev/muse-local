@@ -133,31 +133,39 @@ export function useSystemFileMutations({
 
   const createFile = useCallback(
     async (fileName: string): Promise<boolean> => {
+      if (mutatingRef.current) return false;
       const validation = validateNewSystemFileName(fileName, folderPath, entries);
       if (!validation.ok) {
         setError(translateError(validation.errorKey));
         return false;
       }
+      const activePathBefore = documentRef.current?.path ?? null;
+      mutatingRef.current = true;
       setError(null);
       try {
         const saved = await api.saveSystemFileContent(validation.targetPath, "");
         if (!mountedRef.current) return false;
-        applyContent(saved);
+        if ((documentRef.current?.path ?? null) === activePathBefore) {
+          applyContent(saved);
+        }
         await refresh();
         return true;
       } catch (caught) {
         if (!mountedRef.current) return false;
         setError(errorMessage(caught));
         return false;
+      } finally {
+        mutatingRef.current = false;
       }
     },
-    [applyContent, entries, folderPath, mountedRef, refresh, setError],
+    [applyContent, documentRef, entries, folderPath, mountedRef, refresh, setError],
   );
 
   const revert = useCallback(() => {
     setDraftState(savedContent);
+    setError(null);
     setRevision((value) => value + 1);
-  }, [savedContent]);
+  }, [savedContent, setError]);
 
   const download = useCallback(() => {
     if (!documentState) return;
@@ -202,7 +210,7 @@ export function useSystemFileMutations({
 
   const remove = useCallback(async (): Promise<boolean> => {
     if (!documentState || documentState.isCore) return false;
-    return deletePath(documentState.path, false);
+    return deletePath(documentState.path, true);
   }, [deletePath, documentState]);
 
   const removeEntry = useCallback(
@@ -223,22 +231,9 @@ export function useSystemFileMutations({
 
   return useMemo(
     () => ({
-      draft,
-      dirty,
-      dirtyRef,
-      saving,
-      revision,
-      isEditing,
-      canDelete,
-      setDraft,
-      applyContent,
-      resetDraft,
-      save,
-      revert,
-      download,
-      createFile,
-      remove,
-      removeEntry,
+      draft, dirty, dirtyRef, saving, revision, isEditing, canDelete,
+      setDraft, applyContent, resetDraft, save, revert, download,
+      createFile, remove, removeEntry,
     }),
     [
       draft, dirty, saving, revision, isEditing, canDelete,

@@ -41,7 +41,9 @@ export interface RunningServer {
   close: () => Promise<void>;
 }
 
-export async function startHttpServer(app: Hono): Promise<RunningServer> {
+export async function startHttpServer(
+  app: Pick<Hono, "fetch">,
+): Promise<RunningServer> {
   const server = serve({
     fetch: app.fetch,
     hostname: "127.0.0.1",

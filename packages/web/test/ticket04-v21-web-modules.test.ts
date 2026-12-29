@@ -263,9 +263,24 @@ describe("Ticket 04 v21 useShellNavigation behavior", () => {
     expect(result.current.settingsTab).toBe("notifications");
     expect(window.location.search).toBe("");
 
+    // Cross-origin postMessage must be ignored to prevent navigation hijacking
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
+          origin: "https://evil.example",
+          data: { type: "muse.navigate", deepLink: "/?file=SOUL.md" },
+        }),
+      );
+    });
+    expect(result.current.settingsOpen).toBe(true);
+    expect(result.current.pendingSystemFile).toBeNull();
+    expect(window.location.search).toBe("");
+
+    // Same-origin postMessage applies deep link navigation
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: window.location.origin,
           data: { type: "muse.navigate", deepLink: "/threads/t-2" },
         }),
       );
@@ -464,7 +479,7 @@ describe("Ticket 04 v21 system-file-helpers pure helpers", () => {
       ])[0],
     ).toMatchObject({
       path: "notes/sub",
-      description: "沙箱工作区目录",
+      description: "Sandbox workspace directory",
     });
     window.localStorage.clear();
 
@@ -805,5 +820,64 @@ describe("Ticket 04 v21 useSystemFileMutations concurrency and actions", () => {
       ).toBe(true);
     });
     expect(clearActiveDocument).toHaveBeenCalledTimes(2);
+
+    // remove() must NOT clear active document if Owner switched to another file while DELETE was in flight
+    const docOther = makeSystemFileDoc({ name: "other.md", path: "other.md", content: "keep me" });
+    const switchDeleteDeferred = deferred<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith("/api/sandbox/files?") && init?.method === "DELETE") {
+          return switchDeleteDeferred.promise;
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+    documentRef.current = docWorkspace;
+    rerender({ doc: docWorkspace });
+    let removeWhileSwitching!: Promise<boolean>;
+    act(() => {
+      removeWhileSwitching = result.current.remove();
+    });
+    documentRef.current = docOther;
+    rerender({ doc: docOther });
+    await act(async () => {
+      switchDeleteDeferred.resolve(new Response(null, { status: 204 }));
+      expect(await removeWhileSwitching).toBe(true);
+    });
+    expect(clearActiveDocument).toHaveBeenCalledTimes(2);
+
+    // createFile() enforces mutatingRef mutual exclusion and avoids clobbering switched doc
+    const createDeferred = deferred<Response>();
+    let concurrentCreatePuts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/system-files/content" && init?.method === "PUT") {
+          concurrentCreatePuts += 1;
+          return createDeferred.promise;
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+    let c1!: Promise<boolean>;
+    let c2!: Promise<boolean>;
+    act(() => {
+      c1 = result.current.createFile("concurrent-a.md");
+      c2 = result.current.createFile("concurrent-b.md");
+    });
+    expect(concurrentCreatePuts).toBe(1);
+    documentRef.current = docWorkspace;
+    rerender({ doc: docWorkspace });
+    await act(async () => {
+      expect(await c2).toBe(false);
+      createDeferred.resolve(
+        jsonResponse(makeSystemFileDoc({ name: "concurrent-a.md", path: "concurrent-a.md", content: "" })),
+      );
+      expect(await c1).toBe(true);
+    });
+    expect(syncDocumentState).toHaveBeenCalledTimes(1);
   });
 });

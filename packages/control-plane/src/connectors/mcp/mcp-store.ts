@@ -148,9 +148,6 @@ export class McpPolicyIndex implements McpToolPolicyResolver {
           candidate.connector === policyConnectorFor(row.serverId) &&
           candidate.action === row.name.toLowerCase(),
       );
-      if (policy) {
-        this.byId.set(policy.id, policy);
-      }
     }
     return policy;
   }

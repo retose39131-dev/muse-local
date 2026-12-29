@@ -15,6 +15,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 import { buildAssistantStatus } from "../assistant-status.js";
 
 export interface AssistantSettingsRouteDeps {
@@ -29,6 +30,7 @@ export function registerAssistantSettingsRoutes(
   deps: AssistantSettingsRouteDeps,
 ): void {
   const { assistant, systemFiles, chat, sentinel } = deps;
+  registerNoStorePaths(app, ["/api/assistant/avatar"]);
   app.get("/api/settings/assistant", (c) => {
     const body: AssistantProfileResponse = {
       profile: assistant.getProfile(),

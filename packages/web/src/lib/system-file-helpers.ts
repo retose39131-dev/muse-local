@@ -3,7 +3,6 @@ import {
   type SystemFileContentResponse,
   type SystemFileEntryDto,
 } from "@muse/shared";
-import { translateError } from "./i18n";
 
 export interface DeleteSystemFileTarget {
   name: string;
@@ -39,9 +38,7 @@ export function mapSandboxEntriesToSystemFiles(
       kind: isDirectory ? "directory" : "file",
       size: isDirectory ? null : entry.size,
       updatedAt: null,
-      description: isDirectory
-        ? translateError("Sandbox workspace directory")
-        : null,
+      description: isDirectory ? "Sandbox workspace directory" : null,
       editable: !isDirectory,
       isCore: false,
     };

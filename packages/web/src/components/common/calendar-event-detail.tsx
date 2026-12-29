@@ -142,6 +142,7 @@ export function CalendarEventDetail({
           type="button"
           size="sm"
           data-testid="calendar-detail-discuss"
+          disabled={!onDiscuss}
           onClick={() => onDiscuss?.(event)}
         >
           <MessageSquare data-icon="inline-start" />
@@ -152,6 +153,7 @@ export function CalendarEventDetail({
           variant="secondary"
           size="sm"
           data-testid="calendar-detail-prepare"
+          disabled={!onPrepareAgenda}
           onClick={() => onPrepareAgenda?.(event)}
         >
           <ClipboardList data-icon="inline-start" />

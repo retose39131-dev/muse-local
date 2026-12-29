@@ -151,11 +151,16 @@ export function validateMcpServerConfig(
   };
 }
 
+function toPolicyEffect(raw: string): PolicyEffect {
+  if (raw === "allow" || raw === "ask" || raw === "deny") return raw;
+  return "ask";
+}
+
 export function buildToolDto(
   row: McpToolRow,
   policies: McpToolPolicyResolver,
 ): McpToolDto {
-  const defaultEffect = row.defaultEffect as PolicyEffect;
+  const defaultEffect = toPolicyEffect(row.defaultEffect);
   const policy = policies.resolve(row);
   const effect = policy?.effect ?? defaultEffect;
   return {

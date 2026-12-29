@@ -204,7 +204,7 @@ export function CalendarAgendaPanel({
                 type="button"
                 data-testid="calendar-agenda-item"
                 onClick={() => handleSelectEvent(event)}
-                className="flex w-full flex-col gap-1 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
+                className="flex w-full flex-col gap-1 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0 flex-1 truncate text-footnote-medium text-text-primary">

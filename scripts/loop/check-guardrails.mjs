@@ -1039,15 +1039,32 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     ts.ScriptKind.TSX,
   );
 
-  const isNoticeTarget = (expr) => {
+  const isNoticeTarget = (expr, scopes = []) => {
     const cur = unwrapTsExpression(expr);
-    if (ts.isIdentifier(cur)) return NOTICE_IDENTIFIER_RE.test(cur.text);
+    if (ts.isIdentifier(cur)) {
+      for (let i = scopes.length - 1; i >= 0; i -= 1) {
+        if (scopes[i].has(cur.text)) {
+          const entry = scopes[i].get(cur.text);
+          if (entry?.kind === "notice") return true;
+          if (entry?.kind === "non-notice") return false;
+          break;
+        }
+      }
+      return NOTICE_IDENTIFIER_RE.test(cur.text);
+    }
     if (ts.isPropertyAccessExpression(cur)) {
       return NOTICE_IDENTIFIER_RE.test(cur.name.text);
     }
     if (ts.isElementAccessExpression(cur) && cur.argumentExpression) {
       const arg = unwrapTsExpression(cur.argumentExpression);
       if (ts.isStringLiteral(arg)) return NOTICE_IDENTIFIER_RE.test(arg.text);
+    }
+    if (
+      ts.isBinaryExpression(cur) &&
+      (cur.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        cur.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    ) {
+      return isNoticeTarget(cur.left, scopes);
     }
     return false;
   };
@@ -1057,7 +1074,8 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     if (ts.isIdentifier(cur)) {
       for (let i = scopes.length - 1; i >= 0; i -= 1) {
         if (scopes[i].has(cur.text)) {
-          return scopes[i].get(cur.text);
+          const entry = scopes[i].get(cur.text);
+          return entry?.kind === "text" ? entry.expr : null;
         }
       }
       return null;
@@ -1065,14 +1083,14 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     if (
       ts.isPropertyAccessExpression(cur) &&
       cur.name.text === "text" &&
-      isNoticeTarget(cur.expression)
+      isNoticeTarget(cur.expression, scopes)
     ) {
       return cur.getText(sf);
     }
     if (
       ts.isElementAccessExpression(cur) &&
       cur.argumentExpression &&
-      isNoticeTarget(cur.expression)
+      isNoticeTarget(cur.expression, scopes)
     ) {
       const arg = unwrapTsExpression(cur.argumentExpression);
       if (ts.isStringLiteral(arg) && arg.text === "text") {
@@ -1146,10 +1164,19 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
     }
     if (ts.isIdentifier(node.name)) {
       const matched = findNoticeTextAccess(node.initializer, scopes);
-      currentScope.set(node.name.text, matched ?? null);
+      if (matched) {
+        currentScope.set(node.name.text, { kind: "text", expr: matched });
+      } else if (isNoticeTarget(node.initializer, scopes)) {
+        currentScope.set(node.name.text, { kind: "notice" });
+      } else {
+        currentScope.set(node.name.text, { kind: "non-notice" });
+      }
       return;
     }
-    if (ts.isObjectBindingPattern(node.name) && isNoticeTarget(node.initializer)) {
+    if (
+      ts.isObjectBindingPattern(node.name) &&
+      isNoticeTarget(node.initializer, scopes)
+    ) {
       const targetText = unwrapTsExpression(node.initializer).getText(sf);
       for (const element of node.name.elements) {
         if (element.dotDotDotToken || !ts.isIdentifier(element.name)) {
@@ -1163,7 +1190,10 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
             : null
           : element.name.text;
         if (propName === "text") {
-          currentScope.set(element.name.text, `${targetText}.text`);
+          currentScope.set(element.name.text, {
+            kind: "text",
+            expr: `${targetText}.text`,
+          });
         } else {
           currentScope.set(element.name.text, null);
         }
@@ -1282,6 +1312,12 @@ function scanDoubleTranslatedNotices(source, fileName = "snippet.tsx") {
       source:
         'export function A() { const s = "t(notice.text)"; const tpl = `tr(notice?.text)`; return <p>{s}{tpl}</p>; }',
       expectCount: 0,
+    },
+    {
+      name: "catches destructured fallback notice ?? {} and aliased notice object",
+      source:
+        "export function A({ notice }: any) { const { text } = notice ?? {}; const n = notice; return <p>{t(text)}{tr(n.text)}</p>; }",
+      expectCount: 2,
     },
     {
       name: 'allows valid {notice.text} and t("Literal key")',
@@ -4485,6 +4521,18 @@ function checkSharedNoStoreRegistration(
     [
       "packages/control-plane/src/http/routes/workspace-routes.ts",
       ["/api/memories", "/api/memories/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/passkey-routes.ts",
+      ["/api/auth/passkeys", "/api/auth/passkeys/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/chat-routes.ts",
+      ["/api/attachments/*"],
+    ],
+    [
+      "packages/control-plane/src/http/routes/assistant-settings-routes.ts",
+      ["/api/assistant/avatar"],
     ],
   ]) {
     const absPath = path.join(REPO_ROOT, fileRel);
@@ -8542,7 +8590,7 @@ function checkWebTestTypeSafety({
 {
   const webDir = path.join(REPO_ROOT, "packages/web");
   const webTestDir = path.join(webDir, "test");
-  const v21PlusTestRe = /(?:^|\/)ticket\d+-v(2[1-9]|[3-9]\d)\b.*\.test\.tsx?$/;
+  const v21PlusTestRe = /(?:^|\/)ticket\d+-v(?:2[1-9]|[3-9]\d|\d{3,})\b.*\.test\.tsx?$/;
   const webV21TestFiles = walkFiles(webTestDir, (p) =>
     v21PlusTestRe.test(path.relative(webTestDir, p).replaceAll(path.sep, "/")),
   ).sort();
