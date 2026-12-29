@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
@@ -11,13 +11,24 @@ export function useSandboxReset() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleReset = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setNotice(null);
     try {
       const result = await api.resetSandbox({ clearBrowserProfile });
+      if (!mountedRef.current) return;
       setNotice({
         kind: "ok",
         text: t(
@@ -27,11 +38,14 @@ export function useSandboxReset() {
         ),
       });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
     }
-  }, [busy, clearBrowserProfile, t]);
+  }, [clearBrowserProfile, t]);
 
   return {
     clearBrowserProfile,

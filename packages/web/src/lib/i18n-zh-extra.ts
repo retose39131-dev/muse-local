@@ -1318,6 +1318,7 @@ export const zhExtra: Record<string, string> = {
   "Export all data": "导出全部数据",
   "Download a portable JSON bundle of Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts, System Files and non-secret settings. Vault secrets and passwords are never exported.": "下载包含对话、消息、记忆、目标、点子、动态、预定任务、产物、系统文件与非敏感设置的可移植 JSON 数据包。凭证库密钥与密码永远不会被导出。",
   "Exporting…": "正在导出…",
+  "Importing…": "正在导入…",
   "Includes every Thread, message, Memory entry, Goal, idea, Feed post, Routine, Artifact metadata and System File.": "包含所有对话、消息、记忆条目、目标、点子、动态帖子、预定任务、产物元数据与系统文件。",
   "Reset Muse": "重置 Muse",
   "Danger zone": "危险操作",
