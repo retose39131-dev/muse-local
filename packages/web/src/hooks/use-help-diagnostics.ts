@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SystemOverviewResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -11,21 +11,30 @@ export interface DiagnosticsBundle {
   overview: SystemOverviewResponse | null;
 }
 
+export interface HelpDiagnosticsNotice {
+  kind: "ok" | "error";
+  text: string;
+}
+
 export function useHelpDiagnostics() {
   const { t, locale } = useI18n();
   const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<HelpDiagnosticsNotice | null>(null);
+  const mountedRef = useRef(true);
+  const busyRef = useRef(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     api
       .systemOverview()
       .then((result) => {
-        if (!cancelled) setOverview(result);
+        if (!cancelled && mountedRef.current) setOverview(result);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -40,6 +49,8 @@ export function useHelpDiagnostics() {
   }, [locale, overview]);
 
   const copyDiagnostics = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     const payload = JSON.stringify(diagnostics(), null, 2);
     try {
       if (
@@ -48,20 +59,43 @@ export function useHelpDiagnostics() {
         typeof navigator.clipboard.writeText === "function"
       ) {
         await navigator.clipboard.writeText(payload);
-      } else if (typeof window !== "undefined") {
+      } else if (
+        typeof window !== "undefined" &&
+        typeof document !== "undefined"
+      ) {
         const textarea = document.createElement("textarea");
         textarea.value = payload;
         textarea.setAttribute("readonly", "true");
         textarea.style.position = "fixed";
         textarea.style.opacity = "0";
         document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        textarea.remove();
+        try {
+          textarea.select();
+          const copied =
+            typeof document.execCommand === "function" &&
+            document.execCommand("copy");
+          if (!copied) {
+            throw new Error("Clipboard copy failed");
+          }
+        } finally {
+          textarea.remove();
+        }
+      } else {
+        throw new Error("Clipboard unavailable");
       }
-      setNotice(t("System diagnostics copied to clipboard."));
+      if (!mountedRef.current) return;
+      setNotice({
+        kind: "ok",
+        text: t("System diagnostics copied to clipboard."),
+      });
     } catch {
-      setNotice(t("Unable to copy diagnostics from this browser."));
+      if (!mountedRef.current) return;
+      setNotice({
+        kind: "error",
+        text: t("Unable to copy diagnostics from this browser."),
+      });
+    } finally {
+      busyRef.current = false;
     }
   }, [diagnostics, t]);
 

@@ -1997,6 +1997,102 @@ if (!existsSync(devicesWalletPanelsPath)) {
   }
 }
 
+// 4a-ter-octies. Browser permissions matrix, Permissions presets & Help
+// diagnostics hardening (principle-encode-lessons-in-structure).
+const browserPermissionsHardeningRules = [
+  {
+    fileRel: "packages/web/src/hooks/use-browser-settings.ts",
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "loadSeqRef.current += 1",
+      "permSeqRef",
+      "permSeqRef.current[key]",
+      "clearingRef.current = true",
+      "clearingRef.current = false",
+    ],
+    forbiddenRe: /setValues\(\s*\{\s*\.\.\.result\.permissions\s*\}\s*\)/,
+    forbiddenHint:
+      "must merge permission updates per key instead of overwriting the whole matrix",
+  },
+  {
+    fileRel: "packages/web/src/components/settings/browser-settings-panel.tsx",
+    requiredTokens: [
+      'data-testid="browser-clear-cookies"',
+      "aria-busy={clearing}",
+      '<Spinner data-icon="inline-start"',
+    ],
+  },
+  {
+    fileRel: "packages/web/src/hooks/use-permissions-settings.ts",
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "loadSeqRef.current += 1",
+      "connectorSeqRef",
+      "networkSeqRef",
+      "busyRef.current = true",
+      "busyRef.current = false",
+    ],
+  },
+  {
+    fileRel: "packages/web/src/hooks/use-help-diagnostics.ts",
+    requiredTokens: [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "busyRef.current = true",
+      "busyRef.current = false",
+      'kind: "ok"',
+      'kind: "error"',
+    ],
+  },
+  {
+    fileRel: "packages/web/src/components/settings/help-legal-panels.tsx",
+    requiredTokens: ["tone={notice.kind}", 'testId="help-notice"'],
+    forbiddenRe: /<AlertBanner\s+tone="ok"\s+testId="help-notice">/,
+    forbiddenHint:
+      'must pass tone={notice.kind} instead of hardcoding tone="ok" on help-notice',
+  },
+];
+for (const rule of browserPermissionsHardeningRules) {
+  const fullPath = path.join(REPO_ROOT, rule.fileRel);
+  if (!existsSync(fullPath)) {
+    violations.push(`[browser-permissions-hardening] Missing ${rule.fileRel}.`);
+    continue;
+  }
+  const source = stripSourceComments(readFileSync(fullPath, "utf8"));
+  for (const token of rule.requiredTokens) {
+    if (!source.includes(token)) {
+      violations.push(
+        `[browser-permissions-hardening] ${rule.fileRel} must include ${token}.`,
+      );
+    }
+  }
+  if (rule.forbiddenRe && rule.forbiddenRe.test(source)) {
+    violations.push(
+      `[browser-permissions-hardening] ${rule.fileRel} ${rule.forbiddenHint}.`,
+    );
+  }
+  if (rule.fileRel === "packages/web/src/hooks/use-permissions-settings.ts") {
+    const resetBody = extractMethodBody(
+      source,
+      /const\s+resetDefaults\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !resetBody ||
+      !resetBody.includes("loadSeqRef.current") ||
+      !resetBody.includes("connectorSeqRef.current") ||
+      !resetBody.includes("networkSeqRef.current")
+    ) {
+      violations.push(
+        "[browser-permissions-hardening] resetDefaults() in use-permissions-settings.ts must bump loadSeqRef.current, connectorSeqRef.current, and networkSeqRef.current.",
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

@@ -20,23 +20,23 @@ export function usePermissionsSettings() {
   } | null>(null);
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const overviewSeqRef = useRef(0);
   const connectorSeqRef = useRef(0);
   const networkSeqRef = useRef(0);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const connectorCommittedRef = useRef<PermissionPresetValue>("partial");
+  const connectorCommittedSeqRef = useRef(0);
+  const networkCommittedRef = useRef<PermissionPresetValue>("partial");
+  const networkCommittedSeqRef = useRef(0);
 
   const loadOverview = useCallback(async () => {
+    const seq = ++overviewSeqRef.current;
     try {
       const result = await api.permissionsOverview();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== overviewSeqRef.current) return;
       setGroups(result.groups);
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== overviewSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
@@ -48,7 +48,9 @@ export function usePermissionsSettings() {
   const { setDomains } = passthrough;
 
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
+    const loadSeq = ++loadSeqRef.current;
+    const overviewSeq = ++overviewSeqRef.current;
     const load = async () => {
       try {
         const [presets, domainResult, overview] = await Promise.all([
@@ -56,67 +58,89 @@ export function usePermissionsSettings() {
           api.passthroughDomains(),
           api.permissionsOverview(),
         ]);
-        if (cancelled || !mountedRef.current) return;
+        if (!mountedRef.current || loadSeq !== loadSeqRef.current) return;
+        connectorCommittedRef.current = presets.presets.connectorDefault;
+        networkCommittedRef.current = presets.presets.networkDefault;
         setConnectorDefault(presets.presets.connectorDefault);
         setNetworkDefault(presets.presets.networkDefault);
         setDomains(domainResult.passthroughDomains);
-        setGroups(overview.groups);
-      } catch (error) {
-        if (!cancelled && mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+        if (overviewSeq === overviewSeqRef.current) {
+          setGroups(overview.groups);
         }
+      } catch (error) {
+        if (!mountedRef.current || loadSeq !== loadSeqRef.current) return;
+        setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        if (!cancelled && mountedRef.current) setLoading(false);
+        if (mountedRef.current && loadSeq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     };
     void load();
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
     };
   }, [setDomains]);
 
   const setConnector = useCallback(
     async (value: PermissionPresetValue) => {
+      loadSeqRef.current += 1;
       const seq = ++connectorSeqRef.current;
-      const previous = connectorDefault;
       setConnectorDefault(value);
       setNotice(null);
       try {
         const result = await api.updatePermissionPresets({
           connectorDefault: value,
         });
-        if (!mountedRef.current || seq !== connectorSeqRef.current) return;
-        setConnectorDefault(result.presets.connectorDefault);
+        if (!mountedRef.current) return;
+        const confirmed = result.presets.connectorDefault;
+        if (seq > connectorCommittedSeqRef.current) {
+          connectorCommittedSeqRef.current = seq;
+          connectorCommittedRef.current = confirmed;
+        }
+        if (seq !== connectorSeqRef.current) return;
+        setConnectorDefault(confirmed);
+        setLoading(false);
         await loadOverview();
       } catch (error) {
         if (!mountedRef.current || seq !== connectorSeqRef.current) return;
-        setConnectorDefault(previous);
+        setConnectorDefault(connectorCommittedRef.current);
+        setLoading(false);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
-    [connectorDefault, loadOverview],
+    [loadOverview],
   );
 
   const setNetwork = useCallback(
     async (value: PermissionPresetValue) => {
+      loadSeqRef.current += 1;
       const seq = ++networkSeqRef.current;
-      const previous = networkDefault;
       setNetworkDefault(value);
       setNotice(null);
       try {
         const result = await api.updatePermissionPresets({
           networkDefault: value,
         });
-        if (!mountedRef.current || seq !== networkSeqRef.current) return;
-        setNetworkDefault(result.presets.networkDefault);
+        if (!mountedRef.current) return;
+        const confirmed = result.presets.networkDefault;
+        if (seq > networkCommittedSeqRef.current) {
+          networkCommittedSeqRef.current = seq;
+          networkCommittedRef.current = confirmed;
+        }
+        if (seq !== networkSeqRef.current) return;
+        setNetworkDefault(confirmed);
+        setLoading(false);
         await loadOverview();
       } catch (error) {
         if (!mountedRef.current || seq !== networkSeqRef.current) return;
-        setNetworkDefault(previous);
+        setNetworkDefault(networkCommittedRef.current);
+        setLoading(false);
         setNotice({ kind: "error", text: errorMessage(error) });
       }
     },
-    [loadOverview, networkDefault],
+    [loadOverview],
   );
 
   const resetDefaults = useCallback(async () => {
@@ -124,11 +148,23 @@ export function usePermissionsSettings() {
     busyRef.current = true;
     setBusy(true);
     setNotice(null);
+    loadSeqRef.current += 1;
+    const resetConnectorSeq = ++connectorSeqRef.current;
+    const resetNetworkSeq = ++networkSeqRef.current;
     try {
       const result = await api.resetPermissions();
       if (!mountedRef.current) return;
-      setConnectorDefault(result.presets.connectorDefault);
-      setNetworkDefault(result.presets.networkDefault);
+      if (resetConnectorSeq === connectorSeqRef.current) {
+        connectorCommittedSeqRef.current = resetConnectorSeq;
+        connectorCommittedRef.current = result.presets.connectorDefault;
+        setConnectorDefault(result.presets.connectorDefault);
+      }
+      if (resetNetworkSeq === networkSeqRef.current) {
+        networkCommittedSeqRef.current = resetNetworkSeq;
+        networkCommittedRef.current = result.presets.networkDefault;
+        setNetworkDefault(result.presets.networkDefault);
+      }
+      setLoading(false);
       await loadOverview();
       const domainResult = await api.passthroughDomains();
       if (!mountedRef.current) return;
