@@ -1,6 +1,6 @@
 # Ticket #01: Attachment & Avatar Sandbox Headers, Full Sensitive API / `401` `Cache-Control: no-store` & Bilingual System Files Copy
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v21/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -26,8 +26,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/attachments/:attachmentId/raw` uses `buildSafeDownloadHeaders()` with `nosniff`, `sandbox; default-src 'none'`, `no-store`, and strict attachment enforcement; `GET /api/assistant/avatar` sets `nosniff`, `sandbox; default-src 'none'`, and `no-store`.
-- [ ] Unauthenticated `401` responses from `registerAuthGuard()` and all Sentinel Security/Policies/Approvals/Audit/Memories routes return `Cache-Control: no-store` via shared `http/no-store.ts`.
-- [ ] `system-files-workspace.ts` emits `"Sandbox workspace directory"` and Web renders localized descriptions cleanly in both `zh-CN` and `en`.
-- [ ] `[attachment-avatar-and-api-no-store]` passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`; all existing ratchet ceilings (`chat-routes.ts <= 427`, `auth-routes.ts <= 331`, `sentinel-routes.ts <= 131`, `workspace-routes.ts <= 436`) hold.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `GET /api/attachments/:attachmentId/raw` uses `buildSafeDownloadHeaders()` with `nosniff`, `sandbox; default-src 'none'`, `no-store`, and strict attachment enforcement; `GET /api/assistant/avatar` sets `nosniff`, `sandbox; default-src 'none'`, and `no-store`.
+- [x] Unauthenticated `401` responses from `registerAuthGuard()` and all Sentinel Security/Policies/Approvals/Audit/Memories routes return `Cache-Control: no-store` via shared `http/no-store.ts`.
+- [x] `system-files-workspace.ts` emits `"Sandbox workspace directory"` and Web renders localized descriptions cleanly in both `zh-CN` and `en`.
+- [x] `[attachment-avatar-and-api-no-store]` passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`; all existing ratchet ceilings (`chat-routes.ts <= 427`, `auth-routes.ts <= 331`, `sentinel-routes.ts <= 131`, `workspace-routes.ts <= 436`) hold.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T15:19:47.167Z] Integrated at a450bfd via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
