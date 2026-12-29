@@ -602,23 +602,23 @@
       "ownerTicket": "20"
     },
     "packages/control-plane/src/notifications/payload-builder.ts": {
-      "maxLines": 345,
-      "targetLines": 260,
+      "maxLines": 252,
+      "targetLines": 252,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/system-files/service.ts": {
-      "maxLines": 345,
-      "targetLines": 260,
+      "maxLines": 241,
+      "targetLines": 241,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/heartbeat/service.ts": {
-      "maxLines": 342,
-      "targetLines": 260,
+      "maxLines": 204,
+      "targetLines": 204,
       "ownerTicket": "20"
     },
     "packages/shared/src/chat.ts": {
-      "maxLines": 342,
-      "targetLines": 260,
+      "maxLines": 118,
+      "targetLines": 118,
       "ownerTicket": "20"
     },
     "packages/web/src/components/connectors/google-oauth-card.tsx": {
@@ -627,8 +627,8 @@
       "ownerTicket": "20"
     },
     "packages/control-plane/src/chat/tool-call-resolution.ts": {
-      "maxLines": 341,
-      "targetLines": 260,
+      "maxLines": 205,
+      "targetLines": 205,
       "ownerTicket": "20"
     },
     "packages/web/src/components/settings/data-controls-panel.tsx": {
