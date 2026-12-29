@@ -492,23 +492,23 @@
       "ownerTicket": "17"
     },
     "packages/control-plane/src/chat/thread-message-store.ts": {
-      "maxLines": 391,
-      "targetLines": 300,
+      "maxLines": 253,
+      "targetLines": 253,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/chat/run-model.ts": {
-      "maxLines": 390,
-      "targetLines": 300,
+      "maxLines": 246,
+      "targetLines": 246,
       "ownerTicket": "17"
     },
     "packages/web/src/hooks/use-thread-actions.ts": {
-      "maxLines": 390,
-      "targetLines": 300,
+      "maxLines": 225,
+      "targetLines": 225,
       "ownerTicket": "17"
     },
     "packages/sandbox/src/browser-actions.ts": {
-      "maxLines": 389,
-      "targetLines": 300,
+      "maxLines": 243,
+      "targetLines": 243,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/sentinel/prompt-injection.ts": {
