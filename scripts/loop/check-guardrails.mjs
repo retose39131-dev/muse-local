@@ -5066,6 +5066,53 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-sedecies. Complete authenticated API Cache-Control: no-store coverage
+// across chat and workspace routes (principle-encode-lessons-in-structure).
+{
+  for (const [fileRel, requiredPatterns] of [
+    [
+      "packages/control-plane/src/http/routes/chat-routes.ts",
+      [
+        "/api/threads",
+        "/api/threads/*",
+        "/api/attachments/*",
+        "/api/runs/*",
+        "/api/activities",
+      ],
+    ],
+    [
+      "packages/control-plane/src/http/routes/workspace-routes.ts",
+      [
+        "/api/goals",
+        "/api/goals/*",
+        "/api/feed",
+        "/api/feed/*",
+        "/api/ideas",
+        "/api/ideas/*",
+        "/api/artifacts",
+        "/api/artifacts/*",
+        "/api/memories",
+        "/api/memories/*",
+        "/api/settings/memory",
+        "/api/routines",
+        "/api/routines/*",
+      ],
+    ],
+  ]) {
+    const absPath = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(absPath)) {
+      violations.push(`[chat-workspace-no-store] Missing ${fileRel}.`);
+      continue;
+    }
+    for (const issue of checkSharedNoStoreRegistration(
+      readFileSync(absPath, "utf8"),
+      { fileLabel: path.basename(fileRel), requiredPatterns },
+    )) {
+      violations.push(`[chat-workspace-no-store] ${issue}`);
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

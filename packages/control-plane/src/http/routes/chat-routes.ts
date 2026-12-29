@@ -39,7 +39,7 @@ export function registerChatRoutes(
   deps: ChatRouteDeps,
 ): void {
   const { chat, attachments, sqlite } = deps;
-  registerNoStorePaths(app, ["/api/attachments/*"]);
+  registerNoStorePaths(app, ["/api/threads", "/api/threads/*", "/api/attachments/*", "/api/runs/*", "/api/activities"]);
   app.get("/api/threads", (c) => {
     const archivedParsed = threadArchiveFilterSchema.safeParse(
       c.req.query("archived") || undefined,
