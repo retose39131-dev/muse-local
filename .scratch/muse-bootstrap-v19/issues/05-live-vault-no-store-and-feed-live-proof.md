@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 47 Checks (Vault `no-store` & Feed Guidance/Provenance Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Spec:** `.scratch/muse-bootstrap-v19/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -27,7 +27,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` runs 47/47 checks passing with `pageErrors === 0`, `consoleErrors === 0`, and screenshots `44-vault-no-store-and-standin.png` and `45-feed-guidance-and-provenance.png`.
-- [ ] `[verify-vault-no-store]` and `[verify-feed-live]` are enforced in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Bidirectional `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` pass across all verification and loop skill docs.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+- [x] `scripts/verify-muse.mjs` runs 47/47 checks passing with `pageErrors === 0`, `consoleErrors === 0`, and screenshots `44-vault-no-store-and-standin.png` and `45-feed-guidance-and-provenance.png`.
+- [x] `[verify-vault-no-store]` and `[verify-feed-live]` are enforced in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Bidirectional `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` pass across all verification and loop skill docs.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v19 --base main` all pass.
+
+## Resolution
+- [2026-12-29T10:10:37.317Z] Integrated at 0ac5ab0 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
