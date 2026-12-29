@@ -75,16 +75,14 @@ function makeFeedPost(
     title: `Post ${id}`,
     summary: `Summary ${id}`,
     content: `Content ${id}`,
+    url: `https://example.com/${id}`,
+    source: "Daily Digest",
     category: "Tech",
-    sourceLabel: "Daily Digest",
-    sourceUrl: "https://example.com/post",
-    imageUrl: null,
-    liked: false,
+    tags: [],
     threadId: null,
-    routineId: null,
-    goalId: null,
+    runId: null,
+    liked: false,
     createdAt: "2026-12-29T00:00:00.000Z",
-    updatedAt: "2026-12-29T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -92,13 +90,21 @@ function makeFeedPost(
 function makeProvenance(postId: string): FeedPostProvenanceDto {
   return {
     postId,
-    explanation: `Why ${postId} was created`,
-    routine: null,
-    goal: null,
+    title: `Post ${postId}`,
+    source: "Daily Digest",
+    category: "Tech",
+    tags: [],
+    threadId: null,
+    threadTitle: null,
     runId: `run-${postId}`,
-    sourceUrl: `https://example.com/${postId}`,
-    sourceLabel: "Daily Digest",
-    memoriesUsed: [],
+    runTitle: `Run ${postId}`,
+    runStatus: "completed",
+    routineId: null,
+    routineName: null,
+    goalId: null,
+    goalTitle: null,
+    explanation: `Why ${postId} was created`,
+    createdAt: "2026-12-29T00:00:00.000Z",
   };
 }
 
@@ -425,7 +431,7 @@ describe("Ticket 04 v20 useFeed integration across decomposed child hooks", () =
         if (url === "/api/feed/p1/provenance") return prov1.promise;
         if (url === "/api/feed/p2/provenance") return prov2.promise;
         if (url === "/api/feed/p1" && init?.method === "DELETE") {
-          return Promise.resolve(jsonResponse({ deleted: true }));
+          return Promise.resolve(new Response(null, { status: 204 }));
         }
         return Promise.resolve(jsonResponse({ error: { message: `unexpected ${url}` } }, 404));
       }),
@@ -469,6 +475,55 @@ describe("Ticket 04 v20 useFeed integration across decomposed child hooks", () =
       await why2;
     });
     expect(result.current.why).toBeNull();
+  });
+
+  it("prevents stale initial load from clobbering promptDraft while savePrompt is in flight and fails", async () => {
+    const initialPosts = deferred<Response>();
+    const initialSettings = deferred<Response>();
+    const saveSettings = deferred<Response>();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith("/api/feed?limit=")) return initialPosts.promise;
+        if (url === "/api/feed/settings" && (!init?.method || init.method === "GET")) {
+          return initialSettings.promise;
+        }
+        if (url === "/api/feed/settings" && init?.method === "PUT") {
+          return saveSettings.promise;
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+
+    const { result } = renderHook(() => useFeed());
+    act(() => {
+      result.current.setPromptDraft("Owner unsaved draft");
+    });
+    let savePromise!: Promise<void>;
+    act(() => {
+      savePromise = result.current.savePrompt();
+    });
+    await act(async () => {
+      initialPosts.resolve(jsonResponse({ posts: [] }));
+      initialSettings.resolve(
+        jsonResponse({
+          settings: {
+            guidance: "Stale initial server guidance",
+            updatedAt: "2026-12-28T00:00:00.000Z",
+          },
+        }),
+      );
+    });
+    await act(async () => {
+      saveSettings.resolve(
+        jsonResponse({ error: { message: "Temporary failure" } }, 500),
+      );
+      await savePromise;
+    });
+    expect(result.current.promptDraft).toBe("Owner unsaved draft");
+    expect(result.current.prompt).not.toBe("Stale initial server guidance");
   });
 });
 

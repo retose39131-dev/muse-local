@@ -64,7 +64,8 @@ export function validateAntiNoiseDraft(
       errorText: t("Quiet hours must use HH:MM between 00:00 and 23:59."),
     };
   }
-  const dedupWindowMinutes = Number(draft.dedupWindowMinutes);
+  const dedupRaw = draft.dedupWindowMinutes.trim();
+  const dedupWindowMinutes = /^\d+$/.test(dedupRaw) ? Number(dedupRaw) : Number.NaN;
   if (
     !Number.isInteger(dedupWindowMinutes) ||
     dedupWindowMinutes < 0 ||

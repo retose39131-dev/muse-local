@@ -1,5 +1,6 @@
 import { BellOff, Save } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
+import type { AntiNoiseDraft } from "../../lib/notification-settings-draft";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { SectionCard } from "../ui/card";
@@ -8,12 +9,7 @@ import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 
-export interface AntiNoiseDraft {
-  quietHoursEnabled: boolean;
-  quietStart: string;
-  quietEnd: string;
-  dedupWindowMinutes: string;
-}
+export type { AntiNoiseDraft };
 
 export interface AntiNoiseSettingsCardProps {
   draft: AntiNoiseDraft;

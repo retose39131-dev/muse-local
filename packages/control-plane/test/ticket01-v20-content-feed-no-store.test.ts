@@ -932,12 +932,101 @@ describe("Slice 3: Unified post-next() Cache-Control: no-store middleware", () =
         init: { method: "DELETE", headers: authHeaders },
         statuses: [404],
       },
+      {
+        label: "GET /api/connectors (200)",
+        path: "/api/connectors",
+        init: { headers: authHeaders },
+        statuses: [200],
+      },
+      {
+        label: "GET /api/connectors/gmail/inbox (200)",
+        path: "/api/connectors/gmail/inbox",
+        init: { headers: authHeaders },
+        statuses: [200],
+      },
+      {
+        label: "GET /api/connectors/calendar/events (200)",
+        path: "/api/connectors/calendar/events",
+        init: { headers: authHeaders },
+        statuses: [200],
+      },
+      {
+        label: "GET /api/notifications/subscriptions (200)",
+        path: "/api/notifications/subscriptions",
+        init: { headers: authHeaders },
+        statuses: [200],
+      },
+      {
+        label: "GET /api/notifications/logs (200)",
+        path: "/api/notifications/logs",
+        init: { headers: authHeaders },
+        statuses: [200],
+      },
     ];
 
     for (const check of checks) {
       const res = await fetch(`${base}${check.path}`, check.init);
       expect(check.statuses, check.label).toContain(res.status);
       expectNoStore(res, check.label);
+    }
+  });
+
+  it("enforces RFC 5987 escaping, +xml MIME attachment, trailing-slash basename, and CR/LF stripping in content-headers", async () => {
+    const { buildSafeDownloadHeaders, isActiveContentDownload } = await import(
+      "../src/http/content-headers.js"
+    );
+    expect(isActiveContentDownload("evil.html/", "application/octet-stream")).toBe(true);
+    expect(isActiveContentDownload("feed.rss", "application/rss+xml")).toBe(true);
+    expect(isActiveContentDownload("math.mml", "application/mathml+xml; charset=utf-8")).toBe(true);
+    expect(isActiveContentDownload("transform.xslt", "application/octet-stream")).toBe(true);
+
+    const headers = buildSafeDownloadHeaders({
+      fileName: "dir/report (1) 'draft'*.pdf",
+      mimeType: "application/pdf\r\nX-Injected: 1",
+      byteLength: 42,
+    });
+    expect(headers["content-type"]).toBe("application/pdfX-Injected: 1");
+    expect(headers["content-type"]).not.toMatch(/[\r\n]/);
+    expect(headers["content-disposition"]).toContain(
+      "filename*=UTF-8''report%20%281%29%20%27draft%27%2A.pdf",
+    );
+
+    const dotdotHeaders = buildSafeDownloadHeaders({
+      fileName: "..",
+      mimeType: "text/plain",
+      byteLength: 5,
+    });
+    expect(dotdotHeaders["content-disposition"]).toContain('filename="file"');
+  });
+
+  it("redacts legacy unsafe persisted Feed URLs in FeedService.list()/get() output", async () => {
+    const { openDatabase } = await import("../src/db/client.js");
+    const { feedPosts } = await import("../src/db/schema.js");
+    const { FeedService } = await import("../src/feed/service.js");
+    const handle = openDatabase({ dbPath: ":memory:" });
+    try {
+      const feed = new FeedService({ db: handle.db });
+      handle.db
+        .insert(feedPosts)
+        .values({
+          id: "feed_legacy_xss",
+          title: "Legacy Post",
+          content: "Legacy body",
+          summary: null,
+          url: "javascript:alert(1)",
+          source: "legacy",
+          category: null,
+          tags: "[]",
+          threadId: null,
+          runId: null,
+          liked: false,
+          createdAt: Date.now(),
+        })
+        .run();
+      expect(feed.get("feed_legacy_xss").url).toBeNull();
+      expect(feed.list(10).find((item) => item.id === "feed_legacy_xss")?.url).toBeNull();
+    } finally {
+      handle.close();
     }
   });
 });

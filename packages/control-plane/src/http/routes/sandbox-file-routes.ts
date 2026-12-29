@@ -137,7 +137,6 @@ export function registerSandboxFileRoutes(
     try {
       const file = await readSandboxFileBytes(sandboxClient, filePath);
       const detected = detectFileKind(file.path, file.bytes);
-      const fileName = file.path.replaceAll("\\", "/").split("/").pop() || "file";
       const download = ["1", "true"].includes(
         (c.req.query("download") ?? "").toLowerCase(),
       );
@@ -145,7 +144,7 @@ export function registerSandboxFileRoutes(
         new Uint8Array(file.bytes),
         200,
         buildSafeDownloadHeaders({
-          fileName,
+          fileName: file.path,
           mimeType: detected.mimeType,
           byteLength: file.bytes.byteLength,
           download,

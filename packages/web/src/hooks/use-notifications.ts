@@ -37,10 +37,7 @@ export function useNotifications() {
   }, []);
 
   const webhookState = useNotificationWebhooks({
-    busyRef,
-    setBusy,
-    setNotice,
-    onLogsChanged: refreshLogs,
+    busyRef, setBusy, setNotice, onLogsChanged: refreshLogs,
   });
   const { reloadWebhooks } = webhookState;
 
@@ -102,10 +99,10 @@ export function useNotifications() {
     async (patch: Parameters<typeof api.updateNotificationSettings>[0], successText: string) =>
       runBusy("settings", async () => {
         setNotice(null);
+        settingsSeqRef.current += 1;
         try {
           const next = await api.updateNotificationSettings(patch);
           if (!mountedRef.current) return;
-          settingsSeqRef.current += 1;
           setSettings(next);
           setNotice({ kind: "ok", text: successText });
         } catch (error) {
@@ -126,6 +123,7 @@ export function useNotifications() {
       }
       await runBusy("anti-noise", async () => {
         setAntiNoiseNotice(null);
+        settingsSeqRef.current += 1;
         try {
           const next = await api.updateNotificationSettings({
             quietHoursEnabled: validation.quietHoursEnabled,
@@ -134,7 +132,6 @@ export function useNotifications() {
             dedupWindowMinutes: validation.dedupWindowMinutes,
           });
           if (!mountedRef.current) return;
-          settingsSeqRef.current += 1;
           setSettings(next);
           setAntiNoiseDraft(antiNoiseDraftFromSettings(next.settings));
           setAntiNoiseNotice({ kind: "ok", text: t("Anti-noise settings saved.") });
@@ -157,6 +154,7 @@ export function useNotifications() {
         const subscription = await subscribeBrowserPush(async () => (await api.vapidPublicKey()).vapidPublicKey);
         await api.subscribePush(subscription);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setCurrentEndpoint(subscription.endpoint);
         setNotice({ kind: "ok", text: t("Web Push enabled for this browser.") });
       } catch (error) {
@@ -173,6 +171,7 @@ export function useNotifications() {
           const endpoint = (await unsubscribeBrowserPush()) ?? currentEndpoint;
           if (endpoint) await api.unsubscribePushByEndpoint(endpoint);
           if (!mountedRef.current) return;
+          loadSeqRef.current += 1;
           setCurrentEndpoint(null);
           setNotice({ kind: "ok", text: t("Web Push disabled for this browser.") });
         } catch (error) {

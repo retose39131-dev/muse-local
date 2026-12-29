@@ -155,6 +155,20 @@ describe("Ticket 04 v20 GoogleConnectorCard & GoogleOAuthGuide decomposition", (
     assertCleanInlineStartIcon(disconnectBtn, { spinning: false });
     fireEvent.click(disconnectBtn);
     expect(onDisconnect).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <LocaleProvider>
+        <GoogleConnectorCard
+          connector={makeConnector()}
+          busy="disconnect"
+          onDisconnect={onDisconnect}
+        />
+      </LocaleProvider>,
+    );
+    const busyDisconnectBtn = screen.getByTestId("google-disconnect") as HTMLButtonElement;
+    expect(busyDisconnectBtn.getAttribute("aria-busy")).toBe("true");
+    expect(busyDisconnectBtn.disabled).toBe(true);
+    assertCleanInlineStartIcon(busyDisconnectBtn, { spinning: true });
   });
 
   it("renders GoogleOAuthGuide instructions, controlled inputs, submit handler, and busy spinners", () => {
@@ -424,11 +438,11 @@ describe("Ticket 04 v20 DataMemoryCard, DataResetCard & DataControlsPanel decomp
         if (url === "/api/settings/memory") {
           return Promise.resolve(
             jsonResponse({
-              settings: {
-                enabled: true,
-                autoDistill: true,
-                providerId: null,
+              autoExtract: true,
+              embedding: {
+                provider: null,
                 model: null,
+                configured: false,
               },
             }),
           );

@@ -246,7 +246,7 @@ describe("Ticket 30 activity feed formatting and drawer alignment", () => {
       </LocaleProvider>,
     );
     await screen.findByTestId("drawer-routines-list");
-    const scheduledRows = screen.getAllByTestId("drawer-routine-item");
+    const scheduledRows = await screen.findAllByTestId("drawer-routine-item");
     expect(scheduledRows).toHaveLength(2);
     expect(scheduledRows[0]?.getAttribute("data-schedule-type")).toBe("cron");
     expect(scheduledRows[1]?.getAttribute("data-schedule-type")).toBe("once");

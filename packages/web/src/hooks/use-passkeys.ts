@@ -9,26 +9,42 @@ import { api } from "../lib/api";
 import { passkeyOriginIssue } from "../lib/passkey";
 import { useI18n, type Translate } from "../lib/i18n";
 
-function passkeyErrorMessage(error: unknown, t: Translate): string {
-  if (error instanceof DOMException) {
-    if (error.name === "SecurityError") {
-      return t(
-        "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.",
-      );
+function webAuthnErrorName(error: unknown): string | null {
+  if (error instanceof DOMException || error instanceof Error) {
+    if (error.name && error.name !== "Error" && error.name !== "WebAuthnError") {
+      return error.name;
     }
-    if (error.name === "NotAllowedError" || error.name === "AbortError") {
-      return t("Passkey creation was cancelled or timed out.");
+    const cause = (error as { cause?: unknown }).cause;
+    if (
+      (cause instanceof DOMException || cause instanceof Error) &&
+      cause.name
+    ) {
+      return cause.name;
     }
-    if (error.name === "InvalidStateError") {
-      return t(
-        "This authenticator already has a Passkey registered for Muse Local.",
-      );
-    }
-    if (error.message.trim().length > 0) {
-      return t(error.message);
-    }
+    return error.name || null;
   }
-  if (error instanceof Error && error.message.trim().length > 0) {
+  return null;
+}
+
+function passkeyErrorMessage(error: unknown, t: Translate): string {
+  const name = webAuthnErrorName(error);
+  if (name === "SecurityError") {
+    return t(
+      "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.",
+    );
+  }
+  if (name === "NotAllowedError" || name === "AbortError") {
+    return t("Passkey creation was cancelled or timed out.");
+  }
+  if (name === "InvalidStateError") {
+    return t(
+      "This authenticator already has a Passkey registered for Muse Local.",
+    );
+  }
+  if (
+    (error instanceof DOMException || error instanceof Error) &&
+    error.message.trim().length > 0
+  ) {
     return t(error.message);
   }
   return t("Something went wrong");

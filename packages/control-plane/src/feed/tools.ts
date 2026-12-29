@@ -3,6 +3,7 @@ import {
   FEED_TOOL_NAMES,
   MAX_FEED_POST_CONTENT_LENGTH,
   MAX_FEED_POST_TITLE_LENGTH,
+  feedPostUrlSchema,
   feedTagsSchema,
   type FeedPostCreateRequest,
 } from "@muse/shared";
@@ -33,7 +34,7 @@ export function createFeedAgentTools(feed: FeedService): AgentTool[] {
         .max(MAX_FEED_POST_CONTENT_LENGTH)
         .nullable()
         .optional(),
-      url: z.string().trim().max(2_048).nullable().optional(),
+      url: feedPostUrlSchema,
       source: z.string().trim().max(200).nullable().optional(),
       category: z.string().trim().max(120).nullable().optional(),
       tags: feedTagsSchema,

@@ -45,6 +45,7 @@ export function useFeedGuidance({
   const savePrompt = useCallback(async () => {
     if (savingPromptRef.current) return;
     savingPromptRef.current = true;
+    promptSeqRef.current += 1;
     const next = promptDraft.trim() || tr(DEFAULT_PROMPT_KEY);
     setSavingPrompt(true);
     try {

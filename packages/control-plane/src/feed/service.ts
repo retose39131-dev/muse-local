@@ -81,7 +81,7 @@ function toDto(row: FeedPostRow): FeedPostDto {
     title: row.title,
     content: row.content,
     summary: row.summary,
-    url: row.url,
+    url: normalizeSafeFeedUrl(row.url),
     source: row.source,
     category: row.category,
     tags: parseTags(row.tags),

@@ -90,7 +90,7 @@ function makeLog(
   return {
     id,
     channel: "web_push",
-    event: "approvalCreated",
+    event: "approval_created",
     target: "browser",
     status: "sent",
     statusCode: 200,
@@ -194,6 +194,37 @@ describe("Ticket 02 v20 usePasskeys single-translation error localization", () =
           text: locale === "zh-CN" ? testCase.zh : testCase.en,
         });
       }
+
+      // @simplewebauthn/browser throws WebAuthnError extends Error (not DOMException)
+      for (const testCase of domErrorCases) {
+        const webAuthnErr = new Error("The authenticator was previously registered");
+        webAuthnErr.name = testCase.name;
+        mockStartRegistration.mockRejectedValueOnce(webAuthnErr);
+        await act(async () => {
+          await result.current.handleRegister();
+        });
+        expect(result.current.notice).toEqual({
+          kind: "error",
+          text: locale === "zh-CN" ? testCase.zh : testCase.en,
+        });
+      }
+
+      // Wrapped WebAuthnError whose cause carries the browser DOMException name
+      const wrapped = new Error("wrapped webauthn failure", {
+        cause: new DOMException("user cancelled", "NotAllowedError"),
+      });
+      wrapped.name = "WebAuthnError";
+      mockStartRegistration.mockRejectedValueOnce(wrapped);
+      await act(async () => {
+        await result.current.handleRegister();
+      });
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        text:
+          locale === "zh-CN"
+            ? "通行密钥创建已取消或超时。"
+            : "Passkey creation was cancelled or timed out.",
+      });
     });
 
     it(`localizes unsupported browser and opaque fallback errors once in ${locale}`, async () => {
@@ -734,5 +765,40 @@ describe("Ticket 02 v20 useNotifications concurrency, StrictMode, and single tra
       });
       errorHook.unmount();
     }
+  });
+
+  it("rejects empty or whitespace-only dedupWindowMinutes instead of coercing to 0", async () => {
+    const { validateAntiNoiseDraft } = await import(
+      "../src/lib/notification-settings-draft"
+    );
+    const idT = ((key: string) => key) as unknown as import("../src/lib/i18n").Translate;
+    for (const bad of ["", "   ", "-1", "1.5", "1441", "abc"]) {
+      const result = validateAntiNoiseDraft(
+        {
+          quietHoursEnabled: true,
+          quietStart: "22:00",
+          quietEnd: "07:00",
+          dedupWindowMinutes: bad,
+        },
+        idT,
+      );
+      expect(result.ok, `expected "${bad}" to fail validation`).toBe(false);
+    }
+    const zeroResult = validateAntiNoiseDraft(
+      {
+        quietHoursEnabled: false,
+        quietStart: "23:00",
+        quietEnd: "08:00",
+        dedupWindowMinutes: "0",
+      },
+      idT,
+    );
+    expect(zeroResult).toEqual({
+      ok: true,
+      quietHoursEnabled: false,
+      quietStart: "23:00",
+      quietEnd: "08:00",
+      dedupWindowMinutes: 0,
+    });
   });
 });

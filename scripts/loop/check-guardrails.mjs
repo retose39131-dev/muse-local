@@ -3701,11 +3701,20 @@ function checkSharedNoStoreRegistration(
     ],
     [
       "packages/control-plane/src/http/routes/google-connector-routes.ts",
-      ["/api/connectors/google", "/api/connectors/google/*"],
+      [
+        "/api/connectors",
+        "/api/connectors/google",
+        "/api/connectors/google/*",
+        "/api/connectors/gmail/*",
+        "/api/connectors/calendar/*",
+      ],
     ],
     [
       "packages/control-plane/src/http/routes/notification-settings-routes.ts",
       [
+        "/api/notifications/subscriptions",
+        "/api/notifications/subscriptions/*",
+        "/api/notifications/logs",
         "/api/notifications/webhooks",
         "/api/notifications/webhooks/*",
         "/api/webhooks",
@@ -3787,9 +3796,8 @@ function checkSharedNoStoreRegistration(
       "[notifications-passkey-hygiene] Missing packages/web/src/components/views/passkey-settings-panel.tsx.",
     );
   } else {
-    const source = stripSourceComments(
-      readFileSync(passkeyPanelHygienePath, "utf8"),
-    );
+    const rawSource = readFileSync(passkeyPanelHygienePath, "utf8");
+    const source = stripSourceComments(rawSource);
     if (!source.includes("{notice.text}")) {
       violations.push(
         "[notifications-passkey-hygiene] passkey-settings-panel.tsx must render {notice.text} directly.",
@@ -3800,14 +3808,61 @@ function checkSharedNoStoreRegistration(
         "[notifications-passkey-hygiene] passkey-settings-panel.tsx must not double-translate notice.text with t(notice.text).",
       );
     }
-    const renameSaveBtn = source.match(
-      /<Button\b[\s\S]*?data-testid="passkey-rename-save"[\s\S]*?<\/Button>/,
+    const sf = ts.createSourceFile(
+      "passkey-settings-panel.tsx",
+      rawSource,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
     );
-    if (
-      !renameSaveBtn ||
-      !renameSaveBtn[0].includes("aria-busy={renaming}") ||
-      !renameSaveBtn[0].includes("<Spinner")
-    ) {
+    let foundRenameSaveBtn = false;
+    let renameSaveHasBusy = false;
+    let renameSaveHasSpinner = false;
+    const subtreeHasSpinner = (node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        node.tagName.getText(sf) === "Spinner"
+      ) {
+        return true;
+      }
+      let matched = false;
+      ts.forEachChild(node, (child) => {
+        if (!matched && subtreeHasSpinner(child)) matched = true;
+      });
+      return matched;
+    };
+    const visitPasskeyButtons = (node) => {
+      if (ts.isJsxElement(node)) {
+        const opening = node.openingElement;
+        if (opening.tagName.getText(sf) === "Button") {
+          let isRenameSave = false;
+          let hasBusy = false;
+          for (const attr of opening.attributes.properties) {
+            if (!ts.isJsxAttribute(attr)) continue;
+            const attrName = attr.name.getText(sf);
+            const attrInit = attr.initializer?.getText(sf) ?? "";
+            if (
+              attrName === "data-testid" &&
+              (attrInit === '"passkey-rename-save"' ||
+                attrInit === "'passkey-rename-save'")
+            ) {
+              isRenameSave = true;
+            }
+            if (attrName === "aria-busy" && /renaming/.test(attrInit)) {
+              hasBusy = true;
+            }
+          }
+          if (isRenameSave) {
+            foundRenameSaveBtn = true;
+            renameSaveHasBusy = hasBusy;
+            renameSaveHasSpinner = subtreeHasSpinner(node);
+          }
+        }
+      }
+      ts.forEachChild(node, visitPasskeyButtons);
+    };
+    visitPasskeyButtons(sf);
+    if (!foundRenameSaveBtn || !renameSaveHasBusy || !renameSaveHasSpinner) {
       violations.push(
         "[notifications-passkey-hygiene] passkey-rename-save <Button> in passkey-settings-panel.tsx must set aria-busy={renaming} and render <Spinner /> while renaming.",
       );

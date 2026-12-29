@@ -34,6 +34,9 @@ export function registerNotificationSettingsRoutes(
 ): void {
   const { notifications } = deps;
   registerNoStorePaths(app, [
+    "/api/notifications/subscriptions",
+    "/api/notifications/subscriptions/*",
+    "/api/notifications/logs",
     "/api/notifications/webhooks",
     "/api/notifications/webhooks/*",
     "/api/webhooks",

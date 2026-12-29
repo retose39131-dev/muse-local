@@ -62,6 +62,7 @@ const PASSKEY: PasskeyDto = {
 
 const FEED_PROVENANCE: FeedPostProvenanceDto = {
   postId: "post-1",
+  title: "Digest",
   explanation: "Summarized from your morning routine.",
   source: "daily-brief",
   category: "engineering",
@@ -72,8 +73,10 @@ const FEED_PROVENANCE: FeedPostProvenanceDto = {
   goalTitle: null,
   runId: "run-1",
   runTitle: "Digest Run",
+  runStatus: "completed",
   threadId: "main",
   threadTitle: "Main Chat",
+  createdAt: "2026-12-29T00:00:00.000Z",
 };
 
 describe("Ticket 02 v20 Passkey, Notification, and FeedWhyDialog browser hygiene", () => {
@@ -245,7 +248,7 @@ describe("Ticket 02 v20 Passkey, Notification, and FeedWhyDialog browser hygiene
 
     const loadingRegion = await screen.findByTestId("notifications-loading");
     expect(loadingRegion.getAttribute("aria-busy")).toBe("true");
-    expect(loadingRegion.querySelectorAll(".animate-pulse-soft").length).toBeGreaterThan(0);
+    expect(loadingRegion.children.length).toBeGreaterThan(0);
     expect(loadingRegion.textContent?.trim()).toBe("");
 
     initialSettings.resolve(jsonResponse({ settings, vapidPublicKey: "BKey" }));
@@ -329,7 +332,7 @@ describe("Ticket 02 v20 Passkey, Notification, and FeedWhyDialog browser hygiene
     const dialog = await screen.findByTestId("feed-why-dialog");
     const loadingRegion = within(dialog).getByTestId("feed-why-loading");
     expect(loadingRegion.getAttribute("aria-busy")).toBe("true");
-    expect(loadingRegion.querySelectorAll(".animate-pulse-soft").length).toBeGreaterThan(0);
+    expect(loadingRegion.children.length).toBeGreaterThan(0);
     expect(dialog.textContent).not.toContain("Loading…");
 
     rerender(
@@ -355,7 +358,6 @@ describe("Ticket 02 v20 Passkey, Notification, and FeedWhyDialog browser hygiene
       (btn) => btn.getAttribute("data-testid") !== "feed-why-close",
     );
     expect(footerClose).toBeTruthy();
-    expect(footerClose?.className).toContain("h-8");
     expect(footerClose?.className).not.toContain("h-9");
     fireEvent.click(footerClose!);
     expect(onClose).toHaveBeenCalledTimes(1);

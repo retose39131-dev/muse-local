@@ -41,7 +41,7 @@ export function registerGoogleConnectorRoutes(
   deps: GoogleConnectorRouteDeps,
 ): void {
   const { connectors, clock } = deps;
-  registerNoStorePaths(app, ["/api/connectors/google", "/api/connectors/google/*"]);
+  registerNoStorePaths(app, ["/api/connectors", "/api/connectors/google", "/api/connectors/google/*", "/api/connectors/gmail/*", "/api/connectors/calendar/*"]);
 
   app.get("/api/connectors", (c) => {
     const body: ConnectorListResponse = {

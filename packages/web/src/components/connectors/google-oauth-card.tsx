@@ -5,17 +5,10 @@ import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import {
-  GoogleOAuthGuide,
-  type GoogleOAuthBusy,
-  type GoogleOAuthGuideProps,
-} from "./google-oauth-guide";
+import { Spinner } from "../ui/spinner";
+import { GoogleOAuthGuide, type GoogleOAuthBusy, type GoogleOAuthGuideProps } from "./google-oauth-guide";
 
-export {
-  GoogleOAuthGuide,
-  type GoogleOAuthBusy,
-  type GoogleOAuthGuideProps,
-};
+export { GoogleOAuthGuide, type GoogleOAuthBusy, type GoogleOAuthGuideProps };
 
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "—";
@@ -134,10 +127,15 @@ export function GoogleConnectorCard({
               variant="outline"
               size="sm"
               data-testid="google-disconnect"
+              aria-busy={busy === "disconnect"}
               disabled={busy !== null}
               onClick={onDisconnect}
             >
-              <Trash2 data-icon="inline-start" />
+              {busy === "disconnect" ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Trash2 data-icon="inline-start" />
+              )}
               {t("Disconnect & revoke")}
             </Button>
           ) : null}
@@ -145,7 +143,7 @@ export function GoogleConnectorCard({
       </div>
 
       {connector.needsReauth ? (
-        <div role="alert" data-testid="google-needs-reauth" className="mt-4">
+        <div data-testid="google-needs-reauth" className="mt-4">
           <AlertBanner tone="warning">
             <span className="font-semibold">
               {t("Google Workspace needs reauthorization")}

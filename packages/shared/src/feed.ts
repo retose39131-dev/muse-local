@@ -45,7 +45,7 @@ export function isSafeFeedHttpUrl(raw: string | null | undefined): boolean {
 const nullableTrimmed = (max: number) =>
   z.string().trim().max(max).nullable().optional();
 
-const feedPostUrlSchema = z
+export const feedPostUrlSchema = z
   .string()
   .trim()
   .max(2_048, "Feed post URL is too long")

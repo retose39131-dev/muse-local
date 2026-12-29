@@ -272,8 +272,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
-      "maxLines": 224,
-      "targetLines": 224,
+      "maxLines": 223,
+      "targetLines": 223,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
@@ -622,8 +622,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/connectors/google-oauth-card.tsx": {
-      "maxLines": 182,
-      "targetLines": 182,
+      "maxLines": 180,
+      "targetLines": 180,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/chat/tool-call-resolution.ts": {
