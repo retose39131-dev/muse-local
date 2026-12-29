@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 51 Checks (Attachment Sandbox, Full API `no-store` & Bilingual System Files Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Spec:** `.scratch/muse-bootstrap-v21/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -24,7 +24,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` passes **51/51** live checks with `pageErrors: 0`, `consoleErrors: 0`, 49 non-empty screenshots (`01`–`49`), and clean `finally` restoration.
-- [ ] `[verify-attachment-no-store]` and `[verify-bilingual-system-files]` pass in `check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` all pass across `.agents/skills/verify-muse/` and `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `scripts/verify-muse.mjs` passes **51/51** live checks with `pageErrors: 0`, `consoleErrors: 0`, 49 non-empty screenshots (`01`–`49`), and clean `finally` restoration.
+- [x] `[verify-attachment-no-store]` and `[verify-bilingual-system-files]` pass in `check-guardrails.mjs` and are documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]` all pass across `.agents/skills/verify-muse/` and `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T17:52:50.217Z] Integrated at baaa178 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
