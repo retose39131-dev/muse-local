@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Memory, Ideas, Passkey & Prompt-Injection Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -30,8 +30,11 @@ Decompose all 4 Control Plane v17 targets into cohesive, acyclic deep modules wi
 
 ## Acceptance Criteria
 
-- [ ] All 4 Control Plane v17 targets drop to `<= 260` lines (`memory-embedding.ts`, `ideas/service.ts`, `passkey-service.ts`, `prompt-injection.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
-- [ ] Zero breaking export removals and zero circular ESM imports among extracted modules.
-- [ ] `[sentinel-prompt-injection]` and all existing security tests continue passing with zero weakening.
-- [ ] Behavior tests and acyclic ESM import assertions pass in `packages/control-plane/test/ticket03-v17-control-plane-modules.test.ts`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Control Plane v17 targets drop to `<= 260` lines (`memory-embedding.ts`, `ideas/service.ts`, `passkey-service.ts`, `prompt-injection.ts`) with exact ceilings tightened in `scripts/loop/ratchet-limits.json`.
+- [x] Zero breaking export removals and zero circular ESM imports among extracted modules.
+- [x] `[sentinel-prompt-injection]` and all existing security tests continue passing with zero weakening.
+- [x] Behavior tests and acyclic ESM import assertions pass in `packages/control-plane/test/ticket03-v17-control-plane-modules.test.ts`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T02:25:13.924Z] Integrated at f479918 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
