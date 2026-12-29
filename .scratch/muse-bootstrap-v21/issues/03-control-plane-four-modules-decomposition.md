@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Four-Module Deep Decomposition (v21 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v21/spec.md`
 **Skills:** .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -25,6 +25,9 @@ Deeply decompose all 4 Control Plane modules onboarded as v21 ratchet targets to
 
 ## Acceptance Criteria
 
-- [ ] All 4 Control Plane targets are `<= 260` lines with zero breaking export removals, zero circular ESM imports, and zero cross-package relative imports.
-- [ ] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 4 targets (`<= 260`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Control Plane targets are `<= 260` lines with zero breaking export removals, zero circular ESM imports, and zero cross-package relative imports.
+- [x] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 4 targets (`<= 260`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T16:25:48.728Z] Integrated at b13335c via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
