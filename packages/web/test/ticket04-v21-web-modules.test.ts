@@ -32,16 +32,20 @@ import {
   validateNewSystemFileName,
 } from "../src/hooks/use-system-file-mutations";
 
-function makeThreads(overrides: Partial<ThreadsController> = {}): ThreadsController {
-  return {
+function makeThreads(
+  overrides: Partial<ThreadsController> = {},
+): ThreadsController {
+  const base: ThreadsController = {
     threads: [
       {
         id: "main",
         kind: "main",
         title: "Main Chat",
+        pinned: false,
+        titleManuallySet: false,
         archived: false,
+        lastReadAt: null,
         unreadCount: 0,
-        lastMessageAt: null,
         createdAt: "2026-12-29T00:00:00.000Z",
         updatedAt: "2026-12-29T00:00:00.000Z",
       },
@@ -49,9 +53,11 @@ function makeThreads(overrides: Partial<ThreadsController> = {}): ThreadsControl
         id: "t-2",
         kind: "side",
         title: "Side Chat",
+        pinned: false,
+        titleManuallySet: false,
         archived: false,
+        lastReadAt: null,
         unreadCount: 0,
-        lastMessageAt: null,
         createdAt: "2026-12-29T00:00:00.000Z",
         updatedAt: "2026-12-29T00:00:00.000Z",
       },
@@ -59,28 +65,27 @@ function makeThreads(overrides: Partial<ThreadsController> = {}): ThreadsControl
     loading: false,
     error: null,
     refresh: vi.fn(async () => undefined),
-    createSideChat: vi.fn(),
-    renameThread: vi.fn(),
-    archiveThread: vi.fn(),
-    unarchiveThread: vi.fn(),
-    deleteThread: vi.fn(),
-    markRead: vi.fn(),
+    createSideThread: vi.fn(async () => null),
+    updateThread: vi.fn(async () => null),
+    markRead: vi.fn(async () => null),
+    deleteThread: vi.fn(async () => true),
+  };
+  return {
+    ...base,
     ...overrides,
   };
 }
 
 const SAMPLE_ARTIFACT: ArtifactDto = {
   id: "art-1",
-  threadId: "main",
-  runId: "run-1",
   title: "Q1 Plan",
-  kind: "document",
+  fileName: "q1.md",
+  kind: "markdown",
   mimeType: "text/markdown",
   size: 128,
-  path: "reports/q1.md",
-  previewUrl: null,
+  threadId: "main",
+  runId: "run-1",
   createdAt: "2026-12-29T00:00:00.000Z",
-  updatedAt: "2026-12-29T00:00:00.000Z",
 };
 
 beforeEach(() => {
