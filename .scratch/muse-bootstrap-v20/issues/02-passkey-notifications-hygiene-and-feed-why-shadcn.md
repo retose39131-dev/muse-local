@@ -1,6 +1,6 @@
 # Ticket #02: Passkey & Notification Single-Translation Cleanup, `useNotifications` Concurrency & `shadcn/ui` Loading Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v20/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -30,8 +30,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `usePasskeys` localizes `DOMException` errors once via `t(...)`; `PasskeySettingsPanel` renders `{notice.text}` without `{t(notice.text)}` and displays `<Spinner />` on `passkey-rename-save` while renaming.
-- [ ] `useNotifications` (`<= 228` lines) enforces `loadSeqRef`, `settingsSeqRef`, `logsSeqRef`, and StrictMode-safe `mountedRef` cleanup with zero stale-load overwrites.
-- [ ] `NotificationSettingsPanel` (`<= 139` lines) eliminates `{t(notice.text)}` double-translation and uses `<Skeleton />` for loading; `FeedWhyDialog` uses `<Skeleton />` for loading and drops manual `className="h-9"` on its close `<Button>`.
-- [ ] `[notifications-passkey-hygiene]` guardrail passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `usePasskeys` localizes `DOMException` errors once via `t(...)`; `PasskeySettingsPanel` renders `{notice.text}` without `{t(notice.text)}` and displays `<Spinner />` on `passkey-rename-save` while renaming.
+- [x] `useNotifications` (`<= 228` lines) enforces `loadSeqRef`, `settingsSeqRef`, `logsSeqRef`, and StrictMode-safe `mountedRef` cleanup with zero stale-load overwrites.
+- [x] `NotificationSettingsPanel` (`<= 139` lines) eliminates `{t(notice.text)}` double-translation and uses `<Skeleton />` for loading; `FeedWhyDialog` uses `<Skeleton />` for loading and drops manual `className="h-9"` on its close `<Button>`.
+- [x] `[notifications-passkey-hygiene]` guardrail passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T12:02:17.905Z] Integrated at a44a702 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
