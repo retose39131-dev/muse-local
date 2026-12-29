@@ -1,19 +1,8 @@
 import type { ReactNode } from "react";
-
-function sanitizeUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const cleaned = trimmed.replace(/[\u0000-\u001F\u007F\s]+/g, "");
-  const lower = cleaned.toLowerCase();
-  if (
-    lower.startsWith("http://") ||
-    lower.startsWith("https://") ||
-    lower.startsWith("mailto:")
-  ) {
-    return trimmed;
-  }
-  return null;
-}
+import {
+  sanitizeMarkdownHref,
+  sanitizeMarkdownImageSrc,
+} from "./sanitize-url";
 
 interface LinkMatch {
   label: string;
@@ -144,31 +133,34 @@ export function renderInline(
     ) {
       const link = parseLinkAt(text, index);
       if (link) {
-        const safe = sanitizeUrl(link.url);
         if (link.isImage) {
+          const safeImageSrc = sanitizeMarkdownImageSrc(link.url);
           pushNode(
-            safe ? (
+            safeImageSrc ? (
               <img
                 key={key}
                 data-testid="markdown-image"
-                src={safe}
+                src={safeImageSrc}
                 alt={link.label}
                 loading="lazy"
                 referrerPolicy="no-referrer"
                 className="my-1 max-h-72 max-w-full rounded-12 border border-fill-divider"
               />
             ) : (
-              link.label
+              <span key={key} data-testid="markdown-unsafe-image">
+                {link.label}
+              </span>
             ),
             link.end - index,
           );
         } else {
+          const safeHref = sanitizeMarkdownHref(link.url);
           pushNode(
-            safe ? (
+            safeHref ? (
               <a
                 key={key}
                 data-testid="markdown-link"
-                href={safe}
+                href={safeHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-accent underline underline-offset-2 hover:text-[var(--accent-hover)]"
@@ -189,7 +181,7 @@ export function renderInline(
 
     if (char === "<") {
       const auto = /^<((?:https?:\/\/|mailto:)[^\s>]+)>/i.exec(rest);
-      const safe = auto ? sanitizeUrl(auto[1] ?? "") : null;
+      const safe = auto ? sanitizeMarkdownHref(auto[1] ?? "") : null;
       if (auto && safe) {
         pushNode(
           <a
@@ -292,7 +284,7 @@ export function renderInline(
           /[.,;:!?，。；：！？、）》】]+$/,
           "",
         );
-        const safe = sanitizeUrl(rawUrl);
+        const safe = sanitizeMarkdownHref(rawUrl);
         if (safe) {
           pushNode(
             <a

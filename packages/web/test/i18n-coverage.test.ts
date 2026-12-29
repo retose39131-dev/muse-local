@@ -795,6 +795,10 @@ describe("Simplified Chinese i18n coverage", () => {
       ["Discuss", "讨论"],
       // system-file-row
       ["Folder", "文件夹"],
+      ["Image", "图片"],
+      ["PDF", "PDF"],
+      ["Binary", "二进制文件"],
+      ["Text", "文本"],
       // system-file-table
       ["Up one level", "返回上级"],
       ["System files", "系统文件"],

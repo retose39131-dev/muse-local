@@ -75,7 +75,7 @@ export function SystemFileRow({
         }
       }}
       onContextMenu={(event) => onContextMenu?.(event, entry)}
-      className="group min-h-12 cursor-pointer rounded-16 transition-colors duration-150 hover:bg-fill-secondary-elevated"
+      className="group min-h-12 cursor-pointer rounded-16 transition-colors duration-150 hover:bg-fill-secondary-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <td className="py-2 pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -87,9 +87,9 @@ export function SystemFileRow({
             }
           >
             {isDirectory ? (
-              <Folder className="size-4" />
+              <Folder className="size-4" aria-hidden="true" />
             ) : (
-              <FileText className="size-4" />
+              <FileText className="size-4" aria-hidden="true" />
             )}
           </span>
           <div className="min-w-0">
@@ -107,8 +107,11 @@ export function SystemFileRow({
           </div>
         </div>
       </td>
-      <td className="px-3 text-footnote text-text-secondary">
-        {isDirectory ? t("Folder") : fileTypeLabel(entry.name)}
+      <td
+        data-testid="system-file-type"
+        className="px-3 text-footnote text-text-secondary"
+      >
+        {isDirectory ? t("Folder") : t(fileTypeLabel(entry.name))}
       </td>
       <td className="whitespace-nowrap px-3 text-footnote text-text-secondary">
         {isDirectory
