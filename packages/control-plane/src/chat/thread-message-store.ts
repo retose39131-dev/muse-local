@@ -1,9 +1,7 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type {
   AttachmentDto,
   ChatMessageDto,
-  MessageReactionDto,
-  ReplyPreviewDto,
   ThreadDto,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
@@ -14,14 +12,22 @@ import {
   cleanProvisionalSideTitle,
   isDefaultSideTitle,
 } from "./activity-summarizer.js";
-import { parsePresentedOptions } from "./presentation.js";
+import { toThreadDto, type MessageRow, type ThreadRow } from "./run-model.js";
 import {
-  replySnippet,
-  toMessageDto,
-  toThreadDto,
-  type MessageRow,
-  type ThreadRow,
-} from "./run-model.js";
+  countThreadOwnerMessages,
+  countUnreadAssistantMessages,
+  findLatestOwnerQuery,
+  findThreadMessageRow,
+  findThreadRow,
+  listDisplayThreadMessageRows,
+  listMessageReactions,
+  listThreadMessageRows,
+  matchesThreadQuery,
+  requireThreadMessageRow,
+  requireThreadRow,
+  resolveMessageOption,
+  serializeThreadMessage,
+} from "./thread-message-queries.js";
 
 export interface ThreadMessageStoreOptions {
   db: MuseDatabase;
@@ -44,56 +50,19 @@ export class ThreadMessageStore {
     return this.clock().getTime();
   }
 
-  private reactionsFor(messageId: number): MessageReactionDto[] {
-    return this.db
-      .select()
-      .from(messageReactions)
-      .where(eq(messageReactions.messageId, messageId))
-      .orderBy(asc(messageReactions.createdAt), asc(messageReactions.emoji))
-      .all()
-      .map((reaction) => ({
-        emoji: reaction.emoji,
-        createdAt: new Date(reaction.createdAt).toISOString(),
-      }));
-  }
-
-  private replyPreviewFor(row: MessageRow): ReplyPreviewDto | null {
-    if (row.replyToMessageId === null || row.replyToMessageId === undefined) {
-      return null;
-    }
-    const target = this.db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          eq(messages.id, row.replyToMessageId),
-          eq(messages.threadId, row.threadId),
-        ),
-      )
-      .get();
-    if (!target) return null;
-    return {
-      id: target.id,
-      role: target.role === "assistant" ? "assistant" : "owner",
-      content: replySnippet(target.content),
-    };
+  private broadcastReactions(threadId: string, row: MessageRow): ChatMessageDto {
+    const reactions = listMessageReactions(this.db, row.id);
+    this.realtime.broadcast({
+      type: "message.reaction.updated",
+      threadId,
+      messageId: row.id,
+      reactions,
+    });
+    return this.serializeMessage(row);
   }
 
   unreadCountFor(row: ThreadRow): number {
-    const cutoff = row.lastReadAt ?? 0;
-    const result = this.db
-      .select({ value: sql<number>`count(*)` })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.threadId, row.id),
-          eq(messages.role, "assistant"),
-          sql`${messages.createdAt} > ${cutoff}`,
-          sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
-        ),
-      )
-      .get();
-    return Number(result?.value ?? 0);
+    return countUnreadAssistantMessages(this.db, row);
   }
 
   appendMessageToThread(input: {
@@ -101,18 +70,7 @@ export class ThreadMessageStore {
     content: string;
     role: "owner" | "assistant";
   }): { thread: ThreadDto; message: ChatMessageDto } {
-    const thread = this.db
-      .select()
-      .from(threads)
-      .where(eq(threads.id, input.threadId))
-      .get();
-    if (!thread) {
-      throw new AppError(
-        404,
-        "THREAD_NOT_FOUND",
-        `Thread ${input.threadId} was not found`,
-      );
-    }
+    const thread = requireThreadRow(this.db, input.threadId);
     const content = input.content.trim();
     if (!content) {
       throw new AppError(400, "VALIDATION_ERROR", "Message cannot be empty");
@@ -139,12 +97,7 @@ export class ThreadMessageStore {
       .set({ updatedAt: now })
       .where(eq(threads.id, input.threadId))
       .run();
-    const updatedThread =
-      this.db
-        .select()
-        .from(threads)
-        .where(eq(threads.id, input.threadId))
-        .get() ?? thread;
+    const updatedThread = findThreadRow(this.db, input.threadId) ?? thread;
     const message = this.serializeMessage(inserted);
     this.realtime.broadcast({
       type: "thread.message.created",
@@ -164,53 +117,22 @@ export class ThreadMessageStore {
     row: MessageRow,
     attachmentList: AttachmentDto[] = [],
   ): ChatMessageDto {
-    return toMessageDto(
-      row,
-      attachmentList,
-      this.reactionsFor(row.id),
-      this.replyPreviewFor(row),
-    );
+    return serializeThreadMessage(this.db, row, attachmentList);
   }
 
   getMessageRow(
     threadId: string,
     messageId: number,
   ): MessageRow | undefined {
-    return this.db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.id, messageId), eq(messages.threadId, threadId)))
-      .get();
+    return findThreadMessageRow(this.db, threadId, messageId);
   }
 
   requireMessageRow(threadId: string, messageId: number): MessageRow {
-    const row = this.getMessageRow(threadId, messageId);
-    if (!row) {
-      throw new AppError(
-        404,
-        "MESSAGE_NOT_FOUND",
-        `Message ${messageId} was not found in this Thread`,
-      );
-    }
-    return row;
+    return requireThreadMessageRow(this.db, threadId, messageId);
   }
 
   threadMatchesQuery(row: ThreadRow, query: string): boolean {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return true;
-    if ((row.title ?? "").toLowerCase().includes(needle)) return true;
-    const match = this.db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.threadId, row.id),
-          sql`instr(lower(${messages.content}), ${needle}) > 0`,
-        ),
-      )
-      .limit(1)
-      .get();
-    return match !== undefined;
+    return matchesThreadQuery(this.db, row, query);
   }
 
   selectMessageOption(
@@ -219,22 +141,7 @@ export class ThreadMessageStore {
     option: string,
   ): { message: ChatMessageDto; selected: boolean } {
     const row = this.requireMessageRow(threadId, messageId);
-    if (row.role !== "assistant") {
-      throw new AppError(
-        400,
-        "VALIDATION_ERROR",
-        "Only assistant option groups can be answered",
-      );
-    }
-    const options = parsePresentedOptions(row.options);
-    const normalized = option.trim();
-    if (!options.some((item) => item.sendText === normalized)) {
-      throw new AppError(
-        400,
-        "VALIDATION_ERROR",
-        "Option does not belong to this message",
-      );
-    }
+    const normalized = resolveMessageOption(row, option);
     if (row.selectedOption) {
       return { message: this.serializeMessage(row), selected: false };
     }
@@ -260,21 +167,13 @@ export class ThreadMessageStore {
     emoji: string,
   ): ChatMessageDto {
     const row = this.requireMessageRow(threadId, messageId);
-    const normalized = emoji.trim();
     const now = this.nowMs();
     this.db
       .insert(messageReactions)
-      .values({ messageId, emoji: normalized, createdAt: now })
+      .values({ messageId, emoji: emoji.trim(), createdAt: now })
       .onConflictDoNothing()
       .run();
-    const reactions = this.reactionsFor(messageId);
-    this.realtime.broadcast({
-      type: "message.reaction.updated",
-      threadId,
-      messageId,
-      reactions,
-    });
-    return this.serializeMessage(row);
+    return this.broadcastReactions(threadId, row);
   }
 
   removeMessageReaction(
@@ -283,24 +182,16 @@ export class ThreadMessageStore {
     emoji: string,
   ): ChatMessageDto {
     const row = this.requireMessageRow(threadId, messageId);
-    const normalized = emoji.trim();
     this.db
       .delete(messageReactions)
       .where(
         and(
           eq(messageReactions.messageId, messageId),
-          eq(messageReactions.emoji, normalized),
+          eq(messageReactions.emoji, emoji.trim()),
         ),
       )
       .run();
-    const reactions = this.reactionsFor(messageId);
-    this.realtime.broadcast({
-      type: "message.reaction.updated",
-      threadId,
-      messageId,
-      reactions,
-    });
-    return this.serializeMessage(row);
+    return this.broadcastReactions(threadId, row);
   }
 
   deleteMessage(threadId: string, messageId: number): void {
@@ -326,48 +217,19 @@ export class ThreadMessageStore {
   }
 
   listMessages(threadId: string): MessageRow[] {
-    return this.db
-      .select()
-      .from(messages)
-      .where(eq(messages.threadId, threadId))
-      .orderBy(asc(messages.id))
-      .all();
+    return listThreadMessageRows(this.db, threadId);
   }
 
   listDisplayMessages(threadId: string): MessageRow[] {
-    return this.listMessages(threadId).filter((row) => {
-      if (row.role === "owner") return true;
-      if (row.role !== "assistant") return false;
-      if (
-        row.status === "complete" &&
-        row.content.length === 0 &&
-        parsePresentedOptions(row.options).length === 0
-      ) {
-        return false;
-      }
-      return true;
-    });
+    return listDisplayThreadMessageRows(this.db, threadId);
   }
 
   countOwnerMessages(threadId: string): number {
-    return this.db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(and(eq(messages.threadId, threadId), eq(messages.role, "owner")))
-      .all().length;
+    return countThreadOwnerMessages(this.db, threadId);
   }
 
   latestOwnerQuery(threadId: string): string {
-    const rows = this.db
-      .select()
-      .from(messages)
-      .where(eq(messages.threadId, threadId))
-      .orderBy(desc(messages.id))
-      .all();
-    return (
-      rows.find((row) => row.role === "owner" && row.command === null)
-        ?.content ?? ""
-    );
+    return findLatestOwnerQuery(this.db, threadId);
   }
 
   applyProvisionalSideTitle(thread: ThreadRow, content: string): string | null {
