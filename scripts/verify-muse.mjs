@@ -10470,6 +10470,767 @@ async function main() {
       );
     }
 
+    // 44. Multi-device Owner session visibility, Cache-Control: no-store,
+    // single-session revocation, bulk revocation, and live HTTP 401 checks.
+    {
+      const extractSessionCookie = (res) => {
+        const setCookies =
+          typeof res.headers.getSetCookie === "function"
+            ? res.headers.getSetCookie()
+            : [res.headers.get("set-cookie")].filter(Boolean);
+        for (const header of setCookies) {
+          const match = header.match(/(?:^|,\s*)(muse_session=([^;\s]+))/);
+          if (match) {
+            return { cookieHeader: match[1], token: match[2] };
+          }
+        }
+        return null;
+      };
+
+      const uaB =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7; rv:128.0) Gecko/20100101 Firefox/128.0";
+      const uaC =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0";
+
+      const checkMeWithCookie = async (cookieHeader) => {
+        const res = await fetch(`${baseUrl}/api/auth/me`, {
+          headers: { cookie: cookieHeader },
+        });
+        const body = await res.json().catch(() => null);
+        return {
+          status: res.status,
+          cacheControl: res.headers.get("cache-control") ?? "",
+          authenticated: body?.authenticated === true,
+        };
+      };
+
+      let sessionB = null;
+      let sessionC = null;
+      let sessionBLoginStatus = null;
+      let sessionCLoginStatus = null;
+      let sessionBInitialMe = null;
+      let sessionCInitialMe = null;
+      let sessionsGetCapture = null;
+      let domBeforeRevoke = null;
+      let singleRevokeCapture = null;
+      let sessionBAfterSingleRevoke = null;
+      let sessionCAfterSingleRevoke = null;
+      let bulkRevokeCapture = null;
+      let sessionCAfterBulkRevoke = null;
+      let mainSessionAfterBulkRevoke = null;
+      let cleanupCapture = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        const loginBRes = await fetch(`${baseUrl}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "user-agent": uaB,
+          },
+          body: JSON.stringify({ password: ownerPassword }),
+        });
+        sessionBLoginStatus = loginBRes.status;
+        sessionB = extractSessionCookie(loginBRes);
+        if (sessionB?.token) {
+          sensitiveVerifySecrets.push({
+            label: "verify_session_b_token",
+            value: sessionB.token,
+          });
+        }
+
+        const loginCRes = await fetch(`${baseUrl}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "user-agent": uaC,
+          },
+          body: JSON.stringify({ password: ownerPassword }),
+        });
+        sessionCLoginStatus = loginCRes.status;
+        sessionC = extractSessionCookie(loginCRes);
+        if (sessionC?.token) {
+          sensitiveVerifySecrets.push({
+            label: "verify_session_c_token",
+            value: sessionC.token,
+          });
+        }
+
+        if (sessionB) {
+          sessionBInitialMe = await checkMeWithCookie(sessionB.cookieHeader);
+        }
+        if (sessionC) {
+          sessionCInitialMe = await checkMeWithCookie(sessionC.cookieHeader);
+        }
+
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+
+        const [sessionsRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/auth/sessions") &&
+              response.request().method() === "GET",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-devices"]').click(),
+        ]);
+        const sessionsBody = await sessionsRes.json().catch(() => null);
+        const sessionsCacheControl =
+          (await sessionsRes.headerValue("cache-control")) ?? "";
+        const sessionsList = Array.isArray(sessionsBody?.sessions)
+          ? sessionsBody.sessions
+          : [];
+        const sessionBEntry = sessionsList.find(
+          (item) => item?.current === false && item?.userAgent === uaB,
+        );
+        const sessionCEntry = sessionsList.find(
+          (item) => item?.current === false && item?.userAgent === uaC,
+        );
+
+        sessionsGetCapture = {
+          status: sessionsRes.status(),
+          cacheControl: sessionsCacheControl,
+          totalCount: sessionsList.length,
+          currentCount: sessionsList.filter((item) => item?.current === true)
+            .length,
+          otherCount: sessionsList.filter((item) => item?.current === false)
+            .length,
+          foundSessionB: Boolean(sessionBEntry?.id),
+          foundSessionC: Boolean(sessionCEntry?.id),
+        };
+
+        await page.waitForSelector('[data-testid="settings-devices-panel"]', {
+          timeout: 8_000,
+        });
+        await page
+          .locator('[data-testid="sessions-loading"]')
+          .waitFor({ state: "detached", timeout: 8_000 })
+          .catch(() => {});
+        await page.waitForFunction(
+          () => {
+            const rows = document.querySelectorAll(
+              '[data-testid="session-row"]',
+            );
+            const bulkBtn = document.querySelector(
+              '[data-testid="sessions-revoke-others"]',
+            );
+            return (
+              rows.length === 3 &&
+              bulkBtn instanceof HTMLButtonElement &&
+              !bulkBtn.disabled &&
+              bulkBtn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        domBeforeRevoke = {
+          totalRows: await page.locator('[data-testid="session-row"]').count(),
+          currentRows: await page
+            .locator('[data-testid="session-row"][data-current="true"]')
+            .count(),
+          otherRows: await page
+            .locator('[data-testid="session-row"][data-current="false"]')
+            .count(),
+          revokeOthersVisible: await page
+            .locator('[data-testid="sessions-revoke-others"]')
+            .isVisible(),
+        };
+
+        await page
+          .locator('[data-testid="settings-devices-panel"]')
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "42-devices-multi-session-revoke.png",
+          ),
+        });
+
+        // Single-session revocation for session B (Firefox · macOS).
+        if (sessionBEntry?.id) {
+          const sessionBRow = page.locator(
+            '[data-testid="session-row"][data-current="false"]',
+            { hasText: "Firefox · macOS" },
+          );
+          const sessionBRowCount = await sessionBRow.count();
+          const encodedBId = encodeURIComponent(String(sessionBEntry.id));
+          const [singleRevokeRes] = await Promise.all([
+            page.waitForResponse(
+              (response) =>
+                response.url().includes(`/api/auth/sessions/${encodedBId}`) &&
+                response.request().method() === "DELETE",
+              { timeout: 10_000 },
+            ),
+            sessionBRow.locator('[data-testid="session-revoke"]').click(),
+          ]);
+
+          await sessionBRow.waitFor({ state: "detached", timeout: 8_000 });
+          const noticeLocator = page.locator('[data-testid="sessions-notice"]');
+          await noticeLocator.waitFor({ state: "visible", timeout: 8_000 });
+          const noticeRole = await noticeLocator.getAttribute("role");
+          const noticeText = ((await noticeLocator.textContent()) ?? "").trim();
+
+          await page.waitForFunction(
+            () => {
+              const rows = document.querySelectorAll(
+                '[data-testid="session-row"]',
+              );
+              const bulkBtn = document.querySelector(
+                '[data-testid="sessions-revoke-others"]',
+              );
+              return (
+                rows.length === 2 &&
+                bulkBtn instanceof HTMLButtonElement &&
+                !bulkBtn.disabled &&
+                bulkBtn.getAttribute("aria-busy") !== "true"
+              );
+            },
+            null,
+            { timeout: 8_000 },
+          );
+
+          singleRevokeCapture = {
+            sessionBRowCount,
+            status: singleRevokeRes.status(),
+            noticeRole,
+            noticeVisible: noticeText.length > 0,
+            remainingRows: await page
+              .locator('[data-testid="session-row"]')
+              .count(),
+            remainingCurrentRows: await page
+              .locator('[data-testid="session-row"][data-current="true"]')
+              .count(),
+            remainingOtherRows: await page
+              .locator('[data-testid="session-row"][data-current="false"]')
+              .count(),
+          };
+
+          if (sessionB) {
+            sessionBAfterSingleRevoke = await checkMeWithCookie(
+              sessionB.cookieHeader,
+            );
+          }
+          if (sessionC) {
+            sessionCAfterSingleRevoke = await checkMeWithCookie(
+              sessionC.cookieHeader,
+            );
+          }
+        }
+
+        // Bulk revocation for remaining non-current sessions (session C).
+        const bulkBtn = page.locator('[data-testid="sessions-revoke-others"]');
+        const [bulkRevokeRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/auth/sessions") &&
+              response.request().method() === "DELETE",
+            { timeout: 10_000 },
+          ),
+          bulkBtn.click(),
+        ]);
+        const bulkRevokeBody = await bulkRevokeRes.json().catch(() => null);
+        const bulkCacheControl =
+          (await bulkRevokeRes.headerValue("cache-control")) ?? "";
+
+        await bulkBtn.waitFor({ state: "detached", timeout: 8_000 });
+        const noticeAfterBulk = page.locator('[data-testid="sessions-notice"]');
+        await noticeAfterBulk.waitFor({ state: "visible", timeout: 8_000 });
+        const bulkNoticeRole = await noticeAfterBulk.getAttribute("role");
+        const bulkNoticeText = (
+          (await noticeAfterBulk.textContent()) ?? ""
+        ).trim();
+
+        bulkRevokeCapture = {
+          status: bulkRevokeRes.status(),
+          cacheControl: bulkCacheControl,
+          revoked: bulkRevokeBody?.revoked ?? null,
+          noticeRole: bulkNoticeRole,
+          noticeVisible: bulkNoticeText.length > 0,
+          remainingRows: await page
+            .locator('[data-testid="session-row"]')
+            .count(),
+          remainingCurrentRows: await page
+            .locator('[data-testid="session-row"][data-current="true"]')
+            .count(),
+          remainingOtherRows: await page
+            .locator('[data-testid="session-row"][data-current="false"]')
+            .count(),
+        };
+
+        if (sessionC) {
+          sessionCAfterBulkRevoke = await checkMeWithCookie(
+            sessionC.cookieHeader,
+          );
+        }
+
+        mainSessionAfterBulkRevoke = await page.evaluate(async () => {
+          const res = await fetch("/api/auth/me");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            cacheControl: res.headers.get("cache-control") ?? "",
+            authenticated: body?.authenticated === true,
+          };
+        });
+      } finally {
+        try {
+          if (sessionB?.cookieHeader) {
+            await fetch(`${baseUrl}/api/auth/logout`, {
+              method: "POST",
+              headers: { cookie: sessionB.cookieHeader },
+            }).catch(() => {});
+          }
+          if (sessionC?.cookieHeader) {
+            await fetch(`${baseUrl}/api/auth/logout`, {
+              method: "POST",
+              headers: { cookie: sessionC.cookieHeader },
+            }).catch(() => {});
+          }
+          cleanupCapture = await page.evaluate(async () => {
+            await fetch("/api/auth/sessions", { method: "DELETE" }).catch(
+              () => {},
+            );
+            const res = await fetch("/api/auth/sessions");
+            const body = await res.json().catch(() => null);
+            const sessions = Array.isArray(body?.sessions) ? body.sessions : [];
+            return {
+              status: res.status,
+              remainingCount: sessions.length,
+              remainingCurrentCount: sessions.filter(
+                (item) => item?.current === true,
+              ).length,
+            };
+          });
+        } catch (cleanupError) {
+          cleanupCapture = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.devicesMultiSessionRevocation = {
+        logins: {
+          sessionBStatus: sessionBLoginStatus,
+          sessionCStatus: sessionCLoginStatus,
+          sessionBInitialMe,
+          sessionCInitialMe,
+        },
+        sessionsGet: sessionsGetCapture,
+        domBeforeRevoke,
+        singleRevoke: singleRevokeCapture,
+        afterSingleRevoke: {
+          sessionBMe: sessionBAfterSingleRevoke,
+          sessionCMe: sessionCAfterSingleRevoke,
+        },
+        bulkRevoke: bulkRevokeCapture,
+        afterBulkRevoke: {
+          sessionCMe: sessionCAfterBulkRevoke,
+          mainSessionMe: mainSessionAfterBulkRevoke,
+        },
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/42-devices-multi-session-revoke.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.devices_multi_session_revocation",
+        sessionBLoginStatus === 200 &&
+          sessionCLoginStatus === 200 &&
+          sessionBInitialMe?.status === 200 &&
+          sessionBInitialMe?.cacheControl.toLowerCase().includes("no-store") &&
+          sessionBInitialMe?.authenticated === true &&
+          sessionCInitialMe?.status === 200 &&
+          sessionCInitialMe?.cacheControl.toLowerCase().includes("no-store") &&
+          sessionCInitialMe?.authenticated === true &&
+          sessionsGetCapture?.status === 200 &&
+          sessionsGetCapture?.cacheControl.toLowerCase().includes("no-store") &&
+          sessionsGetCapture?.totalCount === 3 &&
+          sessionsGetCapture?.currentCount === 1 &&
+          sessionsGetCapture?.otherCount === 2 &&
+          sessionsGetCapture?.foundSessionB === true &&
+          sessionsGetCapture?.foundSessionC === true &&
+          domBeforeRevoke?.totalRows === 3 &&
+          domBeforeRevoke?.currentRows === 1 &&
+          domBeforeRevoke?.otherRows === 2 &&
+          domBeforeRevoke?.revokeOthersVisible === true &&
+          singleRevokeCapture?.sessionBRowCount === 1 &&
+          singleRevokeCapture?.status === 204 &&
+          singleRevokeCapture?.noticeRole === "status" &&
+          singleRevokeCapture?.noticeVisible === true &&
+          singleRevokeCapture?.remainingRows === 2 &&
+          singleRevokeCapture?.remainingCurrentRows === 1 &&
+          singleRevokeCapture?.remainingOtherRows === 1 &&
+          sessionBAfterSingleRevoke?.status === 401 &&
+          sessionCAfterSingleRevoke?.status === 200 &&
+          bulkRevokeCapture?.status === 200 &&
+          bulkRevokeCapture?.cacheControl.toLowerCase().includes("no-store") &&
+          typeof bulkRevokeCapture?.revoked === "number" &&
+          bulkRevokeCapture.revoked >= 1 &&
+          bulkRevokeCapture?.noticeRole === "status" &&
+          bulkRevokeCapture?.noticeVisible === true &&
+          bulkRevokeCapture?.remainingRows === 1 &&
+          bulkRevokeCapture?.remainingCurrentRows === 1 &&
+          bulkRevokeCapture?.remainingOtherRows === 0 &&
+          sessionCAfterBulkRevoke?.status === 401 &&
+          mainSessionAfterBulkRevoke?.status === 200 &&
+          mainSessionAfterBulkRevoke?.cacheControl
+            .toLowerCase()
+            .includes("no-store") &&
+          mainSessionAfterBulkRevoke?.authenticated === true &&
+          cleanupCapture?.error === undefined &&
+          cleanupCapture?.status === 200 &&
+          cleanupCapture?.remainingCount === 1 &&
+          cleanupCapture?.remainingCurrentCount === 1 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.devicesMultiSessionRevocation),
+      );
+    }
+
+    // 45. Live Browser permission matrix editing/persistence across reloads and
+    // cookie-cleanup confirmation bar flow in Settings -> Browser.
+    {
+      const permissionKeys = [
+        "visit",
+        "form",
+        "download",
+        "upload",
+        "credentials",
+      ];
+
+      const readBrowserPermissions = () =>
+        page.evaluate(async () => {
+          const res = await fetch("/api/settings/browser-permissions");
+          const body = await res.json().catch(() => null);
+          return {
+            status: res.status,
+            permissions: body?.permissions ?? null,
+          };
+        });
+
+      const openSettingsBrowserPanel = async () => {
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/browser-permissions") &&
+              response.request().method() === "GET" &&
+              response.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="settings-nav-browser"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="settings-browser-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const visit = document.querySelector(
+              '[data-testid="browser-permission-visit"]',
+            );
+            const download = document.querySelector(
+              '[data-testid="browser-permission-download"]',
+            );
+            return (
+              visit instanceof HTMLSelectElement &&
+              !visit.disabled &&
+              download instanceof HTMLSelectElement &&
+              !download.disabled
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+      };
+
+      const matricesMatch = (a, b) =>
+        Boolean(a && b) && permissionKeys.every((key) => a[key] === b[key]);
+
+      let initialSnap = null;
+      let intermediateVisit = null;
+      let targetDownload = null;
+      let firstUpdateCapture = null;
+      let reloadPersistCapture = null;
+      let visitAllowCapture = null;
+      let clearCookiesCapture = null;
+      let restoreCapture = null;
+
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+
+        initialSnap = await readBrowserPermissions();
+        intermediateVisit =
+          initialSnap?.permissions?.visit === "ask" ? "deny" : "ask";
+        targetDownload =
+          initialSnap?.permissions?.download === "deny" ? "ask" : "deny";
+
+        await openSettingsBrowserPanel();
+
+        const [visitFirstRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/browser-permissions") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page
+            .locator('[data-testid="browser-permission-visit"]')
+            .selectOption(intermediateVisit),
+        ]);
+        const visitFirstBody = await visitFirstRes.json().catch(() => null);
+
+        const [downloadRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/browser-permissions") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page
+            .locator('[data-testid="browser-permission-download"]')
+            .selectOption(targetDownload),
+        ]);
+        const downloadBody = await downloadRes.json().catch(() => null);
+
+        firstUpdateCapture = {
+          visitStatus: visitFirstRes.status(),
+          visitAfterFirst: visitFirstBody?.permissions?.visit ?? null,
+          downloadStatus: downloadRes.status(),
+          visitAfterDownload: downloadBody?.permissions?.visit ?? null,
+          downloadAfterDownload: downloadBody?.permissions?.download ?? null,
+        };
+
+        await closeSettingsModal();
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await openSettingsBrowserPanel();
+
+        const afterReloadApi = await readBrowserPermissions();
+        const reloadVisitValue = await page
+          .locator('[data-testid="browser-permission-visit"]')
+          .inputValue();
+        const reloadDownloadValue = await page
+          .locator('[data-testid="browser-permission-download"]')
+          .inputValue();
+
+        reloadPersistCapture = {
+          apiStatus: afterReloadApi.status,
+          apiVisit: afterReloadApi.permissions?.visit ?? null,
+          apiDownload: afterReloadApi.permissions?.download ?? null,
+          domVisit: reloadVisitValue,
+          domDownload: reloadDownloadValue,
+        };
+
+        const [visitAllowRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/settings/browser-permissions") &&
+              response.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page
+            .locator('[data-testid="browser-permission-visit"]')
+            .selectOption("allow"),
+        ]);
+        const visitAllowBody = await visitAllowRes.json().catch(() => null);
+        const afterVisitAllowApi = await readBrowserPermissions();
+        visitAllowCapture = {
+          status: visitAllowRes.status(),
+          putVisit: visitAllowBody?.permissions?.visit ?? null,
+          putDownload: visitAllowBody?.permissions?.download ?? null,
+          getStatus: afterVisitAllowApi.status,
+          getVisit: afterVisitAllowApi.permissions?.visit ?? null,
+          getDownload: afterVisitAllowApi.permissions?.download ?? null,
+          domVisit: await page
+            .locator('[data-testid="browser-permission-visit"]')
+            .inputValue(),
+          domDownload: await page
+            .locator('[data-testid="browser-permission-download"]')
+            .inputValue(),
+        };
+
+        await page.locator('[data-testid="browser-clear-cookies"]').click();
+        const confirmBar = page.locator(
+          '[data-testid="browser-clear-cookies-confirm"]',
+        );
+        await confirmBar.waitFor({ state: "visible", timeout: 5_000 });
+        const confirmButtonCount = await confirmBar.locator("button").count();
+
+        const [clearRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/api/browser/clear-cookies") &&
+              response.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          confirmBar.locator("button").last().click(),
+        ]);
+        const clearBody = await clearRes.json().catch(() => null);
+
+        await confirmBar.waitFor({ state: "detached", timeout: 8_000 });
+        const browserNotice = page.locator(
+          '[data-testid="browser-settings-notice"]',
+        );
+        await browserNotice.waitFor({ state: "visible", timeout: 8_000 });
+        const noticeRole = await browserNotice.getAttribute("role");
+        const noticeText = ((await browserNotice.textContent()) ?? "").trim();
+
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="browser-clear-cookies"]',
+            );
+            return (
+              btn instanceof HTMLButtonElement &&
+              !btn.disabled &&
+              btn.getAttribute("aria-busy") !== "true"
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        await browserNotice.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "43-browser-permissions-and-cookies.png",
+          ),
+        });
+
+        clearCookiesCapture = {
+          confirmButtonCount,
+          status: clearRes.status(),
+          cleared: clearBody?.cleared === true,
+          noticeRole,
+          noticeVisible: noticeText.length > 0,
+        };
+      } finally {
+        if (initialSnap?.permissions) {
+          try {
+            restoreCapture = await page.evaluate(async (expected) => {
+              const putRes = await fetch("/api/settings/browser-permissions", {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(expected),
+              });
+              const getRes = await fetch("/api/settings/browser-permissions");
+              const body = await getRes.json().catch(() => null);
+              return {
+                putStatus: putRes.status,
+                getStatus: getRes.status,
+                permissions: body?.permissions ?? null,
+              };
+            }, initialSnap.permissions);
+          } catch (restoreError) {
+            restoreCapture = {
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            };
+          }
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original test errors still surface.
+        }
+      }
+
+      evidence.browserPermissionsAndCookies = {
+        initial: initialSnap,
+        intermediateVisit,
+        targetDownload,
+        firstUpdate: firstUpdateCapture,
+        reloadPersist: reloadPersistCapture,
+        visitAllow: visitAllowCapture,
+        clearCookies: clearCookiesCapture,
+        restore: restoreCapture,
+        screenshot: "screenshots/43-browser-permissions-and-cookies.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.browser_permissions_and_cookies",
+        initialSnap?.status === 200 &&
+          permissionKeys.every(
+            (key) => typeof initialSnap.permissions?.[key] === "string",
+          ) &&
+          firstUpdateCapture?.visitStatus === 200 &&
+          firstUpdateCapture?.visitAfterFirst === intermediateVisit &&
+          firstUpdateCapture?.downloadStatus === 200 &&
+          firstUpdateCapture?.visitAfterDownload === intermediateVisit &&
+          firstUpdateCapture?.downloadAfterDownload === targetDownload &&
+          reloadPersistCapture?.apiStatus === 200 &&
+          reloadPersistCapture?.apiVisit === intermediateVisit &&
+          reloadPersistCapture?.apiDownload === targetDownload &&
+          reloadPersistCapture?.domVisit === intermediateVisit &&
+          reloadPersistCapture?.domDownload === targetDownload &&
+          visitAllowCapture?.status === 200 &&
+          visitAllowCapture?.putVisit === "allow" &&
+          visitAllowCapture?.putDownload === targetDownload &&
+          visitAllowCapture?.getStatus === 200 &&
+          visitAllowCapture?.getVisit === "allow" &&
+          visitAllowCapture?.getDownload === targetDownload &&
+          visitAllowCapture?.domVisit === "allow" &&
+          visitAllowCapture?.domDownload === targetDownload &&
+          clearCookiesCapture?.confirmButtonCount === 2 &&
+          clearCookiesCapture?.status === 200 &&
+          clearCookiesCapture?.cleared === true &&
+          clearCookiesCapture?.noticeRole === "status" &&
+          clearCookiesCapture?.noticeVisible === true &&
+          restoreCapture?.error === undefined &&
+          restoreCapture?.putStatus === 200 &&
+          restoreCapture?.getStatus === 200 &&
+          matricesMatch(restoreCapture?.permissions, initialSnap.permissions) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.browserPermissionsAndCookies),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -10501,6 +11262,8 @@ async function main() {
           "feature.search_vault_key_preservation_and_clear",
         website_credential_password:
           "feature.website_credentials_and_passthrough_lifecycle",
+        verify_session_b_token: "feature.devices_multi_session_revocation",
+        verify_session_c_token: "feature.devices_multi_session_revocation",
       };
       for (const label of leakedSecrets) {
         const targetCheckId = secretLabelToCheckId[label];
