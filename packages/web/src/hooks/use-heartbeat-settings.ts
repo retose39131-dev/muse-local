@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   MAX_HEARTBEAT_INTERVAL_MINUTES,
   MIN_HEARTBEAT_INTERVAL_MINUTES,
@@ -19,28 +19,41 @@ export function useHeartbeatSettings() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const result = await api.heartbeatSettings();
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setSettings(result);
       setEnabledDraft(result.enabled);
       setIntervalDraft(String(result.intervalMinutes));
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const handleSave = useCallback(
     async (event?: FormEvent<HTMLFormElement>) => {
       event?.preventDefault();
-      if (saving) return;
+      if (busyRef.current) return;
       const intervalMinutes = Number(intervalDraft);
       if (
         !Number.isInteger(intervalMinutes) ||
@@ -53,6 +66,7 @@ export function useHeartbeatSettings() {
         });
         return;
       }
+      busyRef.current = true;
       setSaving(true);
       setNotice(null);
       try {
@@ -60,17 +74,23 @@ export function useHeartbeatSettings() {
           enabled: enabledDraft,
           intervalMinutes,
         });
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
         setSettings(result);
         setEnabledDraft(result.enabled);
         setIntervalDraft(String(result.intervalMinutes));
         setNotice({ kind: "ok", text: t("Heartbeat settings saved.") });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setSaving(false);
+        busyRef.current = false;
+        if (mountedRef.current) setSaving(false);
       }
     },
-    [enabledDraft, intervalDraft, saving, t],
+    [enabledDraft, intervalDraft, t],
   );
 
   return {

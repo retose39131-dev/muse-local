@@ -1032,7 +1032,7 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
               ? `<${tagName}> with data-icon must not pass a manual size prop.`
               : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
           });
-        } else if (checkButtonSpinner && insideButton && tagName === "Spinner") {
+        } else if (insideButton && tagName === "Spinner") {
           if (hasSizeProp || hasManualSizeClass) {
             issues.push({
               line,
@@ -1152,6 +1152,12 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
       checkButtonSpinner: true,
       expectCount: 1,
     },
+    {
+      name: "Spinner size prop inside Button fails repo-wide even when checkButtonSpinner is false",
+      source: '<Button type="submit"><Spinner size="sm" />Save</Button>',
+      checkButtonSpinner: false,
+      expectCount: 1,
+    },
   ];
   for (const fixture of buttonIconFixtures) {
     const found = scanJsxButtonIconIssues(fixture.source, {
@@ -1166,7 +1172,9 @@ function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
 }
 
 const STRICT_BUTTON_ICON_FILES = new Set([
+  "packages/web/src/components/assistant/assistant-profile-header.tsx",
   "packages/web/src/components/auth-screen.tsx",
+  "packages/web/src/components/connectors/google-oauth-card.tsx",
   "packages/web/src/components/views/memory-settings-panel.tsx",
   "packages/web/src/components/views/passkey-settings-panel.tsx",
   "packages/web/src/components/views/sandbox-reset-panel.tsx",

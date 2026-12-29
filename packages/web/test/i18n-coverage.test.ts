@@ -853,6 +853,11 @@ describe("Simplified Chinese i18n coverage", () => {
       ["Preview", "预览"],
       // use-data-controls
       ["Type RESET to confirm.", "输入 RESET 或 重置 以确认。"],
+      // use-owner-settings
+      [
+        "Owner timezone saved. Routine schedules now use {timezone}.",
+        "主人时区已保存，常规任务计划现按 {timezone} 计算。",
+      ],
     ];
     for (const [key, zh] of cases) {
       expect(translateText("en", key), key).toBe(key);

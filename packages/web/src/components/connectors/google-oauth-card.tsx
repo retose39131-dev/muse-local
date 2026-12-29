@@ -320,10 +320,11 @@ export function GoogleOAuthGuide({
               type="submit"
               size="sm"
               data-testid="google-save-credentials"
+              aria-busy={busy === "credentials"}
               disabled={busy !== null}
             >
               {busy === "credentials" ? (
-                <Spinner size="sm" />
+                <Spinner data-icon="inline-start" />
               ) : (
                 <ShieldCheck data-icon="inline-start" />
               )}

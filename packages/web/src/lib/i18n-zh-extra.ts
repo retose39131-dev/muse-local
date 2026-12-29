@@ -1217,6 +1217,7 @@ export const zhExtra: Record<string, string> = {
   "Anti-noise settings saved.": "防打扰设置已保存。",
   "Timezone is required.": "请填写时区。",
   "Owner timezone saved. Cron schedules now use {timezone}.": "主人时区已保存，Cron 计划现按 {timezone} 计算。",
+  "Owner timezone saved. Routine schedules now use {timezone}.": "主人时区已保存，常规任务计划现按 {timezone} 计算。",
   "A valid one-shot reminder time is required.": "请填写有效的一次性提醒时间。",
   "Reminder scheduled.": "提醒已排期。",
   "Heartbeat": "心跳",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   DEFAULT_OWNER_TIMEZONE,
   type OwnerSettingsDto,
@@ -17,51 +17,71 @@ export function useOwnerSettings() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const result = await api.ownerSettings();
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setSettings(result);
       setTimezoneDraft(result.timezone);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const handleSave = useCallback(
     async (event?: FormEvent<HTMLFormElement>) => {
       event?.preventDefault();
-      if (saving) return;
+      if (busyRef.current) return;
       const timezone = timezoneDraft.trim();
       if (!timezone) {
         setNotice({ kind: "error", text: t("Timezone is required.") });
         return;
       }
+      busyRef.current = true;
       setSaving(true);
       setNotice(null);
       try {
         const result = await api.updateOwnerSettings({ timezone });
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
         setSettings(result);
         setTimezoneDraft(result.timezone);
         setNotice({
           kind: "ok",
-          text: t("Owner timezone saved. Cron schedules now use {timezone}.", {
+          text: t("Owner timezone saved. Routine schedules now use {timezone}.", {
             timezone: result.timezone,
           }),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: errorMessage(error) });
+        }
       } finally {
-        setSaving(false);
+        busyRef.current = false;
+        if (mountedRef.current) setSaving(false);
       }
     },
-    [saving, t, timezoneDraft],
+    [t, timezoneDraft],
   );
 
   return {
