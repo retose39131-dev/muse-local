@@ -555,6 +555,46 @@
       "maxLines": 226,
       "targetLines": 226,
       "ownerTicket": "18"
+    },
+    "packages/control-plane/src/sandbox/browser-tool-schemas.ts": {
+      "maxLines": 371,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/control-plane/src/connectors/mcp/protocol.ts": {
+      "maxLines": 367,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/web/src/components/sentinel/sentinel-audit-panel.tsx": {
+      "maxLines": 367,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/control-plane/src/http/routes/sandbox-routes.ts": {
+      "maxLines": 361,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/shared/src/sandbox-rpc-schemas.ts": {
+      "maxLines": 358,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/control-plane/src/web/tools.ts": {
+      "maxLines": 353,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/web/src/components/views/feed-view.tsx": {
+      "maxLines": 351,
+      "targetLines": 260,
+      "ownerTicket": "19"
+    },
+    "packages/web/src/hooks/use-custom-model-providers.ts": {
+      "maxLines": 348,
+      "targetLines": 260,
+      "ownerTicket": "19"
     }
   },
   "rawHexAllowlist": {
