@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 41 Checks (Search Vault Key Preservation & Website Credentials / Passthrough Lifecycle)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -37,8 +37,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` runs **41 checks** and saves screenshots `01`–`39`, including `feature.search_vault_key_preservation_and_clear` (`37-search-vault-key-preservation.png`) and `feature.website_credentials_and_passthrough_lifecycle` (`38-website-credentials-lifecycle.png`, `39-passthrough-domain-toggle.png`), with zero secret leaks and zero stray fixtures.
-- [ ] `[verify-search-keys]` and `[verify-credentials-passthrough]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs reflect all 41 checks and screenshots `01`–`39` cleanly (`[docs-current-state]`, `[guard-doc-sync]`).
-- [ ] Live `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **41/41** with `pageErrors = 0`, `consoleErrors = 0`.
-- [ ] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `scripts/verify-muse.mjs` runs **41 checks** and saves screenshots `01`–`39`, including `feature.search_vault_key_preservation_and_clear` (`37-search-vault-key-preservation.png`) and `feature.website_credentials_and_passthrough_lifecycle` (`38-website-credentials-lifecycle.png`, `39-passthrough-domain-toggle.png`), with zero secret leaks and zero stray fixtures.
+- [x] `[verify-search-keys]` and `[verify-credentials-passthrough]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs reflect all 41 checks and screenshots `01`–`39` cleanly (`[docs-current-state]`, `[guard-doc-sync]`).
+- [x] Live `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **41/41** with `pageErrors = 0`, `consoleErrors = 0`.
+- [x] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T00:16:13.107Z] Integrated at c3f15ad via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
