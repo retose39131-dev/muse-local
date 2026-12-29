@@ -515,6 +515,46 @@
       "maxLines": 140,
       "targetLines": 140,
       "ownerTicket": "17"
+    },
+    "packages/web/src/hooks/use-website-credentials.ts": {
+      "maxLines": 398,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/control-plane/src/goals/service.ts": {
+      "maxLines": 383,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/control-plane/src/http/routes/google-connector-routes.ts": {
+      "maxLines": 382,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/sandbox/src/a11y-parser.ts": {
+      "maxLines": 380,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/sandbox/src/a11y-sensitive.ts": {
+      "maxLines": 377,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/control-plane/src/web/search-settings.ts": {
+      "maxLines": 375,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/web/src/lib/markdown/parse.ts": {
+      "maxLines": 375,
+      "targetLines": 260,
+      "ownerTicket": "18"
+    },
+    "packages/control-plane/src/llm/model-route-store.ts": {
+      "maxLines": 371,
+      "targetLines": 260,
+      "ownerTicket": "18"
     }
   },
   "rawHexAllowlist": {

@@ -408,7 +408,7 @@ for (const file of webFiles) {
 // t()/tr() key (including mixed-quote literals and ternary branches) fails.
 const cjkTranslationKeyRe =
   /\b(?:t|tr)\(\s*(?:[^()]*[?:]\s*)?(?:"([^"\n]*[\u3400-\u9fff][^"\n]*)"|'([^'\n]*[\u3400-\u9fff][^'\n]*)'|`([^`]*[\u3400-\u9fff][^`]*)`)/g;
-const stripSourceComments = (source) => {
+const stripSourceComments = (source, { blankTemplateBodies = false } = {}) => {
   const REGEX_PRECEDING_KEYWORDS = new Set([
     "return", "case", "throw", "in", "instanceof", "typeof", "void",
     "delete", "new", "else", "do", "of", "yield", "await", "export", "default",
@@ -446,27 +446,33 @@ const stripSourceComments = (source) => {
       continue;
     }
     if (inTemplate) {
-      out.push(ch);
       if (ch === "\\" && i + 1 < source.length) {
-        out.push(source[i + 1]);
+        if (blankTemplateBodies) {
+          out.push(" ", source[i + 1] === "\n" ? "\n" : " ");
+        } else {
+          out.push(ch, source[i + 1]);
+        }
         i += 1;
         continue;
       }
       if (ch === "`") {
+        out.push(ch);
         inTemplate = false;
         canStartRegex = false;
         lastWord = "";
         continue;
       }
       if (ch === "$" && next === "{") {
-        out.push("{");
+        out.push("$", "{");
         inTemplate = false;
         braceDepth += 1;
         templateBraceDepths.push(braceDepth);
         canStartRegex = true;
         lastWord = "";
         i += 1;
+        continue;
       }
+      out.push(blankTemplateBodies ? (ch === "\n" ? "\n" : " ") : ch);
       continue;
     }
     if (/\s/.test(ch)) {
@@ -1937,6 +1943,61 @@ if (!existsSync(dataControlsPanelPath)) {
         `[data-export-security] data-controls-panel.tsx must enforce busy and Field layout hygiene (${token}).`,
       );
     }
+  }
+}
+
+// 4a-ter-sexies. Settings hooks lifecycle, GLOSSARY terminology & global busy
+// hygiene (principle-encode-lessons-in-structure).
+const settingsHooksLifecycleRules = [
+  {
+    fileRel: "packages/web/src/hooks/use-heartbeat-settings.ts",
+    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef"],
+  },
+  {
+    fileRel: "packages/web/src/hooks/use-owner-settings.ts",
+    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef", "Routine schedules"],
+    forbiddenRe: /cron\s+schedules/i,
+    forbiddenHint: 'must use GLOSSARY terminology "Routine schedules" instead of "Cron schedules"',
+  },
+  {
+    fileRel: "packages/web/src/hooks/use-memory-settings.ts",
+    requiredTokens: ["mountedRef", "loadSeqRef", "busyRef"],
+  },
+  {
+    fileRel: "packages/web/src/components/assistant/assistant-profile-header.tsx",
+    requiredTokens: [
+      "aria-busy",
+      '<Spinner data-icon="inline-start"',
+      '<Check data-icon="inline-start"',
+    ],
+  },
+  {
+    fileRel: "packages/web/src/components/connectors/google-oauth-card.tsx",
+    requiredTokens: [
+      "aria-busy",
+      '<Spinner data-icon="inline-start"',
+      '<ShieldCheck data-icon="inline-start"',
+    ],
+  },
+];
+for (const rule of settingsHooksLifecycleRules) {
+  const fullPath = path.join(REPO_ROOT, rule.fileRel);
+  if (!existsSync(fullPath)) {
+    violations.push(`[settings-hooks-lifecycle] Missing ${rule.fileRel}.`);
+    continue;
+  }
+  const source = stripSourceComments(readFileSync(fullPath, "utf8"));
+  for (const token of rule.requiredTokens) {
+    if (!source.includes(token)) {
+      violations.push(
+        `[settings-hooks-lifecycle] ${rule.fileRel} must include ${token}.`,
+      );
+    }
+  }
+  if (rule.forbiddenRe && rule.forbiddenRe.test(source)) {
+    violations.push(
+      `[settings-hooks-lifecycle] ${rule.fileRel} ${rule.forbiddenHint}.`,
+    );
   }
 }
 
@@ -3703,6 +3764,250 @@ for (const root of skillDocRoots) {
         );
       }
     }
+  }
+}
+
+// 4f-bis. Production packages maintain acyclic static runtime ESM import graphs
+// (principle-encode-lessons-in-structure).
+function isPureTypeNamedClause(clause) {
+  const match = clause.trim().match(/^\{\s*([\s\S]*?)\s*\}$/);
+  if (!match) return false;
+  const parts = match[1]
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 0 && parts.every((part) => /^type\s+/.test(part));
+}
+
+function extractRelativeValueImports(source) {
+  const cleaned = stripSourceComments(source, { blankTemplateBodies: true });
+  const specs = new Set();
+
+  const sideEffectRe = /(?:^|[\n;])\s*import\s+["'](\.[^"']+)["']/g;
+  for (const match of cleaned.matchAll(sideEffectRe)) {
+    specs.add(match[1]);
+  }
+
+  const valueImportRe =
+    /(?:^|[\n;])\s*import\s+(type\s+)?(\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}]*\}))?)\s+from\s+["'](\.[^"']+)["']/g;
+  for (const match of cleaned.matchAll(valueImportRe)) {
+    if (match[1] || isPureTypeNamedClause(match[2])) continue;
+    specs.add(match[3]);
+  }
+
+  const valueReExportRe =
+    /(?:^|[\n;])\s*export\s+(type\s+)?(\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s+["'](\.[^"']+)["']/g;
+  for (const match of cleaned.matchAll(valueReExportRe)) {
+    if (match[1] || isPureTypeNamedClause(match[2])) continue;
+    specs.add(match[3]);
+  }
+
+  return [...specs].sort();
+}
+
+function findEsmImportCycles(graph) {
+  const color = new Map();
+  const stack = [];
+  const normalizedCycles = new Set();
+
+  const dfs = (node) => {
+    color.set(node, 1);
+    stack.push(node);
+    const deps = graph.get(node) ?? [];
+    for (const next of deps) {
+      const state = color.get(next) ?? 0;
+      if (state === 1) {
+        const startIdx = stack.indexOf(next);
+        const rawCycle = stack.slice(startIdx);
+        let minIdx = 0;
+        for (let i = 1; i < rawCycle.length; i += 1) {
+          if (rawCycle[i] < rawCycle[minIdx]) minIdx = i;
+        }
+        const rotated = rawCycle
+          .slice(minIdx)
+          .concat(rawCycle.slice(0, minIdx));
+        rotated.push(rotated[0]);
+        normalizedCycles.add(rotated.join(" -> "));
+      } else if (state === 0) {
+        dfs(next);
+      }
+    }
+    stack.pop();
+    color.set(node, 2);
+  };
+
+  for (const node of [...graph.keys()].sort()) {
+    if ((color.get(node) ?? 0) === 0) {
+      dfs(node);
+    }
+  }
+  return [...normalizedCycles].sort();
+}
+
+function resolveRelativeTsImport(fromFile, specifier, existsFn = existsSync) {
+  const base = path.resolve(path.dirname(fromFile), specifier);
+  const candidates = [];
+  if (/\.(js|jsx|mjs|cjs)$/.test(base)) {
+    const stem = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
+    candidates.push(
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      path.join(stem, "index.ts"),
+      path.join(stem, "index.tsx"),
+      base,
+    );
+  } else {
+    candidates.push(
+      `${base}.ts`,
+      `${base}.tsx`,
+      path.join(base, "index.ts"),
+      path.join(base, "index.tsx"),
+      base,
+    );
+  }
+  return candidates.find((candidate) => existsFn(candidate)) ?? null;
+}
+
+{
+  const esmCycleFixtures = [
+    {
+      name: "acyclic DAG",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": 'import { c } from "./c.js"; export const b = c;',
+        "c.ts": "export const c = 1;",
+      },
+      expectCount: 0,
+    },
+    {
+      name: "direct 2-node value import cycle",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": 'import { a } from "./a.js"; export const b = a;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "3-node cycle via export named and export star",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": 'export { c as b } from "./c.js";',
+        "c.ts": 'export * from "./a.js"; export const c = 1;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "type-only back-edges ignored",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": [
+          'import type { A } from "./a.js";',
+          'import { type B } from "./a.js";',
+          'export type { C } from "./a.js";',
+          "export const b = 1;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
+    {
+      name: "mixed type and value specifier back-edge detected",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": 'import { type A, helper } from "./a.js"; export const b = helper;',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "commented-out and template-literal fake cyclic imports ignored",
+      files: {
+        "a.ts": 'import { b } from "./b.js"; export const a = b;',
+        "b.ts": [
+          '// import "./a.js";',
+          '/* import { a } from "./a.js"; */',
+          'const s = `\nimport x from "./a.js";\n`;',
+          "export const b = s;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+    },
+    {
+      name: "side-effect import cycle detected",
+      files: {
+        "a.ts": 'import "./b.js";',
+        "b.ts": 'import "./a.js";',
+      },
+      expectCount: 1,
+    },
+    {
+      name: "export function before import still detects cycle",
+      files: {
+        "a.ts": 'export function foo() { return 1; }\nimport { b } from "./b.js";',
+        "b.ts": 'import { foo } from "./a.js"; export const b = foo();',
+      },
+      expectCount: 1,
+    },
+  ];
+  const virtualRoot = "/__virtual_esm__";
+  for (const fixture of esmCycleFixtures) {
+    const absByRel = new Map();
+    const relByAbs = new Map();
+    for (const fileRel of Object.keys(fixture.files)) {
+      const abs = path.join(virtualRoot, fileRel);
+      absByRel.set(fileRel, abs);
+      relByAbs.set(abs, fileRel);
+    }
+    const graph = new Map();
+    for (const [fileRel, content] of Object.entries(fixture.files)) {
+      const fromAbs = absByRel.get(fileRel);
+      const deps = [];
+      for (const spec of extractRelativeValueImports(content)) {
+        const targetAbs = resolveRelativeTsImport(fromAbs, spec, (candidate) =>
+          relByAbs.has(candidate),
+        );
+        if (targetAbs) deps.push(relByAbs.get(targetAbs));
+      }
+      graph.set(fileRel, [...new Set(deps)].sort());
+    }
+    const cycles = findEsmImportCycles(graph);
+    if (cycles.length !== fixture.expectCount) {
+      violations.push(
+        `[esm-no-cycles] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} cycle(s) but found ${cycles.length}: ${JSON.stringify(cycles)}.`,
+      );
+    }
+  }
+}
+
+for (const pkgRoot of [
+  "packages/shared/src",
+  "packages/sandbox/src",
+  "packages/control-plane/src",
+  "packages/web/src",
+]) {
+  const pkgDir = path.join(REPO_ROOT, pkgRoot);
+  const pkgFiles = walkFiles(
+    pkgDir,
+    (p) =>
+      /\.(ts|tsx)$/.test(p) &&
+      !/\.d\.ts$/.test(p) &&
+      !/\.test\.tsx?$/.test(p),
+  );
+  const isSourceFile = (candidate) =>
+    existsSync(candidate) && statSync(candidate).isFile();
+  const graph = new Map();
+  for (const file of pkgFiles) {
+    const deps = [];
+    for (const spec of extractRelativeValueImports(readFileSync(file, "utf8"))) {
+      const target = resolveRelativeTsImport(file, spec, isSourceFile);
+      if (target && target.startsWith(`${pkgDir}${path.sep}`)) {
+        deps.push(rel(target));
+      }
+    }
+    graph.set(rel(file), [...new Set(deps)].sort());
+  }
+  for (const cycle of findEsmImportCycles(graph)) {
+    violations.push(
+      `[esm-no-cycles] Circular static ESM import detected in ${pkgRoot}: ${cycle}`,
+    );
   }
 }
 
