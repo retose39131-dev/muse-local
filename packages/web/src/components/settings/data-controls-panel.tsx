@@ -1,31 +1,27 @@
 import { useEffect, useState } from "react";
-import {
-  Brain,
-  Database,
-  Download,
-  FileJson,
-  RotateCcw,
-  ShieldCheck,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Database, Download, ShieldCheck } from "lucide-react";
 import { DATA_RESET_CONFIRMATIONS } from "@muse/shared";
 import { useDataControls } from "../../hooks/use-data-controls";
 import { useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
-import { DialogHeader } from "../ui/dialog-header";
 import { Button } from "../ui/button";
-import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
-import { Input } from "../ui/input";
-import { ModalDialog } from "../ui/modal-dialog";
 import { SectionCard } from "../ui/card";
+import { DialogHeader } from "../ui/dialog-header";
+import { ModalDialog } from "../ui/modal-dialog";
 import { Spinner } from "../ui/spinner";
-import { Textarea } from "../ui/textarea";
 import { MemorySettingsPanel } from "../views/memory-settings-panel";
 import { MemoryView } from "../views/memory-view";
 import { SandboxResetPanel } from "../views/sandbox-reset-panel";
+import { DataMemoryCard, type DataMemoryCardProps } from "./data-memory-card";
+import { DataResetCard, type DataResetCardProps } from "./data-reset-card";
+
+export {
+  DataMemoryCard,
+  type DataMemoryCardProps,
+  DataResetCard,
+  type DataResetCardProps,
+};
 
 export function DataControlsPanel({
   openMemoryManager = false,
@@ -91,126 +87,18 @@ export function DataControlsPanel({
         </SectionCard>
       </div>
 
-      <div data-testid="data-memory-card">
-        <SectionCard
-          title={t("Import and export Memory")}
-          description={t("Move your personal Memory between Muse Local instances with Markdown.")}
-          icon={<Brain className="size-[18px]" />}
-          action={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="memory-manage-open"
-              onClick={() => setMemoryManagerOpen(true)}
-            >
-              {t("Manage memory")}
-            </Button>
-          }
-        >
-          <div className="flex flex-col gap-3 px-2.5 pb-2.5">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                data-testid="data-memory-export"
-                aria-busy={busy === "memory-export"}
-                disabled={busy !== null}
-                onClick={() => void exportMemory()}
-              >
-                {busy === "memory-export" ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <Download data-icon="inline-start" />
-                )}
-                {busy === "memory-export" ? t("Exporting…") : t("Export memory")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="data-memory-import-open"
-                aria-expanded={importOpen}
-                disabled={busy !== null}
-                onClick={() => setImportOpen(!importOpen)}
-              >
-                <Upload data-icon="inline-start" />
-                {t("Import memory")}
-              </Button>
-            </div>
-            {importOpen ? (
-              <form
-                data-testid="data-memory-import-form"
-                onSubmit={(event) => void submitImport(event)}
-                className="flex flex-col gap-2 rounded-12 bg-fill-primary p-3"
-              >
-                <FieldGroup className="gap-2">
-                  <Field disabled={busy !== null}>
-                    <FieldLabel htmlFor="data-memory-import-text" className="sr-only">
-                      {t("Import memory")}
-                    </FieldLabel>
-                    <Textarea
-                      id="data-memory-import-text"
-                      data-testid="data-memory-import-text"
-                      aria-label={t("Import memory")}
-                      value={importText}
-                      disabled={busy !== null}
-                      onChange={(event) => setImportText(event.target.value)}
-                      rows={4}
-                      placeholder={t("# Preference\n- Owner prefers concise Chinese answers.")}
-                    />
-                  </Field>
-                </FieldGroup>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    data-testid="data-memory-import-submit"
-                    aria-busy={busy === "memory-import"}
-                    disabled={busy !== null || !importText.trim()}
-                  >
-                    {busy === "memory-import" ? (
-                      <Spinner data-icon="inline-start" />
-                    ) : (
-                      <Upload data-icon="inline-start" />
-                    )}
-                    {busy === "memory-import" ? t("Importing…") : t("Import")}
-                  </Button>
-                  <Button asChild variant="secondary" size="sm">
-                    <label
-                      className={cn(
-                        "cursor-pointer",
-                        busy !== null && "pointer-events-none opacity-45",
-                      )}
-                    >
-                      <FileJson data-icon="inline-start" />
-                      {t("Choose file")}
-                      <input
-                        type="file"
-                        accept=".md,.markdown,.txt"
-                        data-testid="data-memory-import-file"
-                        disabled={busy !== null}
-                        onChange={(event) => void importFile(event)}
-                        className="sr-only"
-                      />
-                    </label>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy !== null}
-                    onClick={() => setImportOpen(false)}
-                  >
-                    {t("Cancel")}
-                  </Button>
-                </div>
-              </form>
-            ) : null}
-          </div>
-        </SectionCard>
-      </div>
+      <DataMemoryCard
+        busy={busy}
+        importOpen={importOpen}
+        importText={importText}
+        onOpenMemoryManager={() => setMemoryManagerOpen(true)}
+        onExportMemory={() => void exportMemory()}
+        onToggleImportOpen={() => setImportOpen(!importOpen)}
+        onImportTextChange={setImportText}
+        onSubmitImport={(event) => void submitImport(event)}
+        onImportFile={(event) => void importFile(event)}
+        onCancelImport={() => setImportOpen(false)}
+      />
 
       <div data-testid="data-export-card">
         <SectionCard
@@ -245,72 +133,16 @@ export function DataControlsPanel({
         </SectionCard>
       </div>
 
-      <div data-testid="data-reset-card">
-        <SectionCard
-          title={t("Reset Muse")}
-          description={t(
-            "Permanently wipe Owner Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts and System Files, then reset the Sandbox workspace. Owner login, the Vault master key, provider keys, Connector/MCP config, policies and notification settings are preserved.",
-          )}
-          icon={<RotateCcw className="size-[18px]" />}
-          action={
-            <Badge tone="danger" framed>
-              {t("Danger zone")}
-            </Badge>
-          }
-        >
-          <FieldGroup className="gap-3 px-2.5 pb-2.5">
-            <Field disabled={busy !== null}>
-              <FieldLabel htmlFor="data-reset-confirmation" className="sr-only">
-                {t("Type RESET to confirm")}
-              </FieldLabel>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  id="data-reset-confirmation"
-                  data-testid="data-reset-confirmation"
-                  aria-label={t("Type RESET to confirm")}
-                  value={resetConfirmation}
-                  disabled={busy !== null}
-                  onChange={(event) => setResetConfirmation(event.target.value)}
-                  placeholder={t("Type RESET")}
-                  className="h-9 max-w-[220px]"
-                />
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  data-testid="data-reset-submit"
-                  aria-busy={busy === "reset"}
-                  disabled={busy !== null || !resetConfirmed}
-                  onClick={() => void resetMuse()}
-                >
-                  {busy === "reset" ? (
-                    <Spinner data-icon="inline-start" />
-                  ) : (
-                    <Trash2 data-icon="inline-start" />
-                  )}
-                  {busy === "reset" ? t("Resetting…") : t("Reset Muse")}
-                </Button>
-                <span className="text-footnote text-text-tertiary">
-                  {t("This action cannot be undone.")}
-                </span>
-              </div>
-            </Field>
-            <div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="sandbox-reset-toggle"
-                aria-expanded={sandboxResetOpen}
-                onClick={() => setSandboxResetOpen((value) => !value)}
-              >
-                {t("Sandbox workspace reset only")}
-              </Button>
-            </div>
-            {sandboxResetOpen ? <SandboxResetPanel /> : null}
-          </FieldGroup>
-        </SectionCard>
-      </div>
+      <DataResetCard
+        busy={busy}
+        resetConfirmation={resetConfirmation}
+        resetConfirmed={resetConfirmed}
+        sandboxResetOpen={sandboxResetOpen}
+        sandboxResetContent={sandboxResetOpen ? <SandboxResetPanel /> : null}
+        onResetConfirmationChange={setResetConfirmation}
+        onResetMuse={() => void resetMuse()}
+        onToggleSandboxReset={() => setSandboxResetOpen((value) => !value)}
+      />
 
       {memoryManagerOpen ? (
         <ModalDialog

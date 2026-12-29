@@ -597,8 +597,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-feed.ts": {
-      "maxLines": 352,
-      "targetLines": 260,
+      "maxLines": 237,
+      "targetLines": 237,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/notifications/payload-builder.ts": {
@@ -622,8 +622,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/connectors/google-oauth-card.tsx": {
-      "maxLines": 342,
-      "targetLines": 260,
+      "maxLines": 182,
+      "targetLines": 182,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/chat/tool-call-resolution.ts": {
@@ -632,8 +632,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/settings/data-controls-panel.tsx": {
-      "maxLines": 339,
-      "targetLines": 260,
+      "maxLines": 171,
+      "targetLines": 171,
       "ownerTicket": "20"
     }
   },
