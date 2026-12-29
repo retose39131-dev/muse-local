@@ -45,12 +45,8 @@ import type { IdeasService } from "../../ideas/service.js";
 import type { MemoryService } from "../../memory/service.js";
 import type { RoutineService } from "../../routines/service.js";
 import { buildSafeDownloadHeaders } from "../content-headers.js";
-import {
-  apiError,
-  readOptionalValidatedBody,
-  readValidatedBody,
-  type MuseAppEnv,
-} from "../context.js";
+import { apiError, readOptionalValidatedBody, readValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface WorkspaceRouteDeps {
   goals: GoalService;
@@ -66,6 +62,7 @@ export function registerWorkspaceRoutes(
   deps: WorkspaceRouteDeps,
 ): void {
   const { goals, feed, ideas, artifacts, memory, routines } = deps;
+  registerNoStorePaths(app, ["/api/memories", "/api/memories/*"]);
   app.get("/api/goals", (c) => {
     const body: GoalListResponse = { goals: goals.list() };
     return c.json(body, 200);

@@ -18,6 +18,7 @@ import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { WebsiteCredentialService } from "../../credentials/service.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import { apiError, readValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 import { registerSentinelAuditRoutes } from "./sentinel-audit-routes.js";
 import { registerSentinelSecurityRoutes } from "./sentinel-security-routes.js";
 
@@ -32,6 +33,7 @@ export function registerSentinelRoutes(
   deps: SentinelRouteDeps,
 ): void {
   const { sentinel, chat, credentials } = deps;
+  registerNoStorePaths(app, ["/api/approvals", "/api/approvals/*", "/api/sentinel/policies", "/api/sentinel/policies/*"]);
 
   app.get("/api/approvals", (c) => {
     const statusRaw = c.req.query("status");
@@ -73,18 +75,13 @@ export function registerSentinelRoutes(
   app.post("/api/approvals/:approvalId/decision", async (c) => {
     const parsed = await readValidatedBody(c, approvalDecisionRequestSchema);
     if (!parsed.ok) return parsed.response;
-    const approval = chat.decideApproval(
-      c.req.param("approvalId"),
-      parsed.data,
-    );
+    const approval = chat.decideApproval(c.req.param("approvalId"), parsed.data);
     const body: ApprovalResponse = { approval };
     return c.json(body, 200);
   });
 
   app.post("/api/approvals/:approvalId/revoke", (c) => {
-    const body: ApprovalRevokeResponse = chat.revokeApprovalPolicy(
-      c.req.param("approvalId"),
-    );
+    const body: ApprovalRevokeResponse = chat.revokeApprovalPolicy(c.req.param("approvalId"));
     return c.json(body, 200);
   });
 

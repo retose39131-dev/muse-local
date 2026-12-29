@@ -471,7 +471,7 @@ describe("Ticket 03 v20 SystemFilesService workspace projection", () => {
       expect(workspaceEntries[0]).toMatchObject({
         kind: "directory",
         size: null,
-        description: "Sandbox 工作区目录",
+        description: "Sandbox workspace directory",
         editable: false,
         isCore: false,
       });

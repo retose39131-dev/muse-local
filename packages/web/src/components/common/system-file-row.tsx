@@ -1,8 +1,30 @@
 import { FileText, Folder } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
 import { formatBytes } from "../../lib/format";
-import { useI18n } from "../../lib/i18n";
+import {
+  translateText,
+  useI18n,
+  zhTranslations,
+  type Locale,
+} from "../../lib/i18n";
 import { formatFileModifiedLabel } from "../../lib/time";
+
+const WORKSPACE_DIRECTORY_DESCRIPTION = "Sandbox workspace directory";
+
+function localizeEntryDescription(
+  entry: SystemFileEntryDto,
+  locale: Locale,
+  t: (text: string) => string,
+): string | null {
+  if (!entry.description || entry.isCore) return null;
+  if (
+    entry.description === WORKSPACE_DIRECTORY_DESCRIPTION ||
+    entry.description === zhTranslations[WORKSPACE_DIRECTORY_DESCRIPTION]
+  ) {
+    return t(WORKSPACE_DIRECTORY_DESCRIPTION);
+  }
+  return translateText(locale, entry.description);
+}
 
 function fileTypeLabel(name: string): string {
   const extension = name.includes(".")
@@ -37,6 +59,7 @@ export function SystemFileRow({
 }: SystemFileRowProps) {
   const { t, locale } = useI18n();
   const isDirectory = entry.kind === "directory";
+  const localizedDescription = localizeEntryDescription(entry, locale, t);
   return (
     <tr
       data-testid="system-file-row"
@@ -52,9 +75,9 @@ export function SystemFileRow({
         }
       }}
       onContextMenu={(event) => onContextMenu?.(event, entry)}
-      className="group h-12 cursor-pointer rounded-16 transition-colors duration-150 hover:bg-fill-secondary-elevated"
+      className="group min-h-12 cursor-pointer rounded-16 transition-colors duration-150 hover:bg-fill-secondary-elevated"
     >
-      <td className="pl-4 pr-3">
+      <td className="py-2 pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={
@@ -69,9 +92,19 @@ export function SystemFileRow({
               <FileText className="size-4" />
             )}
           </span>
-          <span className="truncate text-footnote text-text-primary">
-            {entry.name}
-          </span>
+          <div className="min-w-0">
+            <span className="block truncate text-footnote text-text-primary">
+              {entry.name}
+            </span>
+            {localizedDescription ? (
+              <span
+                data-testid="system-file-description"
+                className="block truncate text-caption-1 text-text-secondary"
+              >
+                {localizedDescription}
+              </span>
+            ) : null}
+          </div>
         </div>
       </td>
       <td className="px-3 text-footnote text-text-secondary">

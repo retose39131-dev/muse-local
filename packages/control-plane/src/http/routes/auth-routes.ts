@@ -300,10 +300,7 @@ export function registerAuthenticatedAuthRoutes(
     const parsed = await readValidatedBody(c, passkeyRenameRequestSchema);
     if (!parsed.ok) return parsed.response;
     const body: PasskeyResponse = {
-      passkey: auth.renamePasskey(
-        c.req.param("passkeyId"),
-        parsed.data.name,
-      ),
+      passkey: auth.renamePasskey(c.req.param("passkeyId"), parsed.data.name),
     };
     return c.json(body, 200);
   });
@@ -322,6 +319,7 @@ export function registerAuthGuard(
     const token = getCookie(c, SESSION_COOKIE_NAME);
     const session = auth.validateSession(token);
     if (!session) {
+      c.header("Cache-Control", "no-store");
       return apiError(c, 401, "UNAUTHENTICATED", "Authentication required");
     }
     c.set("owner", session.owner);

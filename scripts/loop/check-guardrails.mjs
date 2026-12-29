@@ -2446,12 +2446,11 @@ function checkNoStoreMiddlewareCoverage(
       "[vault-passkey-security] Missing packages/control-plane/src/http/routes/sentinel-security-routes.ts.",
     );
   } else {
-    for (const issue of checkNoStoreMiddlewareCoverage(
+    for (const issue of checkSharedNoStoreRegistration(
       readFileSync(sentinelSecurityRoutesPath, "utf8"),
       {
         fileLabel: "sentinel-security-routes.ts",
         requiredPatterns: requiredNoStorePatterns,
-        afterWildcardRoutes,
       },
     )) {
       violations.push(`[vault-passkey-security] ${issue}`);
@@ -4029,6 +4028,217 @@ function checkSharedNoStoreRegistration(
       ts.forEachChild(node, visitButtons);
     };
     visitButtons(sf);
+  }
+}
+
+// 4a-ter-tredecies. Attachment & Avatar sandbox headers, unauthenticated 401
+// and remaining sensitive API Cache-Control: no-store coverage, and
+// locale-neutral System Files workspace directory description
+// (principle-encode-lessons-in-structure).
+{
+  const chatRoutesPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/routes/chat-routes.ts",
+  );
+  if (!existsSync(chatRoutesPath)) {
+    violations.push(
+      "[attachment-avatar-and-api-no-store] Missing packages/control-plane/src/http/routes/chat-routes.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(chatRoutesPath, "utf8"));
+    if (
+      !/import\s*\{[^}]*\bbuildSafeDownloadHeaders\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
+        source,
+      )
+    ) {
+      violations.push(
+        '[attachment-avatar-and-api-no-store] chat-routes.ts must import buildSafeDownloadHeaders from "../content-headers.js".',
+      );
+    }
+    const rawBody = extractMethodBody(
+      source,
+      /app\.get\(\s*["']\/api\/attachments\/:attachmentId\/raw["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
+    );
+    if (
+      !rawBody ||
+      !rawBody.includes("buildSafeDownloadHeaders(") ||
+      !rawBody.includes("inlineSafe") ||
+      !/download\s*\|\|\s*!inlineSafe/.test(rawBody)
+    ) {
+      violations.push(
+        "[attachment-avatar-and-api-no-store] GET /api/attachments/:attachmentId/raw in chat-routes.ts must call buildSafeDownloadHeaders() with download: download || !inlineSafe.",
+      );
+    }
+  }
+
+  const assistantRoutesPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/routes/assistant-settings-routes.ts",
+  );
+  if (!existsSync(assistantRoutesPath)) {
+    violations.push(
+      "[attachment-avatar-and-api-no-store] Missing packages/control-plane/src/http/routes/assistant-settings-routes.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(assistantRoutesPath, "utf8"),
+    );
+    if (
+      !/import\s*\{[^}]*\bbuildSafeDownloadHeaders\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
+        source,
+      )
+    ) {
+      violations.push(
+        '[attachment-avatar-and-api-no-store] assistant-settings-routes.ts must import buildSafeDownloadHeaders from "../content-headers.js".',
+      );
+    }
+    const avatarBody = extractMethodBody(
+      source,
+      /app\.get\(\s*["']\/api\/assistant\/avatar["']\s*,\s*(?:async\s+)?\([^)]*\)\s*=>\s*\{/,
+    );
+    const noStoreIdx = avatarBody
+      ? avatarBody.search(
+          /c\.header\(\s*["']cache-control["']\s*,\s*["'][^"']*\bno-store\b/i,
+        )
+      : -1;
+    const notFoundIdx = avatarBody
+      ? avatarBody.indexOf("AVATAR_NOT_FOUND")
+      : -1;
+    if (
+      !avatarBody ||
+      !avatarBody.includes("buildSafeDownloadHeaders(") ||
+      noStoreIdx < 0 ||
+      notFoundIdx < 0 ||
+      noStoreIdx > notFoundIdx
+    ) {
+      violations.push(
+        "[attachment-avatar-and-api-no-store] GET /api/assistant/avatar in assistant-settings-routes.ts must set Cache-Control: no-store before 404 AVATAR_NOT_FOUND and build 200 headers via buildSafeDownloadHeaders().",
+      );
+    }
+  }
+
+  const authGuardFilePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/routes/auth-routes.ts",
+  );
+  if (!existsSync(authGuardFilePath)) {
+    violations.push(
+      "[attachment-avatar-and-api-no-store] Missing packages/control-plane/src/http/routes/auth-routes.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(authGuardFilePath, "utf8"));
+    const guardBody = extractMethodBody(
+      source,
+      /export\s+function\s+registerAuthGuard\s*\([^)]*\)\s*(?::\s*void)?\s*\{/,
+    );
+    const noStoreIdx = guardBody
+      ? guardBody.search(
+          /c\.header\(\s*["']cache-control["']\s*,\s*["'][^"']*\bno-store\b/i,
+        )
+      : -1;
+    const unauthIdx = guardBody ? guardBody.indexOf("UNAUTHENTICATED") : -1;
+    if (
+      !guardBody ||
+      noStoreIdx < 0 ||
+      unauthIdx < 0 ||
+      noStoreIdx > unauthIdx
+    ) {
+      violations.push(
+        '[attachment-avatar-and-api-no-store] registerAuthGuard() in auth-routes.ts must call c.header("Cache-Control", "no-store") before returning 401 UNAUTHENTICATED.',
+      );
+    }
+  }
+
+  for (const [fileRel, requiredPatterns] of [
+    [
+      "packages/control-plane/src/http/routes/sentinel-security-routes.ts",
+      [
+        "/api/sentinel/standin-tokens",
+        "/api/sentinel/standin-tokens/*",
+        "/api/credentials",
+        "/api/credentials/*",
+      ],
+    ],
+    [
+      "packages/control-plane/src/http/routes/sentinel-routes.ts",
+      [
+        "/api/approvals",
+        "/api/approvals/*",
+        "/api/sentinel/policies",
+        "/api/sentinel/policies/*",
+      ],
+    ],
+    [
+      "packages/control-plane/src/http/routes/sentinel-audit-routes.ts",
+      [
+        "/api/sentinel/audit",
+        "/api/sentinel/audit/*",
+        "/api/sentinel/simulate",
+      ],
+    ],
+    [
+      "packages/control-plane/src/http/routes/workspace-routes.ts",
+      ["/api/memories", "/api/memories/*"],
+    ],
+  ]) {
+    const absPath = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(absPath)) {
+      violations.push(`[attachment-avatar-and-api-no-store] Missing ${fileRel}.`);
+      continue;
+    }
+    for (const issue of checkSharedNoStoreRegistration(
+      readFileSync(absPath, "utf8"),
+      { fileLabel: path.basename(fileRel), requiredPatterns },
+    )) {
+      violations.push(`[attachment-avatar-and-api-no-store] ${issue}`);
+    }
+  }
+
+  const cpSystemFilesWorkspacePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/system-files/system-files-workspace.ts",
+  );
+  if (!existsSync(cpSystemFilesWorkspacePath)) {
+    violations.push(
+      "[attachment-avatar-and-api-no-store] Missing packages/control-plane/src/system-files/system-files-workspace.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(cpSystemFilesWorkspacePath, "utf8"),
+    );
+    if (
+      source.includes("Sandbox 工作区目录") ||
+      !source.includes('"Sandbox workspace directory"')
+    ) {
+      violations.push(
+        '[attachment-avatar-and-api-no-store] system-files-workspace.ts must emit locale-neutral "Sandbox workspace directory" with zero hardcoded "Sandbox 工作区目录".',
+      );
+    }
+  }
+
+  const webSystemFileRowPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/common/system-file-row.tsx",
+  );
+  if (!existsSync(webSystemFileRowPath)) {
+    violations.push(
+      "[attachment-avatar-and-api-no-store] Missing packages/web/src/components/common/system-file-row.tsx.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(webSystemFileRowPath, "utf8"),
+    );
+    if (
+      source.includes("Sandbox 工作区目录") ||
+      !source.includes('data-testid="system-file-description"') ||
+      !/\bt\(\s*(?:WORKSPACE_DIRECTORY_DESCRIPTION|entry\.description)\s*\)/.test(
+        source,
+      )
+    ) {
+      violations.push(
+        '[attachment-avatar-and-api-no-store] system-file-row.tsx must omit hardcoded "Sandbox 工作区目录", render data-testid="system-file-description", and localize descriptions via t().',
+      );
+    }
   }
 }
 

@@ -24,6 +24,7 @@ import {
 import type { AttachmentService } from "../../chat/attachment-service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { DatabaseHandle } from "../../db/client.js";
+import { buildSafeDownloadHeaders } from "../content-headers.js";
 import {
   apiError,
   parsePositiveMessageId,
@@ -161,19 +162,16 @@ export function registerChatRoutes(
       mimeType === "application/pdf" ||
       mimeType.startsWith("audio/") ||
       mimeType.startsWith("video/");
-    const disposition = download || !inlineSafe ? "attachment" : "inline";
-    const headerSafeName =
-      raw.attachment.name.replace(/[^A-Za-z0-9._-]+/g, "_") || "attachment";
-    const contentType =
-      mimeType.startsWith("text/") || mimeType === "application/json"
-        ? `${mimeType}; charset=utf-8`
-        : mimeType;
-    return c.body(new Uint8Array(raw.bytes), 200, {
-      "content-type": contentType,
-      "content-length": String(raw.bytes.byteLength),
-      "content-disposition": `${disposition}; filename="${headerSafeName}"; filename*=UTF-8''${encodeURIComponent(raw.attachment.name)}`,
-      "cache-control": "private, no-store",
-    });
+    return c.body(
+      new Uint8Array(raw.bytes),
+      200,
+      buildSafeDownloadHeaders({
+        fileName: raw.attachment.name,
+        mimeType,
+        byteLength: raw.bytes.byteLength,
+        download: download || !inlineSafe,
+      }),
+    );
   });
 
   app.post("/api/threads/:threadId/attachments", async (c) => {

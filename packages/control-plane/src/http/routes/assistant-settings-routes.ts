@@ -9,6 +9,7 @@ import type { AssistantService } from "../../assistant/service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import type { SystemFilesService } from "../../system-files/service.js";
+import { buildSafeDownloadHeaders } from "../content-headers.js";
 import {
   apiError,
   readValidatedBody,
@@ -74,13 +75,18 @@ export function registerAssistantSettingsRoutes(
   app.get("/api/assistant/avatar", (c) => {
     const avatar = assistant.getAvatar();
     if (!avatar) {
+      c.header("Cache-Control", "no-store");
       return apiError(c, 404, "AVATAR_NOT_FOUND", "No custom avatar is stored");
     }
-    return c.body(new Uint8Array(avatar.bytes), 200, {
-      "content-type": avatar.mimeType,
-      "content-length": String(avatar.bytes.byteLength),
-      "cache-control": "no-store",
-    });
+    return c.body(
+      new Uint8Array(avatar.bytes),
+      200,
+      buildSafeDownloadHeaders({
+        fileName: "assistant-avatar",
+        mimeType: avatar.mimeType,
+        byteLength: avatar.bytes.byteLength,
+      }),
+    );
   });
 
   app.get("/api/assistant/soul", (c) => {
