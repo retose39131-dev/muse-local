@@ -1,6 +1,6 @@
 # Ticket #02: Repo-Wide Double-Translated Notice Elimination (11 Components) & TSX AST Guardrail
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v21/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -31,7 +31,10 @@
 
 ## Acceptance Criteria
 
-- [ ] Zero `{t(notice.text)}` / `{t(notice?.text)}` calls remain anywhere under `packages/web/src/components/**/*.tsx`.
-- [ ] Every hook backing the 11 updated components translates all success and error notices once at the hook boundary, and `i18n-coverage.test.ts` passes with zero missing Chinese keys.
-- [ ] `[no-double-translated-notice]` TSX AST guardrail (with 6-fixture built-in self-test) passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] All existing ratchet ceilings remain satisfied, and `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] Zero `{t(notice.text)}` / `{t(notice?.text)}` calls remain anywhere under `packages/web/src/components/**/*.tsx`.
+- [x] Every hook backing the 11 updated components translates all success and error notices once at the hook boundary, and `i18n-coverage.test.ts` passes with zero missing Chinese keys.
+- [x] `[no-double-translated-notice]` TSX AST guardrail (with 6-fixture built-in self-test) passes and is documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] All existing ratchet ceilings remain satisfied, and `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T15:49:20.648Z] Integrated at 5370e7c via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
