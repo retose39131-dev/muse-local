@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   EMBEDDING_MODEL_DEFAULTS,
   type MemorySettingsResponse,
@@ -19,6 +19,9 @@ export function useMemorySettings() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef<"toggle" | "embedding" | null>(null);
 
   const apply = useCallback((next: MemorySettingsResponse) => {
     setSettings(next);
@@ -27,11 +30,13 @@ export function useMemorySettings() {
   }, []);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const [next, modelSettings] = await Promise.all([
         api.memorySettings(),
         api.modelSettings(),
       ]);
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       apply(next);
       setEmbeddingProviders(
         modelSettings.providers
@@ -40,24 +45,36 @@ export function useMemorySettings() {
       );
       setNotice(null);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [apply]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const handleToggleAuto = useCallback(async () => {
-    if (!settings || busy) return;
+    if (!settings || busyRef.current !== null) return;
+    busyRef.current = "toggle";
     setBusy("toggle");
     setNotice(null);
     try {
       const next = await api.updateMemorySettings({
         autoExtract: !settings.autoExtract,
       });
+      if (!mountedRef.current) return;
+      loadSeqRef.current += 1;
+      setLoading(false);
       apply(next);
       setNotice({
         kind: "ok",
@@ -68,14 +85,18 @@ export function useMemorySettings() {
         ),
       });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(null);
+      busyRef.current = null;
+      if (mountedRef.current) setBusy(null);
     }
-  }, [apply, busy, settings, t]);
+  }, [apply, settings, t]);
 
   const handleSaveEmbedding = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current !== null) return;
+    busyRef.current = "embedding";
     setBusy("embedding");
     setNotice(null);
     try {
@@ -88,6 +109,9 @@ export function useMemorySettings() {
                 model.trim() || EMBEDDING_MODEL_DEFAULTS[provider] || "",
             },
       );
+      if (!mountedRef.current) return;
+      loadSeqRef.current += 1;
+      setLoading(false);
       apply(next);
       setNotice({
         kind: "ok",
@@ -98,11 +122,14 @@ export function useMemorySettings() {
         ),
       });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: errorMessage(error) });
+      }
     } finally {
-      setBusy(null);
+      busyRef.current = null;
+      if (mountedRef.current) setBusy(null);
     }
-  }, [apply, busy, model, provider, t]);
+  }, [apply, model, provider, t]);
 
   const selectProvider = useCallback((next: string) => {
     setProvider(next);

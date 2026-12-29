@@ -137,14 +137,15 @@ export function AssistantProfileHeader({
               type="button"
               size="sm"
               data-testid="assistant-profile-save"
+              aria-busy={profileBusy}
               disabled={profileBusy || !nameDraft.trim()}
               onClick={() => void handleNameSubmit()}
               className="h-8 px-3"
             >
               {profileBusy ? (
-                <Spinner size="sm" />
+                <Spinner data-icon="inline-start" />
               ) : (
-                <Check className="size-3.5" />
+                <Check data-icon="inline-start" />
               )}
               {t("Save")}
             </Button>
