@@ -1,6 +1,6 @@
 # Ticket #03: Shared & Control Plane Five-Module Deep Decomposition (v20 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v20/spec.md`
 **Skills:** .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -29,7 +29,10 @@ Deeply decompose all 5 Shared and Control Plane modules onboarded as v20 ratchet
 
 ## Acceptance Criteria
 
-- [ ] All 5 targets are `<= 260` lines with zero breaking export removals, zero circular ESM imports, and zero cross-package relative imports.
-- [ ] `RUN_STATUSES` in `@muse/shared` contains no duplicate entries (locked by unit test).
-- [ ] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 5 targets (`<= 260`).
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 5 targets are `<= 260` lines with zero breaking export removals, zero circular ESM imports, and zero cross-package relative imports.
+- [x] `RUN_STATUSES` in `@muse/shared` contains no duplicate entries (locked by unit test).
+- [x] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 5 targets (`<= 260`).
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T12:36:31.552Z] Integrated at b9771c1 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
