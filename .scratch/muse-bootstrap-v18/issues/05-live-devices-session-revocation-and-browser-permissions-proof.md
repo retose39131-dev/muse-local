@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 45 Checks (Devices Multi-Session Revocation & Browser Permissions/Cookies Proof)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -29,7 +29,10 @@ The live verification suite (`scripts/verify-muse.mjs`, currently 43 checks / 41
 
 ## Acceptance Criteria
 
-- [ ] `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **45/45** checks with `pageErrors === 0`, `consoleErrors === 0`, and non-empty `screenshots/42-devices-multi-session-revoke.png` & `screenshots/43-browser-permissions-and-cookies.png`.
-- [ ] `[verify-devices-sessions]` and `[verify-browser-permissions]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/` docs stay current-state aligned across all 45 checks and 43 screenshots with `[docs-current-state]` and `[guard-doc-sync]` passing.
-- [ ] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] `pnpm --filter @muse/shared build && pnpm build && pnpm run verify:muse` passes **45/45** checks with `pageErrors === 0`, `consoleErrors === 0`, and non-empty `screenshots/42-devices-multi-session-revoke.png` & `screenshots/43-browser-permissions-and-cookies.png`.
+- [x] `[verify-devices-sessions]` and `[verify-browser-permissions]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/` docs stay current-state aligned across all 45 checks and 43 screenshots with `[docs-current-state]` and `[guard-doc-sync]` passing.
+- [x] `pnpm typecheck && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T06:47:31.640Z] Integrated at d8dfa3c via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
