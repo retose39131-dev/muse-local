@@ -3,207 +3,42 @@ import { desc, eq, inArray } from "drizzle-orm";
 import type { MemoryCategory, MemoryDto } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { memories } from "../db/schema.js";
-import type {
-  LlmEmbedRequest,
-  LlmGateway,
-  LlmUsage,
-} from "../llm/gateway.js";
+import type { LlmGateway } from "../llm/gateway.js";
 import type { UsageService } from "../usage/service.js";
 import { searchMemoryFts, searchMemoryLike } from "./fts.js";
+import {
+  embedMemoryText,
+  resolveEmbeddingSpec,
+  type EmbeddingProviderCapabilities,
+  type EmbeddingSettingsRow,
+  type EmbeddingSpec,
+  type UsageAttribution,
+} from "./memory-embedder.js";
+import {
+  buildFtsRankMap,
+  cosineSimilarity,
+  parseEmbedding,
+  rankHybridCandidates,
+} from "./memory-hybrid-ranking.js";
 
-export interface EmbeddingSpec {
-  provider: string;
-  model: string;
-  key: string;
-}
-
-export interface EmbeddingSettingsRow {
-  embeddingProvider: string | null;
-  embeddingModel: string | null;
-}
-
-export interface EmbeddingProviderCapabilities {
-  providerExists(provider: string): boolean;
-  hasProviderKey(provider: string): boolean;
-}
-
-export interface UsageAttribution {
-  threadId?: string | null;
-  runId?: string | null;
-  routineId?: string | null;
-}
-
-export const VECTOR_MIN_SIMILARITY = 0.1;
-const FTS_WEIGHT = 0.45;
-const VECTOR_WEIGHT = 0.55;
-
-export function resolveEmbeddingSpec(
-  row: EmbeddingSettingsRow,
-  capabilities: EmbeddingProviderCapabilities,
-): EmbeddingSpec | null {
-  const provider = row.embeddingProvider;
-  const model = row.embeddingModel;
-  if (!provider || !model) return null;
-  if (!capabilities.providerExists(provider)) return null;
-  if (!capabilities.hasProviderKey(provider)) return null;
-  return { provider, model, key: `${provider}:${model}` };
-}
-
-export function parseEmbedding(raw: string | null): number[] | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.length > 0 &&
-      parsed.every(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
-    ) {
-      return parsed as number[];
-    }
-  } catch {
-    // Ignore malformed stored vectors.
-  }
-  return null;
-}
-
-export function cosineSimilarity(
-  a: readonly number[],
-  b: readonly number[],
-): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    const left = a[i]!;
-    const right = b[i]!;
-    dot += left * right;
-    normA += left * left;
-    normB += right * right;
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
-export function buildFtsRankMap(
-  matches: readonly { id: number }[],
-): Map<number, number> {
-  const rank = new Map<number, number>();
-  matches.forEach((match, index) => {
-    rank.set(match.id, 1 - (index / Math.max(matches.length, 1)) * 0.5);
-  });
-  return rank;
-}
-
-export function scoreHybridMemory(
-  ftsRank: number | undefined,
-  similarity: number | undefined,
-): number | null {
-  if (
-    ftsRank === undefined &&
-    (similarity === undefined || similarity < VECTOR_MIN_SIMILARITY)
-  ) {
-    return null;
-  }
-  if (ftsRank !== undefined && similarity !== undefined) {
-    return (
-      ftsRank * FTS_WEIGHT + Math.max(0, similarity) * VECTOR_WEIGHT
-    );
-  }
-  if (ftsRank !== undefined) return ftsRank * FTS_WEIGHT;
-  return similarity ?? null;
-}
-
-export interface HybridCandidate<T> {
-  item: T;
-  id: number;
-  updatedAt: number;
-  ftsRank: number | undefined;
-  similarity: number | undefined;
-}
-
-export function rankHybridCandidates<T>(
-  candidates: readonly HybridCandidate<T>[],
-  limit: number,
-): Array<{ item: T; score: number }> {
-  const scored: Array<{
-    item: T;
-    id: number;
-    updatedAt: number;
-    score: number;
-  }> = [];
-  for (const candidate of candidates) {
-    const score = scoreHybridMemory(candidate.ftsRank, candidate.similarity);
-    if (score === null) continue;
-    scored.push({
-      item: candidate.item,
-      id: candidate.id,
-      updatedAt: candidate.updatedAt,
-      score,
-    });
-  }
-  scored.sort(
-    (a, b) =>
-      b.score - a.score ||
-      b.updatedAt - a.updatedAt ||
-      b.id - a.id,
-  );
-  return scored.slice(0, limit).map(({ item, score }) => ({ item, score }));
-}
-
-export interface EmbedMemoryTextInput {
-  text: string;
-  spec: EmbeddingSpec;
-  gateway: LlmGateway;
-  usage?: UsageService;
-  attribution?: UsageAttribution;
-}
-
-export async function embedMemoryText(
-  input: EmbedMemoryTextInput,
-): Promise<number[] | null> {
-  if (!input.gateway.embed) return null;
-  const attribution = input.attribution ?? {};
-  try {
-    const request: LlmEmbedRequest = {
-      provider: input.spec.provider,
-      model: input.spec.model,
-      text: input.text,
-      threadId: attribution.threadId ?? null,
-      runId: attribution.runId ?? null,
-      routineId: attribution.routineId ?? null,
-    };
-    const raw = await input.gateway.embed(request);
-    let vector: unknown;
-    let reportedUsage: LlmUsage | undefined;
-    if (Array.isArray(raw)) {
-      vector = raw;
-    } else {
-      vector = raw.embedding;
-      reportedUsage = raw.usage;
-    }
-    if (!Array.isArray(vector) || vector.length === 0) return null;
-    const embedding = vector.map((value) => Number(value));
-    const inputTokens =
-      reportedUsage?.inputTokens ?? Math.max(1, Math.ceil(input.text.length / 4));
-    const outputTokens = reportedUsage?.outputTokens ?? 0;
-    input.usage?.record({
-      provider: input.spec.provider,
-      model: input.spec.model,
-      role: "embedding",
-      threadId: attribution.threadId ?? null,
-      runId: attribution.runId ?? null,
-      routineId: attribution.routineId ?? null,
-      inputTokens,
-      outputTokens,
-    });
-    return embedding;
-  } catch {
-    return null;
-  }
-}
+export {
+  VECTOR_MIN_SIMILARITY,
+  buildFtsRankMap,
+  cosineSimilarity,
+  parseEmbedding,
+  rankHybridCandidates,
+  scoreHybridMemory,
+  type HybridCandidate,
+} from "./memory-hybrid-ranking.js";
+export {
+  embedMemoryText,
+  resolveEmbeddingSpec,
+  type EmbedMemoryTextInput,
+  type EmbeddingProviderCapabilities,
+  type EmbeddingSettingsRow,
+  type EmbeddingSpec,
+  type UsageAttribution,
+} from "./memory-embedder.js";
 
 type MemoryRow = typeof memories.$inferSelect;
 
@@ -271,7 +106,7 @@ export interface MemoryEmbeddingIndexOptions {
 
 /**
  * Owns the hybrid retrieval path for Memory: resolves the configured embedding
- * provider, embedding on demand, persists vectors, and ranks FTS5 + vector
+ * provider, embeds on demand, persists vectors, and ranks FTS5 + vector
  * candidates through one seam.
  */
 export class MemoryEmbeddingIndex {
