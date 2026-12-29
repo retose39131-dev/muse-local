@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type {
-  MemoryCategory,
-  MemoryDto,
-  MemorySettingsResponse,
-} from "@muse/shared";
+import type { MemoryCategory, MemoryDto, MemorySettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
-import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
+
+function formatMemoryError(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return translateError(error.message);
+  }
+  return translateError("Something went wrong");
+}
 
 export function useMemory() {
   const { t } = useI18n();
@@ -15,10 +17,7 @@ export function useMemory() {
   const [settings, setSettings] = useState<MemorySettingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"" | MemoryCategory>("");
   const [createContent, setCreateContent] = useState("");
@@ -31,24 +30,52 @@ export function useMemory() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
+
+  const runBusy = useCallback(async (task: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await task();
+    } catch (error) {
+      if (mountedRef.current) {
+        setNotice({ kind: "error", text: formatMemoryError(error) });
+      }
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const [listResult, settingsResult] = await Promise.all([
         api.memories(),
         api.memorySettings(),
       ]);
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setMemories(listResult.memories);
       setSettings(settingsResult);
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      setNotice({ kind: "error", text: formatMemoryError(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   useRealtimeEvents(["memory.updated"], () => {
@@ -59,9 +86,7 @@ export function useMemory() {
     const needle = search.trim().toLowerCase();
     return memories.filter((memory) => {
       if (categoryFilter && memory.category !== categoryFilter) return false;
-      if (needle && !memory.content.toLowerCase().includes(needle)) {
-        return false;
-      }
+      if (needle && !memory.content.toLowerCase().includes(needle)) return false;
       return true;
     });
   }, [memories, search, categoryFilter]);
@@ -75,31 +100,26 @@ export function useMemory() {
   const handleCreate = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (busy) return;
+      if (busyRef.current) return;
       const content = createContent.trim();
       if (!content) {
         setNotice({ kind: "error", text: t("Enter memory content first.") });
         return;
       }
-      setBusy(true);
-      setNotice(null);
-      try {
+      await runBusy(async () => {
         const result = await api.createMemory({
           content,
           category: createCategory,
           pinned: createPinned,
           sourceThreadId: null,
         });
+        if (!mountedRef.current) return;
         setMemories((current) => [result.memory, ...current]);
         resetCreate();
         setNotice({ kind: "ok", text: t("Memory added.") });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [busy, createCategory, createContent, createPinned, resetCreate, t],
+    [createCategory, createContent, createPinned, resetCreate, runBusy, t],
   );
 
   const beginEdit = useCallback((memory: MemoryDto) => {
@@ -117,52 +137,36 @@ export function useMemory() {
 
   const handleSaveEdit = useCallback(
     async (memoryId: number) => {
-      if (busy) return;
+      if (busyRef.current) return;
       const content = editContent.trim();
       if (!content) {
-        setNotice({
-          kind: "error",
-          text: t("Memory content cannot be empty."),
-        });
+        setNotice({ kind: "error", text: t("Memory content cannot be empty.") });
         return;
       }
-      setBusy(true);
-      setNotice(null);
-      try {
+      await runBusy(async () => {
         const result = await api.updateMemory(memoryId, {
           content,
           category: editCategory,
           pinned: editPinned,
         });
+        if (!mountedRef.current) return;
         setMemories((current) =>
-          current.map((memory) =>
-            memory.id === memoryId ? result.memory : memory,
-          ),
+          current.map((memory) => (memory.id === memoryId ? result.memory : memory)),
         );
         cancelEdit();
         setNotice({ kind: "ok", text: t("Memory updated.") });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [busy, cancelEdit, editCategory, editContent, editPinned, t],
+    [cancelEdit, editCategory, editContent, editPinned, runBusy, t],
   );
 
   const handleTogglePin = useCallback(
     async (memory: MemoryDto) => {
-      if (busy) return;
-      setBusy(true);
-      setNotice(null);
-      try {
-        const result = await api.updateMemory(memory.id, {
-          pinned: !memory.pinned,
-        });
+      await runBusy(async () => {
+        const result = await api.updateMemory(memory.id, { pinned: !memory.pinned });
+        if (!mountedRef.current) return;
         setMemories((current) =>
-          current.map((item) =>
-            item.id === memory.id ? result.memory : item,
-          ),
+          current.map((item) => (item.id === memory.id ? result.memory : item)),
         );
         setNotice({
           kind: "ok",
@@ -172,45 +176,29 @@ export function useMemory() {
               : "Memory unpinned.",
           ),
         });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [busy, t],
+    [runBusy, t],
   );
 
   const handleDelete = useCallback(
     async (memory: MemoryDto) => {
-      if (busy) return;
-      setBusy(true);
-      setNotice(null);
-      try {
+      await runBusy(async () => {
         await api.deleteMemory(memory.id);
-        setMemories((current) =>
-          current.filter((item) => item.id !== memory.id),
-        );
+        if (!mountedRef.current) return;
+        setMemories((current) => current.filter((item) => item.id !== memory.id));
         if (editingId === memory.id) cancelEdit();
         setNotice({ kind: "ok", text: t("Memory permanently forgotten.") });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    [busy, cancelEdit, editingId, t],
+    [cancelEdit, editingId, runBusy, t],
   );
 
   const handleExport = useCallback(async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
+    await runBusy(async () => {
       const markdown = await api.exportMemoryMarkdown();
-      const blob = new Blob([markdown], {
-        type: "text/markdown;charset=utf-8",
-      });
+      if (!mountedRef.current) return;
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -219,97 +207,76 @@ export function useMemory() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setNotice({
-        kind: "ok",
-        text: t("Memory library exported as Markdown."),
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, t]);
+      setNotice({ kind: "ok", text: t("Memory library exported as Markdown.") });
+    });
+  }, [runBusy, t]);
 
-  const importMarkdown = useCallback(
+  const executeImport = useCallback(
     async (markdown: string) => {
       if (!markdown.trim()) {
         setNotice({ kind: "error", text: t("Paste Markdown to import.") });
         return;
       }
-      setBusy(true);
-      setNotice(null);
-      try {
-        const result = await api.importMemoryMarkdown({ markdown });
-        await load();
-        setImportText("");
-        setImportOpen(false);
-        setNotice({
-          kind: "ok",
-          text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
-            imported: result.imported,
-            skipped: result.skipped,
-          }),
-        });
-      } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
-      } finally {
-        setBusy(false);
-      }
+      const result = await api.importMemoryMarkdown({ markdown });
+      if (!mountedRef.current) return;
+      await load();
+      if (!mountedRef.current) return;
+      setImportText("");
+      setImportOpen(false);
+      setNotice({
+        kind: "ok",
+        text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
+          imported: result.imported,
+          skipped: result.skipped,
+        }),
+      });
     },
     [load, t],
   );
 
+  const importMarkdown = useCallback(
+    async (markdown: string) => {
+      if (busyRef.current) return;
+      if (!markdown.trim()) {
+        setNotice({ kind: "error", text: t("Paste Markdown to import.") });
+        return;
+      }
+      await runBusy(() => executeImport(markdown));
+    },
+    [executeImport, runBusy, t],
+  );
+
   const handleImportFile = useCallback(
     async (file: File | null) => {
-      if (!file) return;
+      if (!file || busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      setNotice(null);
       try {
         const text = await file.text();
-        await importMarkdown(text);
+        if (!mountedRef.current) return;
+        await executeImport(text);
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: formatMemoryError(error) });
+        }
+      } finally {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
       }
     },
-    [importMarkdown],
+    [executeImport],
   );
 
   return {
-    memories,
-    settings,
-    loading,
-    busy,
-    notice,
-    search,
-    setSearch,
-    categoryFilter,
-    setCategoryFilter,
-    createContent,
-    setCreateContent,
-    createCategory,
-    setCreateCategory,
-    createPinned,
-    setCreatePinned,
-    editingId,
-    editContent,
-    setEditContent,
-    editCategory,
-    setEditCategory,
-    editPinned,
-    setEditPinned,
-    importOpen,
-    setImportOpen,
-    importText,
-    setImportText,
-    fileInputRef,
-    visible,
-    load,
-    handleCreate,
-    beginEdit,
-    cancelEdit,
-    handleSaveEdit,
-    handleTogglePin,
-    handleDelete,
-    handleExport,
-    importMarkdown,
-    handleImportFile,
+    memories, settings, loading, busy, notice,
+    search, setSearch, categoryFilter, setCategoryFilter,
+    createContent, setCreateContent, createCategory, setCreateCategory,
+    createPinned, setCreatePinned, editingId, editContent, setEditContent,
+    editCategory, setEditCategory, editPinned, setEditPinned,
+    importOpen, setImportOpen, importText, setImportText,
+    fileInputRef, visible, load, handleCreate, beginEdit, cancelEdit,
+    handleSaveEdit, handleTogglePin, handleDelete, handleExport,
+    importMarkdown, handleImportFile,
   };
 }

@@ -1,9 +1,5 @@
 import { Brain, Download, RefreshCw, Search, Upload } from "lucide-react";
-import {
-  MEMORY_CATEGORIES,
-  MEMORY_CATEGORY_LABELS,
-  type MemoryCategory,
-} from "@muse/shared";
+import { MEMORY_CATEGORIES, MEMORY_CATEGORY_LABELS, type MemoryCategory } from "@muse/shared";
 import { useMemory } from "../../hooks/use-memory";
 import { useI18n } from "../../lib/i18n";
 import { MemoryCard } from "../memory/memory-card";
@@ -15,6 +11,7 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Select } from "../ui/select";
+import { Skeleton } from "../ui/skeleton";
 
 export function MemoryView() {
   const { t } = useI18n();
@@ -31,17 +28,14 @@ export function MemoryView() {
 
   return (
     <div className="relative min-h-full">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden"
-      >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden">
         <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
       </div>
 
       <div className="animate-fade-up relative mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-fill-divider bg-fill-primary text-text-secondary shadow-sm">
-            <Brain className="size-5" strokeWidth={1.9} />
+            <Brain className="size-5" strokeWidth={1.9} aria-hidden="true" />
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
@@ -58,6 +52,7 @@ export function MemoryView() {
               size="sm"
               data-testid="memory-export"
               disabled={busy}
+              aria-busy={busy}
               onClick={() => void handleExport()}
             >
               <Download data-icon="inline-start" />
@@ -80,6 +75,7 @@ export function MemoryView() {
               size="icon-sm"
               aria-label={t("Refresh memories")}
               disabled={busy}
+              aria-busy={busy}
               onClick={() => void load()}
             >
               <RefreshCw />
@@ -92,23 +88,13 @@ export function MemoryView() {
             {t("{count} memories", { count: memories.length })}
           </Badge>
           <Badge tone="outline" size="md">
-            {t("{count} pinned", {
-              count: memories.filter((memory) => memory.pinned).length,
-            })}
+            {t("{count} pinned", { count: memories.filter((memory) => memory.pinned).length })}
           </Badge>
-          <Badge
-            data-testid="memory-auto-extract-status"
-            tone={settings?.autoExtract ? "success" : "neutral"}
-            size="md"
-          >
+          <Badge data-testid="memory-auto-extract-status" tone={settings?.autoExtract ? "success" : "neutral"} size="md">
             {t("Auto-extract")} {t(settings?.autoExtract ? "on" : "off")}
           </Badge>
           {settings?.embedding.configured ? (
-            <Badge
-              data-testid="memory-embedding-status"
-              tone="accent"
-              size="md"
-            >
+            <Badge data-testid="memory-embedding-status" tone="accent" size="md">
               {t("Hybrid search on")}
             </Badge>
           ) : null}
@@ -144,20 +130,14 @@ export function MemoryView() {
               <Search className="size-4 text-text-tertiary" aria-hidden="true" />
             </InputGroupAddon>
             <InputGroupInput
-              data-testid="memory-search"
-              aria-label={t("Search memories")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={t("Search memories…")}
+              data-testid="memory-search" aria-label={t("Search memories")} value={search}
+              onChange={(event) => setSearch(event.target.value)} placeholder={t("Search memories…")}
               className="h-10 rounded-xl pl-9 pr-3"
             />
           </InputGroup>
           <Select
-            data-testid="memory-category-filter"
-            aria-label={t("Filter by category")}
-            variant="outline"
-            value={categoryFilter}
-            onChange={(event) => setCategoryFilter(event.target.value as "" | MemoryCategory)}
+            data-testid="memory-category-filter" aria-label={t("Filter by category")} variant="outline"
+            value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as "" | MemoryCategory)}
             className="h-10"
           >
             <option value="">{t("All categories")}</option>
@@ -182,7 +162,16 @@ export function MemoryView() {
 
         <section aria-label={t("Memory entries")} className="mt-5 flex flex-col gap-2.5">
           {loading ? (
-            <p className="text-xs text-text-tertiary">{t("Loading Memory…")}</p>
+            <div
+              data-testid="memory-loading"
+              role="status"
+              aria-busy="true"
+              aria-label={t("Loading Memory…")}
+              className="flex flex-col gap-2.5"
+            >
+              <Skeleton className="h-24 rounded-2xl" />
+              <Skeleton className="h-24 rounded-2xl" />
+            </div>
           ) : visible.length === 0 ? (
             <EmptyState
               icon={Brain}

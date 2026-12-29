@@ -3,33 +3,50 @@ import { isTableStart, renderTable } from "./markdown-table";
 export { htmlToMarkdown } from "./html-to-markdown";
 
 export function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function unescapeHtml(text: string): string {
+  return text.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 }
 
 const CODE_TOKEN_PREFIX = "\uE000CODE";
 const CODE_TOKEN_SUFFIX = "\uE001";
+const ASCII_CONTROL_RE = /[\u0000-\u001F\u007F]/;
 
-export function sanitizeMarkdownUrl(raw: string): string | null {
+function sanitizeUrl(raw: string, allowLinksOnly: boolean): string | null {
+  if (!raw || ASCII_CONTROL_RE.test(raw)) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const cleaned = trimmed.replace(/[\u0000-\u001F\u007F\s]+/g, "");
-  const lower = cleaned.toLowerCase();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
   if (
-    lower.startsWith("http://") ||
-    lower.startsWith("https://") ||
-    lower.startsWith("mailto:") ||
-    lower.startsWith("/") ||
-    lower.startsWith("#") ||
-    lower.startsWith("./") ||
-    lower.startsWith("../")
-  ) {
-    return trimmed;
+    /^\/(?![/\\])/.test(trimmed) ||
+    trimmed.startsWith("./") ||
+    trimmed.startsWith("../") ||
+    (allowLinksOnly && trimmed.startsWith("#"))
+  ) return trimmed;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if ((parsed.protocol === "http:" || parsed.protocol === "https:") && /^https?:\/\//i.test(trimmed)) {
+    return parsed.hostname.trim().length > 0 ? trimmed : null;
+  }
+  if (allowLinksOnly && parsed.protocol === "mailto:") {
+    const recipient = parsed.pathname.trim();
+    return recipient.length > 0 && !recipient.startsWith("//") ? trimmed : null;
   }
   return null;
+}
+
+export function sanitizeMarkdownUrl(raw: string): string | null {
+  return sanitizeUrl(raw, true);
+}
+
+export function sanitizeMarkdownImageUrl(raw: string): string | null {
+  return sanitizeUrl(raw, false);
 }
 
 function renderInline(text: string): string {
@@ -41,25 +58,19 @@ function renderInline(text: string): string {
   });
   working = escapeHtml(working);
   working = working
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, alt: string, url: string) => {
-      const safe = sanitizeMarkdownUrl(url);
-      return safe ? `<img src="${safe}" alt="${alt}">` : alt;
+    .replace(/!\[([^\]]*)\]\(([^)\r\n]+)\)/g, (_match, alt: string, url: string) => {
+      const safe = sanitizeMarkdownImageUrl(unescapeHtml(url));
+      return safe ? `<img src="${escapeHtml(safe)}" alt="${alt}">` : alt;
     })
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) => {
-      const safe = sanitizeMarkdownUrl(url);
-      return safe ? `<a href="${safe}">${label}</a>` : label;
+    .replace(/\[([^\]]+)\]\(([^)\r\n]+)\)/g, (_match, label: string, url: string) => {
+      const safe = sanitizeMarkdownUrl(unescapeHtml(url));
+      return safe ? `<a href="${escapeHtml(safe)}">${label}</a>` : label;
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(
-      /(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu,
-      "<strong>$1</strong>",
-    )
+    .replace(/(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-    .replace(
-      /(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu,
-      "<em>$1</em>",
-    );
+    .replace(/(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu, "<em>$1</em>");
   return working.replace(
     new RegExp(`${CODE_TOKEN_PREFIX}(\\d+)${CODE_TOKEN_SUFFIX}`, "g"),
     (_match, index: string) => codeSpans[Number(index)] ?? "",
@@ -73,13 +84,9 @@ function isHorizontalRule(line: string): boolean {
 function isBlockStart(lines: string[], cursor: number): boolean {
   const line = lines[cursor] ?? "";
   return (
-    /^(#{1,6})\s+/.test(line) ||
-    /^\s*(```|~~~)/.test(line) ||
-    /^\s*>\s?/.test(line) ||
-    /^\s*[-*+]\s+/.test(line) ||
-    /^\s*\d+[.)]\s+/.test(line) ||
-    isHorizontalRule(line) ||
-    isTableStart(lines, cursor)
+    /^(#{1,6})\s+/.test(line) || /^\s*(```|~~~)/.test(line) || /^\s*>\s?/.test(line) ||
+    /^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line) ||
+    isHorizontalRule(line) || isTableStart(lines, cursor)
   );
 }
 
@@ -142,11 +149,7 @@ export function markdownToHtml(markdown: string): string {
       const separatorLine = lines[cursor + 1] ?? "";
       cursor += 2;
       const bodyLines: string[] = [];
-      while (
-        cursor < lines.length &&
-        (lines[cursor] ?? "").trim() !== "" &&
-        (lines[cursor] ?? "").includes("|")
-      ) {
+      while (cursor < lines.length && (lines[cursor] ?? "").trim() !== "" && (lines[cursor] ?? "").includes("|")) {
         bodyLines.push(lines[cursor] ?? "");
         cursor += 1;
       }
@@ -177,11 +180,7 @@ export function markdownToHtml(markdown: string): string {
     }
     const paragraph: string[] = [line];
     cursor += 1;
-    while (
-      cursor < lines.length &&
-      (lines[cursor] ?? "").trim() !== "" &&
-      !isBlockStart(lines, cursor)
-    ) {
+    while (cursor < lines.length && (lines[cursor] ?? "").trim() !== "" && !isBlockStart(lines, cursor)) {
       paragraph.push(lines[cursor] ?? "");
       cursor += 1;
     }
