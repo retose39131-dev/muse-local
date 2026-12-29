@@ -477,18 +477,18 @@
       "ownerTicket": "16"
     },
     "packages/control-plane/src/memory/memory-embedding.ts": {
-      "maxLines": 405,
-      "targetLines": 300,
+      "maxLines": 240,
+      "targetLines": 240,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/ideas/service.ts": {
-      "maxLines": 403,
-      "targetLines": 300,
+      "maxLines": 228,
+      "targetLines": 228,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/auth/passkey-service.ts": {
-      "maxLines": 400,
-      "targetLines": 300,
+      "maxLines": 252,
+      "targetLines": 252,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/chat/thread-message-store.ts": {
@@ -512,8 +512,8 @@
       "ownerTicket": "17"
     },
     "packages/control-plane/src/sentinel/prompt-injection.ts": {
-      "maxLines": 386,
-      "targetLines": 300,
+      "maxLines": 140,
+      "targetLines": 140,
       "ownerTicket": "17"
     }
   },
