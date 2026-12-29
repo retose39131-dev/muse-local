@@ -6,23 +6,32 @@ import {
 } from "@simplewebauthn/browser";
 import type { PasskeyDto, PasskeyRegisterVerifyRequest } from "@muse/shared";
 import { api } from "../lib/api";
-import { errorMessage } from "../lib/errors";
 import { passkeyOriginIssue } from "../lib/passkey";
-import { useI18n } from "../lib/i18n";
+import { useI18n, type Translate } from "../lib/i18n";
 
-function passkeyErrorMessage(error: unknown): string {
+function passkeyErrorMessage(error: unknown, t: Translate): string {
   if (error instanceof DOMException) {
     if (error.name === "SecurityError") {
-      return "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.";
+      return t(
+        "Passkeys need a domain name such as localhost or an HTTPS hostname; browsers reject IP-address origins.",
+      );
     }
     if (error.name === "NotAllowedError" || error.name === "AbortError") {
-      return "Passkey creation was cancelled or timed out.";
+      return t("Passkey creation was cancelled or timed out.");
     }
     if (error.name === "InvalidStateError") {
-      return "This authenticator already has a Passkey registered for Muse Local.";
+      return t(
+        "This authenticator already has a Passkey registered for Muse Local.",
+      );
+    }
+    if (error.message.trim().length > 0) {
+      return t(error.message);
     }
   }
-  return errorMessage(error, "Something went wrong");
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return t(error.message);
+  }
+  return t("Something went wrong");
 }
 
 export function usePasskeys() {
@@ -79,13 +88,13 @@ export function usePasskeys() {
       ) {
         return;
       }
-      setNotice({ kind: "error", text: passkeyErrorMessage(error) });
+      setNotice({ kind: "error", text: passkeyErrorMessage(error, t) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -103,9 +112,13 @@ export function usePasskeys() {
     setNotice(null);
     try {
       if (!supported) {
-        throw new Error(
-          "Passkeys require HTTPS (or localhost) and a WebAuthn-capable browser.",
-        );
+        setNotice({
+          kind: "error",
+          text: t(
+            "Passkeys require HTTPS (or localhost) and a WebAuthn-capable browser.",
+          ),
+        });
+        return;
       }
       const started = await api.passkeyRegisterOptions();
       if (!mountedRef.current) return;
@@ -134,7 +147,7 @@ export function usePasskeys() {
       });
     } catch (error) {
       if (!mountedRef.current) return;
-      setNotice({ kind: "error", text: passkeyErrorMessage(error) });
+      setNotice({ kind: "error", text: passkeyErrorMessage(error, t) });
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setRegistering(false);
@@ -173,7 +186,7 @@ export function usePasskeys() {
         setNotice({ kind: "ok", text: t("Passkey renamed.") });
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: passkeyErrorMessage(error) });
+        setNotice({ kind: "error", text: passkeyErrorMessage(error, t) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setRenaming(false);
@@ -211,7 +224,7 @@ export function usePasskeys() {
         });
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: passkeyErrorMessage(error) });
+        setNotice({ kind: "error", text: passkeyErrorMessage(error, t) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setDeletingId(null);

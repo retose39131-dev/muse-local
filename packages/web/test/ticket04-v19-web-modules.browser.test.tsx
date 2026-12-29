@@ -387,7 +387,9 @@ describe("Slice 2: FeedView decomposed metadata, FeedWhyDialog, and delete flow"
     fireEvent.click(within(card).getByTestId("feed-post-more"));
     fireEvent.click(await screen.findByTestId("feed-post-menu-why"));
     const dialog = await screen.findByTestId("feed-why-dialog");
-    expect(dialog.textContent).toContain("Loading…");
+    const loadingRegion = within(dialog).getByTestId("feed-why-loading");
+    expect(loadingRegion.getAttribute("aria-busy")).toBe("true");
+    expect(loadingRegion.getAttribute("aria-label")).toBe("Loading…");
     pendingProvenance.resolve(jsonResponse({ provenance: FEED_PROVENANCE }));
 
     const explanation = await screen.findByTestId("feed-why-explanation");

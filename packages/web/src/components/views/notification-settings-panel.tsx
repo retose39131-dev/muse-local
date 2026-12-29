@@ -11,6 +11,7 @@ import { WebhookSectionCard } from "../notifications/webhook-section-card";
 import { AntiNoiseSettingsCard } from "../settings/anti-noise-settings-card";
 import { HeartbeatSettingsCard } from "../settings/heartbeat-settings-card";
 import { AlertBanner } from "../ui/alert-banner";
+import { Skeleton } from "../ui/skeleton";
 
 export function NotificationSettingsPanel() {
   const { t } = useI18n();
@@ -18,31 +19,27 @@ export function NotificationSettingsPanel() {
   const owner = useOwnerSettings();
   const ownerTimezone = owner.settings?.timezone ?? DEFAULT_OWNER_TIMEZONE;
   const {
-    settings,
-    webhooks,
-    logs,
-    currentEndpoint,
-    pushSupported,
-    loading,
-    busy,
-    notice,
-    antiNoiseDraft,
-    setAntiNoiseDraft,
-    antiNoiseNotice,
-    refreshLogs,
-    updateSettings,
-    handleSaveAntiNoise,
-    enablePush,
-    disablePush,
-    sendTestPush,
-    webhookForm,
-    webhookActions,
+    settings, webhooks, logs, currentEndpoint, pushSupported, loading, busy,
+    notice, antiNoiseDraft, setAntiNoiseDraft, antiNoiseNotice, refreshLogs,
+    updateSettings, handleSaveAntiNoise, enablePush, disablePush,
+    sendTestPush, webhookForm, webhookActions,
   } = useNotifications();
 
   if (loading) {
     return (
-      <section className="mt-10 text-xs text-text-tertiary">
-        {t("Loading notification settings…")}
+      <section
+        data-testid="notifications-loading"
+        role="status"
+        aria-busy="true"
+        aria-label={t("Loading notification settings…")}
+        className="mt-10 flex flex-col gap-3"
+      >
+        <Skeleton className="h-4 w-44" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+        </div>
+        <Skeleton className="h-28 rounded-2xl" />
       </section>
     );
   }
@@ -50,8 +47,8 @@ export function NotificationSettingsPanel() {
   if (!settings) {
     return (
       <section className="mt-10">
-        <AlertBanner tone="error">
-          {notice?.text ? t(notice.text) : t("Unable to load notification settings.")}
+        <AlertBanner tone="error" testId="notifications-notice">
+          {notice?.text ?? t("Unable to load notification settings.")}
         </AlertBanner>
       </section>
     );
@@ -78,7 +75,7 @@ export function NotificationSettingsPanel() {
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="notifications-notice">
-          {t(notice.text)}
+          {notice.text}
         </AlertBanner>
       ) : null}
 

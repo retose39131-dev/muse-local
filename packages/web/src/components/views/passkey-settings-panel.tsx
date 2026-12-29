@@ -152,7 +152,7 @@ export function PasskeySettingsPanel() {
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="passkey-notice" className="mt-3">
-            <span>{t(notice.text)}</span>
+            <span>{notice.text}</span>
           </AlertBanner>
         ) : null}
 
@@ -209,7 +209,11 @@ export function PasskeySettingsPanel() {
                           onClick={() => void commitRename(passkey)}
                           className="size-8 rounded-lg"
                         >
-                          <Check />
+                          {renaming ? (
+                            <Spinner data-icon="inline-start" />
+                          ) : (
+                            <Check />
+                          )}
                         </Button>
                         <Button
                           type="button"

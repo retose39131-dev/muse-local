@@ -5,6 +5,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog-header";
 import { ModalDialog } from "../ui/modal-dialog";
+import { Skeleton } from "../ui/skeleton";
 
 export interface FeedWhyDialogProps {
   open: boolean;
@@ -42,9 +43,19 @@ export function FeedWhyDialog({
       />
       <p className="mt-2 text-body-muse text-text-secondary">{postTitle}</p>
       {loading ? (
-        <p className="mt-4 text-footnote text-text-secondary">
-          {t("Loading…")}
-        </p>
+        <div
+          data-testid="feed-why-loading"
+          role="status"
+          aria-busy="true"
+          aria-label={t("Loading…")}
+          className="mt-4 flex flex-col gap-3"
+        >
+          <Skeleton className="h-16 w-full rounded-16" />
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-3.5 w-3/4" />
+            <Skeleton className="h-3.5 w-1/2" />
+          </div>
+        </div>
       ) : error ? (
         <AlertBanner tone="error" className="mt-4">
           {error}
@@ -111,8 +122,8 @@ export function FeedWhyDialog({
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               onClick={onClose}
-              className="h-9"
             >
               {t("Close")}
             </Button>
