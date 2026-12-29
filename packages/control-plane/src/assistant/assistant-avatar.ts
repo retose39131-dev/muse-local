@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -42,6 +43,12 @@ export interface AssistantAvatarFields {
   avatarPreset: AssistantAvatarPreset;
   avatarFile: string | null;
   avatarMimeType: string | null;
+}
+
+export interface PreparedAssistantAvatarUpdate {
+  fields: AssistantAvatarFields;
+  createdFile: string | null;
+  obsoleteFile: string | null;
 }
 
 export function isAssistantLocale(value: string): value is AssistantLocale {
@@ -113,7 +120,10 @@ function avatarPath(dataDir: string, fileName: string): string {
   return path.join(avatarDir(dataDir), path.basename(fileName));
 }
 
-function removeAvatarFile(dataDir: string, fileName: string | null): void {
+export function removeAvatarFile(
+  dataDir: string,
+  fileName: string | null,
+): void {
   if (!fileName) return;
   const existingPath = avatarPath(dataDir, fileName);
   if (existsSync(existingPath)) {
@@ -153,12 +163,12 @@ export function toAssistantProfileDto(
   };
 }
 
-export function resolveAssistantAvatarUpdate(
+export function prepareAssistantAvatarUpdate(
   dataDir: string,
   current: AssistantProfileRow,
   request: Pick<AssistantProfileUpdateRequest, "avatarDataUrl" | "avatarPreset">,
   nowMs: number,
-): AssistantAvatarFields {
+): PreparedAssistantAvatarUpdate {
   const currentPreset = isAssistantAvatarPreset(current.avatarPreset)
     ? current.avatarPreset
     : ASSISTANT_DEFAULT_AVATAR_PRESET;
@@ -167,16 +177,20 @@ export function resolveAssistantAvatarUpdate(
     const decoded = decodeAvatarDataUrl(request.avatarDataUrl);
     const extension = ASSISTANT_AVATAR_MIME_EXTENSIONS[decoded.mimeType] ?? "png";
     mkdirSync(avatarDir(dataDir), { recursive: true });
-    removeAvatarFile(dataDir, current.avatarFile);
-    const fileName = `avatar-${nowMs}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}.${extension}`;
+    const fileName = `avatar-${nowMs}-${randomUUID().slice(0, 8)}.${extension}`;
     writeFileSync(avatarPath(dataDir, fileName), decoded.bytes);
     return {
-      avatarKind: "custom",
-      avatarPreset: currentPreset,
-      avatarFile: fileName,
-      avatarMimeType: decoded.mimeType,
+      fields: {
+        avatarKind: "custom",
+        avatarPreset: currentPreset,
+        avatarFile: fileName,
+        avatarMimeType: decoded.mimeType,
+      },
+      createdFile: fileName,
+      obsoleteFile:
+        current.avatarFile && current.avatarFile !== fileName
+          ? current.avatarFile
+          : null,
     };
   }
 
@@ -188,21 +202,67 @@ export function resolveAssistantAvatarUpdate(
         `Unsupported avatar preset: ${request.avatarPreset}`,
       );
     }
-    removeAvatarFile(dataDir, current.avatarFile);
     return {
-      avatarKind: "preset",
-      avatarPreset: request.avatarPreset,
-      avatarFile: null,
-      avatarMimeType: null,
+      fields: {
+        avatarKind: "preset",
+        avatarPreset: request.avatarPreset,
+        avatarFile: null,
+        avatarMimeType: null,
+      },
+      createdFile: null,
+      obsoleteFile: current.avatarFile,
     };
   }
 
   return {
-    avatarKind: current.avatarKind,
-    avatarPreset: currentPreset,
-    avatarFile: current.avatarFile,
-    avatarMimeType: current.avatarMimeType,
+    fields: {
+      avatarKind: current.avatarKind,
+      avatarPreset: currentPreset,
+      avatarFile: current.avatarFile,
+      avatarMimeType: current.avatarMimeType,
+    },
+    createdFile: null,
+    obsoleteFile: null,
   };
+}
+
+export function applyTransactionalAvatarUpdate<T>(
+  dataDir: string,
+  current: AssistantProfileRow,
+  request: Pick<AssistantProfileUpdateRequest, "avatarDataUrl" | "avatarPreset">,
+  nowMs: number,
+  commit: (fields: AssistantAvatarFields) => T,
+): T {
+  const prepared = prepareAssistantAvatarUpdate(
+    dataDir,
+    current,
+    request,
+    nowMs,
+  );
+  let result: T;
+  try {
+    result = commit(prepared.fields);
+  } catch (error) {
+    if (prepared.createdFile) {
+      try {
+        removeAvatarFile(dataDir, prepared.createdFile);
+      } catch {
+        // Best-effort rollback so the original commit error propagates.
+      }
+    }
+    throw error;
+  }
+  if (
+    prepared.obsoleteFile &&
+    prepared.obsoleteFile !== prepared.fields.avatarFile
+  ) {
+    try {
+      removeAvatarFile(dataDir, prepared.obsoleteFile);
+    } catch {
+      // Best-effort post-commit cleanup.
+    }
+  }
+  return result;
 }
 
 export function readStoredAssistantAvatar(

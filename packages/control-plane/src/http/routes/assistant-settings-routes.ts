@@ -30,7 +30,7 @@ export function registerAssistantSettingsRoutes(
   deps: AssistantSettingsRouteDeps,
 ): void {
   const { assistant, systemFiles, chat, sentinel } = deps;
-  registerNoStorePaths(app, ["/api/assistant/avatar"]);
+  registerNoStorePaths(app, ["/api/settings/assistant", "/api/assistant/*"]);
   app.get("/api/settings/assistant", (c) => {
     const body: AssistantProfileResponse = {
       profile: assistant.getProfile(),

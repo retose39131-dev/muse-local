@@ -11,20 +11,12 @@ import {
 } from "@muse/shared";
 import type { BrowserSessionService } from "../../browser/service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
-import {
-  SandboxRpcError,
-  type SandboxClientLike,
-} from "../../sandbox/client.js";
+import { SandboxRpcError, type SandboxClientLike } from "../../sandbox/client.js";
 import type { SystemFilesService } from "../../system-files/service.js";
-import {
-  apiError,
-  readOptionalValidatedBody,
-  type MuseAppEnv,
-} from "../context.js";
-import {
-  mapSandboxRpcError,
-  registerSandboxFileRoutes,
-} from "./sandbox-file-routes.js";
+import { buildSafeDownloadHeaders } from "../content-headers.js";
+import { apiError, readOptionalValidatedBody, type MuseAppEnv } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
+import { mapSandboxRpcError, registerSandboxFileRoutes } from "./sandbox-file-routes.js";
 
 export interface SandboxRouteDeps {
   sandboxClient: SandboxClientLike;
@@ -38,6 +30,8 @@ export function registerSandboxRoutes(
   deps: SandboxRouteDeps,
 ): void {
   const { sandboxClient, systemFiles, browserSession, chat } = deps;
+  registerNoStorePaths(app, ["/api/browser/*"]);
+  registerSandboxFileRoutes(app, { sandboxClient, systemFiles });
   app.get("/api/sandbox/health", async (c) => {
     if (!sandboxClient.isConfigured()) {
       return c.json({ status: "not_configured" as const }, 503);
@@ -59,8 +53,6 @@ export function registerSandboxRoutes(
       200,
     );
   });
-
-  registerSandboxFileRoutes(app, { sandboxClient, systemFiles });
 
   app.post("/api/sandbox/reset", async (c) => {
     const parsed = await readOptionalValidatedBody(
@@ -152,13 +144,13 @@ export function registerSandboxRoutes(
     try {
       const thumbnail = await browserSession.thumbnail(runId);
       const bytes = Buffer.from(thumbnail.base64, "base64");
-      return new Response(new Uint8Array(bytes), {
-        status: 200,
-        headers: {
-          "content-type": thumbnail.mimeType,
-          "cache-control": "no-store",
-          "x-browser-url": thumbnail.url,
-        },
+      return c.body(new Uint8Array(bytes), 200, {
+        ...buildSafeDownloadHeaders({
+          fileName: "browser-thumbnail",
+          mimeType: thumbnail.mimeType,
+          byteLength: bytes.byteLength,
+        }),
+        "x-browser-url": thumbnail.url,
       });
     } catch (error) {
       return apiError(

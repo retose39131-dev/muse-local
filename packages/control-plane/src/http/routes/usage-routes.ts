@@ -14,6 +14,7 @@ import {
   readValidatedBody,
   type MuseAppEnv,
 } from "../context.js";
+import { registerNoStorePaths } from "../no-store.js";
 
 export interface UsageRouteDeps {
   usage: UsageService;
@@ -25,6 +26,7 @@ export function registerUsageRoutes(
   deps: UsageRouteDeps,
 ): void {
   const { usage, chat } = deps;
+  registerNoStorePaths(app, ["/api/usage/*", "/api/runs/:runId/budget/relax"]);
   app.get("/api/usage/overview", (c) => {
     const body: UsageOverviewResponse = usage.getOverview();
     return c.json(body, 200);

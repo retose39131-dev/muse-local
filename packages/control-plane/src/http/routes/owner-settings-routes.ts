@@ -32,7 +32,12 @@ export function registerOwnerSettingsRoutes(
   deps: OwnerSettingsRouteDeps,
 ): void {
   const { searchSettings, ownerSettings, routines, heartbeat } = deps;
-  registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);
+  registerNoStorePaths(app, [
+    "/api/settings/search",
+    "/api/settings/search/*",
+    "/api/settings/owner",
+    "/api/heartbeat/settings",
+  ]);
   app.get("/api/settings/search", (c) => {
     const body: SearchSettingsResponse = searchSettings.getSettings();
     return c.json(body, 200);
