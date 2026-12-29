@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Goals, Google Connector Routes, Web Search & Model Route Store Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/code-review/SKILL.md
 
@@ -30,7 +30,10 @@ Decompose all 4 targets into cohesive, acyclic deep leaf modules with zero break
 
 ## Acceptance Criteria
 
-- [ ] All 4 Control Plane targets (`goals/service.ts`, `google-connector-routes.ts`, `web/search-settings.ts`, `llm/model-route-store.ts`) are `<= 260` lines with zero breaking export removals and exact tightened ceilings in `scripts/loop/ratchet-limits.json`.
-- [ ] All existing guardrails (`[gmail-sanitize]`, `[calendar-agenda]`, `[search-key-preservation]`, `[esm-no-cycles]`) pass cleanly with zero circular ESM imports.
-- [ ] New behavior tests in `packages/control-plane/test/ticket03-v18-control-plane-modules.test.ts` verify public interfaces of all 4 decomposed module families without implementation-coupled file scanners.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Control Plane targets (`goals/service.ts`, `google-connector-routes.ts`, `web/search-settings.ts`, `llm/model-route-store.ts`) are `<= 260` lines with zero breaking export removals and exact tightened ceilings in `scripts/loop/ratchet-limits.json`.
+- [x] All existing guardrails (`[gmail-sanitize]`, `[calendar-agenda]`, `[search-key-preservation]`, `[esm-no-cycles]`) pass cleanly with zero circular ESM imports.
+- [x] New behavior tests in `packages/control-plane/test/ticket03-v18-control-plane-modules.test.ts` verify public interfaces of all 4 decomposed module families without implementation-coupled file scanners.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T05:47:56.045Z] Integrated at 9c579c2 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
