@@ -27,11 +27,13 @@ export function VaultSettingsPanel() {
     vaultName,
     setVaultName,
     busy,
+    deletingId,
     notice,
     createToken,
     deleteToken,
     maskedKeys,
   } = useVaultSettings();
+  const creating = busy && deletingId === null;
   const websiteCredentials = useWebsiteCredentials();
 
   return (
@@ -188,11 +190,11 @@ export function VaultSettingsPanel() {
             type="submit"
             size="sm"
             data-testid="standin-submit"
-            aria-busy={busy}
+            aria-busy={creating}
             disabled={busy}
             className="w-full"
           >
-            {busy ? (
+            {creating ? (
               <Spinner data-icon="inline-start" />
             ) : (
               <Plus data-icon="inline-start" />
@@ -202,7 +204,7 @@ export function VaultSettingsPanel() {
         </form>
         {notice ? (
           <AlertBanner tone={notice.kind} testId="vault-notice" className="mt-3">
-            {t(notice.text)}
+            {notice.text}
           </AlertBanner>
         ) : null}
         <div className="mt-3 flex flex-col gap-2">
@@ -227,10 +229,15 @@ export function VaultSettingsPanel() {
                 size="icon-sm"
                 data-testid="standin-delete"
                 aria-label={t("Delete")}
+                aria-busy={deletingId === token.id}
                 disabled={busy}
                 onClick={() => void deleteToken(token)}
               >
-                <Trash2 />
+                {deletingId === token.id ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Trash2 />
+                )}
               </Button>
             </div>
           ))}

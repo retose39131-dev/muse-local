@@ -22,21 +22,17 @@ export function useVaultSettings() {
   const [scope, setScope] = useState("vault");
   const [vaultName, setVaultName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
     text: string;
   } | null>(null);
   const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
   const busyRef = useRef(false);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const [modelResult, connectorResult, mcpResult, tokenResult] =
         await Promise.all([
@@ -45,19 +41,24 @@ export function useVaultSettings() {
           api.mcpServers(),
           api.standInTokens(),
         ]);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setModels(modelResult);
       setConnectors(connectorResult);
       setMcp(mcpResult);
       setTokens(tokenResult.standInTokens);
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const createToken = useCallback(
@@ -91,7 +92,9 @@ export function useVaultSettings() {
           vaultName: vaultName.trim(),
         });
         if (!mountedRef.current) return;
-        setTokens((current) => [...current, result.standInToken]);
+        loadSeqRef.current += 1;
+        const { token: _secretToken, ...createdMeta } = result.standInToken;
+        setTokens((current) => [...current, createdMeta]);
         setLabel("");
         setHosts("");
         setVaultName("");
@@ -118,9 +121,12 @@ export function useVaultSettings() {
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
+      setDeletingId(token.id);
+      setNotice(null);
       try {
         await api.deleteStandInToken(token.id);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setTokens((current) => current.filter((item) => item.id !== token.id));
         setNotice({ kind: "ok", text: t("Stand-in Token removed.") });
       } catch (error) {
@@ -128,7 +134,10 @@ export function useVaultSettings() {
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
         busyRef.current = false;
-        if (mountedRef.current) setBusy(false);
+        if (mountedRef.current) {
+          setBusy(false);
+          setDeletingId(null);
+        }
       }
     },
     [t],
@@ -157,6 +166,7 @@ export function useVaultSettings() {
     vaultName,
     setVaultName,
     busy,
+    deletingId,
     notice,
     createToken,
     deleteToken,

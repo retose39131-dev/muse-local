@@ -2101,6 +2101,277 @@ for (const rule of browserPermissionsHardeningRules) {
   }
 }
 
+// 4a-ter-nonies. Vault/Credentials Cache-Control: no-store, Stand-in Token
+// non-blank validation & Vault/Passkey hook concurrency
+// (principle-encode-lessons-in-structure).
+{
+  const sentinelSecurityRoutesPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/routes/sentinel-security-routes.ts",
+  );
+  if (!existsSync(sentinelSecurityRoutesPath)) {
+    violations.push(
+      "[vault-passkey-security] Missing packages/control-plane/src/http/routes/sentinel-security-routes.ts.",
+    );
+  } else {
+    const securityRoutesSource = stripSourceComments(
+      readFileSync(sentinelSecurityRoutesPath, "utf8"),
+    );
+    const middlewareHeaderRe =
+      /const\s+(\w+)\s*(?::[^=]+)?=\s*async\s*\(\s*c\s*,\s*next\s*\)\s*=>\s*\{/;
+    const middlewareMatch = securityRoutesSource.match(middlewareHeaderRe);
+    const middlewareName = middlewareMatch?.[1] ?? null;
+    const middlewareBody = middlewareName
+      ? extractMethodBody(
+          securityRoutesSource,
+          new RegExp(
+            `const\\s+${middlewareName}\\s*(?::[^=]+)?=\\s*async\\s*\\(\\s*c\\s*,\\s*next\\s*\\)\\s*=>\\s*\\{`,
+          ),
+        )
+      : null;
+    const middlewareSetsNoStore =
+      middlewareName !== null &&
+      middlewareBody !== null &&
+      /c\.header\(\s*["']Cache-Control["']\s*,\s*["']no-store["']\s*\)/.test(
+        middlewareBody,
+      ) &&
+      middlewareBody.includes("await next()");
+    const requiredNoStorePatterns = [
+      "/api/sentinel/standin-tokens",
+      "/api/sentinel/standin-tokens/*",
+      "/api/credentials",
+      "/api/credentials/*",
+    ];
+    const firstProtectedRouteIdx = [
+      securityRoutesSource.search(/app\.(?:get|post|put|delete)\(\s*["']\/api\/sentinel\/standin-tokens/),
+      securityRoutesSource.search(/app\.(?:get|post|put|delete)\(\s*["']\/api\/credentials/),
+    ]
+      .filter((idx) => idx >= 0)
+      .reduce((min, idx) => Math.min(min, idx), Number.POSITIVE_INFINITY);
+
+    const registeredIdxByPattern = new Map();
+    for (const routePattern of requiredNoStorePatterns) {
+      const escapedPattern = routePattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const useNamedRe = middlewareName
+        ? new RegExp(
+            `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*${middlewareName}\\s*\\)`,
+          )
+        : null;
+      const useInlineRe = new RegExp(
+        `app\\.use\\(\\s*["']${escapedPattern}["']\\s*,\\s*async\\s*\\([^)]*\\)\\s*=>\\s*\\{[\\s\\S]*?no-store[\\s\\S]*?await\\s+next\\(\\)`,
+        "i",
+      );
+      const namedMatch =
+        middlewareSetsNoStore && useNamedRe
+          ? securityRoutesSource.match(useNamedRe)
+          : null;
+      const inlineMatch = securityRoutesSource.match(useInlineRe);
+      const useIdx = namedMatch?.index ?? inlineMatch?.index ?? -1;
+      registeredIdxByPattern.set(routePattern, useIdx);
+      if (useIdx < 0) {
+        violations.push(
+          `[vault-passkey-security] sentinel-security-routes.ts must register Cache-Control: no-store middleware on ${routePattern}.`,
+        );
+      } else if (useIdx > firstProtectedRouteIdx) {
+        violations.push(
+          `[vault-passkey-security] sentinel-security-routes.ts must register no-store middleware for ${routePattern} before Stand-in Token and Credentials routes.`,
+        );
+      }
+    }
+
+    const credsWildcardIdx = registeredIdxByPattern.get("/api/credentials/*") ?? -1;
+    const revealIdx = securityRoutesSource.search(
+      /app\.post\(\s*["']\/api\/credentials\/:credentialId\/reveal["']/,
+    );
+    if (revealIdx < 0 || (credsWildcardIdx >= 0 && revealIdx < credsWildcardIdx)) {
+      violations.push(
+        "[vault-passkey-security] sentinel-security-routes.ts must register POST /api/credentials/:credentialId/reveal after /api/credentials/* no-store middleware.",
+      );
+    }
+  }
+
+  const standInServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/sentinel/standin-service.ts",
+);
+if (!existsSync(standInServicePath)) {
+  violations.push(
+    "[vault-passkey-security] Missing packages/control-plane/src/sentinel/standin-service.ts.",
+  );
+} else {
+  const standInSource = stripSourceComments(
+    readFileSync(standInServicePath, "utf8"),
+  );
+  const trimHelperBody = extractMethodBody(
+    standInSource,
+    /function\s+requireTrimmedField\s*\([^)]*\)\s*(?::\s*string)?\s*\{/,
+  );
+  if (
+    !trimHelperBody ||
+    !trimHelperBody.includes(".trim()") ||
+    !/new\s+AppError\(\s*400\s*,\s*["']VALIDATION_ERROR["']/.test(trimHelperBody)
+  ) {
+    violations.push(
+      '[vault-passkey-security] standin-service.ts must define requireTrimmedField() trimming input and throwing AppError(400, "VALIDATION_ERROR", ...).',
+    );
+  }
+  const createBody = extractMethodBody(
+    standInSource,
+    /create\s*\(\s*input:\s*StandInTokenCreateRequest\s*\)\s*(?::\s*StandInTokenCreatedDto)?\s*\{/,
+  );
+  const insertIdx = createBody ? createBody.indexOf("this.db.insert") : -1;
+  for (const field of ["input.label", "input.vaultScope", "input.vaultName"]) {
+    const callIdx = createBody
+      ? createBody.search(
+          new RegExp(`requireTrimmedField\\(\\s*${field.replace(".", "\\.")}\\b`),
+        )
+      : -1;
+    if (!createBody || callIdx < 0 || insertIdx < 0 || callIdx > insertIdx) {
+      violations.push(
+        `[vault-passkey-security] StandInTokenService.create() must validate ${field} via requireTrimmedField() before inserting a row.`,
+      );
+    }
+  }
+}
+
+const useVaultSettingsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-vault-settings.ts",
+);
+if (!existsSync(useVaultSettingsPath)) {
+  violations.push(
+    "[vault-passkey-security] Missing packages/web/src/hooks/use-vault-settings.ts.",
+  );
+} else {
+  const useVaultSource = stripSourceComments(
+    readFileSync(useVaultSettingsPath, "utf8"),
+  );
+  for (const token of [
+    "mountedRef.current = true",
+    "mountedRef.current = false",
+    "loadSeqRef",
+    "++loadSeqRef.current",
+    "loadSeqRef.current += 1",
+    "busyRef.current = true",
+    "busyRef.current = false",
+    "deletingId",
+    "setDeletingId(token.id)",
+    "setDeletingId(null)",
+  ]) {
+    if (!useVaultSource.includes(token)) {
+      violations.push(
+        `[vault-passkey-security] use-vault-settings.ts must include ${token}.`,
+      );
+    }
+  }
+  for (const [fnLabel, fnRe] of [
+    [
+      "createToken",
+      /const\s+createToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+    [
+      "deleteToken",
+      /const\s+deleteToken\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+  ]) {
+    const fnBody = extractMethodBody(useVaultSource, fnRe);
+    if (!fnBody || !fnBody.includes("loadSeqRef.current += 1")) {
+      violations.push(
+        `[vault-passkey-security] ${fnLabel}() in use-vault-settings.ts must bump loadSeqRef.current += 1 on mutation success.`,
+      );
+    }
+  }
+}
+
+const vaultSettingsPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/vault-settings-panel.tsx",
+);
+if (!existsSync(vaultSettingsPanelPath)) {
+  violations.push(
+    "[vault-passkey-security] Missing packages/web/src/components/settings/vault-settings-panel.tsx.",
+  );
+} else {
+  const vaultPanelSource = stripSourceComments(
+    readFileSync(vaultSettingsPanelPath, "utf8"),
+  );
+  for (const token of [
+    "deletingId",
+    'data-testid="standin-delete"',
+    "aria-busy={deletingId === token.id}",
+    "<Spinner",
+    "{notice.text}",
+  ]) {
+    if (!vaultPanelSource.includes(token)) {
+      violations.push(
+        `[vault-passkey-security] vault-settings-panel.tsx must include ${token}.`,
+      );
+    }
+  }
+  if (/\{\s*t\(\s*notice\.text\s*\)\s*\}/.test(vaultPanelSource)) {
+    violations.push(
+      "[vault-passkey-security] vault-settings-panel.tsx must render {notice.text} directly without redundant {t(notice.text)} double-translation.",
+    );
+  }
+}
+
+const usePasskeysPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-passkeys.ts",
+);
+if (!existsSync(usePasskeysPath)) {
+  violations.push(
+    "[vault-passkey-security] Missing packages/web/src/hooks/use-passkeys.ts.",
+  );
+} else {
+  const usePasskeysSource = stripSourceComments(
+    readFileSync(usePasskeysPath, "utf8"),
+  );
+  for (const token of [
+    "mountedRef.current = true",
+    "mountedRef.current = false",
+    "loadSeqRef",
+    "++loadSeqRef.current",
+    "loadSeqRef.current += 1",
+    "busyRef.current = true",
+    "busyRef.current = false",
+  ]) {
+    if (!usePasskeysSource.includes(token)) {
+      violations.push(
+        `[vault-passkey-security] use-passkeys.ts must include ${token}.`,
+      );
+    }
+  }
+  for (const [fnLabel, fnRe] of [
+    [
+      "handleRegister",
+      /const\s+handleRegister\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    ],
+    [
+      "commitRename",
+      /const\s+commitRename\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+    [
+      "handleDelete",
+      /const\s+handleDelete\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+  ]) {
+    const fnBody = extractMethodBody(usePasskeysSource, fnRe);
+    if (
+      !fnBody ||
+      !fnBody.includes("busyRef.current") ||
+      !fnBody.includes("busyRef.current = true") ||
+      !fnBody.includes("busyRef.current = false") ||
+      !fnBody.includes("loadSeqRef.current += 1")
+    ) {
+      violations.push(
+        `[vault-passkey-security] ${fnLabel}() in use-passkeys.ts must lock via busyRef.current and bump loadSeqRef.current += 1 on mutation success.`,
+      );
+    }
+  }
+}
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

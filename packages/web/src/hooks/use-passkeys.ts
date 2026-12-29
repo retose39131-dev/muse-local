@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   browserSupportsWebAuthn,
   startRegistration,
@@ -39,6 +39,9 @@ export function usePasskeys() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
   const originIssue = passkeyOriginIssue();
   const supported =
     typeof window !== "undefined" &&
@@ -46,22 +49,33 @@ export function usePasskeys() {
     originIssue === null;
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const response = await api.passkeys();
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setPasskeys(response.passkeys);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: passkeyErrorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   const handleRegister = useCallback(async () => {
-    if (registering) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setRegistering(true);
     setNotice(null);
     try {
@@ -71,15 +85,20 @@ export function usePasskeys() {
         );
       }
       const started = await api.passkeyRegisterOptions();
+      if (!mountedRef.current) return;
       const response = await startRegistration({
         optionsJSON:
           started.options as unknown as PublicKeyCredentialCreationOptionsJSON,
       });
+      if (!mountedRef.current) return;
       const result = await api.registerPasskey({
         flowId: started.flowId,
         ...(nameDraft.trim() ? { name: nameDraft.trim() } : {}),
         response: response as unknown as PasskeyRegisterVerifyRequest["response"],
       });
+      if (!mountedRef.current) return;
+      loadSeqRef.current += 1;
+      setLoading(false);
       setPasskeys((current) => [...current, result.passkey]);
       setNameDraft("");
       setNotice({
@@ -90,11 +109,13 @@ export function usePasskeys() {
         ),
       });
     } catch (error) {
+      if (!mountedRef.current) return;
       setNotice({ kind: "error", text: passkeyErrorMessage(error) });
     } finally {
-      setRegistering(false);
+      busyRef.current = false;
+      if (mountedRef.current) setRegistering(false);
     }
-  }, [nameDraft, registering, supported, t]);
+  }, [nameDraft, supported, t]);
 
   const startRename = useCallback((passkey: PasskeyDto) => {
     setEditingId(passkey.id);
@@ -105,15 +126,19 @@ export function usePasskeys() {
   const commitRename = useCallback(
     async (passkey: PasskeyDto) => {
       const trimmed = renameDraft.trim();
-      if (!trimmed || renaming) return;
+      if (!trimmed || busyRef.current) return;
       if (trimmed === passkey.name) {
         setEditingId(null);
         return;
       }
+      busyRef.current = true;
       setRenaming(true);
       setNotice(null);
       try {
         const result = await api.renamePasskey(passkey.id, trimmed);
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
         setPasskeys((current) =>
           current.map((item) =>
             item.id === result.passkey.id ? result.passkey : item,
@@ -122,21 +147,27 @@ export function usePasskeys() {
         setEditingId(null);
         setNotice({ kind: "ok", text: t("Passkey renamed.") });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: passkeyErrorMessage(error) });
       } finally {
-        setRenaming(false);
+        busyRef.current = false;
+        if (mountedRef.current) setRenaming(false);
       }
     },
-    [renameDraft, renaming, t],
+    [renameDraft, t],
   );
 
   const handleDelete = useCallback(
     async (passkey: PasskeyDto) => {
-      if (deletingId) return;
+      if (busyRef.current) return;
+      busyRef.current = true;
       setDeletingId(passkey.id);
       setNotice(null);
       try {
         await api.deletePasskey(passkey.id);
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
         setPasskeys((current) =>
           current.filter((item) => item.id !== passkey.id),
         );
@@ -149,12 +180,14 @@ export function usePasskeys() {
           ),
         });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: passkeyErrorMessage(error) });
       } finally {
-        setDeletingId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setDeletingId(null);
       }
     },
-    [deletingId, t],
+    [t],
   );
 
   return {
