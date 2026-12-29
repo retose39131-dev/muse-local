@@ -688,6 +688,292 @@ for (const file of componentFiles) {
   }
 }
 
+// 4a-ter-icon. Button icons using data-icon and <Spinner> inside settings/passkey
+// <Button> elements let Button own sizing instead of manual size overrides.
+function findMatchingBrace(src, openIdx, end) {
+  let depth = 1;
+  let quote = null;
+  for (let i = openIdx + 1; i < end; i += 1) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < end) {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function scanJsxButtonIconIssues(source, { checkButtonSpinner = false } = {}) {
+  const clean = stripSourceComments(source);
+  const issues = [];
+  const manualSizeClassRe = /\b(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/;
+  const dataIconValueRe = /^\s*(?:inline-start|inline-end)\s*$/;
+  const dataIconExprRe = /^\s*["'`](?:inline-start|inline-end)["'`]\s*$/;
+
+  const scanRange = (start, end, initialButtonDepth) => {
+    let buttonDepth = initialButtonDepth;
+    let i = start;
+    while (i < end) {
+      const ch = clean[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        const quote = ch;
+        i += 1;
+        while (i < end) {
+          if (clean[i] === "\\" && i + 1 < end) {
+            i += 2;
+            continue;
+          }
+          if (clean[i] === quote) {
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+      if (ch !== "<") {
+        i += 1;
+        continue;
+      }
+      if (
+        clean[i + 1] === "/" &&
+        clean.slice(i + 2, i + 8) === "Button" &&
+        /[\s>]/.test(clean[i + 8] || "")
+      ) {
+        if (buttonDepth > 0) buttonDepth -= 1;
+        i += 8;
+        continue;
+      }
+      if (!/[A-Z]/.test(clean[i + 1] || "")) {
+        i += 1;
+        continue;
+      }
+      const prev = i > 0 ? clean[i - 1] : "";
+      if (/[A-Za-z0-9_$]/.test(prev)) {
+        i += 1;
+        continue;
+      }
+      const tagStart = i;
+      let cursor = i + 1;
+      while (cursor < end && /[A-Za-z0-9_.]/.test(clean[cursor])) cursor += 1;
+      const tagName = clean.slice(tagStart + 1, cursor);
+      if (!/[\s/>]/.test(clean[cursor] || "")) {
+        i = cursor;
+        continue;
+      }
+
+      let selfClosing = false;
+      let closed = false;
+      let hasDataIcon = false;
+      let hasSizeProp = false;
+      let hasManualSizeClass = false;
+      const exprRanges = [];
+      let p = cursor;
+      while (p < end) {
+        while (p < end && /\s/.test(clean[p])) p += 1;
+        if (p >= end) break;
+        if (clean[p] === "/" && clean[p + 1] === ">") {
+          selfClosing = true;
+          closed = true;
+          p += 2;
+          break;
+        }
+        if (clean[p] === ">") {
+          closed = true;
+          p += 1;
+          break;
+        }
+        if (clean[p] === "{") {
+          const closeIdx = findMatchingBrace(clean, p, end);
+          if (closeIdx === -1) {
+            p = end;
+            break;
+          }
+          exprRanges.push([p + 1, closeIdx]);
+          p = closeIdx + 1;
+          continue;
+        }
+        const nameStart = p;
+        while (p < end && /[A-Za-z0-9_:-]/.test(clean[p])) p += 1;
+        if (p === nameStart) {
+          p += 1;
+          continue;
+        }
+        const attrName = clean.slice(nameStart, p);
+        while (p < end && /\s/.test(clean[p])) p += 1;
+        let attrVal = "";
+        let attrIsExpr = false;
+        if (clean[p] === "=") {
+          p += 1;
+          while (p < end && /\s/.test(clean[p])) p += 1;
+          if (clean[p] === '"' || clean[p] === "'") {
+            const q = clean[p];
+            const valStart = p + 1;
+            p += 1;
+            while (p < end && clean[p] !== q) {
+              if (clean[p] === "\\" && p + 1 < end) p += 2;
+              else p += 1;
+            }
+            attrVal = clean.slice(valStart, p);
+            if (p < end) p += 1;
+          } else if (clean[p] === "{") {
+            const closeIdx = findMatchingBrace(clean, p, end);
+            if (closeIdx === -1) {
+              p = end;
+              break;
+            }
+            attrVal = clean.slice(p + 1, closeIdx);
+            attrIsExpr = true;
+            exprRanges.push([p + 1, closeIdx]);
+            p = closeIdx + 1;
+          }
+        }
+        if (attrName === "data-icon") {
+          if (
+            (!attrIsExpr && dataIconValueRe.test(attrVal)) ||
+            (attrIsExpr && dataIconExprRe.test(attrVal))
+          ) {
+            hasDataIcon = true;
+          }
+        } else if (attrName === "size") {
+          hasSizeProp = true;
+        } else if (attrName === "className") {
+          if (manualSizeClassRe.test(attrVal)) {
+            hasManualSizeClass = true;
+          }
+        }
+      }
+      if (!closed) {
+        i = tagStart + 1;
+        continue;
+      }
+
+      const line = lineNumberAt(clean, tagStart);
+      if (hasDataIcon && (hasSizeProp || hasManualSizeClass)) {
+        issues.push({
+          line,
+          tagName,
+          reason: hasSizeProp
+            ? `<${tagName}> with data-icon must not pass a manual size prop.`
+            : `<${tagName}> with data-icon must not pass manual size-/w-/h- classes.`,
+        });
+      } else if (checkButtonSpinner && buttonDepth > 0 && tagName === "Spinner") {
+        if (hasSizeProp || hasManualSizeClass) {
+          issues.push({
+            line,
+            tagName,
+            reason: `<Spinner> inside <Button> must not pass size prop or manual size-/w-/h- classes; use data-icon="inline-start".`,
+          });
+        } else if (!hasDataIcon) {
+          issues.push({
+            line,
+            tagName,
+            reason: `<Spinner> inside <Button> must carry data-icon="inline-start" or data-icon="inline-end".`,
+          });
+        }
+      }
+
+      for (const [exprStart, exprEnd] of exprRanges) {
+        scanRange(exprStart, exprEnd, 0);
+      }
+
+      if (tagName === "Button" && !selfClosing) {
+        buttonDepth += 1;
+      }
+      i = p;
+    }
+  };
+
+  scanRange(0, clean.length, 0);
+  return issues;
+}
+
+{
+  const buttonIconFixtures = [
+    {
+      name: "data-icon paired with manual size class",
+      source: '<ArrowRight className="size-4" data-icon="inline-end" />',
+      checkButtonSpinner: false,
+      expectCount: 1,
+    },
+    {
+      name: "Spinner data-icon paired with size prop",
+      source: '<Spinner size="sm" data-icon="inline-start" />',
+      checkButtonSpinner: false,
+      expectCount: 1,
+    },
+    {
+      name: "Spinner size prop inside Button",
+      source: '<Button type="submit"><Spinner size="sm" />Save</Button>',
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
+    {
+      name: "Spinner manual size class inside Button",
+      source: '<Button type="submit"><Spinner className="size-3.5" />Save</Button>',
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
+    {
+      name: "Spinner with data-icon inside Button passes",
+      source: '<Button type="submit"><Spinner data-icon="inline-start" />Save</Button>',
+      checkButtonSpinner: true,
+      expectCount: 0,
+    },
+    {
+      name: "SectionCard with icon prop and nested clean Button passes",
+      source:
+        '<SectionCard icon={<Database className="size-[18px]" />} action={<Button><Download data-icon="inline-start" />Export</Button>} />',
+      checkButtonSpinner: true,
+      expectCount: 0,
+    },
+    {
+      name: "SectionCard action with nested Button Spinner size prop fails",
+      source:
+        '<SectionCard action={<Button><Spinner size="sm" />Save</Button>} />',
+      checkButtonSpinner: true,
+      expectCount: 1,
+    },
+  ];
+  for (const fixture of buttonIconFixtures) {
+    const found = scanJsxButtonIconIssues(fixture.source, {
+      checkButtonSpinner: fixture.checkButtonSpinner,
+    });
+    if (found.length !== fixture.expectCount) {
+      violations.push(
+        `[shadcn-button-icon] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+}
+
+for (const file of componentFiles) {
+  const fileRel = rel(file);
+  if (!fileRel.endsWith(".tsx") || /\.test\.tsx$/.test(fileRel)) continue;
+  const checkButtonSpinner =
+    fileRel.startsWith("packages/web/src/components/settings/") ||
+    fileRel === "packages/web/src/components/views/passkey-settings-panel.tsx";
+  const found = scanJsxButtonIconIssues(readFileSync(file, "utf8"), {
+    checkButtonSpinner,
+  });
+  for (const issue of found) {
+    violations.push(`[shadcn-button-icon] ${fileRel}:${issue.line} ${issue.reason}`);
+  }
+}
+
 // 4a-ter-bis. Custom Provider edits preserve Vault-encrypted headers unless the
 // Owner explicitly clears or replaces them (Ticket 02 /
 // principle-encode-lessons-in-structure).
@@ -1132,6 +1418,202 @@ if (!existsSync(ownerTimezoneCardPath)) {
     if (!timezoneCardSource.includes(token)) {
       violations.push(
         `[search-key-preservation] owner-timezone-card.tsx must apply aria-busy and <Spinner data-icon="inline-start" (${token}).`,
+      );
+    }
+  }
+}
+
+// 4a-ter-sexies. Website Credentials Vault hardening, Sentinel Passthrough
+// toggle persistence, and Passkey shadcn/ui conventions stay encoded in source.
+const websiteCredentialsServicePath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/credentials/service.ts",
+);
+if (!existsSync(websiteCredentialsServicePath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/control-plane/src/credentials/service.ts.",
+  );
+} else {
+  const credsSource = stripSourceComments(
+    readFileSync(websiteCredentialsServicePath, "utf8"),
+  );
+  const createBody = extractMethodBody(
+    credsSource,
+    /^\s*create\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  for (const token of ["requireTrimmedField(", "requireNonBlankPassword("]) {
+    if (!createBody.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] WebsiteCredentialService.create() must validate trimmed fields and non-blank password (${token}).`,
+      );
+    }
+  }
+  const updateBody = extractMethodBody(
+    credsSource,
+    /^\s*update\s*\([^)]*\)\s*(?::[^{]+)?\{/m,
+  );
+  for (const token of [
+    "requireTrimmedField(",
+    "requireNonBlankPassword(",
+    "input.password !== undefined",
+    "existing.passwordCiphertext",
+  ]) {
+    if (!updateBody.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] WebsiteCredentialService.update() must validate trimmed fields, preserve existing password ciphertext when omitted, and reject blank passwords (${token}).`,
+      );
+    }
+  }
+}
+const useWebsiteCredentialsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-website-credentials.ts",
+);
+if (!existsSync(useWebsiteCredentialsPath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/hooks/use-website-credentials.ts.",
+  );
+} else {
+  const useCredsSource = stripSourceComments(
+    readFileSync(useWebsiteCredentialsPath, "utf8"),
+  );
+  for (const token of [
+    "DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS",
+    "mountedRef",
+    "busyRef",
+    "revealTimersRef",
+    "clearTimeout(",
+  ]) {
+    if (!useCredsSource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] use-website-credentials.ts must enforce lifecycle, concurrency, and reveal-timer cleanup (${token}).`,
+      );
+    }
+  }
+}
+const secureCredentialStoragePath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/secure-credential-storage.tsx",
+);
+if (!existsSync(secureCredentialStoragePath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/components/settings/secure-credential-storage.tsx.",
+  );
+} else {
+  const secureStorageSource = stripSourceComments(
+    readFileSync(secureCredentialStoragePath, "utf8"),
+  );
+  for (const token of [
+    "data-editing",
+    "aria-busy",
+    '<Spinner data-icon="inline-start"',
+  ]) {
+    if (!secureStorageSource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] secure-credential-storage.tsx must expose data-editing, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
+      );
+    }
+  }
+}
+const sentinelApiPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/lib/api/sentinel.ts",
+);
+if (!existsSync(sentinelApiPath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/lib/api/sentinel.ts.",
+  );
+} else {
+  const sentinelApiSource = stripSourceComments(
+    readFileSync(sentinelApiPath, "utf8"),
+  );
+  for (const token of [
+    "updatePassthroughDomain:",
+    "/api/sentinel/passthrough/",
+    "PUT",
+  ]) {
+    if (!sentinelApiSource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] sentinelApi must wire PUT /api/sentinel/passthrough/:id via updatePassthroughDomain (${token}).`,
+      );
+    }
+  }
+}
+const usePassthroughDomainsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-passthrough-domains.ts",
+);
+if (!existsSync(usePassthroughDomainsPath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/hooks/use-passthrough-domains.ts.",
+  );
+} else {
+  const usePassthroughSource = stripSourceComments(
+    readFileSync(usePassthroughDomainsPath, "utf8"),
+  );
+  if (!/export\s+function\s+usePassthroughDomains\b/.test(usePassthroughSource)) {
+    violations.push(
+      "[credentials-passthrough-hardening] use-passthrough-domains.ts must export usePassthroughDomains().",
+    );
+  }
+  for (const token of [
+    "mountedRef",
+    "busyRef",
+    "api.updatePassthroughDomain(",
+  ]) {
+    if (!usePassthroughSource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] use-passthrough-domains.ts must guard lifecycle/concurrency and persist toggles via api.updatePassthroughDomain (${token}).`,
+      );
+    }
+  }
+}
+const directNetworkDetailPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/permissions/permissions-direct-network-detail.tsx",
+);
+if (!existsSync(directNetworkDetailPath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/components/settings/permissions/permissions-direct-network-detail.tsx.",
+  );
+} else {
+  const directNetworkSource = stripSourceComments(
+    readFileSync(directNetworkDetailPath, "utf8"),
+  );
+  for (const token of [
+    "<Switch",
+    "passthrough-domain-toggle",
+    "passthrough-domain-description",
+    "aria-busy",
+    '<Spinner data-icon="inline-start"',
+  ]) {
+    if (!directNetworkSource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] permissions-direct-network-detail.tsx must render passthrough-domain-toggle <Switch>, description input, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
+      );
+    }
+  }
+}
+const passkeySettingsPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/views/passkey-settings-panel.tsx",
+);
+if (!existsSync(passkeySettingsPanelPath)) {
+  violations.push(
+    "[credentials-passthrough-hardening] Missing packages/web/src/components/views/passkey-settings-panel.tsx.",
+  );
+} else {
+  const passkeySource = stripSourceComments(
+    readFileSync(passkeySettingsPanelPath, "utf8"),
+  );
+  for (const token of [
+    '<Card variant="glass"',
+    "aria-busy",
+    '<Spinner data-icon="inline-start"',
+  ]) {
+    if (!passkeySource.includes(token)) {
+      violations.push(
+        `[credentials-passthrough-hardening] passkey-settings-panel.tsx must use <Card variant="glass">, aria-busy, and <Spinner data-icon="inline-start" (${token}).`,
       );
     }
   }

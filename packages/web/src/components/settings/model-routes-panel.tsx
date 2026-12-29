@@ -218,9 +218,9 @@ export function ModelRoutesPanel({
                       className="h-10 rounded-xl px-3.5"
                     >
                       {busy ? (
-                        <Spinner size="sm" />
+                        <Spinner data-icon="inline-start" />
                       ) : (
-                        <Check className="size-3.5" />
+                        <Check data-icon="inline-start" />
                       )}
                       {t("Save")}
                     </Button>

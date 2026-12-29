@@ -110,9 +110,9 @@ export function BuiltinProviderKeysPanel({
                         className="h-8 rounded-lg"
                       >
                         {busy ? (
-                          <Spinner size="sm" />
+                          <Spinner data-icon="inline-start" />
                         ) : (
-                          <KeyRound className="size-3.5" />
+                          <KeyRound data-icon="inline-start" />
                         )}
                         {t("Save key")}
                       </Button>
@@ -125,7 +125,7 @@ export function BuiltinProviderKeysPanel({
                           onClick={() => void handleDeleteKey(provider.id)}
                           className="h-8 rounded-lg text-text-secondary hover:text-text-destructive"
                         >
-                          <Trash2 className="size-3.5" />
+                          <Trash2 data-icon="inline-start" />
                           {t("Remove")}
                         </Button>
                       ) : null}

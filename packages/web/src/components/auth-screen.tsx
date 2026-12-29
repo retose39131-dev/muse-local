@@ -150,7 +150,7 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
               >
                 {auth.submitting ? <Spinner /> : null}
                 {isSetup ? t("Create Owner & Enter") : t("Unlock Muse")}
-                {!auth.submitting ? <ArrowRight className="size-4" data-icon="inline-end" /> : null}
+                {!auth.submitting ? <ArrowRight data-icon="inline-end" /> : null}
               </Button>
             </FieldGroup>
           </form>
