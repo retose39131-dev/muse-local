@@ -1677,4 +1677,11 @@ export const zhExtra: Record<string, string> = {
   "Enable passthrough for {domain}": "启用 {domain} 的直连放行",
   "Passthrough domain enabled.": "已启用直连网络域名。",
   "Passthrough domain paused.": "已暂停直连网络域名。",
+  "Sign out other devices": "退出其他设备",
+  "Signing out other devices…": "正在退出其他设备…",
+  "No other active sessions to sign out.": "没有其他需要退出的活跃会话。",
+  "Signed out 1 other device.": "已退出 1 台其他设备。",
+  "Signed out {count} other devices.": "已退出 {count} 台其他设备。",
+  "Sign in from a browser or device to manage active sessions here.":
+    "从浏览器或设备登录后，即可在此管理活跃会话。",
 };

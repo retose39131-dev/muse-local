@@ -5,6 +5,7 @@ import type {
   AssistantSoulUpdateRequest,
   AssistantStatusResponse,
   AuthStatusResponse,
+  RevokeOtherSessionsResponse,
   SessionListResponse,
   PasskeyAvailabilityResponse,
   PasskeyListResponse,
@@ -22,6 +23,10 @@ export const authApi = {
   sessions: () => request<SessionListResponse>("/api/auth/sessions"),
   revokeSession: (sessionId: string) =>
     request<void>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    }),
+  revokeOtherSessions: () =>
+    request<RevokeOtherSessionsResponse>("/api/auth/sessions", {
       method: "DELETE",
     }),
   setup: (password: string) =>

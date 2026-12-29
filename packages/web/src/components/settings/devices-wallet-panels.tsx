@@ -1,4 +1,4 @@
-import { Monitor, Wallet } from "lucide-react";
+import { LogOut, Monitor, Wallet } from "lucide-react";
 import type { OwnerSessionDto } from "@muse/shared";
 import { useOwnerSessions } from "../../hooks/use-owner-sessions";
 import { useUsage } from "../../hooks/use-usage";
@@ -7,7 +7,9 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SectionCard } from "../ui/card";
+import { EmptyState } from "../ui/empty-state";
 import { Progress } from "../ui/progress";
+import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { SettingsGroup } from "../common/setting-row";
 
@@ -66,14 +68,46 @@ export function clampUsagePercent(ratio: number | undefined): number {
 /** Displays active Owner sessions and allows revoking devices. */
 export function DevicesPanel() {
   const { t } = useI18n();
-  const { sessions, loading, busyId, notice, revoke } = useOwnerSessions();
+  const {
+    sessions,
+    loading,
+    busyId,
+    revokingOthers,
+    notice,
+    revoke,
+    revokeOthers,
+  } = useOwnerSessions();
+  const hasOtherSessions = sessions.some((session) => !session.current);
+  const anyBusy = busyId !== null || revokingOthers;
   return (
     <div data-testid="settings-devices-panel" className="flex flex-col gap-5">
-      <p className="text-subheadline text-text-secondary">
-        {t(
-          "Devices currently signed in to this self-hosted Muse Local instance.",
-        )}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-subheadline text-text-secondary">
+          {t(
+            "Devices currently signed in to this self-hosted Muse Local instance.",
+          )}
+        </p>
+        {hasOtherSessions ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="sessions-revoke-others"
+            aria-busy={revokingOthers}
+            disabled={anyBusy}
+            onClick={() => void revokeOthers()}
+          >
+            {revokingOthers ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <LogOut data-icon="inline-start" />
+            )}
+            {revokingOthers
+              ? t("Signing out other devices…")
+              : t("Sign out other devices")}
+          </Button>
+        ) : null}
+      </div>
       {notice ? (
         <AlertBanner tone={notice.kind} testId="sessions-notice">
           {notice.text}
@@ -84,13 +118,37 @@ export function DevicesPanel() {
         testId="owner-sessions-list"
       >
         {loading ? (
-          <p className="px-3 py-4 text-subheadline text-text-secondary">
-            {t("Loading sessions…")}
-          </p>
+          <div
+            data-testid="sessions-loading"
+            role="status"
+            aria-busy="true"
+            aria-label={t("Loading sessions…")}
+            className="flex flex-col gap-2 px-3 py-2"
+          >
+            {[0, 1].map((index) => (
+              <div
+                key={index}
+                className="flex min-h-[54px] items-center gap-3 rounded-12 py-2"
+              >
+                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Skeleton className="h-4 w-36" />
+                  <Skeleton className="h-3 w-56 max-w-full" />
+                </div>
+                <Skeleton className="h-8 w-20 shrink-0 rounded-10" />
+              </div>
+            ))}
+          </div>
         ) : sessions.length === 0 ? (
-          <p className="px-3 py-4 text-subheadline text-text-secondary">
-            {t("No active sessions.")}
-          </p>
+          <EmptyState
+            testId="sessions-empty"
+            icon={Monitor}
+            title={t("No active sessions.")}
+            description={t(
+              "Sign in from a browser or device to manage active sessions here.",
+            )}
+            className="py-6"
+          />
         ) : (
           sessions.map((session) => {
             const revoking = busyId === session.id;
@@ -126,7 +184,7 @@ export function DevicesPanel() {
                   size="sm"
                   data-testid="session-revoke"
                   aria-busy={revoking}
-                  disabled={busyId !== null}
+                  disabled={anyBusy}
                   onClick={() => void revoke(session)}
                 >
                   {revoking ? <Spinner data-icon="inline-start" /> : null}

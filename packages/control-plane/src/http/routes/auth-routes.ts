@@ -13,6 +13,7 @@ import {
   type PasskeyListResponse,
   type PasskeyOptionsResponse,
   type PasskeyResponse,
+  type RevokeOtherSessionsResponse,
   type SessionListResponse,
   type SessionResponse,
 } from "@muse/shared";
@@ -51,6 +52,7 @@ export function registerPublicAuthRoutes(
   );
 
   app.get("/api/auth/status", (c) => {
+    c.header("Cache-Control", "no-store");
     const owner = auth.getOwner();
     const token = getCookie(c, SESSION_COOKIE_NAME);
     const session = owner ? auth.validateSession(token) : null;
@@ -216,6 +218,7 @@ export function registerAuthenticatedAuthRoutes(
   });
 
   app.get("/api/auth/me", (c) => {
+    c.header("Cache-Control", "no-store");
     const owner = c.get("owner");
     const body: SessionResponse = {
       authenticated: true,
@@ -225,15 +228,39 @@ export function registerAuthenticatedAuthRoutes(
   });
 
   app.get("/api/auth/sessions", (c) => {
+    c.header("Cache-Control", "no-store");
     const token = getCookie(c, SESSION_COOKIE_NAME);
     const body: SessionListResponse = { sessions: auth.listSessions(token) };
     return c.json(body, 200);
   });
 
+  app.delete("/api/auth/sessions", (c) => {
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    if (!token) {
+      return apiError(c, 401, "UNAUTHENTICATED", "Authentication required");
+    }
+    c.header("Cache-Control", "no-store");
+    const body: RevokeOtherSessionsResponse = {
+      revoked: auth.revokeOtherSessions(token),
+    };
+    return c.json(body, 200);
+  });
+
   app.delete("/api/auth/sessions/:sessionId", (c) => {
-    const revoked = auth.revokeSessionById(c.req.param("sessionId"));
+    const sessionId = c.req.param("sessionId");
+    const token = getCookie(c, SESSION_COOKIE_NAME);
+    const revokingCurrent = auth.isCurrentSession(sessionId, token);
+    const revoked = auth.revokeSessionById(sessionId);
     if (!revoked) {
       return apiError(c, 404, "SESSION_NOT_FOUND", "Session was not found");
+    }
+    if (revokingCurrent) {
+      deleteCookie(c, SESSION_COOKIE_NAME, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: shouldUseSecureCookie(c, cookieSecure),
+      });
     }
     return c.body(null, 204);
   });

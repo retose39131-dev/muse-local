@@ -1885,6 +1885,118 @@ for (const rule of settingsHooksLifecycleRules) {
   }
 }
 
+// 4a-ter-septies. Owner multi-device session security, bulk revocation &
+// DevicesPanel hardening (principle-encode-lessons-in-structure).
+const authRoutesGuardPath = path.join(
+  REPO_ROOT,
+  "packages/control-plane/src/http/routes/auth-routes.ts",
+);
+if (!existsSync(authRoutesGuardPath)) {
+  violations.push(
+    "[auth-session-security] Missing packages/control-plane/src/http/routes/auth-routes.ts.",
+  );
+} else {
+  const authRoutesSource = stripSourceComments(
+    readFileSync(authRoutesGuardPath, "utf8"),
+  );
+  for (const [label, sigRe] of [
+    [
+      "GET /api/auth/status",
+      /app\.get\(\s*["']\/api\/auth\/status["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+    [
+      "GET /api/auth/me",
+      /app\.get\(\s*["']\/api\/auth\/me["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+    [
+      "GET /api/auth/sessions",
+      /app\.get\(\s*["']\/api\/auth\/sessions["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+    ],
+  ]) {
+    const body = extractMethodBody(authRoutesSource, sigRe);
+    if (!body || !/cache-control[\s\S]*?no-store/i.test(body)) {
+      violations.push(
+        `[auth-session-security] ${label} in auth-routes.ts must set Cache-Control: no-store.`,
+      );
+    }
+  }
+  const bulkRevokeBody = extractMethodBody(
+    authRoutesSource,
+    /app\.delete\(\s*["']\/api\/auth\/sessions["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+  );
+  if (!bulkRevokeBody || !bulkRevokeBody.includes("revokeOtherSessions")) {
+    violations.push(
+      "[auth-session-security] DELETE /api/auth/sessions in auth-routes.ts must revoke non-current Owner sessions via revokeOtherSessions().",
+    );
+  }
+  const singleRevokeBody = extractMethodBody(
+    authRoutesSource,
+    /app\.delete\(\s*["']\/api\/auth\/sessions\/:sessionId["']\s*,\s*\([^)]*\)\s*=>\s*\{/,
+  );
+  if (
+    !singleRevokeBody ||
+    !singleRevokeBody.includes("isCurrentSession") ||
+    !singleRevokeBody.includes("deleteCookie")
+  ) {
+    violations.push(
+      "[auth-session-security] DELETE /api/auth/sessions/:sessionId in auth-routes.ts must check isCurrentSession() and call deleteCookie() when revoking the caller's active session.",
+    );
+  }
+}
+const useOwnerSessionsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/hooks/use-owner-sessions.ts",
+);
+if (!existsSync(useOwnerSessionsPath)) {
+  violations.push(
+    "[auth-session-security] Missing packages/web/src/hooks/use-owner-sessions.ts.",
+  );
+} else {
+  const useOwnerSessionsSource = stripSourceComments(
+    readFileSync(useOwnerSessionsPath, "utf8"),
+  );
+  for (const token of [
+    "mountedRef.current = true",
+    "mountedRef.current = false",
+    "loadSeqRef.current += 1",
+    "busyRef.current = true",
+    "busyRef.current = false",
+    "revokeOtherSessions",
+  ]) {
+    if (!useOwnerSessionsSource.includes(token)) {
+      violations.push(
+        `[auth-session-security] use-owner-sessions.ts must include ${token}.`,
+      );
+    }
+  }
+}
+const devicesWalletPanelsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/devices-wallet-panels.tsx",
+);
+if (!existsSync(devicesWalletPanelsPath)) {
+  violations.push(
+    "[auth-session-security] Missing packages/web/src/components/settings/devices-wallet-panels.tsx.",
+  );
+} else {
+  const devicesWalletSource = stripSourceComments(
+    readFileSync(devicesWalletPanelsPath, "utf8"),
+  );
+  for (const token of [
+    'data-testid="sessions-revoke-others"',
+    "aria-busy={revokingOthers}",
+    '<Spinner data-icon="inline-start"',
+    "<Skeleton",
+    "<EmptyState",
+  ]) {
+    if (!devicesWalletSource.includes(token)) {
+      violations.push(
+        `[auth-session-security] devices-wallet-panels.tsx must include ${token}.`,
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
