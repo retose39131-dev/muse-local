@@ -4723,12 +4723,12 @@ function checkSharedNoStoreRegistration(
     const tryIdx = applyBody ? applyBody.indexOf("try {") : -1;
     const commitIdx = applyBody ? applyBody.indexOf("commit(") : -1;
     const catchIdx = applyBody ? applyBody.search(/\}\s*catch\b/) : -1;
-    const catchSection =
-      applyBody && catchIdx >= 0
-        ? applyBody.slice(catchIdx, applyBody.indexOf("throw error;", catchIdx) + "throw error;".length)
-        : "";
     const throwIdx =
       applyBody && catchIdx >= 0 ? applyBody.indexOf("throw error;", catchIdx) : -1;
+    const catchSection =
+      applyBody && catchIdx >= 0 && throwIdx >= 0
+        ? applyBody.slice(catchIdx, throwIdx + "throw error;".length)
+        : "";
     const postCommitSection =
       applyBody && throwIdx >= 0 ? applyBody.slice(throwIdx + "throw error;".length) : "";
     if (
@@ -9071,15 +9071,17 @@ function checkVerifyDocSync({
   }
 }
 
-// 4f-sexies. Type-check v21+ Web unit and browser test files against real
-// @muse/shared DTO contracts so Mock Drift cannot bypass pnpm typecheck
-// (principle-encode-lessons-in-structure).
-function checkWebTestTypeSafety({
-  webDir,
+// 4f-sexies. Type-check v21+ Web and Control Plane test files against real
+// @muse/shared, @muse/sandbox, and package contracts so Mock Drift cannot
+// bypass pnpm typecheck (principle-encode-lessons-in-structure).
+function typecheckPackageTests({
+  packageDir,
   targetFiles,
   virtualFiles = new Map(),
+  extraCompilerOptions = {},
+  stripRootDir = false,
 }) {
-  const configPath = path.join(webDir, "tsconfig.json");
+  const configPath = path.join(packageDir, "tsconfig.json");
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
   if (configFile.error) {
     throw new Error(
@@ -9088,12 +9090,28 @@ function checkWebTestTypeSafety({
   }
   const raw = JSON.parse(JSON.stringify(configFile.config ?? {}));
   const relTargets = targetFiles.map((f) =>
-    path.relative(webDir, f).replaceAll(path.sep, "/"),
+    path.relative(packageDir, f).replaceAll(path.sep, "/"),
   );
   raw.include = [...(raw.include ?? []), ...relTargets];
-  raw.compilerOptions = { ...(raw.compilerOptions ?? {}), noEmit: true };
+  const baseCompilerOptions = raw.compilerOptions ?? {};
+  const mergedPaths =
+    baseCompilerOptions.paths || extraCompilerOptions.paths
+      ? {
+          ...(baseCompilerOptions.paths ?? {}),
+          ...(extraCompilerOptions.paths ?? {}),
+        }
+      : undefined;
+  raw.compilerOptions = {
+    ...baseCompilerOptions,
+    ...extraCompilerOptions,
+    ...(mergedPaths ? { paths: mergedPaths } : {}),
+    noEmit: true,
+  };
+  if (stripRootDir) {
+    delete raw.compilerOptions.rootDir;
+  }
 
-  const parsed = ts.parseJsonConfigFileContent(raw, ts.sys, webDir);
+  const parsed = ts.parseJsonConfigFileContent(raw, ts.sys, packageDir);
   const virtualMap = new Map();
   for (const [filePath, content] of virtualFiles.entries()) {
     virtualMap.set(path.resolve(filePath), content);
@@ -9163,6 +9181,36 @@ function checkWebTestTypeSafety({
     );
   }
   return { byFile };
+}
+
+function checkWebTestTypeSafety({
+  webDir,
+  targetFiles,
+  virtualFiles = new Map(),
+}) {
+  return typecheckPackageTests({
+    packageDir: webDir,
+    targetFiles,
+    virtualFiles,
+  });
+}
+
+function checkControlPlaneTestTypeSafety({
+  controlPlaneDir,
+  targetFiles,
+  virtualFiles = new Map(),
+}) {
+  return typecheckPackageTests({
+    packageDir: controlPlaneDir,
+    targetFiles,
+    virtualFiles,
+    stripRootDir: true,
+    extraCompilerOptions: {
+      paths: {
+        "@muse/sandbox": ["../sandbox/src/app.ts"],
+      },
+    },
+  });
 }
 
 {
@@ -9253,6 +9301,109 @@ function checkWebTestTypeSafety({
       for (const diag of diags) {
         violations.push(
           `[web-test-typecheck] ${rel(file)}:${diag.line} TS${diag.code}: ${diag.message}`,
+        );
+      }
+    }
+  }
+}
+
+// 4f-septies. Type-check v21+ Control Plane test files against live
+// @muse/shared, @muse/sandbox, and Control Plane route/service contracts
+// (principle-encode-lessons-in-structure).
+{
+  const controlPlaneDir = path.join(REPO_ROOT, "packages/control-plane");
+  const controlPlaneTestDir = path.join(controlPlaneDir, "test");
+  const v21PlusCpTestRe = /(?:^|\/)ticket\d+-v(?:2[1-9]|[3-9]\d|\d{3,})\b.*\.test\.ts$/;
+  const controlPlaneV21TestFiles = walkFiles(controlPlaneTestDir, (p) =>
+    v21PlusCpTestRe.test(
+      path.relative(controlPlaneTestDir, p).replaceAll(path.sep, "/"),
+    ),
+  ).sort();
+  if (controlPlaneV21TestFiles.length < 4) {
+    violations.push(
+      `[control-plane-test-typecheck] Expected at least 4 v21+ Control Plane test files under packages/control-plane/test, found ${controlPlaneV21TestFiles.length}.`,
+    );
+  } else {
+    const validCpVirtualPath = path.resolve(
+      controlPlaneTestDir,
+      "__guard_selftest_cp_valid__.test.ts",
+    );
+    const driftCpVirtualPath = path.resolve(
+      controlPlaneTestDir,
+      "__guard_selftest_cp_drift__.test.ts",
+    );
+    const virtualFiles = new Map([
+      [
+        validCpVirtualPath,
+        [
+          'import { Hono } from "hono";',
+          'import type { SandboxWorkspace } from "@muse/sandbox";',
+          'import type { PolicyDto } from "@muse/shared";',
+          'import type { MuseAppEnv } from "../src/http/context.js";',
+          "export const validPolicy: PolicyDto = {",
+          '  id: "pol-1",',
+          '  name: "Allow example",',
+          '  effect: "allow",',
+          '  target: null,',
+          '  connector: null,',
+          '  action: null,',
+          '  host: "example.com",',
+          '  method: "GET",',
+          '  path: "/",',
+          '  description: null,',
+          "  enabled: true,",
+          "  priority: 100,",
+          '  createdAt: "2026-12-29T00:00:00.000Z",',
+          '  updatedAt: "2026-12-29T00:00:00.000Z",',
+          "};",
+          "export const validApp = new Hono<MuseAppEnv>();",
+          "export type ValidWorkspaceRef = SandboxWorkspace;",
+        ].join("\n"),
+      ],
+      [
+        driftCpVirtualPath,
+        [
+          'import { Hono } from "hono";',
+          'import type { PolicyDto } from "@muse/shared";',
+          'import type { MuseAppEnv } from "../src/http/context.js";',
+          'import type { AssistantSettingsRouteDeps } from "../src/http/routes/assistant-settings-routes.js";',
+          'import { registerAssistantSettingsRoutes } from "../src/http/routes/assistant-settings-routes.js";',
+          "declare const deps: AssistantSettingsRouteDeps;",
+          "export const driftedPolicy: PolicyDto = {",
+          '  id: "pol-1",',
+          '  name: "Drifted",',
+          '  effect: "allow",',
+          "  bogusFlag: true,",
+          "};",
+          "const bareApp = new Hono();",
+          "registerAssistantSettingsRoutes(bareApp as Hono<{ Variables: { wrong: true } }>, deps);",
+          "const rawToolResult: { content?: unknown } = { content: [] };",
+          "export const unsafeIndex = rawToolResult.content[0];",
+        ].join("\n"),
+      ],
+    ]);
+    const { byFile } = checkControlPlaneTestTypeSafety({
+      controlPlaneDir,
+      targetFiles: controlPlaneV21TestFiles,
+      virtualFiles,
+    });
+    const validDiags = byFile.get(validCpVirtualPath) ?? [];
+    if (validDiags.length !== 0) {
+      violations.push(
+        `[control-plane-test-typecheck] Self-test failed: valid Control Plane fixture produced ${validDiags.length} diagnostic(s): ${JSON.stringify(validDiags)}.`,
+      );
+    }
+    const driftDiags = byFile.get(driftCpVirtualPath) ?? [];
+    if (driftDiags.length < 3) {
+      violations.push(
+        `[control-plane-test-typecheck] Self-test failed: drifted Control Plane fixture expected >= 3 diagnostics, got ${driftDiags.length}: ${JSON.stringify(driftDiags)}.`,
+      );
+    }
+    for (const file of controlPlaneV21TestFiles) {
+      const diags = byFile.get(path.resolve(file)) ?? [];
+      for (const diag of diags) {
+        violations.push(
+          `[control-plane-test-typecheck] ${rel(file)}:${diag.line} TS${diag.code}: ${diag.message}`,
         );
       }
     }
