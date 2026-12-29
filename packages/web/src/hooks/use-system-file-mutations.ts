@@ -6,73 +6,33 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
-import {
-  isSystemFileName,
-  type SystemFileContentResponse,
-  type SystemFileEntryDto,
+import type {
+  SystemFileContentResponse,
+  SystemFileEntryDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { translateError } from "../lib/i18n";
 import { downloadTextFile, triggerDownload } from "../lib/download";
+import {
+  canDeleteSystemFileTarget,
+  isEditableSystemFile,
+  mapSandboxEntriesToSystemFiles,
+  sortEntries,
+  validateNewSystemFileName,
+  type DeleteSystemFileTarget,
+  type SystemFileNameValidation,
+} from "../lib/system-file-helpers";
 
-export interface DeleteSystemFileTarget {
-  name: string;
-  path: string;
-  kind: "file" | "directory";
-  isCore: boolean;
-}
-
-export function sortEntries(entries: SystemFileEntryDto[]): SystemFileEntryDto[] {
-  return [...entries].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-export function mapSandboxEntriesToSystemFiles(
-  folderPath: string,
-  entries: Array<{ name: string; kind: string; size: number | null }>,
-): SystemFileEntryDto[] {
-  return entries.map((entry) => {
-    const isDirectory = entry.kind === "directory";
-    return {
-      name: entry.name,
-      path: folderPath === "." ? entry.name : `${folderPath}/${entry.name}`,
-      kind: isDirectory ? "directory" : "file",
-      size: isDirectory ? null : entry.size,
-      updatedAt: null,
-      description: isDirectory ? translateError("Sandbox workspace directory") : null,
-      editable: !isDirectory,
-      isCore: false,
-    };
-  });
-}
-
-export function validateNewSystemFileName(
-  fileName: string,
-  folderPath: string,
-  existingEntries: readonly SystemFileEntryDto[],
-): { ok: true; targetPath: string } | { ok: false; errorKey: string } {
-  const trimmed = fileName.trim();
-  if (!trimmed) {
-    return { ok: false, errorKey: "File name is required" };
-  }
-  if (/[\\/]|\.\./.test(trimmed)) {
-    return { ok: false, errorKey: "File names cannot contain path separators" };
-  }
-  if (isSystemFileName(trimmed)) {
-    return {
-      ok: false,
-      errorKey: "Core System Files already exist and cannot be recreated",
-    };
-  }
-  const targetPath = folderPath === "." ? trimmed : `${folderPath}/${trimmed}`;
-  if (existingEntries.some((entry) => entry.path === targetPath)) {
-    return { ok: false, errorKey: "A file with this name already exists" };
-  }
-  return { ok: true, targetPath };
-}
+export {
+  canDeleteSystemFileTarget,
+  isEditableSystemFile,
+  mapSandboxEntriesToSystemFiles,
+  sortEntries,
+  validateNewSystemFileName,
+  type DeleteSystemFileTarget,
+  type SystemFileNameValidation,
+};
 
 export interface UseSystemFileMutationsOptions {
   documentState: SystemFileContentResponse | null;
@@ -109,9 +69,7 @@ export function useSystemFileMutations({
   const mutatingRef = useRef(false);
   const dirtyRef = useRef(false);
 
-  const isEditing = Boolean(
-    documentState && !documentState.isBinary && documentState.editable,
-  );
+  const isEditing = isEditableSystemFile(documentState);
   const dirty = isEditing && draft !== savedContent;
   const canDelete = Boolean(documentState && !documentState.isCore);
 
@@ -144,7 +102,7 @@ export function useSystemFileMutations({
   );
 
   const save = useCallback(async (): Promise<boolean> => {
-    if (!documentState || documentState.isBinary || !documentState.editable) {
+    if (!documentState || !isEditableSystemFile(documentState)) {
       return false;
     }
     if (savingRef.current) return false;
@@ -171,32 +129,18 @@ export function useSystemFileMutations({
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
     }
-  }, [
-    documentRef,
-    documentState,
-    draft,
-    mountedRef,
-    setDocumentState,
-    setError,
-  ]);
+  }, [documentRef, documentState, draft, mountedRef, setDocumentState, setError]);
 
   const createFile = useCallback(
     async (fileName: string): Promise<boolean> => {
-      const validation = validateNewSystemFileName(
-        fileName,
-        folderPath,
-        entries,
-      );
+      const validation = validateNewSystemFileName(fileName, folderPath, entries);
       if (!validation.ok) {
         setError(translateError(validation.errorKey));
         return false;
       }
       setError(null);
       try {
-        const saved = await api.saveSystemFileContent(
-          validation.targetPath,
-          "",
-        );
+        const saved = await api.saveSystemFileContent(validation.targetPath, "");
         if (!mountedRef.current) return false;
         applyContent(saved);
         await refresh();
@@ -231,35 +175,15 @@ export function useSystemFileMutations({
     }
   }, [documentState, draft]);
 
-  const remove = useCallback(async (): Promise<boolean> => {
-    if (!documentState || documentState.isCore || mutatingRef.current) return false;
-    mutatingRef.current = true;
-    setError(null);
-    try {
-      await api.deleteSandboxFile(documentState.path);
-      if (!mountedRef.current) return false;
-      clearActiveDocument();
-      resetDraft();
-      await refresh();
-      return true;
-    } catch (caught) {
-      if (!mountedRef.current) return false;
-      setError(errorMessage(caught));
-      return false;
-    } finally {
-      mutatingRef.current = false;
-    }
-  }, [clearActiveDocument, documentState, mountedRef, refresh, resetDraft, setError]);
-
-  const removeEntry = useCallback(
-    async (entry: DeleteSystemFileTarget): Promise<boolean> => {
-      if (entry.isCore || entry.kind === "directory" || mutatingRef.current) return false;
+  const deletePath = useCallback(
+    async (targetPath: string, clearOnlyIfActive: boolean): Promise<boolean> => {
+      if (mutatingRef.current) return false;
       mutatingRef.current = true;
       setError(null);
       try {
-        await api.deleteSandboxFile(entry.path);
+        await api.deleteSandboxFile(targetPath);
         if (!mountedRef.current) return false;
-        if (documentRef.current?.path === entry.path) {
+        if (!clearOnlyIfActive || documentRef.current?.path === targetPath) {
           clearActiveDocument();
           resetDraft();
         }
@@ -274,6 +198,19 @@ export function useSystemFileMutations({
       }
     },
     [clearActiveDocument, documentRef, mountedRef, refresh, resetDraft, setError],
+  );
+
+  const remove = useCallback(async (): Promise<boolean> => {
+    if (!documentState || documentState.isCore) return false;
+    return deletePath(documentState.path, false);
+  }, [deletePath, documentState]);
+
+  const removeEntry = useCallback(
+    async (entry: DeleteSystemFileTarget): Promise<boolean> => {
+      if (!canDeleteSystemFileTarget(entry)) return false;
+      return deletePath(entry.path, true);
+    },
+    [deletePath],
   );
 
   useEffect(() => {
@@ -304,21 +241,9 @@ export function useSystemFileMutations({
       removeEntry,
     }),
     [
-      draft,
-      dirty,
-      saving,
-      revision,
-      isEditing,
-      canDelete,
-      setDraft,
-      applyContent,
-      resetDraft,
-      save,
-      revert,
-      download,
-      createFile,
-      remove,
-      removeEntry,
+      draft, dirty, saving, revision, isEditing, canDelete,
+      setDraft, applyContent, resetDraft, save, revert, download,
+      createFile, remove, removeEntry,
     ],
   );
 }

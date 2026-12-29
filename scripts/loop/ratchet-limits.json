@@ -637,8 +637,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/common/calendar-agenda-panel.tsx": {
-      "maxLines": 333,
-      "targetLines": 260,
+      "maxLines": 244,
+      "targetLines": 244,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/http/routes/auth-routes.ts": {
@@ -652,8 +652,8 @@
       "ownerTicket": "21"
     },
     "packages/web/src/hooks/use-shell-navigation.ts": {
-      "maxLines": 326,
-      "targetLines": 260,
+      "maxLines": 256,
+      "targetLines": 256,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/connectors/mcp/mcp-store.ts": {
@@ -662,13 +662,13 @@
       "ownerTicket": "21"
     },
     "packages/web/src/components/notifications/webhook-section-card.tsx": {
-      "maxLines": 325,
-      "targetLines": 260,
+      "maxLines": 99,
+      "targetLines": 99,
       "ownerTicket": "21"
     },
     "packages/web/src/hooks/use-system-file-mutations.ts": {
-      "maxLines": 325,
-      "targetLines": 260,
+      "maxLines": 250,
+      "targetLines": 250,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/sentinel/approval-presenter.ts": {

@@ -1,49 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
-import { normalizeSystemFilePath, parseDeepLink } from "../lib/deep-link";
+import { normalizeSystemFilePath } from "../lib/deep-link";
 import type { ViewId } from "../lib/navigation";
+import {
+  extractNavigateMessageDeepLink,
+  hasFileQueryParam,
+  parseInitialShellNavigation,
+  resolveShellDeepLink,
+  syncWindowFileQuery,
+} from "../lib/shell-routes";
 import type { SettingsTab } from "../components/settings/settings-modal";
 import type { LibraryFilter } from "./use-library";
 import type { ThreadsController } from "./use-threads";
-
-const LEGACY_SETTINGS_TABS: Record<string, SettingsTab> = {
-  settings: "general",
-  usage: "general",
-  connectors: "connectors",
-  memory: "data",
-  routines: "notifications",
-  sentinel: "permissions",
-  permissions: "permissions",
-};
-
-function parseInitialNavigation() {
-  const target = parseDeepLink(
-    typeof window !== "undefined" ? window.location.href : "/",
-  );
-  let view: ViewId = "main";
-  let settingsTab: SettingsTab | null = null;
-  if (target.file) {
-    view = "library";
-  } else if (target.view) {
-    if (target.view === "library") view = "library";
-    else if (target.view === "main") view = "main";
-    else if (
-      target.view === "feed" ||
-      target.view === "ideas" ||
-      target.view === "goals"
-    ) {
-      view = target.view;
-    } else if (LEGACY_SETTINGS_TABS[target.view]) {
-      settingsTab = LEGACY_SETTINGS_TABS[target.view] ?? "general";
-    }
-  }
-  return {
-    view,
-    settingsTab,
-    threadId: target.threadId ?? "main",
-    file: target.file,
-  };
-}
 
 export interface UseShellNavigationOptions {
   threads: ThreadsController;
@@ -56,7 +24,7 @@ export function useShellNavigation({
   onCloseAssistant,
   onCloseMobileSidebar,
 }: UseShellNavigationOptions) {
-  const initial = parseInitialNavigation();
+  const [initial] = useState(parseInitialShellNavigation);
   const [activeView, setActiveView] = useState<ViewId>(initial.view);
   const [activeThreadId, setActiveThreadId] = useState(initial.threadId);
   const [settingsOpen, setSettingsOpen] = useState(initial.settingsTab !== null);
@@ -75,39 +43,18 @@ export function useShellNavigation({
     initial.file,
   );
   const [systemFileOpen, setSystemFileOpen] = useState(Boolean(initial.file));
-  const [pendingSend, setPendingSend] = useState<{
-    id: number;
-    threadId: string;
-    text: string;
-  } | null>(null);
-  const [pendingArtifact, setPendingArtifact] = useState<ArtifactDto | null>(
-    null,
-  );
+  const [pendingSend, setPendingSend] = useState<{ id: number; threadId: string; text: string } | null>(null);
+  const [pendingArtifact, setPendingArtifact] = useState<ArtifactDto | null>(null);
   const [pendingGoal, setPendingGoal] = useState<string | null>(null);
   const [pendingMemoryOpen, setPendingMemoryOpen] = useState(false);
-
-  const syncFileQuery = useCallback((path: string | null) => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (path) url.searchParams.set("file", path);
-    else url.searchParams.delete("file");
-    window.history.replaceState(
-      {},
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
-  }, []);
 
   const clearSystemFile = useCallback(() => {
     setSystemFileOpen(false);
     setPendingSystemFile(null);
-    if (
-      typeof window !== "undefined" &&
-      new URL(window.location.href).searchParams.has("file")
-    ) {
-      syncFileQuery(null);
+    if (typeof window !== "undefined" && hasFileQueryParam(window.location.href)) {
+      syncWindowFileQuery(null);
     }
-  }, [syncFileQuery]);
+  }, []);
 
   const navigateToSystemFile = useCallback(
     (rawPath: string) => {
@@ -121,19 +68,16 @@ export function useShellNavigation({
       onCloseAssistant();
       onCloseMobileSidebar();
       setMenuOpen(false);
-      syncFileQuery(normalized);
+      syncWindowFileQuery(normalized);
       return true;
     },
-    [onCloseAssistant, onCloseMobileSidebar, syncFileQuery],
+    [onCloseAssistant, onCloseMobileSidebar],
   );
 
-  const handleSystemDocumentChange = useCallback(
-    (path: string | null) => {
-      setSystemFileOpen(Boolean(path));
-      syncFileQuery(path);
-    },
-    [syncFileQuery],
-  );
+  const handleSystemDocumentChange = useCallback((path: string | null) => {
+    setSystemFileOpen(Boolean(path));
+    syncWindowFileQuery(path);
+  }, []);
 
   const handleOpenFileHandled = useCallback(() => {
     setPendingSystemFile(null);
@@ -167,30 +111,20 @@ export function useShellNavigation({
 
   const applyDeepLink = useCallback(
     (raw: string) => {
-      const target = parseDeepLink(raw);
-      if (target.threadId) {
-        setActiveThreadId(target.threadId);
-        setActiveView("main");
+      const resolved = resolveShellDeepLink(raw);
+      if (resolved.threadId) {
+        setActiveThreadId(resolved.threadId);
       }
-      if (target.file) {
-        navigateToSystemFile(target.file);
-      } else if (target.view) {
-        if (target.view === "library") {
-          setActiveView("library");
-        } else if (target.view === "main") {
-          setActiveView("main");
-        } else if (
-          target.view === "feed" ||
-          target.view === "ideas" ||
-          target.view === "goals"
-        ) {
-          setActiveView(target.view);
-        } else if (LEGACY_SETTINGS_TABS[target.view]) {
-          setSettingsTab(LEGACY_SETTINGS_TABS[target.view] ?? "general");
+      if (resolved.file) {
+        navigateToSystemFile(resolved.file);
+      } else {
+        if (resolved.view) setActiveView(resolved.view);
+        if (resolved.settingsTab) {
+          setSettingsTab(resolved.settingsTab);
           setSettingsOpen(true);
         }
+        clearSystemFile();
       }
-      if (!target.file) clearSystemFile();
       onCloseMobileSidebar();
     },
     [clearSystemFile, navigateToSystemFile, onCloseMobileSidebar],
@@ -198,10 +132,8 @@ export function useShellNavigation({
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; deepLink?: string } | null;
-      if (data?.type === "muse.navigate" && typeof data.deepLink === "string") {
-        applyDeepLink(data.deepLink);
-      }
+      const deepLink = extractNavigateMessageDeepLink(event.data);
+      if (deepLink) applyDeepLink(deepLink);
     };
     const onPopState = () => applyDeepLink(window.location.href);
     window.addEventListener("message", onMessage);
@@ -213,16 +145,14 @@ export function useShellNavigation({
   }, [applyDeepLink]);
 
   useEffect(() => {
-    if (activeThreadId === "main") return;
-    if (threads.loading) return;
+    if (activeThreadId === "main" || threads.loading) return;
     if (!threads.threads.some((thread) => thread.id === activeThreadId)) {
       setActiveThreadId("main");
     }
   }, [activeThreadId, threads.loading, threads.threads]);
 
   useEffect(() => {
-    if (activeView === "library") return;
-    clearSystemFile();
+    if (activeView !== "library") clearSystemFile();
   }, [activeView, clearSystemFile]);
 
   const openSettings = useCallback((tab: SettingsTab = "general") => {
@@ -240,7 +170,7 @@ export function useShellNavigation({
     (view: ViewId) => {
       setActiveView(view);
       if (view === "library") setLibraryFilter("web");
-      if (view !== "library") clearSystemFile();
+      else clearSystemFile();
       onCloseMobileSidebar();
       setMenuOpen(false);
     },
