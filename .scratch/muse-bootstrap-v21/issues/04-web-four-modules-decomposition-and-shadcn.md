@@ -1,6 +1,6 @@
 # Ticket #04: Web Four-Module Deep Decomposition (v21 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v21/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md
@@ -24,7 +24,10 @@ Deeply decompose all 4 Web modules onboarded as v21 ratchet targets to `<= 260` 
 
 ## Acceptance Criteria
 
-- [ ] All 4 Web targets (`calendar-agenda-panel.tsx`, `use-shell-navigation.ts`, `webhook-section-card.tsx`, `use-system-file-mutations.ts`) are `<= 260` lines with zero breaking export removals and zero circular ESM imports.
-- [ ] All extracted presentational components strictly obey `[isolation]`, `[shadcn-button-icon]`, `[shadcn-field-group]`, `[no-double-translated-notice]`, and preserve every existing `data-testid`.
-- [ ] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 4 Web targets (`<= 260`), and updated guardrails remain strict across extracted files.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+- [x] All 4 Web targets (`calendar-agenda-panel.tsx`, `use-shell-navigation.ts`, `webhook-section-card.tsx`, `use-system-file-mutations.ts`) are `<= 260` lines with zero breaking export removals and zero circular ESM imports.
+- [x] All extracted presentational components strictly obey `[isolation]`, `[shadcn-button-icon]`, `[shadcn-field-group]`, `[no-double-translated-notice]`, and preserve every existing `data-testid`.
+- [x] `scripts/loop/ratchet-limits.json` matches exact `countLines()` values for all 4 Web targets (`<= 260`), and updated guardrails remain strict across extracted files.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails` all pass.
+
+## Resolution
+- [2026-12-29T17:19:11.583Z] Integrated at 2c567ec via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
