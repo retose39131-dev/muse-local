@@ -4702,15 +4702,29 @@ function checkSharedNoStoreRegistration(
       source,
       /export\s+function\s+prepareAssistantAvatarUpdate\s*\([\s\S]*?\)\s*:\s*PreparedAssistantAvatarUpdate\s*\{/,
     );
+    const writeIdx = prepareBody ? prepareBody.indexOf("writeFileSync(") : -1;
+    const removeCalls = prepareBody
+      ? [...prepareBody.matchAll(/removeAvatarFile\s*\(([^)]*)\)/g)]
+      : [];
+    const hasInvalidRemove = removeCalls.some((match) => {
+      const idx = match.index ?? -1;
+      const args = match[1] ?? "";
+      return (
+        writeIdx < 0 ||
+        idx < writeIdx ||
+        args.includes("current.avatarFile") ||
+        !/\bfileName\b/.test(args)
+      );
+    });
     if (
       !prepareBody ||
       !prepareBody.includes("decodeAvatarDataUrl(") ||
-      !prepareBody.includes("writeFileSync(") ||
-      prepareBody.includes("removeAvatarFile(") ||
+      writeIdx < 0 ||
+      hasInvalidRemove ||
       prepareBody.includes("rmSync(")
     ) {
       violations.push(
-        "[avatar-atomicity-and-remaining-no-store] prepareAssistantAvatarUpdate() must decode and write the replacement file without deleting the previous avatar file.",
+        "[avatar-atomicity-and-remaining-no-store] prepareAssistantAvatarUpdate() must decode and write the replacement file without deleting the previous avatar file (only cleaning up newly created fileName on write failure).",
       );
     }
     const applyBody = extractMethodBody(
@@ -4819,7 +4833,10 @@ function checkSharedNoStoreRegistration(
       "packages/control-plane/src/http/routes/sandbox-file-routes.ts",
       ["/api/sandbox/*", "/api/system-files", "/api/system-files/*"],
     ],
-    ["packages/control-plane/src/http/routes/sandbox-routes.ts", ["/api/browser/*"]],
+    [
+      "packages/control-plane/src/http/routes/sandbox-routes.ts",
+      ["/api/sandbox/*", "/api/browser/*"],
+    ],
   ]) {
     const absPath = path.join(REPO_ROOT, fileRel);
     if (!existsSync(absPath)) {
@@ -4849,21 +4866,27 @@ function checkSharedNoStoreRegistration(
     if (
       !/import\s*\{[^}]*\bbuildSafeDownloadHeaders\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
         source,
+      ) ||
+      !/import\s*\{[^}]*\bsanitizeHttpHeaderValue\b[^}]*\}\s*from\s*["']\.\.\/content-headers\.js["']/.test(
+        source,
       )
     ) {
       violations.push(
-        '[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must import buildSafeDownloadHeaders from "../content-headers.js".',
+        '[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must import buildSafeDownloadHeaders and sanitizeHttpHeaderValue from "../content-headers.js".',
       );
     }
     const registerFileRoutesIdx = source.indexOf("registerSandboxFileRoutes(");
     const healthRouteIdx = source.indexOf('app.get("/api/sandbox/health"');
+    const resetRouteIdx = source.indexOf('app.post("/api/sandbox/reset"');
     if (
       registerFileRoutesIdx < 0 ||
       healthRouteIdx < 0 ||
-      registerFileRoutesIdx > healthRouteIdx
+      resetRouteIdx < 0 ||
+      registerFileRoutesIdx > healthRouteIdx ||
+      registerFileRoutesIdx > resetRouteIdx
     ) {
       violations.push(
-        "[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must invoke registerSandboxFileRoutes() before GET /api/sandbox/health so /api/sandbox/* no-store covers health responses.",
+        "[avatar-atomicity-and-remaining-no-store] sandbox-routes.ts must invoke registerSandboxFileRoutes() before GET /api/sandbox/health and POST /api/sandbox/reset.",
       );
     }
     const thumbBody = extractMethodBody(
@@ -4873,10 +4896,12 @@ function checkSharedNoStoreRegistration(
     if (
       !thumbBody ||
       !thumbBody.includes("buildSafeDownloadHeaders(") ||
-      !/"x-browser-url"\s*:\s*thumbnail\.url/.test(thumbBody)
+      !/"x-browser-url"\s*:\s*sanitizeHttpHeaderValue\(\s*thumbnail\.url\s*\)/.test(
+        thumbBody,
+      )
     ) {
       violations.push(
-        '[avatar-atomicity-and-remaining-no-store] GET /api/browser/thumbnail in sandbox-routes.ts must route 200 headers through buildSafeDownloadHeaders() while preserving "x-browser-url": thumbnail.url.',
+        '[avatar-atomicity-and-remaining-no-store] GET /api/browser/thumbnail in sandbox-routes.ts must route 200 headers through buildSafeDownloadHeaders() while preserving "x-browser-url": sanitizeHttpHeaderValue(thumbnail.url).',
       );
     }
   }
@@ -9375,8 +9400,8 @@ function checkControlPlaneTestTypeSafety({
           '  effect: "allow",',
           "  bogusFlag: true,",
           "};",
-          "const bareApp = new Hono();",
-          "registerAssistantSettingsRoutes(bareApp as Hono<{ Variables: { wrong: true } }>, deps);",
+          "declare const wrongApp: Hono<{ Variables: { wrong: true } }>;",
+          "registerAssistantSettingsRoutes(wrongApp, deps);",
           "const rawToolResult: { content?: unknown } = { content: [] };",
           "export const unsafeIndex = rawToolResult.content[0];",
         ].join("\n"),
@@ -9394,9 +9419,15 @@ function checkControlPlaneTestTypeSafety({
       );
     }
     const driftDiags = byFile.get(driftCpVirtualPath) ?? [];
-    if (driftDiags.length < 3) {
+    const driftCodes = new Set(driftDiags.map((diag) => diag.code));
+    if (
+      driftDiags.length < 3 ||
+      !driftCodes.has(2353) ||
+      !driftCodes.has(2345) ||
+      !driftCodes.has(18046)
+    ) {
       violations.push(
-        `[control-plane-test-typecheck] Self-test failed: drifted Control Plane fixture expected >= 3 diagnostics, got ${driftDiags.length}: ${JSON.stringify(driftDiags)}.`,
+        `[control-plane-test-typecheck] Self-test failed: drifted Control Plane fixture expected TS2353, TS2345, and TS18046, got ${JSON.stringify(driftDiags)}.`,
       );
     }
     for (const file of controlPlaneV21TestFiles) {

@@ -178,7 +178,16 @@ export function prepareAssistantAvatarUpdate(
     const extension = ASSISTANT_AVATAR_MIME_EXTENSIONS[decoded.mimeType] ?? "png";
     mkdirSync(avatarDir(dataDir), { recursive: true });
     const fileName = `avatar-${nowMs}-${randomUUID().slice(0, 8)}.${extension}`;
-    writeFileSync(avatarPath(dataDir, fileName), decoded.bytes);
+    try {
+      writeFileSync(avatarPath(dataDir, fileName), decoded.bytes);
+    } catch (error) {
+      try {
+        removeAvatarFile(dataDir, fileName);
+      } catch {
+        // Best-effort cleanup of any partial file created before write failure.
+      }
+      throw error;
+    }
     return {
       fields: {
         avatarKind: "custom",

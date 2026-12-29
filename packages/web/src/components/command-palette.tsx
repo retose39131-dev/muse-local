@@ -42,7 +42,7 @@ export function CommandPalette({
   } = useCommandPalette({
     open,
     threads,
-      onClose,
+    onClose,
     onSelectThread,
     onOpenSystemFile,
     onOpenArtifact,

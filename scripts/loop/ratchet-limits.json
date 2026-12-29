@@ -682,8 +682,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/components/ui/markdown/inline.tsx": {
-      "maxLines": 206,
-      "targetLines": 206,
+      "maxLines": 205,
+      "targetLines": 205,
       "ownerTicket": "22"
     },
     "packages/web/src/hooks/use-command-palette.ts": {

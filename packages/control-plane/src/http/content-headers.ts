@@ -84,6 +84,16 @@ export function isActiveContentDownload(
   return false;
 }
 
+export function sanitizeHttpHeaderValue(value: string): string {
+  const stripped = value.replace(/[\u0000-\u001F\u007F]+/g, "").trim();
+  if (!stripped) return "";
+  try {
+    return encodeURI(stripped).replace(/[^\x20-\x7E]+/g, "");
+  } catch {
+    return stripped.replace(/[^\x20-\x7E]+/g, "");
+  }
+}
+
 export function buildSafeDownloadHeaders(
   input: SafeDownloadHeadersInput,
 ): Record<string, string> {

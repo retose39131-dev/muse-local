@@ -825,4 +825,42 @@ describe("Ticket 04 v22 SecureCredentialStorage", () => {
     expect(screen.getByText("No saved website credentials yet.")).toBeTruthy();
     expect(screen.queryByTestId("website-credential-copy")).toBeNull();
   });
+
+  it("sets aria-busy on website-credential-reveal while revealing and parses long plain text linearly in renderInline", () => {
+    render(
+      <LocaleProvider>
+        <SecureCredentialStorage
+          credentials={[SAMPLE_CREDENTIAL]}
+          loading={false}
+          form={EMPTY_CREDENTIAL_FORM}
+          editingId={null}
+          showFormPassword={false}
+          busy={false}
+          revealingId={SAMPLE_CREDENTIAL.id}
+          copyingId={null}
+          revealed={{}}
+          notice={null}
+          onFieldChange={vi.fn()}
+          onToggleShowFormPassword={vi.fn()}
+          onSubmit={(event) => event.preventDefault()}
+          onCancelEdit={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onToggleReveal={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+    const revealBtn = screen.getByTestId("website-credential-reveal");
+    expect(revealBtn.getAttribute("aria-busy")).toBe("true");
+    expect(revealBtn.hasAttribute("disabled")).toBe(true);
+
+    const longText = `${"plain word ".repeat(2000)}[safe](https://example.com/ok) https://example.com/bare`;
+    const rendered = render(
+      <div>{renderInline(longText, "long-perf")}</div>,
+    );
+    const links = rendered.getAllByTestId("markdown-link");
+    expect(links).toHaveLength(2);
+    expect(links[0]?.getAttribute("href")).toBe("https://example.com/ok");
+    expect(links[1]?.getAttribute("href")).toBe("https://example.com/bare");
+  });
 });

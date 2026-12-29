@@ -63,6 +63,7 @@ export function WebsiteCredentialRow({
         label={isRevealed ? t("Hide password") : t("Reveal password")}
         testId="website-credential-reveal"
         disabled={revealing}
+        aria-busy={revealing}
         onClick={() => onToggleReveal(credential)}
       />
       {onCopyPassword ? (

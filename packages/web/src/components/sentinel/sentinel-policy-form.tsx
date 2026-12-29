@@ -171,7 +171,7 @@ export function SentinelPolicyForm({
             data-testid="policy-submit"
             aria-busy={busy}
             disabled={busy}
-            className="ml-auto h-8 rounded-lg"
+            className="ml-auto rounded-lg"
           >
             {busy ? <Spinner data-icon="inline-start" /> : null}
             {t(editingId ? "Update policy" : "Create policy")}
@@ -184,7 +184,7 @@ export function SentinelPolicyForm({
               data-testid="policy-cancel-edit"
               disabled={busy}
               onClick={onResetForm}
-              className="h-8 rounded-lg"
+              className="rounded-lg"
             >
               {t("Cancel")}
             </Button>

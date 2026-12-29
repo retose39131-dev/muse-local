@@ -90,13 +90,12 @@ export function SentinelPolicyRow({
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-destructive"
               size="icon-sm"
               aria-label={t("Delete policy")}
               data-testid="policy-delete"
               disabled={busy}
               onClick={() => onDelete(policy)}
-              className="text-text-destructive"
             >
               <Trash2 />
             </Button>

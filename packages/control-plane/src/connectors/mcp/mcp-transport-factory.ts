@@ -75,10 +75,8 @@ export async function probeMcpServer(
   try {
     const init = await client.initialize();
     const tools = await client.listTools();
-    await client.close().catch(() => undefined);
     return { init, tools };
-  } catch (error) {
+  } finally {
     await client.close().catch(() => undefined);
-    throw error;
   }
 }

@@ -38,7 +38,6 @@ export function renderInline(
 
   while (index < text.length) {
     const char = text[index] ?? "";
-    const rest = text.slice(index);
     const key = `${keyPrefix}-${tokenIndex}`;
 
     if (
@@ -71,8 +70,8 @@ export function renderInline(
     }
 
     if (
-      (char === "[" && rest.includes("](")) ||
-      (char === "!" && text[index + 1] === "[" && rest.includes("]("))
+      (char === "[" && text.includes("](", index)) ||
+      (char === "!" && text[index + 1] === "[" && text.includes("](", index))
     ) {
       const link = parseLinkAt(text, index);
       if (link) {

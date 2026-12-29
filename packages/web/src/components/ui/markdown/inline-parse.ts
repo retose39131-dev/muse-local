@@ -186,11 +186,16 @@ export function parseBareUrlAt(
   text: string,
   startIndex: number,
 ): BareUrlMatch | null {
-  const rest = text.slice(startIndex);
-  if (!rest.startsWith("https://") && !rest.startsWith("http://")) return null;
+  if (
+    !text.startsWith("https://", startIndex) &&
+    !text.startsWith("http://", startIndex)
+  ) {
+    return null;
+  }
   if (startIndex > 0 && /[A-Za-z0-9]/.test(text[startIndex - 1] ?? "")) {
     return null;
   }
+  const rest = text.slice(startIndex);
   const match = BARE_URL_RE.exec(rest);
   if (!match?.[0]) return null;
   const rawUrl = match[0].replace(TRAILING_PUNCT_RE, "");

@@ -361,6 +361,10 @@ function createSandboxRoutesTestApp(overrides: {
     readFileRaw: vi.fn().mockRejectedValue(
       new SandboxRpcError("NOT_FOUND", "missing", 404),
     ),
+    resetWorkspace: vi.fn().mockResolvedValue({
+      cleared: true,
+      browserProfileCleared: false,
+    }),
     browserClearCookies: vi.fn().mockResolvedValue({ cleared: true }),
     browserThumbnail: vi.fn().mockResolvedValue({
       base64: PNG_A.toString("base64"),
@@ -585,5 +589,32 @@ describe("Slice 2: Remaining sensitive API Cache-Control: no-store & browser thu
     const unavailRes = await unsupportedApp.request("/api/browser/thumbnail");
     expect(unavailRes.status).toBe(503);
     expect(unavailRes.headers.get("cache-control") ?? "").toMatch(/\bno-store\b/i);
+  });
+
+  it("sanitizes untrusted CR/LF and non-ASCII characters in x-browser-url and enforces no-store on POST /api/sandbox/reset", async () => {
+    const dirtyUrlApp = createSandboxRoutesTestApp({
+      browserSession: {
+        thumbnail: vi.fn().mockResolvedValue({
+          base64: PNG_A.toString("base64"),
+          mimeType: "image/png",
+          url: "https://example.com/文档\r\nX-Injected: evil\u0007?q=1",
+        }),
+      },
+    });
+    const res = await dirtyUrlApp.request("/api/browser/thumbnail");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-injected")).toBeNull();
+    const browserUrl = res.headers.get("x-browser-url") ?? "";
+    expect(browserUrl).toContain("https://example.com/");
+    expect(browserUrl).not.toMatch(/[\r\n\u0000-\u001f\u007f]/);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+
+    const resetRes = await dirtyUrlApp.request("/api/sandbox/reset", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clearBrowserProfile: false }),
+    });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.headers.get("cache-control") ?? "").toMatch(/\bno-store\b/i);
   });
 });

@@ -14063,10 +14063,13 @@ async function main() {
       } finally {
         try {
           if (
-            (await page.locator('[data-testid="assistant-drawer-close"]').count()) >
-            0
+            (await page
+              .locator('[data-testid="assistant-drawer"][data-open="true"]')
+              .count()) > 0
           ) {
-            await page.locator('[data-testid="assistant-drawer-close"]').click();
+            await page
+              .locator('[data-testid="assistant-drawer-close"]')
+              .click({ timeout: 2_000 });
           }
         } catch {
           // Best-effort close so original errors still surface.
@@ -14479,7 +14482,9 @@ async function main() {
               .locator('[data-testid="artifact-preview-modal"]')
               .count()) > 0
           ) {
-            await page.locator('[data-testid="artifact-preview-close"]').click();
+            await page
+              .locator('[data-testid="artifact-preview-close"]')
+              .click({ timeout: 2_000 });
           }
         } catch {
           // Best-effort close so original errors still surface.

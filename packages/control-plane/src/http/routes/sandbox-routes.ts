@@ -13,7 +13,7 @@ import type { BrowserSessionService } from "../../browser/service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import { SandboxRpcError, type SandboxClientLike } from "../../sandbox/client.js";
 import type { SystemFilesService } from "../../system-files/service.js";
-import { buildSafeDownloadHeaders } from "../content-headers.js";
+import { buildSafeDownloadHeaders, sanitizeHttpHeaderValue } from "../content-headers.js";
 import { apiError, readOptionalValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
 import { mapSandboxRpcError, registerSandboxFileRoutes } from "./sandbox-file-routes.js";
@@ -30,7 +30,7 @@ export function registerSandboxRoutes(
   deps: SandboxRouteDeps,
 ): void {
   const { sandboxClient, systemFiles, browserSession, chat } = deps;
-  registerNoStorePaths(app, ["/api/browser/*"]);
+  registerNoStorePaths(app, ["/api/sandbox/*", "/api/browser/*"]);
   registerSandboxFileRoutes(app, { sandboxClient, systemFiles });
   app.get("/api/sandbox/health", async (c) => {
     if (!sandboxClient.isConfigured()) {
@@ -150,7 +150,7 @@ export function registerSandboxRoutes(
           mimeType: thumbnail.mimeType,
           byteLength: bytes.byteLength,
         }),
-        "x-browser-url": thumbnail.url,
+        "x-browser-url": sanitizeHttpHeaderValue(thumbnail.url),
       });
     } catch (error) {
       return apiError(
