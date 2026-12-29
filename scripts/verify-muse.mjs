@@ -13110,6 +13110,735 @@ async function main() {
       );
     }
 
+    // 50. Active-content chat attachment sandbox headers (without ?download=1),
+    // unauthenticated 401 no-store probes (via Node fetch so Chromium logs zero
+    // console errors), and authenticated Sentinel/Approvals/Memories no-store.
+    {
+      const hasNoStore = (headers) =>
+        String(
+          typeof headers?.get === "function"
+            ? (headers.get("cache-control") ?? "")
+            : (headers?.["cache-control"] ?? ""),
+        )
+          .toLowerCase()
+          .includes("no-store");
+
+      const assertAttachmentSafeDownloadHeaders = (headers) => {
+        const nosniff = String(headers?.["x-content-type-options"] ?? "")
+          .toLowerCase()
+          .includes("nosniff");
+        const cspValue = String(headers?.["content-security-policy"] ?? "")
+          .trim()
+          .toLowerCase();
+        const cspExact = cspValue === "sandbox; default-src 'none'";
+        const noStore = hasNoStore(headers);
+        const attachmentDisposition = String(
+          headers?.["content-disposition"] ?? "",
+        )
+          .toLowerCase()
+          .startsWith("attachment");
+        return {
+          ok: nosniff && cspExact && noStore && attachmentDisposition,
+          nosniff,
+          cspValue,
+          cspExact,
+          noStore,
+          attachmentDisposition,
+        };
+      };
+
+      const tempThreadTitle = "Verify v21 Attachment Sandbox";
+      const htmlAttachmentName = "verify-v21-active.html";
+      const htmlAttachmentContent =
+        "<!doctype html><html><body><script>window.__museV21AttachmentXss=1;</script><p>Attachment HTML</p></body></html>";
+      const svgAttachmentName = "verify-v21-active.svg";
+      const svgAttachmentContent =
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="8" height="8"/></svg>';
+      const unauthProbePaths = ["/api/settings/models", "/api/connectors/mcp"];
+      const authProbePaths = [
+        "/api/approvals",
+        "/api/sentinel/policies",
+        "/api/sentinel/audit",
+        "/api/memories",
+      ];
+
+      let tempThreadId = null;
+      let htmlAttachmentId = null;
+      let htmlWorkspacePath = null;
+      let svgAttachmentId = null;
+      let svgWorkspacePath = null;
+      let htmlUploadCapture = null;
+      let svgUploadCapture = null;
+      let htmlRawCapture = null;
+      let svgRawCapture = null;
+      let unauthProbesCapture = [];
+      let authProbesCapture = [];
+      let cleanupCapture = null;
+
+      try {
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: tempThreadTitle },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        tempThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !tempThreadId) {
+          throw new Error(
+            `Failed to create temporary thread for Check 50: status=${threadRes.status()}`,
+          );
+        }
+
+        const htmlUploadRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/attachments`,
+          {
+            data: {
+              name: htmlAttachmentName,
+              mimeType: "text/html",
+              content: htmlAttachmentContent,
+            },
+          },
+        );
+        const htmlUploadBody = await htmlUploadRes.json().catch(() => null);
+        htmlAttachmentId = htmlUploadBody?.attachment?.id ?? null;
+        htmlWorkspacePath = htmlUploadBody?.attachment?.workspacePath ?? null;
+        htmlUploadCapture = {
+          status: htmlUploadRes.status(),
+          hasId: Boolean(htmlAttachmentId),
+          hasWorkspacePath: Boolean(htmlWorkspacePath),
+        };
+        if (htmlUploadRes.status() !== 201 || !htmlAttachmentId) {
+          throw new Error(
+            `Failed to upload HTML attachment: status=${htmlUploadRes.status()}`,
+          );
+        }
+
+        const svgUploadRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/attachments`,
+          {
+            data: {
+              name: svgAttachmentName,
+              mimeType: "image/svg+xml",
+              content: svgAttachmentContent,
+            },
+          },
+        );
+        const svgUploadBody = await svgUploadRes.json().catch(() => null);
+        svgAttachmentId = svgUploadBody?.attachment?.id ?? null;
+        svgWorkspacePath = svgUploadBody?.attachment?.workspacePath ?? null;
+        svgUploadCapture = {
+          status: svgUploadRes.status(),
+          hasId: Boolean(svgAttachmentId),
+          hasWorkspacePath: Boolean(svgWorkspacePath),
+        };
+        if (svgUploadRes.status() !== 201 || !svgAttachmentId) {
+          throw new Error(
+            `Failed to upload SVG attachment: status=${svgUploadRes.status()}`,
+          );
+        }
+
+        const htmlRawRes = await context.request.get(
+          `${baseUrl}/api/attachments/${encodeURIComponent(htmlAttachmentId)}/raw`,
+        );
+        const htmlRawText = await htmlRawRes.text();
+        htmlRawCapture = {
+          status: htmlRawRes.status(),
+          headers: assertAttachmentSafeDownloadHeaders(htmlRawRes.headers()),
+          bodyMatched: htmlRawText.includes("window.__museV21AttachmentXss=1"),
+        };
+
+        const svgRawRes = await context.request.get(
+          `${baseUrl}/api/attachments/${encodeURIComponent(svgAttachmentId)}/raw`,
+        );
+        const svgRawText = await svgRawRes.text();
+        svgRawCapture = {
+          status: svgRawRes.status(),
+          headers: assertAttachmentSafeDownloadHeaders(svgRawRes.headers()),
+          bodyMatched: svgRawText.includes(
+            '<svg xmlns="http://www.w3.org/2000/svg">',
+          ),
+        };
+
+        unauthProbesCapture = [];
+        for (const probePath of unauthProbePaths) {
+          const probeRes = await fetch(`${baseUrl}${probePath}`, {
+            headers: { accept: "application/json" },
+          });
+          const probeBody = await probeRes.json().catch(() => null);
+          unauthProbesCapture.push({
+            path: probePath,
+            status: probeRes.status,
+            noStore: hasNoStore(probeRes.headers),
+            errorCode: probeBody?.error?.code ?? null,
+          });
+        }
+
+        authProbesCapture = [];
+        for (const probePath of authProbePaths) {
+          const probeRes = await context.request.get(`${baseUrl}${probePath}`);
+          authProbesCapture.push({
+            path: probePath,
+            status: probeRes.status(),
+            noStore: hasNoStore(probeRes.headers()),
+          });
+        }
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-menu"]', {
+          timeout: 10_000,
+        });
+        await openSentinelPermissionsView();
+        await page.waitForSelector('[data-testid="sentinel-audit-summary"]', {
+          timeout: 10_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="sentinel-approval-history"]',
+          { timeout: 10_000 },
+        );
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "48-attachment-and-api-no-store.png",
+          ),
+        });
+      } finally {
+        let threadCleanup = null;
+        let attachmentCleanup = null;
+        let sandboxCleanup = null;
+        let emptyDirRemoved = null;
+
+        if (tempThreadId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}`,
+            );
+            const listRes = await context.request.get(
+              `${baseUrl}/api/threads?archived=all`,
+            );
+            const listBody = await listRes.json().catch(() => null);
+            const threads = Array.isArray(listBody?.threads)
+              ? listBody.threads
+              : [];
+            threadCleanup = {
+              deleteStatus: delRes.status(),
+              listStatus: listRes.status(),
+              remainingTempThreadCount: threads.filter(
+                (item) =>
+                  item.id === tempThreadId || item.title === tempThreadTitle,
+              ).length,
+            };
+          } catch (cleanupError) {
+            threadCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+          try {
+            const statuses = {};
+            for (const attId of [htmlAttachmentId, svgAttachmentId].filter(
+              Boolean,
+            )) {
+              const checkRes = await context.request.get(
+                `${baseUrl}/api/attachments/${encodeURIComponent(attId)}/raw`,
+              );
+              statuses[attId] = checkRes.status();
+            }
+            attachmentCleanup = statuses;
+          } catch (cleanupError) {
+            attachmentCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        } else {
+          threadCleanup = { skipped: true };
+          attachmentCleanup = { skipped: true };
+        }
+
+        try {
+          const statuses = {};
+          for (const wp of [htmlWorkspacePath, svgWorkspacePath].filter(
+            Boolean,
+          )) {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(wp)}`,
+            );
+            const verifyRes = await context.request.get(
+              `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(wp)}`,
+            );
+            statuses[wp] = {
+              deleteStatus: delRes.status(),
+              getAfterStatus: verifyRes.status(),
+            };
+          }
+          sandboxCleanup = statuses;
+        } catch (cleanupError) {
+          sandboxCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        try {
+          const sandboxAttachmentsDir = path.join(
+            disposableDataDir,
+            "sandbox-workspace",
+            "attachments",
+          );
+          if (
+            existsSync(sandboxAttachmentsDir) &&
+            readdirSync(sandboxAttachmentsDir).length === 0
+          ) {
+            rmSync(sandboxAttachmentsDir, { recursive: true, force: true });
+            emptyDirRemoved = !existsSync(sandboxAttachmentsDir);
+          } else {
+            emptyDirRemoved = !existsSync(sandboxAttachmentsDir);
+          }
+        } catch (cleanupError) {
+          emptyDirRemoved = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+
+        cleanupCapture = {
+          thread: threadCleanup,
+          attachments: attachmentCleanup,
+          sandboxFiles: sandboxCleanup,
+          emptyDirRemoved,
+        };
+      }
+
+      evidence.attachmentSandboxAndApiNoStore = {
+        htmlUpload: htmlUploadCapture,
+        svgUpload: svgUploadCapture,
+        htmlRaw: htmlRawCapture,
+        svgRaw: svgRawCapture,
+        unauthProbes: unauthProbesCapture,
+        authProbes: authProbesCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/48-attachment-and-api-no-store.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.attachment_sandbox_and_api_no_store",
+        htmlUploadCapture?.status === 201 &&
+          htmlUploadCapture?.hasId === true &&
+          htmlUploadCapture?.hasWorkspacePath === true &&
+          svgUploadCapture?.status === 201 &&
+          svgUploadCapture?.hasId === true &&
+          svgUploadCapture?.hasWorkspacePath === true &&
+          htmlRawCapture?.status === 200 &&
+          htmlRawCapture?.headers?.ok === true &&
+          htmlRawCapture?.bodyMatched === true &&
+          svgRawCapture?.status === 200 &&
+          svgRawCapture?.headers?.ok === true &&
+          svgRawCapture?.bodyMatched === true &&
+          unauthProbesCapture.length === unauthProbePaths.length &&
+          unauthProbesCapture.every(
+            (probe) =>
+              probe.status === 401 &&
+              probe.noStore === true &&
+              probe.errorCode === "UNAUTHENTICATED",
+          ) &&
+          authProbesCapture.length === authProbePaths.length &&
+          authProbesCapture.every(
+            (probe) => probe.status === 200 && probe.noStore === true,
+          ) &&
+          cleanupCapture?.thread?.error === undefined &&
+          cleanupCapture?.thread?.deleteStatus === 204 &&
+          cleanupCapture?.thread?.listStatus === 200 &&
+          cleanupCapture?.thread?.remainingTempThreadCount === 0 &&
+          cleanupCapture?.attachments?.error === undefined &&
+          htmlAttachmentId !== null &&
+          svgAttachmentId !== null &&
+          cleanupCapture?.attachments?.[htmlAttachmentId] === 404 &&
+          cleanupCapture?.attachments?.[svgAttachmentId] === 404 &&
+          cleanupCapture?.sandboxFiles?.error === undefined &&
+          htmlWorkspacePath !== null &&
+          svgWorkspacePath !== null &&
+          cleanupCapture?.sandboxFiles?.[htmlWorkspacePath]?.deleteStatus ===
+            204 &&
+          cleanupCapture?.sandboxFiles?.[htmlWorkspacePath]?.getAfterStatus ===
+            404 &&
+          cleanupCapture?.sandboxFiles?.[svgWorkspacePath]?.deleteStatus ===
+            204 &&
+          cleanupCapture?.sandboxFiles?.[svgWorkspacePath]?.getAfterStatus ===
+            404 &&
+          cleanupCapture?.emptyDirRemoved === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.attachmentSandboxAndApiNoStore),
+      );
+    }
+
+    // 51. Bilingual System Files directory copy (locale-neutral API payload,
+    // localized zh-CN UI, zero-CJK en UI) and single-translated notice proof.
+    {
+      const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+      const ephemeralDirName = "verify-v21-dir";
+      const ephemeralFilePath = `${ephemeralDirName}/note.txt`;
+      const expectedNeutralDesc = "Sandbox workspace directory";
+      const expectedZhDesc = "沙箱工作区目录";
+
+      const openSystemFilesWithDir = async () => {
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="library-system-files"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="system-files-browser"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector(
+          `[data-testid="system-file-row"][data-path="${ephemeralDirName}"]`,
+          { timeout: 8_000 },
+        );
+      };
+
+      let apiCapture = null;
+      let zhUiCapture = null;
+      let noticeCapture = null;
+      let enUiCapture = null;
+      let restoreLocaleCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        const writeDirFileRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          {
+            data: {
+              path: ephemeralFilePath,
+              content: "Verify v21 bilingual System Files directory\n",
+            },
+          },
+        );
+        if (writeDirFileRes.status() !== 200) {
+          throw new Error(
+            `Failed to create ephemeral directory file: status=${writeDirFileRes.status()}`,
+          );
+        }
+
+        const listRes = await context.request.get(`${baseUrl}/api/system-files`);
+        const listBody = await listRes.json().catch(() => null);
+        const files = Array.isArray(listBody?.files) ? listBody.files : [];
+        const dirEntry =
+          files.find(
+            (entry) =>
+              entry.path === ephemeralDirName && entry.kind === "directory",
+          ) ?? null;
+        const nonCoreDirs = files.filter(
+          (entry) => !entry.isCore && entry.kind === "directory",
+        );
+        apiCapture = {
+          writeStatus: writeDirFileRes.status(),
+          listStatus: listRes.status(),
+          foundDir: Boolean(dirEntry),
+          description: dirEntry?.description ?? null,
+          descriptionNeutral: dirEntry?.description === expectedNeutralDesc,
+          nonCoreDirsCount: nonCoreDirs.length,
+          nonCoreDirsHaveNoCjk: nonCoreDirs.every(
+            (entry) =>
+              !CJK_RE.test(String(entry.description ?? "")) &&
+              String(entry.description ?? "") !== "Sandbox 工作区目录",
+          ),
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "zh-CN",
+          null,
+          { timeout: 8_000 },
+        );
+        const zhLang = await page.evaluate(() => document.documentElement.lang);
+        await openSystemFilesWithDir();
+        const zhDirRow = page.locator(
+          `[data-testid="system-file-row"][data-path="${ephemeralDirName}"]`,
+        );
+        const zhKind = await zhDirRow.getAttribute("data-kind");
+        const zhDescEl = zhDirRow.locator(
+          '[data-testid="system-file-description"]',
+        );
+        await zhDescEl.waitFor({ state: "visible", timeout: 8_000 });
+        const zhDescText = ((await zhDescEl.textContent()) ?? "").trim();
+        zhUiCapture = {
+          lang: zhLang,
+          kind: zhKind,
+          description: zhDescText,
+          matched: zhDescText === expectedZhDesc,
+        };
+
+        // Zero-side-effect single-translated notice proof in zh-CN (MemoryView).
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-nav-data"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="memory-manage-open"]', {
+          timeout: 8_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/memories" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/settings/memory" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="memory-manage-open"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="memory-manager-dialog"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="memory-create-submit"]',
+            );
+            return btn instanceof HTMLButtonElement && !btn.disabled;
+          },
+          null,
+          { timeout: 8_000 },
+        );
+        await page.locator('[data-testid="memory-create-submit"]').click();
+        const noticeEl = page.locator('[data-testid="memory-notice"]');
+        await noticeEl.waitFor({ state: "visible", timeout: 8_000 });
+        const noticeText = ((await noticeEl.textContent()) ?? "").trim();
+        noticeCapture = {
+          text: noticeText,
+          translatedOnce:
+            noticeText === "请先输入记忆内容。" &&
+            noticeText !== "Enter memory content first.",
+        };
+        await page.locator('[data-testid="memory-manager-close"]').click();
+        await page.waitForSelector('[data-testid="memory-manager-dialog"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await closeSettingsModal();
+
+        // Switch locale to English and confirm zero leaked Chinese in row.
+        await page.evaluate(() =>
+          window.localStorage.setItem("muse.locale", "en"),
+        );
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForFunction(
+          () => document.documentElement.lang === "en",
+          null,
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await openSystemFilesWithDir();
+        const enHeading = (
+          (await page
+            .locator('[data-testid="system-files-browser"] h1')
+            .textContent()) ?? ""
+        ).trim();
+        const enDirRow = page.locator(
+          `[data-testid="system-file-row"][data-path="${ephemeralDirName}"]`,
+        );
+        const enDescEl = enDirRow.locator(
+          '[data-testid="system-file-description"]',
+        );
+        await enDescEl.waitFor({ state: "visible", timeout: 8_000 });
+        const enDescText = ((await enDescEl.textContent()) ?? "").trim();
+        const enRowText = ((await enDirRow.textContent()) ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        await enDirRow.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "49-system-files-bilingual-and-notices.png",
+          ),
+        });
+        enUiCapture = {
+          heading: enHeading,
+          description: enDescText,
+          rowText: enRowText,
+          descriptionMatched: enDescText === expectedNeutralDesc,
+          rowHasNoCjk: !CJK_RE.test(enRowText),
+          rowIncludesFolder: enRowText.includes("Folder"),
+          headingMatched: enHeading === "System files",
+        };
+      } finally {
+        try {
+          if (
+            (await page
+              .locator('[data-testid="memory-manager-dialog"]')
+              .count()) > 0
+          ) {
+            await page.locator('[data-testid="memory-manager-close"]').click();
+            await page.waitForSelector(
+              '[data-testid="memory-manager-dialog"]',
+              { state: "detached", timeout: 5_000 },
+            );
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+        try {
+          if (
+            (await page.locator('[data-testid="settings-modal"]').count()) > 0
+          ) {
+            await closeSettingsModal();
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+
+        try {
+          await page.evaluate(() =>
+            window.localStorage.setItem("muse.locale", "zh-CN"),
+          );
+          await page.reload({ waitUntil: "networkidle" });
+          await page.waitForFunction(
+            () => document.documentElement.lang === "zh-CN",
+            null,
+            { timeout: 8_000 },
+          );
+          restoreLocaleCapture = await page.evaluate(() => ({
+            stored: window.localStorage.getItem("muse.locale"),
+            lang: document.documentElement.lang,
+          }));
+        } catch (restoreError) {
+          restoreLocaleCapture = {
+            error:
+              restoreError instanceof Error
+                ? restoreError.message
+                : String(restoreError),
+          };
+        }
+
+        try {
+          const deleteFileRes = await context.request.delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(ephemeralFilePath)}`,
+          );
+          const ephemeralDirAbs = path.join(
+            disposableDataDir,
+            "sandbox-workspace",
+            ephemeralDirName,
+          );
+          if (existsSync(ephemeralDirAbs)) {
+            rmSync(ephemeralDirAbs, { recursive: true, force: true });
+          }
+          const dirRemovedOnDisk = !existsSync(ephemeralDirAbs);
+          const getFileAfterRes = await context.request.get(
+            `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(ephemeralFilePath)}`,
+          );
+          const afterListRes = await context.request.get(
+            `${baseUrl}/api/system-files`,
+          );
+          const afterListBody = await afterListRes.json().catch(() => null);
+          const afterFiles = Array.isArray(afterListBody?.files)
+            ? afterListBody.files
+            : [];
+          cleanupCapture = {
+            deleteFileStatus: deleteFileRes.status(),
+            dirRemovedOnDisk,
+            getFileAfterStatus: getFileAfterRes.status(),
+            afterListStatus: afterListRes.status(),
+            remainingDirCount: afterFiles.filter(
+              (entry) => entry.path === ephemeralDirName,
+            ).length,
+          };
+        } catch (cleanupError) {
+          cleanupCapture = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+      }
+
+      evidence.systemFilesBilingualAndSingleNotice = {
+        api: apiCapture,
+        zhUi: zhUiCapture,
+        singleNotice: noticeCapture,
+        enUi: enUiCapture,
+        restoreLocale: restoreLocaleCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/49-system-files-bilingual-and-notices.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.system_files_bilingual_and_single_notice",
+        apiCapture?.writeStatus === 200 &&
+          apiCapture?.listStatus === 200 &&
+          apiCapture?.foundDir === true &&
+          apiCapture?.descriptionNeutral === true &&
+          apiCapture?.nonCoreDirsCount >= 1 &&
+          apiCapture?.nonCoreDirsHaveNoCjk === true &&
+          zhUiCapture?.lang === "zh-CN" &&
+          zhUiCapture?.kind === "directory" &&
+          zhUiCapture?.matched === true &&
+          noticeCapture?.translatedOnce === true &&
+          enUiCapture?.headingMatched === true &&
+          enUiCapture?.descriptionMatched === true &&
+          enUiCapture?.rowHasNoCjk === true &&
+          enUiCapture?.rowIncludesFolder === true &&
+          restoreLocaleCapture?.error === undefined &&
+          restoreLocaleCapture?.stored === "zh-CN" &&
+          restoreLocaleCapture?.lang === "zh-CN" &&
+          cleanupCapture?.error === undefined &&
+          cleanupCapture?.deleteFileStatus === 204 &&
+          cleanupCapture?.dirRemovedOnDisk === true &&
+          cleanupCapture?.getFileAfterStatus === 404 &&
+          cleanupCapture?.afterListStatus === 200 &&
+          cleanupCapture?.remainingDirCount === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.systemFilesBilingualAndSingleNotice),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
