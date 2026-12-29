@@ -3036,7 +3036,8 @@ function checkSharedNoStoreRegistration(
     ts.ScriptKind.TS,
   );
 
-  let importsRegisterHelper = false;
+  const importedLocalNames = new Set();
+  const importedNamespaceNames = new Set();
   const registeredPosByPattern = new Map();
   const routeCalls = [];
 
@@ -3047,36 +3048,57 @@ function checkSharedNoStoreRegistration(
     node.arguments.length >= 1 &&
     ts.isStringLiteralLike(node.arguments[0]);
 
+  const isRegisterNoStoreCall = (node) => {
+    if (
+      !ts.isCallExpression(node) ||
+      node.arguments.length < 2 ||
+      !ts.isIdentifier(node.arguments[0]) ||
+      node.arguments[0].text !== "app"
+    ) {
+      return false;
+    }
+    if (ts.isIdentifier(node.expression)) {
+      return importedLocalNames.has(node.expression.text);
+    }
+    return (
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      importedNamespaceNames.has(node.expression.expression.text) &&
+      node.expression.name.text === "registerNoStorePaths"
+    );
+  };
+
   const walk = (node) => {
     if (!node) return;
     if (
       ts.isImportDeclaration(node) &&
       ts.isStringLiteral(node.moduleSpecifier) &&
       node.moduleSpecifier.text === "../no-store.js" &&
-      node.importClause?.namedBindings &&
-      ts.isNamedImports(node.importClause.namedBindings)
+      !node.importClause?.isTypeOnly &&
+      node.importClause?.namedBindings
     ) {
-      for (const spec of node.importClause.namedBindings.elements) {
-        const importedName = spec.propertyName?.text ?? spec.name.text;
-        if (importedName === "registerNoStorePaths") {
-          importsRegisterHelper = true;
+      const { namedBindings } = node.importClause;
+      if (ts.isNamedImports(namedBindings)) {
+        for (const spec of namedBindings.elements) {
+          if (spec.isTypeOnly) continue;
+          const importedName = spec.propertyName?.text ?? spec.name.text;
+          if (importedName === "registerNoStorePaths") {
+            importedLocalNames.add(spec.name.text);
+          }
         }
+      } else if (ts.isNamespaceImport(namedBindings)) {
+        importedNamespaceNames.add(namedBindings.name.text);
       }
-    } else if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "registerNoStorePaths" &&
-      node.arguments.length >= 2 &&
-      ts.isIdentifier(node.arguments[0]) &&
-      node.arguments[0].text === "app" &&
-      ts.isArrayLiteralExpression(node.arguments[1])
-    ) {
-      const pos = node.getStart(sf);
-      for (const elem of node.arguments[1].elements) {
-        if (ts.isStringLiteralLike(elem)) {
-          const prev = registeredPosByPattern.get(elem.text);
-          if (prev === undefined || pos < prev) {
-            registeredPosByPattern.set(elem.text, pos);
+    } else if (isRegisterNoStoreCall(node)) {
+      const pathsArg = unwrapTsExpression(node.arguments[1]);
+      if (ts.isArrayLiteralExpression(pathsArg)) {
+        const pos = node.getStart(sf);
+        for (const elem of pathsArg.elements) {
+          if (ts.isStringLiteralLike(elem)) {
+            const prev = registeredPosByPattern.get(elem.text);
+            if (prev === undefined || pos < prev) {
+              registeredPosByPattern.set(elem.text, pos);
+            }
           }
         }
       }
@@ -3105,6 +3127,8 @@ function checkSharedNoStoreRegistration(
   };
   walk(sf);
 
+  const importsRegisterHelper =
+    importedLocalNames.size > 0 || importedNamespaceNames.size > 0;
   if (!importsRegisterHelper) {
     issues.push(
       `${fileLabel} must import registerNoStorePaths from "../no-store.js".`,
@@ -3191,6 +3215,56 @@ function checkSharedNoStoreRegistration(
         'registerNoStorePaths(app, ["/api/webhooks", "/api/webhooks/*"]);',
       ].join("\n"),
       requiredPatterns: ["/api/webhooks", "/api/webhooks/*"],
+      expectValid: false,
+    },
+    {
+      name: "valid aliased named import",
+      source: [
+        'import { registerNoStorePaths as applyNoStore } from "../no-store.js";',
+        'applyNoStore(app, ["/api/settings/search", "/api/settings/search/*"]);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: true,
+    },
+    {
+      name: "valid namespace import",
+      source: [
+        'import * as noStore from "../no-store.js";',
+        'noStore.registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: true,
+    },
+    {
+      name: "valid as const array literal",
+      source: [
+        'import { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"] as const);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: true,
+    },
+    {
+      name: "invalid aliased import calling unimported name",
+      source: [
+        'import { registerNoStorePaths as applyNoStore } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
+      expectValid: false,
+    },
+    {
+      name: "invalid type-only import bypass",
+      source: [
+        'import type { registerNoStorePaths } from "../no-store.js";',
+        'registerNoStorePaths(app, ["/api/settings/search", "/api/settings/search/*"]);',
+        'app.get("/api/settings/search", () => {});',
+      ].join("\n"),
+      requiredPatterns: ["/api/settings/search", "/api/settings/search/*"],
       expectValid: false,
     },
   ];
@@ -3379,19 +3453,11 @@ function checkSharedNoStoreRegistration(
   }
 
   // 3. no-store.ts helper + AST registration checks across all 6 route files.
-  const noStoreHelperPath = path.join(
-    REPO_ROOT,
-    "packages/control-plane/src/http/no-store.ts",
-  );
-  if (!existsSync(noStoreHelperPath)) {
-    violations.push(
-      "[content-and-feed-security] Missing packages/control-plane/src/http/no-store.ts.",
-    );
-  } else {
-    const noStoreSource = readFileSync(noStoreHelperPath, "utf8");
+  function checkNoStoreMiddlewareHelper(source, fileLabel = "no-store.ts") {
+    const issues = [];
     const nsSf = ts.createSourceFile(
-      "no-store.ts",
-      noStoreSource,
+      fileLabel,
+      source,
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.TS,
@@ -3409,48 +3475,210 @@ function checkSharedNoStoreRegistration(
     const middlewareFn = exportedFns.get("createNoStoreMiddleware");
     const registerFn = exportedFns.get("registerNoStorePaths");
     if (!middlewareFn || !registerFn) {
-      violations.push(
-        "[content-and-feed-security] no-store.ts must export createNoStoreMiddleware() and registerNoStorePaths().",
+      issues.push(
+        `${fileLabel} must export createNoStoreMiddleware() and registerNoStorePaths().`,
       );
-    } else {
-      const headerPositions = [];
-      const nextPositions = [];
-      const inspectMiddleware = (node) => {
-        if (!node) return;
-        if (
-          ts.isCallExpression(node) &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === "header" &&
-          node.arguments.length >= 2 &&
-          ts.isStringLiteralLike(node.arguments[0]) &&
-          node.arguments[0].text.toLowerCase() === "cache-control" &&
-          ts.isStringLiteralLike(node.arguments[1]) &&
-          /\bno-store\b/i.test(node.arguments[1].text)
-        ) {
-          headerPositions.push(node.getStart(nsSf));
+      return issues;
+    }
+
+    const isNoStoreHeaderCall = (node) =>
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "header" &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.arguments[0]) &&
+      node.arguments[0].text.toLowerCase() === "cache-control" &&
+      ts.isStringLiteralLike(node.arguments[1]) &&
+      /\bno-store\b/i.test(node.arguments[1].text);
+
+    const isAwaitNext = (node) =>
+      ts.isAwaitExpression(node) &&
+      ts.isCallExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "next";
+
+    const containsNode = (root, predicate) => {
+      if (!root) return false;
+      let found = false;
+      const walkSubtree = (node) => {
+        if (!node || found) return;
+        if (predicate(node)) {
+          found = true;
+          return;
         }
-        if (
-          ts.isAwaitExpression(node) &&
-          ts.isCallExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          node.expression.expression.text === "next"
-        ) {
-          nextPositions.push(node.getStart(nsSf));
-        }
-        ts.forEachChild(node, inspectMiddleware);
+        ts.forEachChild(node, walkSubtree);
       };
-      inspectMiddleware(middlewareFn.body);
-      const firstNext = nextPositions.length > 0 ? Math.min(...nextPositions) : -1;
-      const lastNext = nextPositions.length > 0 ? Math.max(...nextPositions) : -1;
-      if (
-        firstNext < 0 ||
-        !headerPositions.some((pos) => pos < firstNext) ||
-        !headerPositions.some((pos) => pos > lastNext)
-      ) {
-        violations.push(
-          '[content-and-feed-security] createNoStoreMiddleware() in no-store.ts must set Cache-Control: no-store both before and after await next().',
-        );
+      walkSubtree(root);
+      return found;
+    };
+
+    const headerPositions = [];
+    const nextPositions = [];
+    let hasTryFinallyNoStore = false;
+    const inspectMiddleware = (node) => {
+      if (!node) return;
+      if (isNoStoreHeaderCall(node)) {
+        headerPositions.push(node.getStart(nsSf));
       }
+      if (isAwaitNext(node)) {
+        nextPositions.push(node.getStart(nsSf));
+      }
+      if (
+        ts.isTryStatement(node) &&
+        node.finallyBlock &&
+        containsNode(node.tryBlock, isAwaitNext) &&
+        containsNode(node.finallyBlock, isNoStoreHeaderCall)
+      ) {
+        hasTryFinallyNoStore = true;
+      }
+      ts.forEachChild(node, inspectMiddleware);
+    };
+    inspectMiddleware(middlewareFn.body);
+    const firstNext = nextPositions.length > 0 ? Math.min(...nextPositions) : -1;
+    if (firstNext < 0 || !headerPositions.some((pos) => pos < firstNext)) {
+      issues.push(
+        `${fileLabel}: createNoStoreMiddleware() must set Cache-Control: no-store before await next().`,
+      );
+    }
+    if (!hasTryFinallyNoStore) {
+      issues.push(
+        `${fileLabel}: createNoStoreMiddleware() must wrap await next() in try { ... } finally { ... } and set Cache-Control: no-store in finally.`,
+      );
+    }
+
+    const callsCreateMiddleware = containsNode(
+      registerFn.body,
+      (node) =>
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "createNoStoreMiddleware",
+    );
+    const callsAppUse = containsNode(
+      registerFn.body,
+      (node) =>
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === "app" &&
+        node.expression.name.text === "use",
+    );
+    if (!callsCreateMiddleware || !callsAppUse) {
+      issues.push(
+        `${fileLabel}: registerNoStorePaths() must call createNoStoreMiddleware() and register it with app.use(...).`,
+      );
+    }
+
+    return issues;
+  }
+
+  const noStoreMiddlewareFixtures = [
+    {
+      name: "valid pre-next + try/finally post-next",
+      source: [
+        "export function createNoStoreMiddleware() {",
+        "  return async (c, next) => {",
+        '    c.header("Cache-Control", "no-store");',
+        "    try {",
+        "      await next();",
+        "    } finally {",
+        '      c.header("Cache-Control", "no-store");',
+        "    }",
+        "  };",
+        "}",
+        "export function registerNoStorePaths(app, paths) {",
+        "  const middleware = createNoStoreMiddleware();",
+        "  for (const routePath of paths) app.use(routePath, middleware);",
+        "}",
+      ].join("\n"),
+      expectValid: true,
+    },
+    {
+      name: "invalid missing try/finally around await next()",
+      source: [
+        "export function createNoStoreMiddleware() {",
+        "  return async (c, next) => {",
+        '    c.header("Cache-Control", "no-store");',
+        "    await next();",
+        '    c.header("Cache-Control", "no-store");',
+        "  };",
+        "}",
+        "export function registerNoStorePaths(app, paths) {",
+        "  const middleware = createNoStoreMiddleware();",
+        "  for (const routePath of paths) app.use(routePath, middleware);",
+        "}",
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid post-next header inside try instead of finally",
+      source: [
+        "export function createNoStoreMiddleware() {",
+        "  return async (c, next) => {",
+        '    c.header("Cache-Control", "no-store");',
+        "    try {",
+        "      await next();",
+        '      c.header("Cache-Control", "no-store");',
+        "    } finally {",
+        "    }",
+        "  };",
+        "}",
+        "export function registerNoStorePaths(app, paths) {",
+        "  const middleware = createNoStoreMiddleware();",
+        "  for (const routePath of paths) app.use(routePath, middleware);",
+        "}",
+      ].join("\n"),
+      expectValid: false,
+    },
+    {
+      name: "invalid missing pre-next header",
+      source: [
+        "export function createNoStoreMiddleware() {",
+        "  return async (c, next) => {",
+        "    try {",
+        "      await next();",
+        "    } finally {",
+        '      c.header("Cache-Control", "no-store");',
+        "    }",
+        "  };",
+        "}",
+        "export function registerNoStorePaths(app, paths) {",
+        "  const middleware = createNoStoreMiddleware();",
+        "  for (const routePath of paths) app.use(routePath, middleware);",
+        "}",
+      ].join("\n"),
+      expectValid: false,
+    },
+  ];
+  for (const fixture of noStoreMiddlewareFixtures) {
+    const fixtureIssues = checkNoStoreMiddlewareHelper(
+      fixture.source,
+      "fixture-no-store.ts",
+    );
+    if (fixture.expectValid && fixtureIssues.length !== 0) {
+      violations.push(
+        `[content-and-feed-security] Middleware self-test fixture "${fixture.name}" expected 0 issue(s) but found ${fixtureIssues.length}: ${JSON.stringify(fixtureIssues)}.`,
+      );
+    } else if (!fixture.expectValid && fixtureIssues.length === 0) {
+      violations.push(
+        `[content-and-feed-security] Middleware self-test fixture "${fixture.name}" expected violation(s) but found 0.`,
+      );
+    }
+  }
+
+  const noStoreHelperPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/http/no-store.ts",
+  );
+  if (!existsSync(noStoreHelperPath)) {
+    violations.push(
+      "[content-and-feed-security] Missing packages/control-plane/src/http/no-store.ts.",
+    );
+  } else {
+    for (const issue of checkNoStoreMiddlewareHelper(
+      readFileSync(noStoreHelperPath, "utf8"),
+      "packages/control-plane/src/http/no-store.ts",
+    )) {
+      violations.push(`[content-and-feed-security] ${issue}`);
     }
   }
 
@@ -4452,13 +4680,7 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
-  const check49StartIdx =
-    check48EndIdx === -1
-      ? -1
-      : verifyMuseStripped.indexOf(
-          "JSON.stringify(evidence.artifactSandboxAndFeedUrlSecurity)",
-          check48MarkerIdx,
-        );
+  const check49StartIdx = check48EndIdx;
   const check49MarkerIdx =
     check49StartIdx === -1
       ? -1
@@ -4488,8 +4710,12 @@ if (existsSync(verifyMusePath)) {
     "/api/settings/models",
     "/api/settings/search",
     "/api/connectors/mcp",
+    "/api/connectors/mcp/nonexistent-v20-check",
     "/api/connectors/google",
     "/api/notifications/webhooks",
+    "404",
+    "400",
+    "VALIDATION_ERROR",
     "no-store",
     "settings-nav-notifications",
     "anti-noise-settings-card",
