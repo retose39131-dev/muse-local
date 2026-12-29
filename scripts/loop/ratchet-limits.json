@@ -517,8 +517,8 @@
       "ownerTicket": "17"
     },
     "packages/web/src/hooks/use-website-credentials.ts": {
-      "maxLines": 398,
-      "targetLines": 260,
+      "maxLines": 250,
+      "targetLines": 250,
       "ownerTicket": "18"
     },
     "packages/control-plane/src/goals/service.ts": {
@@ -532,13 +532,13 @@
       "ownerTicket": "18"
     },
     "packages/sandbox/src/a11y-parser.ts": {
-      "maxLines": 380,
-      "targetLines": 260,
+      "maxLines": 187,
+      "targetLines": 187,
       "ownerTicket": "18"
     },
     "packages/sandbox/src/a11y-sensitive.ts": {
-      "maxLines": 377,
-      "targetLines": 260,
+      "maxLines": 89,
+      "targetLines": 89,
       "ownerTicket": "18"
     },
     "packages/control-plane/src/web/search-settings.ts": {
@@ -547,8 +547,8 @@
       "ownerTicket": "18"
     },
     "packages/web/src/lib/markdown/parse.ts": {
-      "maxLines": 375,
-      "targetLines": 260,
+      "maxLines": 126,
+      "targetLines": 126,
       "ownerTicket": "18"
     },
     "packages/control-plane/src/llm/model-route-store.ts": {

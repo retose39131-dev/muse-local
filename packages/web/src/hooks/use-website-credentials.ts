@@ -1,54 +1,44 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type {
-  WebsiteCredentialCreateRequest,
-  WebsiteCredentialDto,
-  WebsiteCredentialUpdateRequest,
-} from "@muse/shared";
+import type { WebsiteCredentialDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import {
+  EMPTY_WEBSITE_CREDENTIAL_FORM,
+  INITIAL_CREDENTIAL_EDITOR_STATE,
+  advanceRevealEpoch,
+  applyCredentialDeleted,
+  applyCredentialSaved,
+  buildWebsiteCredentialDraft,
+  cancelRevealTimer,
+  copyCredentialPassword,
+  omitRevealedCredential,
+  openEditorForCredential,
+  scheduleRevealTimer,
+  setEditorField,
+  toggleEditorPasswordVisibility,
+  type WebsiteCredentialEditorState,
+  type WebsiteCredentialFormState,
+  type WebsiteCredentialNotice,
+} from "../lib/website-credential-draft";
 
+export { EMPTY_WEBSITE_CREDENTIAL_FORM, type WebsiteCredentialFormState };
 export const DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS = 30_000;
+export interface UseWebsiteCredentialsOptions { revealTimeoutMs?: number; }
 
-export interface WebsiteCredentialFormState {
-  url: string;
-  name: string;
-  username: string;
-  password: string;
-}
-
-export interface UseWebsiteCredentialsOptions {
-  revealTimeoutMs?: number;
-}
-
-export const EMPTY_WEBSITE_CREDENTIAL_FORM: WebsiteCredentialFormState = {
-  url: "",
-  name: "",
-  username: "",
-  password: "",
-};
-
-export function useWebsiteCredentials(
-  options: UseWebsiteCredentialsOptions = {},
-) {
-  const revealTimeoutMs =
-    options.revealTimeoutMs ?? DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS;
+export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}) {
+  const revealTimeoutMs = options.revealTimeoutMs ?? DEFAULT_CREDENTIAL_REVEAL_TIMEOUT_MS;
   const { t } = useI18n();
   const [credentials, setCredentials] = useState<WebsiteCredentialDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<WebsiteCredentialFormState>(
-    EMPTY_WEBSITE_CREDENTIAL_FORM,
+  const [editor, setEditor] = useState<WebsiteCredentialEditorState>(
+    INITIAL_CREDENTIAL_EDITOR_STATE,
   );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [showFormPassword, setShowFormPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const [notice, setNotice] = useState<WebsiteCredentialNotice | null>(null);
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -57,56 +47,22 @@ export function useWebsiteCredentials(
   const copyingRef = useRef<string | null>(null);
   const revealedRef = useRef<Record<string, string>>({});
   const revealEpochsRef = useRef<Map<string, number>>(new Map());
-  const revealTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
-    new Map(),
-  );
+  const revealTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  const bumpRevealEpoch = useCallback((id: string): number => {
-    const next = (revealEpochsRef.current.get(id) ?? 0) + 1;
-    revealEpochsRef.current.set(id, next);
-    return next;
-  }, []);
-
-  const clearRevealTimer = useCallback((id: string) => {
-    const timer = revealTimersRef.current.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      revealTimersRef.current.delete(id);
+  const hideRevealed = useCallback((id: string) => {
+    advanceRevealEpoch(revealEpochsRef.current, id);
+    cancelRevealTimer(revealTimersRef.current, id);
+    revealedRef.current = omitRevealedCredential(revealedRef.current, id);
+    if (mountedRef.current) {
+      setRevealed((current) => omitRevealedCredential(current, id));
     }
   }, []);
 
-  const hideRevealed = useCallback(
-    (id: string) => {
-      bumpRevealEpoch(id);
-      clearRevealTimer(id);
-      if (revealedRef.current[id] !== undefined) {
-        const next = { ...revealedRef.current };
-        delete next[id];
-        revealedRef.current = next;
-      }
-      if (mountedRef.current) {
-        setRevealed((current) => {
-          if (current[id] === undefined) return current;
-          const next = { ...current };
-          delete next[id];
-          return next;
-        });
-      }
-    },
-    [bumpRevealEpoch, clearRevealTimer],
-  );
-
   const scheduleRevealExpiry = useCallback(
     (id: string) => {
-      clearRevealTimer(id);
-      if (revealTimeoutMs <= 0) return;
-      const timer = setTimeout(() => {
-        revealTimersRef.current.delete(id);
-        hideRevealed(id);
-      }, revealTimeoutMs);
-      revealTimersRef.current.set(id, timer);
+      scheduleRevealTimer(revealTimersRef.current, id, revealTimeoutMs, () => hideRevealed(id));
     },
-    [clearRevealTimer, hideRevealed, revealTimeoutMs],
+    [hideRevealed, revealTimeoutMs],
   );
 
   useEffect(() => {
@@ -126,169 +82,102 @@ export function useWebsiteCredentials(
         }
       })
       .finally(() => {
-        if (mountedRef.current && requestId === loadSeqRef.current) {
-          setLoading(false);
-        }
+        if (mountedRef.current && requestId === loadSeqRef.current) setLoading(false);
       });
     return () => {
       mountedRef.current = false;
       loadSeqRef.current += 1;
-      for (const timer of timers.values()) {
-        clearTimeout(timer);
-      }
+      for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     };
   }, []);
 
-  const setField = useCallback(
-    (field: keyof WebsiteCredentialFormState, value: string) => {
-      setForm((current) => ({ ...current, [field]: value }));
-    },
-    [],
-  );
+  const setField = useCallback((field: keyof WebsiteCredentialFormState, value: string) => {
+    setEditor((current) => setEditorField(current, field, value));
+  }, []);
+  const resetForm = useCallback(() => setEditor(INITIAL_CREDENTIAL_EDITOR_STATE), []);
+  const toggleShowFormPassword = useCallback(() => {
+    setEditor(toggleEditorPasswordVisibility);
+  }, []);
 
-  const resetForm = useCallback(() => {
-    setForm(EMPTY_WEBSITE_CREDENTIAL_FORM);
-    setEditingId(null);
-    setShowFormPassword(false);
+  const runBusyAction = useCallback(async (action: () => Promise<void>) => {
+    busyRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+    } catch (error) {
+      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
   }, []);
 
   const startEdit = useCallback(
     (credential: WebsiteCredentialDto) => {
       if (busyRef.current) return;
       hideRevealed(credential.id);
-      setEditingId(credential.id);
-      setForm({
-        url: credential.url,
-        name: credential.name,
-        username: credential.username,
-        password: "",
-      });
-      setShowFormPassword(false);
+      setEditor(openEditorForCredential(credential));
       setNotice(null);
     },
     [hideRevealed],
   );
 
-  const toggleShowFormPassword = useCallback(() => {
-    setShowFormPassword((current) => !current);
-  }, []);
-
   const submit = useCallback(
     async (event?: FormEvent<HTMLFormElement>) => {
       event?.preventDefault();
       if (busyRef.current) return;
-      const url = form.url.trim();
-      const name = form.name.trim();
-      const username = form.username.trim();
-      const password = form.password;
-      if (!url || !name || !username) {
+      const draft = buildWebsiteCredentialDraft(editor.form, editor.editingId);
+      if (!draft.ok) {
         setNotice({
           kind: "error",
-          text: t("Website URL, name and username are required."),
+          text:
+            draft.reason === "missing_fields"
+              ? t("Website URL, name and username are required.")
+              : t("Password is required."),
         });
         return;
       }
-      if (!editingId && !password.trim()) {
+      await runBusyAction(async () => {
+        const result =
+          draft.mode === "update"
+            ? await api.updateWebsiteCredential(draft.id, draft.payload)
+            : await api.createWebsiteCredential(draft.payload);
+        if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
+        setLoading(false);
+        setCredentials((current) => applyCredentialSaved(current, result.credential, draft.mode));
+        if (draft.mode === "update") hideRevealed(draft.id);
         setNotice({
-          kind: "error",
-          text: t("Password is required."),
+          kind: "ok",
+          text:
+            draft.mode === "update"
+              ? t("Website credential updated.")
+              : t("Website credential saved."),
         });
-        return;
-      }
-      if (editingId && password.length > 0 && !password.trim()) {
-        setNotice({
-          kind: "error",
-          text: t("Password is required."),
-        });
-        return;
-      }
-      busyRef.current = true;
-      setBusy(true);
-      setNotice(null);
-      try {
-        if (editingId) {
-          const update: WebsiteCredentialUpdateRequest = {
-            url,
-            name,
-            username,
-            ...(password ? { password } : {}),
-          };
-          const result = await api.updateWebsiteCredential(editingId, update);
-          if (!mountedRef.current) return;
-          loadSeqRef.current += 1;
-          setLoading(false);
-          setCredentials((current) =>
-            current.map((item) =>
-              item.id === editingId ? result.credential : item,
-            ),
-          );
-          hideRevealed(editingId);
-          setNotice({
-            kind: "ok",
-            text: t("Website credential updated."),
-          });
-        } else {
-          const create: WebsiteCredentialCreateRequest = {
-            url,
-            name,
-            username,
-            password,
-          };
-          const result = await api.createWebsiteCredential(create);
-          if (!mountedRef.current) return;
-          loadSeqRef.current += 1;
-          setLoading(false);
-          setCredentials((current) => [...current, result.credential]);
-          setNotice({
-            kind: "ok",
-            text: t("Website credential saved."),
-          });
-        }
         resetForm();
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        busyRef.current = false;
-        if (mountedRef.current) setBusy(false);
-      }
+      });
     },
-    [editingId, form, hideRevealed, resetForm, t],
+    [editor.editingId, editor.form, hideRevealed, resetForm, runBusyAction, t],
   );
 
   const remove = useCallback(
     async (credential: WebsiteCredentialDto) => {
       if (busyRef.current) return;
       hideRevealed(credential.id);
-      busyRef.current = true;
-      setBusy(true);
-      setNotice(null);
-      try {
+      await runBusyAction(async () => {
         await api.deleteWebsiteCredential(credential.id);
         if (!mountedRef.current) return;
         loadSeqRef.current += 1;
         setLoading(false);
         hideRevealed(credential.id);
-        setCredentials((current) =>
-          current.filter((item) => item.id !== credential.id),
-        );
-        if (editingId === credential.id) resetForm();
-        setNotice({
-          kind: "ok",
-          text: t("Website credential deleted."),
-        });
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
-      } finally {
-        busyRef.current = false;
-        if (mountedRef.current) setBusy(false);
-      }
+        setCredentials((current) => applyCredentialDeleted(current, credential.id));
+        if (editor.editingId === credential.id) resetForm();
+        setNotice({ kind: "ok", text: t("Website credential deleted.") });
+      });
     },
-    [editingId, hideRevealed, resetForm, t],
+    [editor.editingId, hideRevealed, resetForm, runBusyAction, t],
   );
 
   const toggleReveal = useCallback(
@@ -298,32 +187,18 @@ export function useWebsiteCredentials(
         return;
       }
       if (revealingRef.current) return;
-      const epoch = bumpRevealEpoch(credential.id);
+      const epoch = advanceRevealEpoch(revealEpochsRef.current, credential.id);
       revealingRef.current = credential.id;
       setRevealingId(credential.id);
       setNotice(null);
       try {
         const result = await api.revealWebsiteCredential(credential.id);
-        if (
-          !mountedRef.current ||
-          revealEpochsRef.current.get(credential.id) !== epoch
-        ) {
-          return;
-        }
-        revealedRef.current = {
-          ...revealedRef.current,
-          [credential.id]: result.password,
-        };
-        setRevealed((current) => ({
-          ...current,
-          [credential.id]: result.password,
-        }));
+        if (!mountedRef.current || revealEpochsRef.current.get(credential.id) !== epoch) return;
+        revealedRef.current = { ...revealedRef.current, [credential.id]: result.password };
+        setRevealed((current) => ({ ...current, [credential.id]: result.password }));
         scheduleRevealExpiry(credential.id);
       } catch (error) {
-        if (
-          mountedRef.current &&
-          revealEpochsRef.current.get(credential.id) === epoch
-        ) {
+        if (mountedRef.current && revealEpochsRef.current.get(credential.id) === epoch) {
           setNotice({ kind: "error", text: errorMessage(error) });
         }
       } finally {
@@ -331,40 +206,31 @@ export function useWebsiteCredentials(
         if (mountedRef.current) setRevealingId(null);
       }
     },
-    [bumpRevealEpoch, hideRevealed, scheduleRevealExpiry],
+    [hideRevealed, scheduleRevealExpiry],
   );
 
   const copyPassword = useCallback(
     async (credential: WebsiteCredentialDto) => {
       if (copyingRef.current) return;
       if (!navigator.clipboard?.writeText) {
-        setNotice({
-          kind: "error",
-          text: t("Clipboard copy is unavailable in this browser."),
-        });
+        setNotice({ kind: "error", text: t("Clipboard copy is unavailable in this browser.") });
         return;
       }
       copyingRef.current = credential.id;
       setCopyingId(credential.id);
       setNotice(null);
       try {
-        const cached = revealedRef.current[credential.id];
-        const password =
-          cached !== undefined
-            ? cached
-            : (await api.revealWebsiteCredential(credential.id)).password;
-        if (!mountedRef.current) return;
-        await navigator.clipboard.writeText(password);
-        if (mountedRef.current) {
-          setNotice({
-            kind: "ok",
-            text: t("Password copied to clipboard."),
-          });
+        const copied = await copyCredentialPassword({
+          cachedPassword: revealedRef.current[credential.id],
+          reveal: async () => (await api.revealWebsiteCredential(credential.id)).password,
+          writeText: (password) => navigator.clipboard.writeText(password),
+          isMounted: () => mountedRef.current,
+        });
+        if (copied && mountedRef.current) {
+          setNotice({ kind: "ok", text: t("Password copied to clipboard.") });
         }
       } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
-        }
+        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
         copyingRef.current = null;
         if (mountedRef.current) setCopyingId(null);
@@ -374,24 +240,10 @@ export function useWebsiteCredentials(
   );
 
   return {
-    credentials,
-    loading,
-    form,
-    setField,
-    editingId,
-    showFormPassword,
-    toggleShowFormPassword,
-    busy,
-    revealingId,
-    copyingId,
-    revealed,
-    notice,
-    setNotice,
-    startEdit,
-    cancelEdit: resetForm,
-    submit,
-    remove,
-    toggleReveal,
-    copyPassword,
+    credentials, loading, form: editor.form, setField,
+    editingId: editor.editingId, showFormPassword: editor.showFormPassword,
+    toggleShowFormPassword, busy, revealingId, copyingId,
+    revealed, notice, setNotice,
+    startEdit, cancelEdit: resetForm, submit, remove, toggleReveal, copyPassword,
   };
 }
