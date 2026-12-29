@@ -1,13 +1,4 @@
-import { useState } from "react";
-import {
-  AlertCircle,
-  Check,
-  Copy,
-  MoreHorizontal,
-  Reply,
-  Smile,
-  Trash2,
-} from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import type { ArtifactDto, ChatMessageDto, ReplyPreviewDto } from "@muse/shared";
 import { formatCompactTokens } from "../../../lib/format";
 import { useI18n } from "../../../lib/i18n";
@@ -16,14 +7,8 @@ import { ArtifactCard } from "../../artifact-preview";
 import { RichMessageContent } from "../../rich-cards";
 import { AttachmentGallery } from "../../common/attachment-gallery";
 import { ChatBubble, type BubbleGroupPosition } from "../../common/chat-bubble";
-import { MessageActions } from "../../common/message-actions";
 import { QuickOptionList } from "../../common/quick-option-list";
-import { EmojiPicker } from "../../ui/emoji-picker";
-import {
-  FloatingMenu,
-  menuPositionFromTrigger,
-  type FloatingMenuItem,
-} from "../../ui/floating-menu";
+import { ChatMessageActions } from "./chat-message-actions";
 
 export interface ChatMessageBubbleProps {
   message: ChatMessageDto;
@@ -61,12 +46,6 @@ export function ChatMessageBubble({
   showUsage,
 }: ChatMessageBubbleProps) {
   const { t } = useI18n();
-  const [emojiPosition, setEmojiPosition] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(
-    null,
-  );
   const isOwner = message.role === "owner";
   if (!isOwner && message.status === "failed" && message.content.length === 0) {
     return null;
@@ -74,93 +53,18 @@ export function ChatMessageBubble({
   const attachments = message.attachments ?? [];
   const options = message.options ?? [];
   const replyTo: ReplyPreviewDto | null = message.replyTo;
-  const openEmojiPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setEmojiPosition({
-      x: rect.left - 190,
-      y: rect.bottom + 6,
-    });
-  };
-  const openMoreMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
-    setMenuPosition(menuPositionFromTrigger(event.currentTarget));
-  };
-  const menuItems: FloatingMenuItem[] = [
-    {
-      id: "copy",
-      label: copied ? t("Copied") : t("Copy"),
-      icon: Copy,
-      testId: "message-menu-copy",
-    },
-    {
-      id: "reply",
-      label: t("Reply"),
-      icon: Reply,
-      testId: "message-menu-reply",
-    },
-    {
-      id: "delete",
-      label: t("Delete message"),
-      icon: Trash2,
-      danger: true,
-      disabled: message.status === "streaming",
-      testId: "message-menu-delete",
-    },
-  ];
   const actions = (
-    <div className="mt-0.5 flex shrink-0 flex-col items-start gap-0.5">
-      <MessageActions
-        visible={false}
-        items={
-          isOwner
-            ? [
-                {
-                  id: "reply",
-                  label: t("Reply"),
-                  icon: Reply,
-                  onClick: () => onReply(message),
-                },
-                {
-                  id: "more",
-                  label: t("More options"),
-                  icon: MoreHorizontal,
-                  onClick: openMoreMenu,
-                },
-              ]
-            : [
-                {
-                  id: "mood",
-                  label: t("Leave a reaction"),
-                  icon: Smile,
-                  onClick: openEmojiPicker,
-                },
-                {
-                  id: "reply",
-                  label: t("Reply"),
-                  icon: Reply,
-                  onClick: () => onReply(message),
-                },
-                {
-                  id: "more",
-                  label: t("More options"),
-                  icon: MoreHorizontal,
-                  onClick: openMoreMenu,
-                },
-              ]
-        }
-        className="mt-0.5 shrink-0"
-      />
-      {copied ? (
-        <span
-          data-testid="copy-feedback"
-          role="status"
-          className="inline-flex items-center gap-1 rounded-full bg-text-primary px-2 py-0.5 text-caption-2 text-fill-primary"
-        >
-          <Check className="size-3" />
-          {t("Copied")}
-        </span>
-      ) : null}
-    </div>
+    <ChatMessageActions
+      message={message}
+      isOwner={isOwner}
+      copied={copied}
+      onReply={onReply}
+      onCopy={onCopy}
+      onToggleReaction={onToggleReaction}
+      onDeleteMessage={onDeleteMessage}
+    />
   );
+
   return (
     <div
       data-testid="chat-message"
@@ -190,7 +94,7 @@ export function ChatMessageBubble({
                 data-reply-to-id={replyTo.id}
                 onClick={() => onJumpToMessage(replyTo.id)}
                 className={cn(
-                  "mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-8 border-l-2 px-2 py-1 text-left text-caption-1",
+                  "mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-8 border-l-2 px-2 py-1 text-left text-caption-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
                   isOwner
                     ? "border-chat-user-text/20 bg-chat-user-text/10 text-chat-user-text/70"
                     : "border-fill-divider bg-fill-secondary text-text-secondary",
@@ -213,7 +117,7 @@ export function ChatMessageBubble({
             ) : null}
             {!isOwner && message.status === "failed" && message.content ? (
               <p className="mt-1.5 flex items-center gap-1.5 text-caption-1 text-text-destructive">
-                <AlertCircle className="size-3" />
+                <AlertCircle className="size-3" aria-hidden="true" />
                 {t("Response interrupted")}
               </p>
             ) : null}
@@ -287,27 +191,6 @@ export function ChatMessageBubble({
         ) : null}
       </div>
       {!isOwner ? actions : null}
-      <EmojiPicker
-        position={emojiPosition}
-        ariaLabel={t("Reactions")}
-        onClose={() => setEmojiPosition(null)}
-        onSelect={(emoji) => {
-          setEmojiPosition(null);
-          onToggleReaction(message.id, emoji);
-        }}
-      />
-      <FloatingMenu
-        position={menuPosition}
-        testId="message-more-menu"
-        items={menuItems}
-        onClose={() => setMenuPosition(null)}
-        onSelect={(id) => {
-          setMenuPosition(null);
-          if (id === "copy") onCopy(message);
-          else if (id === "reply") onReply(message);
-          else if (id === "delete") onDeleteMessage(message.id);
-        }}
-      />
     </div>
   );
 }

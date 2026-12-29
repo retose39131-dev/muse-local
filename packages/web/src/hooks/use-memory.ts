@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { MemoryCategory, MemoryDto, MemorySettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { translateError, useI18n } from "../lib/i18n";
+import {
+  useMemoryImportExport,
+  type MemoryNotice,
+} from "./use-memory-import-export";
 import { useRealtimeEvents } from "./use-realtime-events";
 
 function formatMemoryError(error: unknown): string {
@@ -17,7 +21,7 @@ export function useMemory() {
   const [settings, setSettings] = useState<MemorySettingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<MemoryNotice | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"" | MemoryCategory>("");
   const [createContent, setCreateContent] = useState("");
@@ -27,9 +31,6 @@ export function useMemory() {
   const [editContent, setEditContent] = useState("");
   const [editCategory, setEditCategory] = useState<MemoryCategory>("fact");
   const [editPinned, setEditPinned] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
   const busyRef = useRef(false);
@@ -194,79 +195,15 @@ export function useMemory() {
     [cancelEdit, editingId, runBusy, t],
   );
 
-  const handleExport = useCallback(async () => {
-    await runBusy(async () => {
-      const markdown = await api.exportMemoryMarkdown();
-      if (!mountedRef.current) return;
-      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "muse-memory.md";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setNotice({ kind: "ok", text: t("Memory library exported as Markdown.") });
-    });
-  }, [runBusy, t]);
-
-  const executeImport = useCallback(
-    async (markdown: string) => {
-      if (!markdown.trim()) {
-        setNotice({ kind: "error", text: t("Paste Markdown to import.") });
-        return;
-      }
-      const result = await api.importMemoryMarkdown({ markdown });
-      if (!mountedRef.current) return;
-      await load();
-      if (!mountedRef.current) return;
-      setImportText("");
-      setImportOpen(false);
-      setNotice({
-        kind: "ok",
-        text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
-          imported: result.imported,
-          skipped: result.skipped,
-        }),
-      });
-    },
-    [load, t],
-  );
-
-  const importMarkdown = useCallback(
-    async (markdown: string) => {
-      if (busyRef.current) return;
-      if (!markdown.trim()) {
-        setNotice({ kind: "error", text: t("Paste Markdown to import.") });
-        return;
-      }
-      await runBusy(() => executeImport(markdown));
-    },
-    [executeImport, runBusy, t],
-  );
-
-  const handleImportFile = useCallback(
-    async (file: File | null) => {
-      if (!file || busyRef.current) return;
-      busyRef.current = true;
-      setBusy(true);
-      setNotice(null);
-      try {
-        const text = await file.text();
-        if (!mountedRef.current) return;
-        await executeImport(text);
-      } catch (error) {
-        if (mountedRef.current) {
-          setNotice({ kind: "error", text: formatMemoryError(error) });
-        }
-      } finally {
-        busyRef.current = false;
-        if (mountedRef.current) setBusy(false);
-      }
-    },
-    [executeImport],
-  );
+  const importExport = useMemoryImportExport({
+    mountedRef,
+    busyRef,
+    setBusy,
+    setNotice,
+    runBusy,
+    load,
+    formatError: formatMemoryError,
+  });
 
   return {
     memories, settings, loading, busy, notice,
@@ -274,9 +211,8 @@ export function useMemory() {
     createContent, setCreateContent, createCategory, setCreateCategory,
     createPinned, setCreatePinned, editingId, editContent, setEditContent,
     editCategory, setEditCategory, editPinned, setEditPinned,
-    importOpen, setImportOpen, importText, setImportText,
-    fileInputRef, visible, load, handleCreate, beginEdit, cancelEdit,
-    handleSaveEdit, handleTogglePin, handleDelete, handleExport,
-    importMarkdown, handleImportFile,
+    ...importExport,
+    visible, load, handleCreate, beginEdit, cancelEdit,
+    handleSaveEdit, handleTogglePin, handleDelete,
   };
 }
