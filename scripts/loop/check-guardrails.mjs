@@ -2372,6 +2372,318 @@ if (!existsSync(usePasskeysPath)) {
 }
 }
 
+// 4a-ter-decies. Core workspace hooks (useFeed, useGoals, useIdeas) concurrency
+// hardening and shared <ConfirmBar> shadcn/ui migration
+// (principle-encode-lessons-in-structure).
+{
+  const useFeedPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-feed.ts",
+  );
+  if (!existsSync(useFeedPath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/hooks/use-feed.ts.",
+    );
+  } else {
+    const useFeedSource = stripSourceComments(readFileSync(useFeedPath, "utf8"));
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "++loadSeqRef.current",
+      "loadSeqRef.current += 1",
+      "whySeqRef",
+      "++whySeqRef.current",
+      "whySeqRef.current += 1",
+      "savingPromptRef.current = true",
+      "savingPromptRef.current = false",
+      "mutatingPostsRef",
+    ]) {
+      if (!useFeedSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] use-feed.ts must include ${token}.`,
+        );
+      }
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "loadPosts",
+        /const\s+loadPosts\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+      ],
+      [
+        "load",
+        /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(useFeedSource, fnRe);
+      if (
+        !fnBody ||
+        !fnBody.includes("++loadSeqRef.current") ||
+        !fnBody.includes("mountedRef.current")
+      ) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-feed.ts must supersede stale loads with ++loadSeqRef.current and guard mountedRef.current.`,
+        );
+      }
+    }
+    const savePromptBody = extractMethodBody(
+      useFeedSource,
+      /const\s+savePrompt\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !savePromptBody ||
+      !savePromptBody.includes("if (savingPromptRef.current)") ||
+      !savePromptBody.includes("savingPromptRef.current = true") ||
+      !savePromptBody.includes("savingPromptRef.current = false") ||
+      !savePromptBody.includes("mountedRef.current")
+    ) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] savePrompt() in use-feed.ts must lock via savingPromptRef.current and guard mountedRef.current.",
+      );
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "toggleLike",
+        /const\s+toggleLike\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "deletePost",
+        /const\s+deletePost\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(useFeedSource, fnRe);
+      if (
+        !fnBody ||
+        !fnBody.includes("mutatingPostsRef.current.has(") ||
+        !fnBody.includes("mutatingPostsRef.current.add(") ||
+        !fnBody.includes("mutatingPostsRef.current.delete(") ||
+        !fnBody.includes("loadSeqRef.current += 1") ||
+        !fnBody.includes("mountedRef.current")
+      ) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-feed.ts must lock per post via mutatingPostsRef, bump loadSeqRef.current += 1, and guard mountedRef.current.`,
+        );
+      }
+    }
+    const openWhyBody = extractMethodBody(
+      useFeedSource,
+      /const\s+openWhy\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    );
+    if (
+      !openWhyBody ||
+      !openWhyBody.includes("++whySeqRef.current") ||
+      !openWhyBody.includes("mountedRef.current")
+    ) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] openWhy() in use-feed.ts must guard stale provenance responses with ++whySeqRef.current and mountedRef.current.",
+      );
+    }
+    const closeWhyBody = extractMethodBody(
+      useFeedSource,
+      /const\s+closeWhy\s*=\s*useCallback\(\s*\(\)\s*=>\s*\{/,
+    );
+    if (!closeWhyBody || !closeWhyBody.includes("whySeqRef.current += 1")) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] closeWhy() in use-feed.ts must invalidate in-flight provenance requests via whySeqRef.current += 1.",
+      );
+    }
+  }
+
+  const useGoalsPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-goals.ts",
+  );
+  if (!existsSync(useGoalsPath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/hooks/use-goals.ts.",
+    );
+  } else {
+    const useGoalsSource = stripSourceComments(
+      readFileSync(useGoalsPath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "++loadSeqRef.current",
+      "loadSeqRef.current += 1",
+      "busyRef.current = true",
+      "busyRef.current = false",
+    ]) {
+      if (!useGoalsSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] use-goals.ts must include ${token}.`,
+        );
+      }
+    }
+    const goalsLoadBody = extractMethodBody(
+      useGoalsSource,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !goalsLoadBody ||
+      !goalsLoadBody.includes("++loadSeqRef.current") ||
+      !goalsLoadBody.includes("mountedRef.current")
+    ) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] load() in use-goals.ts must supersede stale loads with ++loadSeqRef.current and guard mountedRef.current.",
+      );
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "submitGoal",
+        /const\s+submitGoal\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*(?::\s*Promise<[^>]+>)?\s*=>\s*\{/,
+      ],
+      [
+        "toggleStatus",
+        /const\s+toggleStatus\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "togglePause",
+        /const\s+togglePause\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "handleDelete",
+        /const\s+handleDelete\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "linkRoutine",
+        /const\s+linkRoutine\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(useGoalsSource, fnRe);
+      if (
+        !fnBody ||
+        !fnBody.includes("if (busyRef.current)") ||
+        !fnBody.includes("busyRef.current = true") ||
+        !fnBody.includes("busyRef.current = false") ||
+        !fnBody.includes("mountedRef.current")
+      ) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-goals.ts must lock via busyRef.current and guard mountedRef.current.`,
+        );
+      }
+    }
+  }
+
+  const useIdeasPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-ideas.ts",
+  );
+  if (!existsSync(useIdeasPath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/hooks/use-ideas.ts.",
+    );
+  } else {
+    const useIdeasSource = stripSourceComments(
+      readFileSync(useIdeasPath, "utf8"),
+    );
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef",
+      "++loadSeqRef.current",
+      "loadSeqRef.current += 1",
+      "busyRef.current = true",
+      "busyRef.current = false",
+      "generatingRef.current = true",
+      "generatingRef.current = false",
+    ]) {
+      if (!useIdeasSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] use-ideas.ts must include ${token}.`,
+        );
+      }
+    }
+    const ideasLoadBody = extractMethodBody(
+      useIdeasSource,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{/,
+    );
+    if (
+      !ideasLoadBody ||
+      !ideasLoadBody.includes("++loadSeqRef.current") ||
+      !ideasLoadBody.includes("mountedRef.current")
+    ) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] load() in use-ideas.ts must supersede stale loads with ++loadSeqRef.current and guard mountedRef.current.",
+      );
+    }
+    for (const [fnLabel, fnRe] of [
+      [
+        "startIdea",
+        /const\s+startIdea\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+      [
+        "dismissIdea",
+        /const\s+dismissIdea\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+      ],
+    ]) {
+      const fnBody = extractMethodBody(useIdeasSource, fnRe);
+      if (
+        !fnBody ||
+        !fnBody.includes("if (busyRef.current)") ||
+        !fnBody.includes("busyRef.current = true") ||
+        !fnBody.includes("busyRef.current = false") ||
+        !fnBody.includes("loadSeqRef.current += 1") ||
+        !fnBody.includes("mountedRef.current")
+      ) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] ${fnLabel}() in use-ideas.ts must lock via busyRef.current, bump loadSeqRef.current += 1, and guard mountedRef.current.`,
+        );
+      }
+    }
+    const generateBody = extractMethodBody(
+      useIdeasSource,
+      /const\s+generate\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
+    );
+    if (
+      !generateBody ||
+      !generateBody.includes("if (generatingRef.current)") ||
+      !generateBody.includes("generatingRef.current = true") ||
+      !generateBody.includes("generatingRef.current = false") ||
+      !generateBody.includes("mountedRef.current")
+    ) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] generate() in use-ideas.ts must lock via generatingRef.current and guard mountedRef.current.",
+      );
+    }
+  }
+
+  const confirmBarPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/ui/confirm-bar.tsx",
+  );
+  if (!existsSync(confirmBarPath)) {
+    violations.push(
+      "[workspace-hooks-and-confirm-bar] Missing packages/web/src/components/ui/confirm-bar.tsx.",
+    );
+  } else {
+    const confirmBarSource = stripSourceComments(
+      readFileSync(confirmBarPath, "utf8"),
+    );
+    for (const token of [
+      "<Button",
+      'variant="ghost"',
+      'variant={tone === "danger" ? "destructive" : "default"}',
+      'size="sm"',
+      '<Spinner data-icon="inline-start"',
+      "aria-busy={busy}",
+      'role="alertdialog"',
+    ]) {
+      if (!confirmBarSource.includes(token)) {
+        violations.push(
+          `[workspace-hooks-and-confirm-bar] confirm-bar.tsx must include ${token}.`,
+        );
+      }
+    }
+    if (/<button\b/.test(confirmBarSource)) {
+      violations.push(
+        "[workspace-hooks-and-confirm-bar] confirm-bar.tsx must use shared shadcn/ui <Button> controls with zero raw <button> tags.",
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,

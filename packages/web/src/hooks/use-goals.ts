@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   GOAL_DEFAULT_CHECK_IN_CRON,
   type GoalCategory,
@@ -51,29 +58,43 @@ export function useGoals() {
   } | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
   const [form, setForm] = useState<GoalFormState | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSeqRef.current;
     try {
       const [goalResult, routineResult] = await Promise.all([
         api.goals(),
         api.routines(),
       ]);
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setGoals(goalResult.goals);
       setRoutines(routineResult.routines);
     } catch (error) {
+      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
   useRealtimeEvents(
     ["goal.created", "goal.updated", "goal.deleted", "routine.created", "routine.updated", "routine.deleted"],
     () => {
+      if (!mountedRef.current) return;
       void load();
     },
   );
@@ -92,12 +113,13 @@ export function useGoals() {
 
   const submitGoal = useCallback(
     async (formState: GoalFormState): Promise<GoalDto | null> => {
-      if (busyId) return null;
+      if (busyRef.current) return null;
       const title = formState.title.trim();
       if (!title) {
         setNotice({ kind: "error", text: t("Goal title is required") });
         return null;
       }
+      busyRef.current = true;
       setBusyId("form");
       setNotice(null);
       try {
@@ -117,20 +139,24 @@ export function useGoals() {
         const result = formState.id
           ? await api.updateGoal(formState.id, body)
           : await api.createGoal(body);
+        if (!mountedRef.current) return null;
         setNotice({
           kind: "ok",
           text: t(formState.id ? "Goal updated." : "Goal created."),
         });
         await load();
+        if (!mountedRef.current) return null;
         return result.goal;
       } catch (error) {
+        if (!mountedRef.current) return null;
         setNotice({ kind: "error", text: errorMessage(error) });
         return null;
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, load, t],
+    [load, t],
   );
 
   const handleSubmit = useCallback(
@@ -138,70 +164,83 @@ export function useGoals() {
       event.preventDefault();
       if (!form) return;
       const saved = await submitGoal(form);
-      if (saved) setForm(null);
+      if (saved && mountedRef.current) setForm(null);
     },
     [form, submitGoal],
   );
 
   const toggleStatus = useCallback(
     async (goal: GoalDto) => {
-      if (busyId) return;
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusyId(goal.id);
       setNotice(null);
       try {
         const nextStatus: GoalStatus =
           goal.status === "completed" ? "active" : "completed";
         await api.updateGoal(goal.id, { status: nextStatus });
+        if (!mountedRef.current) return;
         await load();
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, load],
+    [load],
   );
 
   const togglePause = useCallback(
     async (goal: GoalDto) => {
-      if (busyId) return;
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusyId(goal.id);
       setNotice(null);
       try {
         const nextStatus: GoalStatus =
           goal.status === "paused" ? "active" : "paused";
         await api.updateGoal(goal.id, { status: nextStatus });
+        if (!mountedRef.current) return;
         await load();
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, load],
+    [load],
   );
 
   const handleDelete = useCallback(
     async (goal: GoalDto) => {
-      if (busyId) return;
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusyId(goal.id);
       setNotice(null);
       try {
         await api.deleteGoal(goal.id);
+        if (!mountedRef.current) return;
         setNotice({ kind: "ok", text: t("Goal deleted.") });
         await load();
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, load, t],
+    [load, t],
   );
 
   const linkRoutine = useCallback(
     async (goal: GoalDto) => {
-      if (busyId) return;
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusyId(goal.id);
       setNotice(null);
       try {
@@ -209,7 +248,9 @@ export function useGoals() {
           checkInCron: goal.checkInCron || GOAL_DEFAULT_CHECK_IN_CRON,
           ...(goal.status === "paused" ? { status: "active" as const } : {}),
         });
+        if (!mountedRef.current) return;
         await load();
+        if (!mountedRef.current) return;
         setNotice({
           kind: result.goal.routineId ? "ok" : "error",
           text: result.goal.routineId
@@ -217,12 +258,14 @@ export function useGoals() {
             : t("Unable to create tracking Routine"),
         });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: errorMessage(error) });
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, load, t],
+    [load, t],
   );
 
   return {
