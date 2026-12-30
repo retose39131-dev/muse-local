@@ -1,32 +1,18 @@
 import { useRef } from "react";
-import {
-  ArrowLeft,
-  ListTree,
-  MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Quote,
-  Save,
-  X,
-} from "lucide-react";
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { SelectionQuote } from "../../hooks/use-document-selection-quote";
 import type { DocumentStats } from "../../lib/document-stats";
 import { useI18n } from "../../lib/i18n";
 import type { MarkdownHeadingItem } from "../../lib/markdown-outline";
-import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
-import {
-  FLOATING_MENU_WIDTH,
-  FloatingMenu,
-  type FloatingMenuItem,
-} from "../ui/floating-menu";
+import { FLOATING_MENU_WIDTH } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
 import {
-  DOCUMENT_OUTLINE_POPOVER_WIDTH,
-  DocumentOutlinePopover,
-} from "./document-outline-popover";
+  buildDocumentEditorMenuItems,
+  DocumentEditorActions,
+  DocumentEditorOverlays,
+} from "./document-editor-actions";
+import { DOCUMENT_OUTLINE_POPOVER_WIDTH } from "./document-outline-popover";
 import { EditorToolbar } from "./editor-toolbar";
-
 
 export interface DocumentEditorHeaderProps {
   title: string;
@@ -86,56 +72,13 @@ export function DocumentEditorHeader({
   const { t } = useI18n();
   const outlineButtonRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
-  const statusLabel = saving
-    ? t("Saving…")
-    : dirty
-      ? t("Unsaved")
-      : t("Saved");
-  const wordStats = t(
-    "{words} words · {characters} chars · {minutes} min read",
-    {
-      words: stats.words,
-      characters: stats.characters,
-      minutes: stats.readingMinutes,
-    },
-  );
-  const menuItems: FloatingMenuItem[] = [
-    {
-      id: "source",
-      label: showSource ? t("Hide source") : t("View source"),
-      testId: "document-menu-source",
-    },
-    {
-      id: "copy",
-      label: copied ? t("Copied") : t("Copy"),
-      testId: "document-menu-copy",
-      separatorBefore: true,
-    },
-    { id: "download", label: t("Download"), testId: "document-menu-download" },
-    { id: "pdf", label: t("Download as PDF"), testId: "document-menu-pdf" },
-    { id: "print", label: t("Print"), testId: "document-menu-print" },
-    {
-      id: "save",
-      label: t("Save"),
-      icon: Save,
-      testId: "document-menu-save",
-      separatorBefore: true,
-    },
-    {
-      id: "revert",
-      label: t("Revert"),
-      testId: "document-menu-revert",
-      disabled: !dirty,
-    },
-    {
-      id: "delete",
-      label: t("Delete"),
-      danger: true,
-      disabled: !canDelete,
-      testId: "document-menu-delete",
-      separatorBefore: true,
-    },
-  ];
+  const menuItems = buildDocumentEditorMenuItems({
+    showSource,
+    copied,
+    dirty,
+    canDelete,
+    t,
+  });
 
   const toggleOutline = () => {
     if (outlinePosition) {
@@ -206,100 +149,35 @@ export function DocumentEditorHeader({
           hrLabel={t("Horizontal rule")}
           className="justify-self-center"
         />
-        <div className="flex shrink-0 items-center justify-end gap-1">
-          <span
-            data-testid="document-word-stats"
-            title={wordStats}
-            className="hidden text-caption-1 text-text-tertiary md:inline"
-          >
-            {wordStats}
-          </span>
-          <span
-            data-testid="document-save-status"
-            className={cn(
-              "hidden text-caption-1 sm:inline",
-              dirty ? "text-text-warning" : "text-text-secondary",
-            )}
-          >
-            {statusLabel}
-          </span>
-          <IconButton
-            ref={outlineButtonRef}
-            icon={ListTree}
-            label={t("Document outline")}
-            size={36}
-            testId="document-toggle-outline"
-            aria-expanded={outlinePosition !== null}
-            aria-pressed={outlinePosition !== null}
-            onClick={toggleOutline}
-          />
-          <IconButton
-            icon={Save}
-            label={t("Save")}
-            title={`${t("Save")} (⌘S)`}
-            size={36}
-            testId="document-save-button"
-            disabled={saving || readOnly}
-            onClick={onSave}
-          />
-          <IconButton
-            ref={moreButtonRef}
-            icon={MoreHorizontal}
-            label={t("More actions")}
-            size={36}
-            testId="document-more-menu"
-            onClick={toggleMoreMenu}
-          />
-          <IconButton
-            icon={X}
-            label={t("Close")}
-            size={36}
-            testId="document-close"
-            onClick={onBack}
-          />
-        </div>
+        <DocumentEditorActions
+          dirty={dirty}
+          saving={saving}
+          readOnly={readOnly}
+          stats={stats}
+          outlineOpen={outlinePosition !== null}
+          outlineButtonRef={outlineButtonRef}
+          moreButtonRef={moreButtonRef}
+          onToggleOutline={toggleOutline}
+          onSave={onSave}
+          onToggleMoreMenu={toggleMoreMenu}
+          onBack={onBack}
+        />
       </header>
-      <DocumentOutlinePopover
-        position={outlinePosition}
-        triggerRef={outlineButtonRef}
-        headings={outline}
+      <DocumentEditorOverlays
+        outline={outline}
         activeHeadingId={activeHeadingId}
-        title={t("Document outline")}
-        emptyTitle={t("No headings in this document")}
-        emptyDescription={t("Add # headings to jump between sections.")}
-        onSelectHeading={onSelectOutlineHeading}
-        onClose={() => onOutlinePositionChange(null)}
+        outlinePosition={outlinePosition}
+        outlineButtonRef={outlineButtonRef}
+        menuPosition={menuPosition}
+        menuItems={menuItems}
+        selectionQuote={selectionQuote}
+        onOutlinePositionChange={onOutlinePositionChange}
+        onMenuPositionChange={onMenuPositionChange}
+        onSelectOutlineHeading={onSelectOutlineHeading}
+        onMenuSelect={onMenuSelect}
+        onDiscussSelection={onDiscussSelection}
+        onClearSelectionQuote={onClearSelectionQuote}
       />
-      <FloatingMenu
-        position={menuPosition}
-        items={menuItems}
-        onClose={() => onMenuPositionChange(null)}
-        onSelect={onMenuSelect}
-      />
-      {selectionQuote && onDiscussSelection ? (
-        <div
-          data-print-hidden
-          className="fixed z-30"
-          style={{ top: selectionQuote.top, left: selectionQuote.left }}
-        >
-          <Button
-            type="button"
-            data-testid="document-selection-discuss"
-            variant="secondary"
-            size="sm"
-            className="shadow-elevation-2"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              const text = selectionQuote.text;
-              onClearSelectionQuote();
-              onDiscussSelection(text);
-            }}
-          >
-            <Quote data-icon="inline-start" />
-            {t("Discuss selection with Muse")}
-          </Button>
-        </div>
-      ) : null}
     </>
   );
 }
