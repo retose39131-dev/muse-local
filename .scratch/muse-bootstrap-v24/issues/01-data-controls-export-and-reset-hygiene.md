@@ -1,6 +1,6 @@
 # Ticket #01: Data Controls Export Feed URL Sanitization & Post-Reset Routine Rescheduling
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v24/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -24,7 +24,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `DataControlsService.exportFeed()` sanitizes `row.url` via `normalizeSafeFeedUrl()` (`service.ts <= 309` lines).
-- [ ] `DataControlsService.resetAll()` calls `this.routines.rescheduleAll()` after the deletion transaction.
-- [ ] `[data-controls-export-and-reset]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `packages/control-plane/test/ticket01-v24-data-controls-hygiene.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `DataControlsService.exportFeed()` sanitizes `row.url` via `normalizeSafeFeedUrl()` (`service.ts <= 309` lines).
+- [x] `DataControlsService.resetAll()` calls `this.routines.rescheduleAll()` after the deletion transaction.
+- [x] `[data-controls-export-and-reset]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `packages/control-plane/test/ticket01-v24-data-controls-hygiene.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T02:05:46.813Z] Integrated at b275ed5 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
