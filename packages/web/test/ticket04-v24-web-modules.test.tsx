@@ -827,7 +827,7 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
     expect(clampUsagePercent).toBe(DirectClampUsagePercent);
   });
 
-  it("renders SessionRow with current badge, revoke callback, busy spinner, and disabled state", () => {
+  it("renders SessionRow with current badge, concise subtitle, drill-down selection, and disabled state", () => {
     setTestLocale("en");
     const currentSession = makeSession();
     const otherSession = makeSession({
@@ -835,15 +835,14 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
       current: false,
       userAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0",
     });
-    const onRevoke = vi.fn();
+    const onSelect = vi.fn();
 
     const { rerender } = render(
       <LocaleProvider>
         <SessionRow
           session={currentSession}
-          revoking={false}
           disabled={false}
-          onRevoke={onRevoke}
+          onSelect={onSelect}
         />
       </LocaleProvider>,
     );
@@ -852,17 +851,17 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
     expect(row.getAttribute("data-current")).toBe("true");
     expect(row.textContent).toContain("Chrome · macOS");
     expect(row.textContent).toContain("Current device");
+    expect(row.querySelector("svg.lucide-chevron-right")).not.toBeNull();
 
-    fireEvent.click(screen.getByTestId("session-revoke"));
-    expect(onRevoke).toHaveBeenCalledWith(currentSession);
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(currentSession);
 
     rerender(
       <LocaleProvider>
         <SessionRow
           session={otherSession}
-          revoking={true}
           disabled={true}
-          onRevoke={onRevoke}
+          onSelect={onSelect}
         />
       </LocaleProvider>,
     );
@@ -871,11 +870,7 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
     expect(otherRow.getAttribute("data-current")).toBe("false");
     expect(otherRow.textContent).toContain("Firefox · Linux");
     expect(otherRow.textContent).not.toContain("Current device");
-    const btn = screen.getByTestId("session-revoke");
-    expect(btn.getAttribute("aria-busy")).toBe("true");
-    expect(btn.hasAttribute("disabled")).toBe(true);
-    expect(btn.querySelector(".animate-spin")).not.toBeNull();
-    expect(btn.textContent).toContain("Revoking…");
+    expect(otherRow.querySelector("button")?.hasAttribute("disabled")).toBe(true);
   });
 
   it("loads sessions, handles bulk revocation, and shows empty state in DevicesPanel", async () => {

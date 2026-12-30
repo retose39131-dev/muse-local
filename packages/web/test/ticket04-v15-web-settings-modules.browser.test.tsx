@@ -437,7 +437,8 @@ describe("Ticket 04 v15 info-panels decomposition", () => {
     expect(rows[1]?.getAttribute("data-current")).toBe("false");
     expect(rows[1]?.textContent).toContain("Safari · macOS");
 
-    const revokeBtn = within(rows[1]!).getByTestId("session-revoke");
+    fireEvent.click(rows[1]!);
+    const revokeBtn = await screen.findByTestId("session-revoke");
     fireEvent.click(revokeBtn);
     await waitFor(() =>
       expect(revokeBtn.getAttribute("aria-busy")).toBe("true"),

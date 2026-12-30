@@ -460,11 +460,14 @@ describe("Ticket 04 v20 DataMemoryCard, DataResetCard & DataControlsPanel decomp
       </LocaleProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("data-memory-open"));
     fireEvent.click(screen.getByTestId("memory-manage-open"));
     expect(screen.getByTestId("memory-manager-dialog")).toBeTruthy();
     fireEvent.click(screen.getByTestId("memory-manager-close"));
     expect(screen.queryByTestId("memory-manager-dialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
 
+    fireEvent.click(screen.getByTestId("data-reset-open"));
     const confirmInput = screen.getByTestId("data-reset-confirmation");
     const submitReset = screen.getByTestId("data-reset-submit") as HTMLButtonElement;
     fireEvent.change(confirmInput, { target: { value: "reset" } });

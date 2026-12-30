@@ -14,21 +14,27 @@ import { HeartbeatSettingsCard } from "../settings/heartbeat-settings-card";
 import { AlertBanner } from "../ui/alert-banner";
 import { Skeleton } from "../ui/skeleton";
 
+export type NotificationSettingsSection =
+  | "all" | "web-push" | "webhooks" | "delivery" | "anti-noise" | "heartbeat" | "logs";
+
 export function NotificationSettingsPanel({
   embedded = false,
+  section = "all",
 }: {
   embedded?: boolean;
+  section?: NotificationSettingsSection;
 } = {}) {
   const { t } = useI18n();
   const heartbeat = useHeartbeatSettings();
-  const owner = useOwnerSettings();
-  const ownerTimezone = owner.settings?.timezone ?? DEFAULT_OWNER_TIMEZONE;
+  const ownerTimezone = useOwnerSettings().settings?.timezone ?? DEFAULT_OWNER_TIMEZONE;
   const {
     settings, webhooks, logs, currentEndpoint, pushSupported, loading, busy,
     notice, antiNoiseDraft, setAntiNoiseDraft, antiNoiseNotice, refreshLogs,
     updateSettings, handleSaveAntiNoise, enablePush, disablePush,
     sendTestPush, webhookForm, webhookActions,
   } = useNotifications();
+  const show = (target: Exclude<NotificationSettingsSection, "all">) =>
+    section === "all" || section === target;
 
   if (loading) {
     return (
@@ -50,14 +56,11 @@ export function NotificationSettingsPanel({
   if (!settings) {
     return (
       <section className={cn(!embedded && "mt-10")}>
-        <AlertBanner tone="error" testId="notifications-notice">
-          {notice?.text ?? t("Unable to load notification settings.")}
-        </AlertBanner>
+        <AlertBanner tone="error" testId="notifications-notice">{notice?.text ?? t("Unable to load notification settings.")}</AlertBanner>
       </section>
     );
   }
 
-  const currentSettings = settings.settings;
   const pushEnabledHere = currentEndpoint !== null;
 
   return (
@@ -75,60 +78,52 @@ export function NotificationSettingsPanel({
         </div>
       ) : null}
 
-      {notice ? (
-        <AlertBanner tone={notice.kind} testId="notifications-notice">
-          {notice.text}
-        </AlertBanner>
+      {notice ? <AlertBanner tone={notice.kind} testId="notifications-notice">{notice.text}</AlertBanner> : null}
+
+      {show("web-push") ? (
+        <WebPushCard
+          vapidPublicKey={settings.vapidPublicKey}
+          subscribed={pushEnabledHere}
+          pushSupported={pushSupported}
+          busy={busy}
+          onToggleSubscription={() => void (pushEnabledHere ? disablePush() : enablePush())}
+          onSendTest={() => void sendTestPush()}
+        />
       ) : null}
-
-      <WebPushCard
-        vapidPublicKey={settings.vapidPublicKey}
-        subscribed={pushEnabledHere}
-        pushSupported={pushSupported}
-        busy={busy}
-        onToggleSubscription={() =>
-          void (pushEnabledHere ? disablePush() : enablePush())
-        }
-        onSendTest={() => void sendTestPush()}
-      />
-
-      <DeliveryPreferencesCard
-        settings={currentSettings}
-        busy={busy}
-        hideDescription={embedded}
-        onUpdate={(patch, successText) => void updateSettings(patch, successText)}
-      />
-
-      <AntiNoiseSettingsCard
-        draft={antiNoiseDraft}
-        timezone={ownerTimezone}
-        saving={busy === "anti-noise"}
-        notice={antiNoiseNotice}
-        onDraftChange={setAntiNoiseDraft}
-        onSubmit={() => void handleSaveAntiNoise()}
-      />
-
-      <HeartbeatSettingsCard
-        settings={heartbeat.settings}
-        enabledDraft={heartbeat.enabledDraft}
-        intervalDraft={heartbeat.intervalDraft}
-        timezone={ownerTimezone}
-        loading={heartbeat.loading}
-        saving={heartbeat.saving}
-        notice={heartbeat.notice}
-        onEnabledChange={heartbeat.setEnabledDraft}
-        onIntervalChange={heartbeat.setIntervalDraft}
-        onSubmit={() => void heartbeat.handleSave()}
-      />
-
-      <WebhookSectionCard
-        webhooks={webhooks}
-        busy={busy}
-        form={webhookForm}
-        actions={webhookActions}
-      />
-
-      <NotificationLogsCard logs={logs} onRefresh={() => void refreshLogs()} />
+      {show("delivery") ? (
+        <DeliveryPreferencesCard
+          settings={settings.settings}
+          busy={busy}
+          hideDescription={embedded}
+          onUpdate={(patch, successText) => void updateSettings(patch, successText)}
+        />
+      ) : null}
+      {show("anti-noise") ? (
+        <AntiNoiseSettingsCard
+          draft={antiNoiseDraft}
+          timezone={ownerTimezone}
+          saving={busy === "anti-noise"}
+          notice={antiNoiseNotice}
+          onDraftChange={setAntiNoiseDraft}
+          onSubmit={() => void handleSaveAntiNoise()}
+        />
+      ) : null}
+      {show("heartbeat") ? (
+        <HeartbeatSettingsCard
+          settings={heartbeat.settings}
+          enabledDraft={heartbeat.enabledDraft}
+          intervalDraft={heartbeat.intervalDraft}
+          timezone={ownerTimezone}
+          loading={heartbeat.loading}
+          saving={heartbeat.saving}
+          notice={heartbeat.notice}
+          onEnabledChange={heartbeat.setEnabledDraft}
+          onIntervalChange={heartbeat.setIntervalDraft}
+          onSubmit={() => void heartbeat.handleSave()}
+        />
+      ) : null}
+      {show("webhooks") ? <WebhookSectionCard webhooks={webhooks} busy={busy} form={webhookForm} actions={webhookActions} /> : null}
+      {show("logs") ? <NotificationLogsCard logs={logs} onRefresh={() => void refreshLogs()} /> : null}
     </section>
   );
 }

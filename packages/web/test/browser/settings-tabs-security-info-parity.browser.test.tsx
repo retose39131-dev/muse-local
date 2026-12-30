@@ -359,7 +359,7 @@ describe("Slice 2 — Tab 8 Channels / Notifications & Routines parity", () => {
     );
   }
 
-  it("renders clean Muse Channels rhythm with embedded Notifications & Routines, real Switch rows, and zero cramped grids or uppercase headings", async () => {
+  it("renders calm Cloud Meta Muse 1:1 Channels drill-down root and opens each notification & routine subview cleanly", async () => {
     stubNotificationsAndRoutinesApi();
     render(
       <LocaleProvider>
@@ -376,54 +376,104 @@ describe("Slice 2 — Tab 8 Channels / Notifications & Routines parity", () => {
     );
 
     const panel = await screen.findByTestId("settings-notifications-panel");
-    await screen.findByTestId("webhook-form");
-    await screen.findByTestId("heartbeat-settings-card");
-    await screen.findByTestId("anti-noise-settings-card");
-    await screen.findByTestId("routine-card");
+    expect(panel.textContent).toContain("在其他消息渠道中接收主动提醒并与你的 Muse 互动。");
+    expect(within(panel).getByText("可用")).toBeTruthy();
+    expect(within(panel).getByText("通知与主动巡检")).toBeTruthy();
 
-    // No uppercase tracking headings, no mt-10 dead space, no standalone hero chrome, no glass shadows.
-    expect(panel.innerHTML).not.toContain("uppercase");
-    expect(panel.innerHTML).not.toContain("tracking-[0.12em]");
-    expect(panel.innerHTML).not.toContain("tracking-[0.14em]");
-    expect(panel.innerHTML).not.toContain("mt-10");
-    expect(panel.innerHTML).not.toContain("h-[300px]");
-    expect(panel.innerHTML).not.toContain("max-w-4xl");
-    expect(panel.innerHTML).not.toContain("shadow-sm");
-    expect(panel.innerHTML).not.toContain("sm:grid-cols-3");
-    // Embedded Routines strips standalone <h1>Routines</h1>.
-    expect(within(panel).queryByRole("heading", { level: 1 })).toBeNull();
-    // Embedded Notifications strips duplicate "Notifications & proactive alerts" heading.
-    expect(within(panel).queryByRole("heading", { name: /通知与主动提醒|Notifications & proactive alerts/ })).toBeNull();
+    // Calm root shows drill-down rows with live summaries and zero stacked forms.
+    const webPushRow = await screen.findByTestId("channels-open-web-push");
+    const webhooksRow = screen.getByTestId("channels-open-webhooks");
+    const deliveryRow = screen.getByTestId("channels-open-delivery");
+    const antiNoiseRow = screen.getByTestId("channels-open-anti-noise");
+    const heartbeatRow = screen.getByTestId("channels-open-heartbeat");
+    const routinesRow = screen.getByTestId("channels-open-routines");
+    const logsRow = screen.getByTestId("channels-open-logs");
+    expect(screen.queryByTestId("webhook-form")).toBeNull();
+    expect(screen.queryByTestId("anti-noise-settings-card")).toBeNull();
+    expect(screen.queryByTestId("heartbeat-settings-card")).toBeNull();
+    expect(screen.queryByTestId("routine-card")).toBeNull();
+    expect(webPushRow.querySelector("span.size-8.rounded-8")).toBeTruthy();
+    expect(webhooksRow.querySelector("span.size-8.rounded-8")).toBeTruthy();
+    await waitFor(() => {
+      expect(webPushRow.textContent).toContain("未订阅");
+      expect(webhooksRow.textContent).toContain("已配置 0 个");
+      expect(deliveryRow.textContent).toContain("开启");
+      expect(antiNoiseRow.textContent).toContain("关闭");
+      expect(heartbeatRow.textContent).toContain("每 30 分钟");
+      expect(logsRow.textContent).toContain("0");
+    });
 
-    // DeliveryPreferencesCard uses real Radix Switch controls.
-    const webPushSwitch = screen.getByTestId("notification-toggle-webPushEnabled");
-    expect(webPushSwitch.getAttribute("role")).toBe("switch");
-    expect(webPushSwitch.getAttribute("aria-checked")).toBe("true");
-
-    // web-push-status stays a span with text-caption-.
-    const pushStatus = screen.getByTestId("web-push-status");
+    // Drill into Web Push subview and verify notifications-panel + web-push-status.
+    fireEvent.click(webPushRow);
+    await screen.findByTestId("notifications-panel");
+    const pushStatus = await screen.findByTestId("web-push-status");
     expect(pushStatus.tagName).toBe("SPAN");
     expect(pushStatus.className).toContain("text-caption-");
+    expect(screen.queryByTestId("webhook-form")).toBeNull();
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+    await screen.findByTestId("channels-open-webhooks");
 
-    // Flat Muse grouped surface on routine card.
-    const routineCard = screen.getByTestId("routine-card");
+    // Drill into Webhooks subview.
+    fireEvent.click(screen.getByTestId("channels-open-webhooks"));
+    await screen.findByTestId("notifications-panel");
+    await screen.findByTestId("webhook-form");
+    expect(screen.queryByTestId("anti-noise-settings-card")).toBeNull();
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+
+    // Drill into Delivery preferences subview (real Radix Switch).
+    fireEvent.click(await screen.findByTestId("channels-open-delivery"));
+    const webPushSwitch = await screen.findByTestId("notification-toggle-webPushEnabled");
+    expect(webPushSwitch.getAttribute("role")).toBe("switch");
+    expect(webPushSwitch.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+
+    // Drill into Anti-noise gating subview.
+    fireEvent.click(await screen.findByTestId("channels-open-anti-noise"));
+    await screen.findByTestId("anti-noise-settings-card");
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+
+    // Drill into Heartbeat check-ins subview.
+    fireEvent.click(await screen.findByTestId("channels-open-heartbeat"));
+    await screen.findByTestId("heartbeat-settings-card");
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+
+    // Drill into Scheduled Routines subview.
+    fireEvent.click(await screen.findByTestId("channels-open-routines"));
+    const routineCard = await screen.findByTestId("routine-card");
     expect(routineCard.className).toContain("bg-fill-secondary-elevated");
     expect(routineCard.className).toContain("rounded-16");
+    expect(within(panel).queryByRole("heading", { level: 1 })).toBeNull();
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+
+    // Drill into Recent deliveries subview.
+    fireEvent.click(await screen.findByTestId("channels-open-logs"));
+    await screen.findByTestId("notification-logs-refresh");
+    expect(panel.innerHTML).not.toContain("uppercase");
+    expect(panel.innerHTML).not.toContain("mt-10");
+    fireEvent.click(screen.getByTestId("channels-subpage-back"));
+    await screen.findByTestId("channels-open-web-push");
   });
 });
 
 describe("Slice 3 — Tab 9 Devices parity", () => {
-  it("renders Muse 1:1 Phones and computers group with rounded-10 platform-aware icon tiles, inset dividers, and rounded-10 loading skeletons", async () => {
+  it("renders Cloud Meta Muse 1:1 Devices drill-down list, concise metadata, detail subview, and current-session ConfirmBar", async () => {
     let resolveSessions!: (response: Response) => void;
     const pendingSessions = new Promise<Response>((resolve) => {
       resolveSessions = resolve;
     });
+    const deletedUrls: string[] = [];
 
     vi.stubGlobal(
       "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        if (String(input) === "/api/auth/sessions") {
+      vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input);
+        const method = init.method ?? "GET";
+        if (url === "/api/auth/sessions" && method === "GET") {
           return pendingSessions;
+        }
+        if (url.startsWith("/api/auth/sessions/") && method === "DELETE") {
+          deletedUrls.push(url);
+          return Promise.resolve(new Response(null, { status: 204 }));
         }
         return Promise.resolve(jsonResponse({}));
       }),
@@ -474,11 +524,12 @@ describe("Slice 3 — Tab 9 Devices parity", () => {
     const list = await screen.findByTestId("owner-sessions-list");
     await waitFor(() => expect(within(list).getAllByTestId("session-row")).toHaveLength(2));
 
-    // Inset hairline divider between rows.
+    // Inset hairline divider between rows; zero inline Revoke buttons cluttering root rows.
     expect(within(list).getAllByRole("separator")).toHaveLength(1);
+    expect(screen.queryByTestId("session-revoke")).toBeNull();
 
     const rows = within(list).getAllByTestId("session-row");
-    // Mobile row gets Smartphone inside a size-9 rounded-10 bg-fill-primary tile.
+    // Mobile row gets Smartphone tile, chevron disclosure, and concise subtitle (not verbose 2-timestamp string).
     const mobileTile = within(rows[0]!).getByTestId("session-device-icon");
     expect(mobileTile.getAttribute("data-device-kind")).toBe("mobile");
     expect(mobileTile.className).toContain("size-9");
@@ -486,23 +537,54 @@ describe("Slice 3 — Tab 9 Devices parity", () => {
     expect(mobileTile.className).toContain("bg-fill-primary");
     expect(mobileTile.querySelector("svg")?.getAttribute("class")).toContain("lucide-smartphone");
     expect(rows[0]!.textContent).toContain("Chrome · Android");
+    expect(rows[0]!.textContent).not.toContain("最近活跃");
+    expect(rows[0]!.querySelector("svg.lucide-chevron-right")).toBeTruthy();
 
-    // Desktop row gets Monitor inside a size-9 rounded-10 bg-fill-primary tile.
+    // Desktop row gets Monitor tile and concise macOS subtitle.
     const desktopTile = within(rows[1]!).getByTestId("session-device-icon");
     expect(desktopTile.getAttribute("data-device-kind")).toBe("desktop");
     expect(desktopTile.className).toContain("size-9");
     expect(desktopTile.className).toContain("rounded-10");
     expect(desktopTile.querySelector("svg")?.getAttribute("class")).toContain("lucide-monitor");
     expect(rows[1]!.textContent).toContain("Firefox · macOS");
+    expect(rows[1]!.textContent).not.toContain("最近活跃");
+    expect(rows[1]!.querySelector("svg.lucide-chevron-right")).toBeTruthy();
+
+    // Separate red sign-out-other-devices card is rendered below the list.
+    expect(screen.getByTestId("sessions-revoke-others")).toBeTruthy();
+
+    // Drill into current device detail -> clicking Revoke opens ConfirmBar instead of immediately revoking.
+    fireEvent.click(rows[0]!);
+    await screen.findByTestId("devices-subpage-back");
+    expect(screen.getByTestId("settings-devices-panel").textContent).toContain("登录时间");
+    expect(screen.getByTestId("settings-devices-panel").textContent).toContain("最近活跃");
+    fireEvent.click(screen.getByTestId("session-revoke"));
+    const confirmBar = await screen.findByTestId("session-revoke-current-confirm");
+    expect(deletedUrls).toHaveLength(0);
+    fireEvent.click(within(confirmBar).getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("session-revoke-current-confirm")).toBeNull();
+
+    // Back to root, drill into non-current desktop device, and revoke directly -> returns to root with notice.
+    fireEvent.click(screen.getByTestId("devices-subpage-back"));
+    const rootRows = await screen.findAllByTestId("session-row");
+    fireEvent.click(rootRows[1]!);
+    await screen.findByTestId("devices-subpage-back");
+    fireEvent.click(screen.getByTestId("session-revoke"));
+    await waitFor(() => expect(deletedUrls).toEqual(["/api/auth/sessions/s-desktop"]));
+    await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(1));
+    expect(screen.getByTestId("sessions-notice")).toBeTruthy();
   });
 });
 
 describe("Slice 4 — Tab 10 Data Controls, Embedded Memory & Sandbox Reset parity", () => {
-  it("renders Muse 1:1 4-block Data Controls without white icon squares or green badges, and embeds stripped MemoryView + Switch MemorySettingsPanel", async () => {
+  it("renders Cloud Meta Muse 1:1 4-block Data Controls root with real auto-extract Switch, privacy modal, and Memory/Reset drill-down subviews", async () => {
+    let autoExtract = true;
+    const memoryUpdates: Array<Record<string, unknown>> = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
+        const method = init?.method ?? "GET";
         if (url.startsWith("/api/memories")) {
           return jsonResponse({
             memories: [
@@ -520,9 +602,18 @@ describe("Slice 4 — Tab 10 Data Controls, Embedded Memory & Sandbox Reset pari
             ],
           });
         }
-        if (url === "/api/settings/memory") {
+        if (url === "/api/settings/memory" && method === "GET") {
           return jsonResponse({
-            autoExtract: true,
+            autoExtract,
+            embedding: { provider: null, model: null, configured: false },
+          });
+        }
+        if (url === "/api/settings/memory" && method === "PUT") {
+          const patch = JSON.parse(String(init?.body ?? "{}")) as { autoExtract?: boolean };
+          memoryUpdates.push(patch);
+          if (typeof patch.autoExtract === "boolean") autoExtract = patch.autoExtract;
+          return jsonResponse({
+            autoExtract,
             embedding: { provider: null, model: null, configured: false },
           });
         }
@@ -549,7 +640,11 @@ describe("Slice 4 — Tab 10 Data Controls, Embedded Memory & Sandbox Reset pari
 
     const panel = await screen.findByTestId("settings-data-panel");
 
-    // Block 1: privacy card has bare ShieldCheck, no size-10 white square box, no green badge, and inline Learn more toggle.
+    // Zero always-visible Type RESET box on root.
+    expect(screen.queryByTestId("data-reset-confirmation")).toBeNull();
+    expect(screen.queryByTestId("data-memory-import-form")).toBeNull();
+
+    // Block 1: privacy card has bare ShieldCheck, no size-10 box, no green badge, and blue Learn more opening local ModalDialog with DialogHeader.
     const privacy = screen.getByTestId("data-privacy-card");
     expect(privacy.textContent).toContain("我们重视你的隐私");
     expect(privacy.innerHTML).not.toContain("size-10");
@@ -557,28 +652,38 @@ describe("Slice 4 — Tab 10 Data Controls, Embedded Memory & Sandbox Reset pari
     const learnMore = within(privacy).getByTestId("data-privacy-learn-more");
     expect(learnMore.className).toContain("text-accent");
     fireEvent.click(learnMore);
-    expect(within(privacy).getByTestId("data-privacy-detail")).toBeTruthy();
+    const privacyDialog = await screen.findByTestId("data-privacy-dialog");
+    expect(within(privacyDialog).getByTestId("data-privacy-detail")).toBeTruthy();
+    fireEvent.click(within(privacyDialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByTestId("data-privacy-dialog")).toBeNull();
 
-    // Block 2: data-memory-card uses Muse divided rows without size-10 icon squares.
+    // Block 2: real Automatic memory distillation Switch wired to useMemorySettings() + footer caption.
+    const autoExtractCard = screen.getByTestId("data-auto-extract-card");
+    const autoToggle = within(autoExtractCard).getByTestId("data-auto-extract-toggle");
+    expect(autoToggle.getAttribute("role")).toBe("switch");
+    await waitFor(() => expect(autoToggle.hasAttribute("disabled")).toBe(false));
+    expect(autoToggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(autoToggle);
+    await waitFor(() => expect(memoryUpdates).toEqual([{ autoExtract: false }]));
+    await waitFor(() => expect(autoToggle.getAttribute("aria-checked")).toBe("false"));
+
+    // Block 3: single divided 2-row action card with data-memory-open & data-export-all (导出你的信息).
     const memoryCard = screen.getByTestId("data-memory-card");
-    expect(memoryCard.innerHTML).not.toContain("size-10");
-    expect(within(memoryCard).getAllByRole("separator").length).toBeGreaterThanOrEqual(2);
-
-    // Block 3: data-export-card has clean row without size-10 icon square.
     const exportCard = screen.getByTestId("data-export-card");
+    expect(memoryCard.innerHTML).not.toContain("size-10");
     expect(exportCard.innerHTML).not.toContain("size-10");
+    expect(screen.getByTestId("data-memory-open").textContent).toContain("导入和管理记忆");
+    expect(screen.getByTestId("data-export-all").textContent).toContain("导出你的信息");
 
-    // Block 4: data-reset-card has red Reset Muse row and clean embedded SandboxResetPanel.
+    // Block 4: single-row red Reset Muse trigger with footer caption.
     const resetCard = screen.getByTestId("data-reset-card");
     expect(resetCard.innerHTML).toContain("text-text-destructive");
-    expect(resetCard.innerHTML).not.toContain("size-10");
-    fireEvent.click(screen.getByTestId("sandbox-reset-toggle"));
-    const sandboxPanel = await screen.findByTestId("sandbox-reset-panel");
-    expect(sandboxPanel.className).not.toContain("mt-10");
-    expect(sandboxPanel.innerHTML).not.toContain("uppercase");
+    expect(screen.getByTestId("data-reset-open").textContent).toContain("重置 Muse");
 
-    // Open Memory manager dialog: embedded MemoryView strips hero chrome; MemorySettingsPanel uses Switch.
-    fireEvent.click(screen.getByTestId("memory-manage-open"));
+    // Drill into Memory & Import subview -> open Memory manager dialog -> return to root.
+    fireEvent.click(screen.getByTestId("data-memory-open"));
+    await screen.findByTestId("data-subpage-back");
+    fireEvent.click(await screen.findByTestId("memory-manage-open"));
     const dialog = await screen.findByTestId("memory-manager-dialog");
     await waitFor(() => expect(within(dialog).getByTestId("memory-card")).toBeTruthy());
     expect(dialog.innerHTML).not.toContain("h-[300px]");
@@ -586,9 +691,23 @@ describe("Slice 4 — Tab 10 Data Controls, Embedded Memory & Sandbox Reset pari
     expect(dialog.innerHTML).not.toContain("uppercase");
     expect(dialog.innerHTML).not.toContain("mt-10");
     expect(dialog.innerHTML).not.toContain("shadow-sm");
-    const autoExtractSwitch = await within(dialog).findByTestId("memory-auto-extract-toggle");
-    expect(autoExtractSwitch.getAttribute("role")).toBe("switch");
-    expect(autoExtractSwitch.getAttribute("aria-checked")).toBe("true");
+    const dialogSwitch = await within(dialog).findByTestId("memory-auto-extract-toggle");
+    expect(dialogSwitch.getAttribute("role")).toBe("switch");
+    expect(dialogSwitch.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByTestId("memory-manager-close"));
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
+    await screen.findByTestId("data-reset-open");
+
+    // Drill into Reset Muse subview -> verify DataResetCard & embedded SandboxResetPanel -> return to root.
+    fireEvent.click(screen.getByTestId("data-reset-open"));
+    await screen.findByTestId("data-subpage-back");
+    expect(await screen.findByTestId("data-reset-confirmation")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("sandbox-reset-toggle"));
+    const sandboxPanel = await screen.findByTestId("sandbox-reset-panel");
+    expect(sandboxPanel.className).not.toContain("mt-10");
+    expect(sandboxPanel.innerHTML).not.toContain("uppercase");
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
+    await screen.findByTestId("data-privacy-card");
     expect(panel).toBeTruthy();
   });
 });

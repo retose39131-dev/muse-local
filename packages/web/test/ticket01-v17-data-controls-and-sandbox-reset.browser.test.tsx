@@ -124,18 +124,22 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
     window.localStorage.clear();
   });
 
-  it("renders idle aria-busy='false', clean inline-start icons, and FieldGroup/Field form layout", () => {
+  it("renders calm root and idle aria-busy='false', clean inline-start icons, and FieldGroup/Field subview layouts", () => {
     render(
       <LocaleProvider>
         <DataControlsPanel />
       </LocaleProvider>,
     );
 
-    for (const testId of ["data-memory-export", "data-export-all", "data-reset-submit"]) {
-      const button = screen.getByTestId(testId);
-      expect(button.getAttribute("aria-busy")).toBe("false");
-      assertCleanButtonIcon(button, { spinning: false });
-    }
+    const exportAllBtn = screen.getByTestId("data-export-all");
+    expect(exportAllBtn.getAttribute("aria-busy")).toBe("false");
+    expect(screen.queryByTestId("data-reset-confirmation")).toBeNull();
+
+    // Memory & Import subview
+    fireEvent.click(screen.getByTestId("data-memory-open"));
+    const memExportBtn = screen.getByTestId("data-memory-export");
+    expect(memExportBtn.getAttribute("aria-busy")).toBe("false");
+    assertCleanButtonIcon(memExportBtn, { spinning: false });
 
     fireEvent.click(screen.getByTestId("data-memory-import-open"));
     const importForm = screen.getByTestId("data-memory-import-form");
@@ -146,6 +150,13 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
     expect(importSubmit.getAttribute("aria-busy")).toBe("false");
     assertCleanButtonIcon(importSubmit, { spinning: false });
     expect(importForm.querySelector("[data-orientation='vertical']")).toBeTruthy();
+
+    // Return to root and drill into Reset Muse subview
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
+    fireEvent.click(screen.getByTestId("data-reset-open"));
+    const resetSubmit = screen.getByTestId("data-reset-submit");
+    expect(resetSubmit.getAttribute("aria-busy")).toBe("false");
+    assertCleanButtonIcon(resetSubmit, { spinning: false });
   });
 
   it("tracks busy Spinner, aria-busy, disabled import textarea, and duplicate clicks across all 4 DataControls actions", async () => {
@@ -181,6 +192,15 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
           counts.reset += 1;
           return resetGate.promise;
         }
+        if (url === "/api/settings/memory" && method === "GET") {
+          return jsonResponse({
+            autoExtract: true,
+            embedding: { provider: null, model: null, configured: false },
+          });
+        }
+        if (url === "/api/settings/models" && method === "GET") {
+          return jsonResponse({ providers: [], routes: {} });
+        }
         return jsonResponse({ error: { message: "not found" } }, 404);
       }),
     );
@@ -191,6 +211,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
       </LocaleProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("data-memory-open"));
     fireEvent.click(screen.getByTestId("data-memory-import-open"));
 
     // 1. Memory export in-flight
@@ -204,10 +225,6 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
     expect((screen.getByTestId("data-memory-import-text") as HTMLTextAreaElement).disabled).toBe(
       true,
     );
-    expect(screen.getByTestId("data-export-all").getAttribute("aria-busy")).toBe("false");
-    expect((screen.getByTestId("data-export-all") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("data-reset-submit").getAttribute("aria-busy")).toBe("false");
-    expect((screen.getByTestId("data-reset-submit") as HTMLButtonElement).disabled).toBe(true);
 
     memoryExportGate.resolve(
       new Response("# Memory\n", {
@@ -240,7 +257,8 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
       "Imported 1 memories",
     );
 
-    // 3. Export all in-flight
+    // 3. Export all in-flight from root
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
     const exportAllBtn = screen.getByTestId("data-export-all") as HTMLButtonElement;
     fireEvent.click(exportAllBtn);
     fireEvent.click(exportAllBtn);
@@ -252,10 +270,10 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
 
     exportAllGate.resolve(jsonResponse(makeExportBundle()));
     await waitFor(() => expect(exportAllBtn.getAttribute("aria-busy")).toBe("false"));
-    assertCleanButtonIcon(exportAllBtn, { spinning: false });
     expect(screen.getByTestId("data-controls-notice").textContent).toContain("Exported 1 chats");
 
-    // 4. Reset Muse in-flight
+    // 4. Reset Muse in-flight in Reset subview
+    fireEvent.click(screen.getByTestId("data-reset-open"));
     const confirmInput = screen.getByTestId("data-reset-confirmation") as HTMLInputElement;
     fireEvent.change(confirmInput, { target: { value: "RESET" } });
     const resetBtn = screen.getByTestId("data-reset-submit") as HTMLButtonElement;
@@ -295,6 +313,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
       </LocaleProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("data-reset-open"));
     fireEvent.click(screen.getByTestId("sandbox-reset-toggle"));
     const submit = screen.getByTestId("sandbox-reset-submit") as HTMLButtonElement;
     expect(submit.getAttribute("aria-busy")).toBe("false");
@@ -334,6 +353,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
       </LocaleProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("data-memory-open"));
     fireEvent.click(screen.getByTestId("data-memory-import-open"));
     fireEvent.change(screen.getByTestId("data-memory-import-text"), {
       target: { value: "# 偏好\n- 使用中文" },
@@ -345,6 +365,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
     importGate.resolve(jsonResponse({ imported: 1, skipped: 0 }));
     await waitFor(() => expect(screen.queryByTestId("data-memory-import-form")).toBeNull());
 
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
     fireEvent.click(screen.getByTestId("data-export-all"));
     await waitFor(() =>
       expect(screen.getByTestId("data-export-all").textContent).toContain("正在导出…"),
@@ -354,6 +375,7 @@ describe("Ticket 01 v17 DataControlsPanel & SandboxResetPanel shadcn busy hygien
       expect(screen.getByTestId("data-export-all").getAttribute("aria-busy")).toBe("false"),
     );
 
+    fireEvent.click(screen.getByTestId("data-reset-open"));
     fireEvent.change(screen.getByTestId("data-reset-confirmation"), {
       target: { value: "RESET" },
     });

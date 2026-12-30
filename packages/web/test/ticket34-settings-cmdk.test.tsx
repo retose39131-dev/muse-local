@@ -368,19 +368,26 @@ describe("Ticket 34 Settings data controls", () => {
           embedding: { provider: null, model: null, configured: false },
         });
       }
+      if (url === "/api/settings/models") {
+        return jsonResponse({ providers: [], routes: {} });
+      }
       return undefined;
     });
 
     settingsModal("data");
     expect(screen.getByTestId("data-privacy-card")).toBeTruthy();
+    expect(screen.getByTestId("data-auto-extract-card")).toBeTruthy();
     expect(screen.getByTestId("data-memory-card")).toBeTruthy();
     expect(screen.getByTestId("data-export-card")).toBeTruthy();
     expect(screen.getByTestId("data-reset-card")).toBeTruthy();
     expect(screen.queryByTestId("memory-create-form")).toBeNull();
+    expect(screen.queryByTestId("data-reset-confirmation")).toBeNull();
 
+    fireEvent.click(screen.getByTestId("data-memory-open"));
     fireEvent.click(screen.getByTestId("memory-manage-open"));
     await waitFor(() => expect(screen.getByTestId("memory-create-form")).toBeTruthy());
     fireEvent.click(screen.getByTestId("memory-manager-close"));
+    fireEvent.click(screen.getByTestId("data-subpage-back"));
 
     fireEvent.click(screen.getByTestId("data-export-all"));
     await waitFor(() =>
@@ -389,6 +396,7 @@ describe("Ticket 34 Settings data controls", () => {
     expect(calls.some((call) => call.url === "/api/data/export")).toBe(true);
     expect(createObjectUrl).toHaveBeenCalled();
 
+    fireEvent.click(screen.getByTestId("data-reset-open"));
     const resetButton = screen.getByTestId("data-reset-submit") as HTMLButtonElement;
     expect(resetButton.disabled).toBe(true);
     fireEvent.change(screen.getByTestId("data-reset-confirmation"), {
@@ -529,7 +537,8 @@ describe("Ticket 34 interactive settings panels", () => {
     const otherRow = screen
       .getAllByTestId("session-row")
       .find((row) => row.textContent?.includes("SecondDevice/2.0"))!;
-    fireEvent.click(otherRow.querySelector('[data-testid="session-revoke"]')!);
+    fireEvent.click(otherRow);
+    fireEvent.click(await screen.findByTestId("session-revoke"));
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(1));
     expect(
       calls.some((call) => call.method === "DELETE" && call.url === "/api/auth/sessions/s-other"),

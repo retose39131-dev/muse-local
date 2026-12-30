@@ -1316,7 +1316,7 @@ export const zhExtra: Record<string, string> = {
   "# Preference\n- Owner prefers concise Chinese answers.": "# 偏好\n- 主人偏好简洁的中文回复。",
   "Import": "导入",
   "Choose file": "选择文件",
-  "Export all data": "导出全部数据",
+  "Export all data": "导出你的信息",
   "Download a portable JSON bundle of Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts, System Files and non-secret settings. Vault secrets and passwords are never exported.": "下载包含对话、消息、记忆、目标、点子、动态、预定任务、产物、系统文件与非敏感设置的可移植 JSON 数据包。凭证库密钥与密码永远不会被导出。",
   "Exporting…": "正在导出…",
   "Importing…": "正在导入…",
@@ -1687,4 +1687,24 @@ export const zhExtra: Record<string, string> = {
   "Signed out {count} other devices.": "已退出 {count} 台其他设备。",
   "Sign in from a browser or device to manage active sessions here.":
     "从浏览器或设备登录后，即可在此管理活跃会话。",
+  "Receive proactive alerts and stay connected with Muse across your channels.":
+    "在其他消息渠道中接收主动提醒并与你的 Muse 互动。",
+  "Notifications & automation": "通知与主动巡检",
+  "{count} configured": "已配置 {count} 个",
+  "On": "开启",
+  "Off": "关闭",
+  "Quiet hours on": "静默时段开启",
+  "Every {minutes}m": "每 {minutes} 分钟",
+  "Recent deliveries": "最近通知投递",
+  "Device": "设备",
+  "Signed in": "登录时间",
+  "Last seen": "最近活跃",
+  "Status": "状态",
+  "Revoking this device will sign you out of this browser immediately.":
+    "撤销此设备将立即退出当前浏览器的登录状态。",
+  "Distill durable Memory entries locally into SQLite after completed Runs. Your data stays on your host and is never used to train cloud models.":
+    "任务完成后在本地 SQLite 中自动提炼长期记忆。你的数据仅保存在自己的主机上，绝不会用于训练云端模型。",
+  "Import & manage memory": "导入和管理记忆",
+  "Permanently delete your Muse data, including chats, files, and ongoing tasks.":
+    "永久删除你的 Muse 数据，包括对话、文件和正在进行的任务。",
 };

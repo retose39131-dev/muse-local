@@ -189,8 +189,8 @@ describe("Ticket 01 v18 DevicesPanel shadcn/ui and bulk revoke", () => {
     expect(bulkBtn.textContent).toContain("Signing out other devices…");
     expect(bulkBtn.hasAttribute("disabled")).toBe(true);
     assertCleanInlineIcon(bulkBtn, { spinning: true });
-    for (const rowBtn of screen.getAllByTestId("session-revoke")) {
-      expect(rowBtn.hasAttribute("disabled")).toBe(true);
+    for (const row of screen.getAllByTestId("session-row")) {
+      expect(within(row).getByRole("button").hasAttribute("disabled")).toBe(true);
     }
 
     pendingBulk.resolve(jsonResponse({ revoked: 2 }));
@@ -204,7 +204,7 @@ describe("Ticket 01 v18 DevicesPanel shadcn/ui and bulk revoke", () => {
     );
   });
 
-  it("disables sessions-revoke-others while a single session revoke is in flight", async () => {
+  it("shows aria-busy Spinner during single session revoke in the device detail subview and returns to root", async () => {
     const pendingSingle = deferred<Response>();
     vi.stubGlobal(
       "fetch",
@@ -235,11 +235,13 @@ describe("Ticket 01 v18 DevicesPanel shadcn/ui and bulk revoke", () => {
     );
 
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(2));
-    const otherRow = screen.getAllByTestId("session-row")[1]!;
-    const bulkBtn = screen.getByTestId("sessions-revoke-others");
-    fireEvent.click(within(otherRow).getByTestId("session-revoke"));
+    fireEvent.click(screen.getAllByTestId("session-row")[1]!);
+    const revokeBtn = await screen.findByTestId("session-revoke");
+    fireEvent.click(revokeBtn);
 
-    await waitFor(() => expect(bulkBtn.hasAttribute("disabled")).toBe(true));
+    await waitFor(() => expect(revokeBtn.getAttribute("aria-busy")).toBe("true"));
+    expect(revokeBtn.hasAttribute("disabled")).toBe(true);
+    assertCleanInlineIcon(revokeBtn, { spinning: true });
     pendingSingle.resolve(new Response(null, { status: 204 }));
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(1));
   });

@@ -560,8 +560,8 @@ describe("Ticket 04 v24 browser: decomposed Web modules", () => {
     expect(bulkBtn.getAttribute("aria-busy")).toBe("true");
     expect(bulkBtn.hasAttribute("disabled")).toBe(true);
     expect(bulkBtn.querySelector(".animate-spin")).not.toBeNull();
-    for (const revokeBtn of screen.getAllByTestId("session-revoke")) {
-      expect(revokeBtn.hasAttribute("disabled")).toBe(true);
+    for (const row of screen.getAllByTestId("session-row")) {
+      expect(row.querySelector("button")?.hasAttribute("disabled")).toBe(true);
     }
 
     pendingBulk.resolve(jsonResponse({ revoked: 1 }));
