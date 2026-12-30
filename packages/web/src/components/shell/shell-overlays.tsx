@@ -8,6 +8,8 @@ import { SettingsModal, type SettingsTab } from "../settings/settings-modal";
 import { ShortcutsModal } from "../shortcuts-modal";
 import { ShellDiagnosticsModal } from "./shell-diagnostics-modal";
 
+const NOOP = () => undefined;
+
 export interface ShellOverlaysProps {
   ownerId: number;
   assistantOpen: boolean;
@@ -38,6 +40,8 @@ export interface ShellOverlaysProps {
   onOpenArtifactFromPalette: (artifact: ArtifactDto) => void;
   onOpenGoal: (goalId: string) => void;
   onOpenMemory: () => void;
+  onOpenFeed?: () => void;
+  onOpenIdeas?: () => void;
   shortcutsOpen: boolean;
   onCloseShortcuts: () => void;
   diagnosticsOpen: boolean;
@@ -79,6 +83,8 @@ export function ShellOverlays({
   onOpenArtifactFromPalette,
   onOpenGoal,
   onOpenMemory,
+  onOpenFeed = NOOP,
+  onOpenIdeas = NOOP,
   shortcutsOpen,
   onCloseShortcuts,
   diagnosticsOpen,
@@ -136,6 +142,8 @@ export function ShellOverlays({
           onOpenSettings("notifications");
         }}
         onOpenMemory={onOpenMemory}
+        onOpenFeed={onOpenFeed}
+        onOpenIdeas={onOpenIdeas}
       />
 
       {shortcutsOpen ? <ShortcutsModal onClose={onCloseShortcuts} /> : null}

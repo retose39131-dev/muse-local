@@ -42,7 +42,10 @@ export const workspaceApi = {
       method: "DELETE",
     });
   },
-  systemFiles: () => request<SystemFilesListResponse>("/api/system-files"),
+  systemFiles: (params?: { recursive?: boolean }) =>
+    request<SystemFilesListResponse>(
+      params?.recursive ? "/api/system-files?recursive=1" : "/api/system-files",
+    ),
   systemFileContent: (filePath: string) => {
     const query = new URLSearchParams({ path: filePath });
     return request<SystemFileContentResponse>(

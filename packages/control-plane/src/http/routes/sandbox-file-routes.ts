@@ -214,7 +214,10 @@ export function registerSandboxFileRoutes(
 
   app.get("/api/system-files", async (c) => {
     try {
-      const body: SystemFilesListResponse = await systemFiles.list();
+      const recursive = c.req.query("recursive") === "1";
+      const body: SystemFilesListResponse = await systemFiles.list({
+        recursive,
+      });
       return c.json(body, 200);
     } catch (error) {
       if (error instanceof SandboxRpcError) {

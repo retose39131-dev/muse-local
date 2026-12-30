@@ -1,15 +1,36 @@
 import { useEffect, type ComponentType, type KeyboardEvent, type RefObject } from "react";
-import { Search, X } from "lucide-react";
+import {
+  Brain,
+  CheckSquare,
+  Clock,
+  FileText,
+  Lightbulb,
+  MessageSquare,
+  Newspaper,
+  Search,
+  X,
+} from "lucide-react";
 import { IconButton } from "../ui/icon-button";
 import { ModalDialog } from "../ui/modal-dialog";
 import { cn } from "../../lib/utils";
+
+const DEFAULT_KIND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  thread: MessageSquare,
+  artifact: FileText,
+  goal: CheckSquare,
+  feed: Newspaper,
+  idea: Lightbulb,
+  system_file: FileText,
+  memory: Brain,
+  routine: Clock,
+};
 
 export interface CommandPaletteItem {
   id: string;
   kind: string;
   title: string;
   subtitle: string;
-  icon: ComponentType<{ className?: string }>;
+  icon?: ComponentType<{ className?: string }>;
   action: () => void;
   timeLabel?: string;
 }
@@ -136,7 +157,7 @@ export function CommandPaletteDialog({
                 ) : null}
                 <div className="flex flex-col">
                   {group.items.map((item) => {
-                    const Icon = item.icon;
+                    const Icon = item.icon ?? DEFAULT_KIND_ICONS[item.kind] ?? Search;
                     const index = flatIndex++;
                     const isActive = index === activeIndex;
                     return (

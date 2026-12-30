@@ -13,6 +13,7 @@ import { memories, systemFiles } from "../db/schema.js";
 import type { MemoryService } from "../memory/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
+import { listRecursiveSandboxWorkspaceEntries } from "./recursive-list.js";
 import {
   buildCoreContentResponse,
   buildCoreFileEntry,
@@ -183,17 +184,13 @@ export class SystemFilesService {
     return result;
   }
 
-  async list(): Promise<SystemFilesListResponse> {
-    const files = SYSTEM_FILE_DEFINITIONS.map((definition) =>
-      buildCoreFileEntry(
-        definition.name,
-        this.getCoreContentSync(definition.name),
-        this.coreUpdatedAtMs(definition.name),
-      ),
+  async list(options?: { recursive?: boolean }): Promise<SystemFilesListResponse> {
+    const files = SYSTEM_FILE_DEFINITIONS.map((def) =>
+      buildCoreFileEntry(def.name, this.getCoreContentSync(def.name), this.coreUpdatedAtMs(def.name)),
     );
-    const workspaceEntries = await listSandboxWorkspaceEntries(
-      this.sandboxClient,
-    );
+    const workspaceEntries = await (options?.recursive
+      ? listRecursiveSandboxWorkspaceEntries(this.sandboxClient)
+      : listSandboxWorkspaceEntries(this.sandboxClient));
     return { files: [...files, ...workspaceEntries] };
   }
 

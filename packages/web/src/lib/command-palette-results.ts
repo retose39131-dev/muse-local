@@ -56,6 +56,8 @@ export function groupCommandPaletteResults(
     thread: trimmed ? t("Threads") : t("Recent Chats"),
     artifact: t("Artifacts"),
     goal: t("Goals"),
+    feed: t("Feed"),
+    idea: t("Ideas"),
     system_file: t("System Files"),
     memory: t("Memory"),
     routine: t("Routines"),
@@ -65,11 +67,7 @@ export function groupCommandPaletteResults(
     const id = trimmed ? result.kind : "recent";
     let group = groups.find((item) => item.id === id);
     if (!group) {
-      group = {
-        id,
-        label: trimmed ? groupLabel[result.kind] : t("Recent Chats"),
-        items: [],
-      };
+      group = { id, label: trimmed ? groupLabel[result.kind] : t("Recent Chats"), items: [] };
       groups.push(group);
     }
     group.items.push(result);

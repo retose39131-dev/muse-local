@@ -15,6 +15,8 @@ export function CommandPalette({
   onOpenGoal,
   onOpenRoutine,
   onOpenMemory,
+  onOpenFeed,
+  onOpenIdeas,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,12 +27,15 @@ export function CommandPalette({
   onOpenGoal: (goalId: string) => void;
   onOpenRoutine: (routineId: string) => void;
   onOpenMemory: () => void;
+  onOpenFeed?: () => void;
+  onOpenIdeas?: () => void;
 }) {
   const { t } = useI18n();
   const {
     query,
     setQuery,
     error,
+    searchingThreads,
     inputRef,
     results,
     activeIndex,
@@ -49,6 +54,8 @@ export function CommandPalette({
     onOpenGoal,
     onOpenRoutine,
     onOpenMemory,
+    onOpenFeed,
+    onOpenIdeas,
   });
 
   if (!open) return null;
@@ -93,7 +100,13 @@ export function CommandPalette({
       groups={groups}
       activeIndex={activeIndex}
       onActiveIndexChange={setActiveIndex}
-      emptyText={trimmed ? t("No results found.") : t("No recent chats yet.")}
+      emptyText={
+        trimmed
+          ? searchingThreads
+            ? t("Searching…")
+            : t("No results found.")
+          : t("No recent chats yet.")
+      }
       error={error}
     />
   );

@@ -6,21 +6,13 @@ import {
   useState,
   type RefObject,
 } from "react";
-import type {
-  ArtifactDto,
-  GoalDto,
-  MemoryDto,
-  RoutineDto,
-  SystemFileEntryDto,
-  ThreadDto,
-} from "@muse/shared";
-import { api } from "../lib/api";
+import type { ArtifactDto, ThreadDto } from "@muse/shared";
 import {
   buildCommandPaletteResults,
   type PaletteResult,
 } from "../lib/command-palette-results";
-import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
+import { useCommandPaletteSources } from "./use-command-palette-sources";
 
 export type { PaletteResult };
 
@@ -34,6 +26,8 @@ export interface CommandPaletteOptions {
   onOpenGoal: (goalId: string) => void;
   onOpenRoutine: (routineId: string) => void;
   onOpenMemory: () => void;
+  onOpenFeed?: () => void;
+  onOpenIdeas?: () => void;
 }
 
 export function useCommandPalette({
@@ -46,74 +40,34 @@ export function useCommandPalette({
   onOpenGoal,
   onOpenRoutine,
   onOpenMemory,
+  onOpenFeed,
+  onOpenIdeas,
 }: CommandPaletteOptions) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
-  const [artifacts, setArtifacts] = useState<ArtifactDto[]>([]);
-  const [goals, setGoals] = useState<GoalDto[]>([]);
-  const [systemFiles, setSystemFiles] = useState<SystemFileEntryDto[]>([]);
-  const [memories, setMemories] = useState<MemoryDto[]>([]);
-  const [routines, setRoutines] = useState<RoutineDto[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef: RefObject<HTMLInputElement | null> =
     useRef<HTMLInputElement>(null);
-  const mountedRef = useRef(true);
-  const loadSeqRef = useRef(0);
+
+  const {
+    artifacts,
+    goals,
+    systemFiles,
+    memories,
+    routines,
+    feedPosts,
+    ideas,
+    searchedThreads,
+    searchingThreads,
+    error,
+  } = useCommandPaletteSources(open, query);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      loadSeqRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!open) {
-      loadSeqRef.current += 1;
-      return;
-    }
-    const requestId = ++loadSeqRef.current;
     setQuery("");
-    setError(null);
     setActiveIndex(0);
+    if (!open) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
-    Promise.allSettled([
-      api.artifacts(),
-      api.goals(),
-      api.systemFiles(),
-      api.memories(),
-      api.routines(),
-    ]).then((outcomes) => {
-      if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      const [
-        artifactOutcome,
-        goalOutcome,
-        filesOutcome,
-        memoryOutcome,
-        routineOutcome,
-      ] = outcomes;
-      if (artifactOutcome?.status === "fulfilled") {
-        setArtifacts(artifactOutcome.value.artifacts);
-      } else if (artifactOutcome?.status === "rejected") {
-        setError(errorMessage(artifactOutcome.reason));
-      }
-      if (goalOutcome?.status === "fulfilled") {
-        setGoals(goalOutcome.value.goals);
-      }
-      if (filesOutcome?.status === "fulfilled") {
-        setSystemFiles(filesOutcome.value.files);
-      }
-      if (memoryOutcome?.status === "fulfilled") {
-        setMemories(memoryOutcome.value.memories);
-      }
-      if (routineOutcome?.status === "fulfilled") {
-        setRoutines(routineOutcome.value.routines);
-      }
-    });
     return () => {
-      loadSeqRef.current += 1;
       window.clearTimeout(timer);
     };
   }, [open]);
@@ -123,8 +77,11 @@ export function useCommandPalette({
     return buildCommandPaletteResults({
       query,
       threads,
+      searchedThreads,
       artifacts,
       goals,
+      feedPosts,
+      ideas,
       systemFiles,
       memories,
       routines,
@@ -138,16 +95,22 @@ export function useCommandPalette({
         onOpenGoal,
         onOpenRoutine,
         onOpenMemory,
+        onOpenFeed,
+        onOpenIdeas,
       },
     });
   }, [
     artifacts,
+    feedPosts,
     goals,
+    ideas,
     locale,
     memories,
     onClose,
     onOpenArtifact,
+    onOpenFeed,
     onOpenGoal,
+    onOpenIdeas,
     onOpenMemory,
     onOpenRoutine,
     onOpenSystemFile,
@@ -155,6 +118,7 @@ export function useCommandPalette({
     open,
     query,
     routines,
+    searchedThreads,
     systemFiles,
     t,
     threads,
@@ -203,6 +167,7 @@ export function useCommandPalette({
     query,
     setQuery,
     error,
+    searchingThreads,
     inputRef,
     results,
     activeIndex,
