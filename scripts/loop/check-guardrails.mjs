@@ -7562,6 +7562,170 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check58StartIdx = check57EndIdx;
+  const check58MarkerIdx =
+    check58StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.proxy_audit_redaction_and_attachment_lifecycle"',
+          check58StartIdx,
+        );
+  const check58EndIdx =
+    check58MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.proxyAuditRedactionAndAttachmentLifecycle)",
+          check58MarkerIdx,
+        );
+  const check58Block =
+    check58StartIdx !== -1 && check58MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check58StartIdx,
+          check58EndIdx === -1 ? check58MarkerIdx + 200 : check58EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.proxy_audit_redaction_and_attachment_lifecycle",
+    "proxyAuditRedactionAndAttachmentLifecycle",
+    "56-proxy-audit-redaction-and-attachments.png",
+    "/api/sentinel/standin-tokens",
+    "sendHttpViaProxy",
+    "REAL_EXTRA_SECRET_V25",
+    "REAL_COOKIE_SECRET_V25",
+    "REAL_CSRF_V25",
+    "REAL_URL_PASS_V25",
+    "sensitiveVerifySecrets",
+    "STANDIN_TOKEN_BINDING_VIOLATION",
+    "/api/sentinel/audit",
+    "[stand-in-token]",
+    "[redacted]",
+    "/api/threads",
+    "/attachments",
+    "/raw",
+    "nosniff",
+    "sandbox; default-src 'none'",
+    "hasNoStoreHeader",
+    "attachment",
+    "ATTACHMENTS_ALREADY_LINKED",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check58Block.includes(token)) {
+      violations.push(
+        `[verify-proxy-redaction-and-attachments] scripts/verify-muse.mjs Check 58 must prove live Sentinel proxy audit redaction and attachment lifecycle (${token}).`,
+      );
+    }
+  }
+  const check58FinallyIdx = check58Block.lastIndexOf("finally");
+  const check58FinallyBlock =
+    check58FinallyIdx === -1 ? "" : check58Block.slice(check58FinallyIdx);
+  for (const cleanupToken of [
+    "/api/sentinel/standin-tokens/",
+    "/api/threads/",
+    "/api/attachments/",
+    "/api/sandbox/files",
+    "settings-close",
+    "timeout: 2_000",
+    "timeout: 5_000",
+    "404",
+  ]) {
+    if (!check58FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-proxy-redaction-and-attachments] scripts/verify-muse.mjs Check 58 finally block must close Settings and tear down disposable Stand-in Token, thread, attachment, and Sandbox files with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
+  const secretMapIdx = verifyMuseStripped.indexOf("const secretLabelToCheckId =");
+  const secretMapSlice =
+    secretMapIdx === -1
+      ? ""
+      : verifyMuseStripped.slice(secretMapIdx, secretMapIdx + 1600);
+  for (const secretLabel of [
+    "proxy_redaction_standin_token",
+    "proxy_redaction_extra_secret",
+    "proxy_redaction_cookie_secret",
+    "proxy_redaction_csrf_secret",
+    "proxy_redaction_url_pass_secret",
+  ]) {
+    if (!secretMapSlice.includes(secretLabel)) {
+      violations.push(
+        `[verify-proxy-redaction-and-attachments] scripts/verify-muse.mjs secretLabelToCheckId must map ${secretLabel} to Check 58.`,
+      );
+    }
+  }
+  const check59StartIdx = check58EndIdx;
+  const check59MarkerIdx =
+    check59StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.usage_budget_card_and_feed_provenance_live"',
+          check59StartIdx,
+        );
+  const check59EndIdx =
+    check59MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.usageBudgetCardAndFeedProvenanceLive)",
+          check59MarkerIdx,
+        );
+  const check59Block =
+    check59StartIdx !== -1 && check59MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check59StartIdx,
+          check59EndIdx === -1 ? check59MarkerIdx + 200 : check59EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.usage_budget_card_and_feed_provenance_live",
+    "usageBudgetCardAndFeedProvenanceLive",
+    "57-usage-budget-and-feed-provenance.png",
+    "/api/usage/overview",
+    "/api/usage/budgets",
+    "settings-nav-general",
+    "usage-dashboard",
+    "usage-budget-today",
+    "usage-budget-month",
+    "usage-budget-form",
+    "budget-daily",
+    "budget-save",
+    "usage-notice",
+    "预算阈值已保存。",
+    "Budget thresholds saved.",
+    "/api/feed",
+    "/provenance",
+    "例程",
+    "hasNoStoreHeader",
+    "finally",
+    "settingsCloseOk === true",
+    "deleteStatus === 204",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check59Block.includes(token)) {
+      violations.push(
+        `[verify-usage-budget-and-feed-provenance] scripts/verify-muse.mjs Check 59 must prove live UsageBudgetCard overview/save roundtrip and Feed provenance Glossary copy (${token}).`,
+      );
+    }
+  }
+  const check59FinallyIdx = check59Block.lastIndexOf("finally");
+  const check59FinallyBlock =
+    check59FinallyIdx === -1 ? "" : check59Block.slice(check59FinallyIdx);
+  for (const cleanupToken of [
+    "settings-close",
+    "timeout: 2_000",
+    "/api/usage/budgets",
+    "/api/feed/",
+    "timeout: 5_000",
+    "200",
+    "204",
+  ]) {
+    if (!check59FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-usage-budget-and-feed-provenance] scripts/verify-muse.mjs Check 59 finally block must close Settings, restore budgets, and delete the disposable Feed post with bounded timeouts (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
