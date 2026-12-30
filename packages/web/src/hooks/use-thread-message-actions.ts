@@ -16,8 +16,12 @@ import {
   applyHttpRunUpdate,
   upsertMessage,
 } from "../lib/thread-chat-reducer";
+import {
+  useThreadMessageMutations,
+  type ThreadMessageMutationActions,
+} from "./use-thread-message-mutations";
 
-export interface ThreadMessageActions {
+export interface ThreadMessageActions extends ThreadMessageMutationActions {
   sending: boolean;
   commandBusy: boolean;
   sendMessage: (
@@ -29,9 +33,6 @@ export interface ThreadMessageActions {
     command: ThreadSessionCommand,
     usageDisplay?: boolean,
   ) => Promise<boolean>;
-  answerQuickOption: (messageId: number, option: string) => Promise<boolean>;
-  toggleReaction: (messageId: number, emoji: string) => Promise<boolean>;
-  deleteMessage: (messageId: number) => Promise<boolean>;
 }
 
 export interface UseThreadMessageActionsOptions {
@@ -56,9 +57,6 @@ export function useThreadMessageActions({
   stateRef.current = state;
   const sendingCountByThreadRef = useRef<Map<string, number>>(new Map());
   const commandBusyThreadsRef = useRef<Set<string>>(new Set());
-  const optionPendingByThreadRef = useRef<Map<string, number>>(new Map());
-  const reactionPendingRef = useRef<Set<string>>(new Set());
-  const deletePendingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     mountedRef.current = true;
@@ -87,7 +85,8 @@ export function useThreadMessageActions({
       const trimmed = content.trim();
       if (!trimmed) return false;
       const activeThreadId = threadId;
-      const nextCount = (sendingCountByThreadRef.current.get(activeThreadId) ?? 0) + 1;
+      const nextCount =
+        (sendingCountByThreadRef.current.get(activeThreadId) ?? 0) + 1;
       sendingCountByThreadRef.current.set(activeThreadId, nextCount);
       setSending(true);
       setError(null);
@@ -169,140 +168,15 @@ export function useThreadMessageActions({
     [isCurrentThread, setError, setState, threadId],
   );
 
-  const answerQuickOption = useCallback(
-    async (messageId: number, option: string): Promise<boolean> => {
-      const activeThreadId = threadId;
-      const current = stateRef.current;
-      const target = current?.messages.find(
-        (message) => message.id === messageId,
-      );
-      if (!target || target.options.length === 0) return false;
-      if (target.selectedOption) return false;
-      if (optionPendingByThreadRef.current.has(activeThreadId)) return false;
-      optionPendingByThreadRef.current.set(activeThreadId, messageId);
-      setError(null);
-      setState((value) =>
-        value && value.thread.id === activeThreadId
-          ? {
-              ...value,
-              messages: value.messages.map((message) =>
-                message.id === messageId
-                  ? { ...message, selectedOption: option }
-                  : message,
-              ),
-            }
-          : value,
-      );
-      try {
-        const response = await api.selectThreadOption(
-          activeThreadId,
-          messageId,
-          option,
-        );
-        if (!isCurrentThread(activeThreadId)) return false;
-        setState((value) =>
-          value && value.thread.id === activeThreadId
-            ? {
-                ...value,
-                messages: upsertMessage(value.messages, response.message),
-              }
-            : value,
-        );
-        if (!response.selected) return false;
-        return await sendMessage(option);
-      } catch (caught) {
-        if (isCurrentThread(activeThreadId)) {
-          setError(errorMessage(caught, "Unable to select the quick option"));
-          setState((value) =>
-            value && value.thread.id === activeThreadId
-              ? {
-                  ...value,
-                  messages: value.messages.map((message) =>
-                    message.id === messageId ? target : message,
-                  ),
-                }
-              : value,
-          );
-        }
-        return false;
-      } finally {
-        optionPendingByThreadRef.current.delete(activeThreadId);
-      }
-    },
-    [isCurrentThread, sendMessage, setError, setState, threadId],
-  );
-
-  const toggleReaction = useCallback(
-    async (messageId: number, emoji: string): Promise<boolean> => {
-      const activeThreadId = threadId;
-      const key = `${activeThreadId}:${messageId}:${emoji}`;
-      if (reactionPendingRef.current.has(key)) return false;
-      reactionPendingRef.current.add(key);
-      setError(null);
-      try {
-        const message = stateRef.current?.messages.find(
-          (item) => item.id === messageId,
-        );
-        const active =
-          message?.reactions.some((reaction) => reaction.emoji === emoji) ??
-          false;
-        const response = active
-          ? await api.removeMessageReaction(activeThreadId, messageId, emoji)
-          : await api.addMessageReaction(activeThreadId, messageId, emoji);
-        if (!isCurrentThread(activeThreadId)) return false;
-        setState((value) =>
-          value
-            ? {
-                ...value,
-                messages: upsertMessage(value.messages, response.message),
-              }
-            : value,
-        );
-        return true;
-      } catch (caught) {
-        if (isCurrentThread(activeThreadId)) {
-          setError(errorMessage(caught, "Unable to update reaction"));
-        }
-        return false;
-      } finally {
-        reactionPendingRef.current.delete(key);
-      }
-    },
-    [isCurrentThread, setError, setState, threadId],
-  );
-
-  const deleteMessage = useCallback(
-    async (messageId: number): Promise<boolean> => {
-      const activeThreadId = threadId;
-      const key = `${activeThreadId}:${messageId}`;
-      if (deletePendingRef.current.has(key)) return false;
-      deletePendingRef.current.add(key);
-      setError(null);
-      try {
-        await api.deleteThreadMessage(activeThreadId, messageId);
-        if (!isCurrentThread(activeThreadId)) return false;
-        setState((value) =>
-          value
-            ? {
-                ...value,
-                messages: value.messages.filter(
-                  (message) => message.id !== messageId,
-                ),
-              }
-            : value,
-        );
-        return true;
-      } catch (caught) {
-        if (isCurrentThread(activeThreadId)) {
-          setError(errorMessage(caught, "Unable to delete message"));
-        }
-        return false;
-      } finally {
-        deletePendingRef.current.delete(key);
-      }
-    },
-    [isCurrentThread, setError, setState, threadId],
-  );
+  const { answerQuickOption, toggleReaction, deleteMessage } =
+    useThreadMessageMutations({
+      threadId,
+      stateRef,
+      isCurrentThread,
+      setState,
+      setError,
+      sendMessage,
+    });
 
   return {
     sending,

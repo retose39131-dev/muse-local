@@ -5206,6 +5206,40 @@ function checkSharedNoStoreRegistration(
         "[editor-markdown-and-memory-hygiene] load() in use-memory.ts must increment ++loadSeqRef.current and compare against loadSeqRef.current before committing state.",
       );
     }
+    if (
+      !/import\s*\{[^}]*\buseMemoryImportExport\b[^}]*\}\s*from\s*["']\.\/use-memory-import-export["']/.test(
+        source,
+      ) ||
+      !/\buseMemoryImportExport\s*\(/.test(source)
+    ) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] use-memory.ts must import and compose useMemoryImportExport from ./use-memory-import-export.",
+      );
+    }
+  }
+
+  const useMemoryImportExportPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-memory-import-export.ts",
+  );
+  if (!existsSync(useMemoryImportExportPath)) {
+    violations.push(
+      "[editor-markdown-and-memory-hygiene] Missing packages/web/src/hooks/use-memory-import-export.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(useMemoryImportExportPath, "utf8"),
+    );
+    if (/\berrorMessage\s*\(/.test(source)) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] use-memory-import-export.ts must use formatError (backed by translateError()) instead of raw errorMessage().",
+      );
+    }
+    if (!source.includes("mountedRef.current")) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] use-memory-import-export.ts must guard async updates with mountedRef.current.",
+      );
+    }
     const importFileBody = extractMethodBody(
       source,
       /const\s+handleImportFile\s*=\s*useCallback\(\s*async\s*\([^)]*\)\s*=>\s*\{/,
@@ -5214,10 +5248,11 @@ function checkSharedNoStoreRegistration(
       !importFileBody ||
       !/busyRef\.current\s*=\s*true[\s\S]*?await\s+file\.text\(\)/.test(
         importFileBody,
-      )
+      ) ||
+      !importFileBody.includes("busyRef.current = false")
     ) {
       violations.push(
-        "[editor-markdown-and-memory-hygiene] handleImportFile() in use-memory.ts must acquire busyRef synchronously before awaiting file.text().",
+        "[editor-markdown-and-memory-hygiene] handleImportFile() in use-memory-import-export.ts must acquire busyRef synchronously before awaiting file.text() and release busyRef in finally.",
       );
     }
   }

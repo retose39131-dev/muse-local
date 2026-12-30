@@ -717,18 +717,18 @@
       "ownerTicket": "22"
     },
     "packages/web/src/lib/command-palette-results.ts": {
-      "maxLines": 318,
-      "targetLines": 260,
+      "maxLines": 79,
+      "targetLines": 79,
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-thread-message-actions.ts": {
-      "maxLines": 317,
-      "targetLines": 260,
+      "maxLines": 191,
+      "targetLines": 191,
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-memory.ts": {
-      "maxLines": 316,
-      "targetLines": 260,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "23"
     },
     "packages/shared/src/sentinel-types.ts": {
@@ -737,8 +737,8 @@
       "ownerTicket": "23"
     },
     "packages/web/src/components/views/main-chat/chat-message-bubble.tsx": {
-      "maxLines": 314,
-      "targetLines": 260,
+      "maxLines": 197,
+      "targetLines": 197,
       "ownerTicket": "23"
     },
     "packages/control-plane/src/chat/takeover-browser-ops.ts": {
