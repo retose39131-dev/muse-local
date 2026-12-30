@@ -268,7 +268,7 @@ describe("Meta Muse Spaces workspace and side-by-side chat", () => {
     expect(screen.queryByTestId("artifact-preview-modal")).toBeNull();
     expect(openCalls).toBeGreaterThanOrEqual(1);
     const frame = await screen.findByTestId("artifact-preview-html");
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     await waitFor(() =>
       expect(frame.getAttribute("srcdoc")).toContain("data-muse-space-bridge"),
     );

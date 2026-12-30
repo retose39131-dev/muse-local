@@ -499,7 +499,7 @@ describe("Slice 3 — Tab 6 Secure Store / Vault Meta Muse 1:1 parity", () => {
     expect(addBtn.textContent).toBe("添加");
     expect(addBtn.className).toContain("rounded-full");
     expect(addBtn.className).toContain("bg-[var(--accent-action)]");
-    expect(addBtn.className).toContain("text-white");
+    expect(addBtn.className).toContain("text-accent-foreground");
 
     // Root has NO always-expanded forms & NO double Add button
     expect(screen.queryByTestId("website-credential-form")).toBeNull();

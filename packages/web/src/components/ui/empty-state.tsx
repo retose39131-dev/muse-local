@@ -1,30 +1,41 @@
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
+export type EmptyStateVariant = "default" | "dashed" | "subtle";
+
 export interface EmptyStateProps {
   icon?: ComponentType<{ className?: string }>;
   title?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  variant?: EmptyStateVariant;
   testId?: string;
   className?: string;
 }
+
+const variantClasses: Record<EmptyStateVariant, string> = {
+  default: "items-center justify-center gap-2 px-4 py-10 text-center",
+  dashed:
+    "items-center justify-center gap-2 rounded-2xl border border-dashed border-fill-divider px-6 py-8 text-center",
+  subtle: "items-start gap-1 px-3 py-2.5 text-left",
+};
 
 export function EmptyState({
   icon: Icon,
   title,
   description,
   action,
+  variant = "default",
   testId,
   className,
 }: EmptyStateProps) {
+  const isSubtle = variant === "subtle";
   return (
     <div
+      data-slot="empty-state"
+      data-variant={variant}
       data-testid={testId}
-      className={cn(
-        "flex flex-col items-center justify-center gap-2 px-4 py-10 text-center",
-        className,
-      )}
+      className={cn("flex flex-col", variantClasses[variant], className)}
     >
       {Icon ? (
         <Icon className="size-6 text-text-tertiary" />
@@ -35,7 +46,12 @@ export function EmptyState({
         </p>
       ) : null}
       {description ? (
-        <p className="max-w-sm text-footnote text-text-secondary">
+        <p
+          className={cn(
+            "text-footnote text-text-secondary",
+            !isSubtle && "max-w-sm",
+          )}
+        >
           {description}
         </p>
       ) : null}

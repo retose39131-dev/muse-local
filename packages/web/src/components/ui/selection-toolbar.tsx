@@ -61,12 +61,11 @@ export function SelectionToolbar({
       </Button>
       <Button
         type="button"
-        variant="ghost"
+        variant="ghost-destructive"
         size="sm"
         data-testid={`${testId}-delete`}
         disabled={selectedCount === 0 || busy}
         onClick={onDelete}
-        className="text-text-destructive hover:bg-[color-mix(in_srgb,var(--text-destructive)_8%,transparent)] hover:text-text-destructive"
       >
         {deleteLabel}
       </Button>

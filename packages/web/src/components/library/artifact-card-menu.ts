@@ -1,16 +1,8 @@
-import {
-  Download,
-  Eye,
-  LayoutGrid,
-  Pencil,
-  Pin,
-  Sparkles,
-  Sticker,
-  Trash2,
-} from "lucide-react";
+import { Eye } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { triggerDownload } from "../../lib/download";
 import type { Translate } from "../../lib/i18n";
+import { buildSpaceMenuItems } from "../../lib/space-menu-items";
 import { artifactContentUrl } from "../../lib/urls";
 import type { FloatingMenuItem } from "../ui/floating-menu";
 
@@ -36,9 +28,8 @@ export function buildArtifactCardMenuItems({
   onChangeIcon,
   onTogglePin,
 }: ArtifactCardMenuOptions): FloatingMenuItem[] {
-  const isPinned = artifact.pinned !== false;
-  return [
-    ...(artifact.kind === "markdown" && onPreview
+  const previewItems: FloatingMenuItem[] =
+    artifact.kind === "markdown" && onPreview
       ? [
           {
             id: "preview",
@@ -47,65 +38,21 @@ export function buildArtifactCardMenuItems({
             testId: "library-artifact-menu-preview",
           },
         ]
-      : []),
-    ...(isHtml && onIterate
-      ? [
-          {
-            id: "iterate",
-            label: t("Edit with Muse"),
-            icon: Sparkles,
-            testId: "library-artifact-menu-iterate",
-          },
-        ]
-      : []),
-    ...(isHtml && onTogglePin
-      ? [
-          {
-            id: "pin",
-            label: isPinned ? t("Move to Library") : t("Pin to sidebar"),
-            icon: isPinned ? LayoutGrid : Pin,
-            testId: "library-artifact-menu-pin",
-          },
-        ]
-      : []),
-    ...(isHtml && onRename
-      ? [
-          {
-            id: "rename",
-            label: t("Rename"),
-            icon: Pencil,
-            testId: "library-artifact-menu-rename",
-          },
-        ]
-      : []),
-    ...(isHtml && onChangeIcon
-      ? [
-          {
-            id: "icon",
-            label: t("Change icon"),
-            icon: Sticker,
-            testId: "library-artifact-menu-icon",
-          },
-        ]
-      : []),
-    ...(!isHtml
-      ? [
-          {
-            id: "download",
-            label: t("Download"),
-            icon: Download,
-            testId: "library-artifact-menu-download",
-          },
-        ]
-      : []),
-    {
-      id: "delete",
-      label: t("Delete"),
-      icon: Trash2,
-      danger: true,
-      separatorBefore: true,
-      testId: "library-artifact-menu-delete",
-    },
+      : [];
+
+  return [
+    ...previewItems,
+    ...buildSpaceMenuItems({
+      t,
+      pinned: artifact.pinned !== false,
+      testIdPrefix: "library-artifact-menu",
+      includeIterate: isHtml && Boolean(onIterate),
+      includeRename: Boolean(onRename),
+      includeChangeIcon: isHtml && Boolean(onChangeIcon),
+      includeTogglePin: isHtml && Boolean(onTogglePin),
+      includeDownload: !isHtml,
+      includeDelete: true,
+    }),
   ];
 }
 

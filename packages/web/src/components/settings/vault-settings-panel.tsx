@@ -11,6 +11,7 @@ import {
 } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
 import { SecureCredentialStorage } from "./secure-credential-storage";
@@ -186,9 +187,10 @@ export function VaultSettingsPanel() {
         ) : null}
 
         {tokens.length === 0 ? (
-          <p className="px-3 py-2.5 text-footnote text-text-secondary">
-            {t("No Stand-in Tokens yet.")}
-          </p>
+          <EmptyState
+            variant="subtle"
+            description={t("No Stand-in Tokens yet.")}
+          />
         ) : (
           <div className="flex flex-col">
             {tokens.map((token, index) => (
@@ -214,11 +216,7 @@ export function VaultSettingsPanel() {
                       disabled={busy}
                       onClick={() => void deleteToken(token)}
                     >
-                      {deletingId === token.id ? (
-                        <Spinner data-icon="inline-start" />
-                      ) : (
-                        <Trash2 />
-                      )}
+                      {deletingId === token.id ? <Spinner /> : <Trash2 />}
                     </Button>
                   }
                 />

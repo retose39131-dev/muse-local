@@ -9,7 +9,12 @@ import { BrandMark } from "./brand-mark";
 import { AlertBanner } from "./ui/alert-banner";
 import { Button } from "./ui/button";
 import { Field, FieldGroup, FieldLabel } from "./ui/form-field";
-import { Input } from "./ui/input";
+import { IconButton } from "./ui/icon-button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "./ui/input-group";
 import { Separator } from "./ui/separator";
 import { Spinner } from "./ui/spinner";
 
@@ -30,7 +35,7 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 left-1/2 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
         <div className="absolute -bottom-48 -left-32 size-[420px] rounded-full bg-accent-soft blur-3xl" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(24,24,27,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(24,24,27,0.035)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,color-mix(in_srgb,var(--fill-divider)_45%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_srgb,var(--fill-divider)_45%,transparent)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
       </div>
 
       <div className="animate-fade-up relative z-10 w-full max-w-[430px]">
@@ -49,7 +54,7 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
           </p>
         </div>
 
-        <div className="rounded-[26px] border border-fill-divider bg-fill-primary p-6 shadow-[0_24px_70px_-24px_rgba(24,24,27,0.28)] backdrop-blur-xl sm:p-7">
+        <div className="rounded-[26px] border border-fill-divider bg-fill-primary p-6 shadow-elevation-3 backdrop-blur-xl sm:p-7">
           {!isSetup && auth.passkeyAvailable && !passkeyIssue ? (
             <div className="mb-5 flex flex-col gap-4">
               <Button
@@ -78,14 +83,13 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
           ) : null}
           <form onSubmit={auth.handleSubmit} noValidate>
             <FieldGroup className="gap-5">
-              <Field>
+              <Field invalid={Boolean(auth.error)}>
                 <FieldLabel htmlFor="owner-passphrase">{t("Owner passphrase")}</FieldLabel>
-                <div className="relative">
-                  <Lock
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-tertiary"
-                  />
-                  <Input
+                <InputGroup className="h-11">
+                  <InputGroupAddon align="start">
+                    <Lock aria-hidden="true" className="size-4 text-text-tertiary" />
+                  </InputGroupAddon>
+                  <InputGroupInput
                     id="owner-passphrase"
                     name="password"
                     type={auth.showPassword ? "text" : "password"}
@@ -100,30 +104,32 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
                     placeholder={isSetup ? t("At least 8 characters") : t("Your Owner passphrase")}
                     aria-describedby={auth.error ? "auth-error" : undefined}
                     aria-invalid={Boolean(auth.error)}
-                    className="pl-10 pr-11"
+                    inputSize="lg"
+                    className="h-11"
                   />
-                  <button
-                    type="button"
-                    onClick={() => auth.setShowPassword((current) => !current)}
-                    aria-label={auth.showPassword ? t("Hide passphrase") : t("Show passphrase")}
-                    className="absolute right-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-text-tertiary transition hover:bg-fill-secondary hover:text-text-secondary"
-                  >
-                    {auth.showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
+                  <InputGroupAddon align="end">
+                    <IconButton
+                      icon={auth.showPassword ? EyeOff : Eye}
+                      label={auth.showPassword ? t("Hide passphrase") : t("Show passphrase")}
+                      size={32}
+                      variant="plain"
+                      onClick={() => auth.setShowPassword((current) => !current)}
+                      className="rounded-lg text-text-tertiary hover:text-text-secondary"
+                    />
+                  </InputGroupAddon>
+                </InputGroup>
               </Field>
 
               {isSetup ? (
-                <Field>
+                <Field invalid={Boolean(auth.error)}>
                   <FieldLabel htmlFor="owner-passphrase-confirm">
                     {t("Confirm passphrase")}
                   </FieldLabel>
-                  <div className="relative">
-                    <ShieldCheck
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-tertiary"
-                    />
-                    <Input
+                  <InputGroup className="h-11">
+                    <InputGroupAddon align="start">
+                      <ShieldCheck aria-hidden="true" className="size-4 text-text-tertiary" />
+                    </InputGroupAddon>
+                    <InputGroupInput
                       id="owner-passphrase-confirm"
                       name="passwordConfirmation"
                       type={auth.showPassword ? "text" : "password"}
@@ -135,9 +141,11 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
                       disabled={auth.submitting}
                       onChange={(event) => auth.setConfirmPassword(event.target.value)}
                       placeholder={t("Repeat your passphrase")}
-                      className="pl-10"
+                      aria-invalid={Boolean(auth.error)}
+                      inputSize="lg"
+                      className="h-11"
                     />
-                  </div>
+                  </InputGroup>
                 </Field>
               ) : null}
 
@@ -161,7 +169,9 @@ export function AuthScreen({ mode, onSuccess, onAlreadySetup }: AuthScreenProps)
             </FieldGroup>
           </form>
 
-          <ul className="mt-6 flex flex-col gap-3 border-t border-fill-divider pt-5 text-[12.5px] leading-5 text-text-secondary">
+          <Separator className="mt-6" />
+
+          <ul className="mt-5 flex flex-col gap-3 text-[12.5px] leading-5 text-text-secondary">
             <li className="flex items-start gap-2.5">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-text-success" />
               <span>

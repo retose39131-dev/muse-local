@@ -45,12 +45,21 @@ function makeToken(
   };
 }
 
-function assertCleanSpinnerIcon(button: HTMLElement) {
-  const icon = button.querySelector('svg[data-icon="inline-start"]');
+function assertCleanSpinnerIcon(
+  button: HTMLElement,
+  { iconOnly = false }: { iconOnly?: boolean } = {},
+) {
+  const icon = iconOnly
+    ? button.querySelector("svg")
+    : button.querySelector('svg[data-icon="inline-start"]');
   expect(icon).toBeTruthy();
   const className = icon?.getAttribute("class") ?? "";
   expect(className).toContain("animate-spin");
-  expect(className).not.toMatch(/(?<![\w-])(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/);
+  if (iconOnly) {
+    expect(icon?.hasAttribute("data-icon")).toBe(false);
+  } else {
+    expect(className).not.toMatch(/(?<![\w-])(?:size-(?:\d|\[)|[hw]-(?:\d|\[))/);
+  }
 }
 
 describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and secret hygiene", () => {
@@ -173,7 +182,7 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
       expect(firstDeleteBtn.getAttribute("aria-busy")).toBe("true"),
     );
     expect(firstDeleteBtn.hasAttribute("disabled")).toBe(true);
-    assertCleanSpinnerIcon(firstDeleteBtn);
+    assertCleanSpinnerIcon(firstDeleteBtn, { iconOnly: true });
 
     expect(secondDeleteBtn.getAttribute("aria-busy")).toBe("false");
     expect(secondDeleteBtn.hasAttribute("disabled")).toBe(true);

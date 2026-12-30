@@ -1,15 +1,15 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
 import { useArtifactPreview } from "../../hooks/use-artifact-preview";
+import { useSpaceActions } from "../../hooks/use-space-actions";
 import { useSpaceState } from "../../hooks/use-space-state";
+import { useTransientToast } from "../../hooks/use-transient-toast";
+import { triggerDownload } from "../../lib/download";
 import { useI18n } from "../../lib/i18n";
 import { injectSpaceRuntimeBridge } from "../../lib/space-bridge";
+import { artifactContentUrl } from "../../lib/urls";
+import { SpaceActionDialogs } from "../common/space-action-dialogs";
 import { SpaceWorkspace } from "../common/space-workspace";
-import {
-  ChangeSpaceIconDialog,
-  RenameSpaceDialog,
-} from "../library/space-dialogs";
-import { ConfirmDialog } from "../ui/confirm-dialog";
 
 export interface ShellSpaceStageProps {
   artifact: ArtifactDto;
@@ -24,8 +24,8 @@ export interface ShellSpaceStageProps {
 }
 
 /**
- * Container binding Space HTML loading, persistent state bridge, and metadata
- * mutation dialogs to the pure presentational `<SpaceWorkspace>`.
+ * Container binding Space HTML loading, persistent state bridge, share/download
+ * side effects, and metadata mutation dialogs to the pure `<SpaceWorkspace>`.
  * Always mount keyed by `artifact.id` so Space switches never cross-bleed state.
  */
 export function ShellSpaceStage({
@@ -47,15 +47,34 @@ export function ShellSpaceStage({
     true,
     iframeRef,
   );
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [iconOpen, setIconOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const toast = useTransientToast(2200);
+  const spaceActions = useSpaceActions({
+    onRename: onRenameSpace,
+    onChangeIcon: onChangeSpaceIcon,
+    onDelete: onDeleteSpace,
+  });
 
   const srcDoc = useMemo(() => {
     if (!text || !stateReady) return "";
     return injectSpaceRuntimeBridge(text, artifact.id, initialState);
   }, [artifact.id, initialState, stateReady, text]);
+
+  const handleShare = useCallback(() => {
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/?space=${encodeURIComponent(artifact.id)}`
+        : `/?space=${encodeURIComponent(artifact.id)}`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(url)
+        .then(() => toast.show(t("Link copied")))
+        .catch(() => undefined);
+    }
+  }, [artifact.id, t, toast]);
+
+  const handleDownload = useCallback(() => {
+    triggerDownload(artifactContentUrl(artifact.id, true), artifact.fileName);
+  }, [artifact.fileName, artifact.id]);
 
   return (
     <>
@@ -67,69 +86,30 @@ export function ShellSpaceStage({
         saveStatus={saveStatus}
         iframeRef={iframeRef}
         sideChatOpen={sideChatOpen}
+        toastMessage={toast.message}
         onToggleSideChat={onToggleSideChat}
         onClose={onClose}
         onIterate={onIterateSpace ? () => onIterateSpace(artifact) : undefined}
-        onRename={() => setRenameOpen(true)}
-        onChangeIcon={() => setIconOpen(true)}
+        onShare={handleShare}
+        onDownload={handleDownload}
+        onRename={() => spaceActions.openRename(artifact)}
+        onChangeIcon={() => spaceActions.openChangeIcon(artifact)}
         onTogglePin={() => void onTogglePinSpace(artifact)}
-        onDelete={() => setDeleteOpen(true)}
+        onDelete={() => spaceActions.openDelete(artifact)}
       />
 
-      <RenameSpaceDialog
-        open={renameOpen}
-        initialTitle={artifact.title}
-        busy={busy}
-        onClose={() => {
-          if (!busy) setRenameOpen(false);
-        }}
-        onConfirm={(nextTitle) => {
-          setBusy(true);
-          void onRenameSpace(artifact.id, nextTitle)
-            .then((updated) => {
-              if (updated) setRenameOpen(false);
-            })
-            .finally(() => setBusy(false));
-        }}
-      />
-
-      <ChangeSpaceIconDialog
-        open={iconOpen}
-        title={artifact.title}
-        initialIcon={artifact.icon}
-        busy={busy}
-        onClose={() => {
-          if (!busy) setIconOpen(false);
-        }}
-        onConfirm={(nextIcon) => {
-          setBusy(true);
-          void onChangeSpaceIcon(artifact.id, nextIcon)
-            .then((updated) => {
-              if (updated) setIconOpen(false);
-            })
-            .finally(() => setBusy(false));
-        }}
-      />
-
-      <ConfirmDialog
-        open={deleteOpen}
-        title={t("Delete {title}?", { title: artifact.title })}
-        description={t("This permanently deletes this Space. This action cannot be undone.")}
-        confirmLabel={t("Delete")}
-        cancelLabel={t("Cancel")}
-        busy={busy}
-        testId="space-delete-dialog"
-        onCancel={() => {
-          if (!busy) setDeleteOpen(false);
-        }}
-        onConfirm={() => {
-          setBusy(true);
-          void onDeleteSpace(artifact.id)
-            .then((ok) => {
-              if (ok) setDeleteOpen(false);
-            })
-            .finally(() => setBusy(false));
-        }}
+      <SpaceActionDialogs
+        renameTarget={spaceActions.renameTarget}
+        iconTarget={spaceActions.iconTarget}
+        deleteTarget={spaceActions.deleteTarget}
+        busy={spaceActions.dialogBusy}
+        deleteTestId="space-delete-dialog"
+        onCloseRename={spaceActions.closeRename}
+        onConfirmRename={spaceActions.confirmRename}
+        onCloseChangeIcon={spaceActions.closeChangeIcon}
+        onConfirmChangeIcon={spaceActions.confirmChangeIcon}
+        onCloseDelete={spaceActions.closeDelete}
+        onConfirmDelete={spaceActions.confirmDelete}
       />
     </>
   );

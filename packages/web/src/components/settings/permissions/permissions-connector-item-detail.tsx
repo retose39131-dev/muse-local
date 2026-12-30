@@ -5,13 +5,13 @@ import type {
   PermissionPresetValue,
 } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
+import { PolicyEffectSelect } from "../../common/policy-effect-select";
 import { SettingRow, SettingsGroup } from "../../common/setting-row";
 import { AlertBanner } from "../../ui/alert-banner";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty-state";
 import { Input } from "../../ui/input";
-import { Select } from "../../ui/select";
 import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { DetailRows, PermissionDetailPage } from "./permissions-detail-page";
@@ -20,7 +20,6 @@ import {
   formatToolCount,
   mcpServerStatusLabel,
   mcpServerStatusTone,
-  parsePermissionEffect,
   type ConnectorPermissionTarget,
   type PermissionNotice,
 } from "./permissions-view-model";
@@ -58,39 +57,6 @@ const BULK_ACTIONS: Array<{
   { effect: "ask", label: "All ask" },
   { effect: "deny", label: "All deny" },
 ];
-
-function PolicyEffectSelect({
-  testId,
-  ariaLabel,
-  value,
-  disabled,
-  onChange,
-}: {
-  testId: string;
-  ariaLabel: string;
-  value: BrowserPermissionEffect;
-  disabled: boolean;
-  onChange: (effect: BrowserPermissionEffect) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <Select
-      data-testid={testId}
-      aria-label={ariaLabel}
-      variant="inline"
-      value={value}
-      disabled={disabled}
-      onChange={(event) => {
-        const next = parsePermissionEffect(event.target.value);
-        if (next) onChange(next);
-      }}
-    >
-      <option value="allow">{t("Allow")}</option>
-      <option value="ask">{t("Ask")}</option>
-      <option value="deny">{t("Deny")}</option>
-    </Select>
-  );
-}
 
 export function PermissionsConnectorItemDetail({
   target,
@@ -163,7 +129,7 @@ export function PermissionsConnectorItemDetail({
             <Skeleton className="h-9 w-full" />
           </div>
         </SettingsGroup>
-      ) : loadError ? (
+      ) : loadError || (target.kind === "google" && !googlePerms) ? (
         <SettingsGroup>
           <EmptyState
             testId="connector-detail-load-error"
@@ -182,62 +148,41 @@ export function PermissionsConnectorItemDetail({
             }
           />
         </SettingsGroup>
-      ) : target.kind === "google" ? (
-        !googlePerms ? (
-          <SettingsGroup>
-            <EmptyState
-              testId="connector-detail-load-error"
-              title={t("Unable to load connector permissions")}
-              className="py-6"
-              action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="connector-detail-retry"
-                  onClick={onRetry}
-                >
-                  {t("Retry")}
-                </Button>
+      ) : target.kind === "google" && googlePerms ? (
+        <SettingsGroup label={t("Permissions")}>
+          <DetailRows>
+            <SettingRow
+              label={t("Read permission")}
+              description={t(
+                "View emails, calendar events, and connector data",
+              )}
+              control={
+                <PolicyEffectSelect
+                  testId="connector-google-select-read"
+                  ariaLabel={t("Read permission")}
+                  value={googlePerms.read}
+                  disabled={busyKey !== null}
+                  onChange={(effect) => onUpdateGoogleAccess("read", effect)}
+                />
               }
             />
-          </SettingsGroup>
-        ) : (
-          <SettingsGroup label={t("Permissions")}>
-            <DetailRows>
-              <SettingRow
-                label={t("Read permission")}
-                description={t(
-                  "View emails, calendar events, and connector data",
-                )}
-                control={
-                  <PolicyEffectSelect
-                    testId="connector-google-select-read"
-                    ariaLabel={t("Read permission")}
-                    value={googlePerms.read}
-                    disabled={busyKey !== null}
-                    onChange={(effect) => onUpdateGoogleAccess("read", effect)}
-                  />
-                }
-              />
-              <SettingRow
-                label={t("Write permission")}
-                description={t(
-                  "Send messages, modify items, or create changes",
-                )}
-                control={
-                  <PolicyEffectSelect
-                    testId="connector-google-select-write"
-                    ariaLabel={t("Write permission")}
-                    value={googlePerms.write}
-                    disabled={busyKey !== null}
-                    onChange={(effect) => onUpdateGoogleAccess("write", effect)}
-                  />
-                }
-              />
-            </DetailRows>
-          </SettingsGroup>
-        )
+            <SettingRow
+              label={t("Write permission")}
+              description={t(
+                "Send messages, modify items, or create changes",
+              )}
+              control={
+                <PolicyEffectSelect
+                  testId="connector-google-select-write"
+                  ariaLabel={t("Write permission")}
+                  value={googlePerms.write}
+                  disabled={busyKey !== null}
+                  onChange={(effect) => onUpdateGoogleAccess("write", effect)}
+                />
+              }
+            />
+          </DetailRows>
+        </SettingsGroup>
       ) : !mcpServer ? (
         <SettingsGroup>
           <EmptyState

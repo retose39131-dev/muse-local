@@ -342,11 +342,7 @@ export function LibraryToolbar({
           disabled={refreshing}
           onClick={onRefresh}
         >
-          {refreshing ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <RefreshCw data-icon="inline-start" />
-          )}
+          {refreshing ? <Spinner /> : <RefreshCw />}
         </Button>
       ) : null}
       <Button

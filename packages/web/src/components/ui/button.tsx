@@ -4,9 +4,9 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const primaryVariant =
-  "bg-[var(--accent-action)] text-white hover:bg-[color-mix(in_srgb,var(--accent-action)_88%,black)]";
+  "bg-[var(--accent-action)] text-accent-foreground hover:bg-[color-mix(in_srgb,var(--accent-action)_88%,black)]";
 const dangerVariant =
-  "bg-[var(--text-destructive)] text-white hover:bg-[color-mix(in_srgb,var(--text-destructive)_88%,black)]";
+  "bg-[var(--text-destructive)] text-destructive-foreground hover:bg-[color-mix(in_srgb,var(--text-destructive)_88%,black)]";
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-subheadline-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent)_55%,transparent)] focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",

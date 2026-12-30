@@ -16,7 +16,6 @@ import { artifactContentUrl } from "../../lib/urls";
 import { cn } from "../../lib/utils";
 import { ARTIFACT_KIND_LABELS } from "../artifact-preview";
 import { SpaceIcon } from "../common/space-icon";
-import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
 import { Skeleton } from "../ui/skeleton";
@@ -212,13 +211,12 @@ export function ArtifactGridCard({
           onOpen={onOpen}
         />
       ) : (
-        <Button
+        <button
           type="button"
-          variant="ghost"
           data-testid="library-artifact-card-open"
           disabled={selecting}
           onClick={onOpen}
-          className="block h-auto w-full shrink whitespace-normal rounded-none p-0 text-left"
+          className="block w-full cursor-pointer bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:pointer-events-none"
         >
           <div
             className={cn(
@@ -285,7 +283,7 @@ export function ArtifactGridCard({
               </div>
             )}
           </div>
-        </Button>
+        </button>
       )}
 
       <div

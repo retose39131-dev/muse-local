@@ -2,6 +2,11 @@ import type { ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { IconButton } from "../ui/icon-button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "../ui/input-group";
 
 export interface ContextPanelProps {
   variant?: "chat" | "library";
@@ -59,22 +64,27 @@ export function ContextPanel({
       )}
     >
       <div className="flex h-[60px] shrink-0 items-center gap-1.5 px-3">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-text-secondary"
-            strokeWidth={1.8}
-          />
-          <input
+        <InputGroup
+          variant="search"
+          className="h-9 min-w-0 flex-1 border-fill-divider bg-fill-blur-thick backdrop-blur-[36px]"
+        >
+          <InputGroupAddon align="start">
+            <Search
+              aria-hidden="true"
+              className="size-4 text-text-secondary"
+              strokeWidth={1.8}
+            />
+          </InputGroupAddon>
+          <InputGroupInput
             data-testid={searchTestId}
             aria-label={searchAriaLabel ?? searchPlaceholder}
             type={searchType}
             value={searchValue}
             placeholder={searchPlaceholder}
             onChange={(event) => onSearchChange(event.target.value)}
-            className="h-9 w-full rounded-full border border-fill-divider bg-fill-blur-thick pl-9 pr-3.5 text-subheadline text-text-primary backdrop-blur-[36px] outline-none transition-colors duration-150 placeholder:text-text-tertiary focus:border-accent"
+            className="pl-2 pr-3.5"
           />
-        </div>
+        </InputGroup>
         {headerAction}
         {onClose && !headerAction ? (
           <IconButton

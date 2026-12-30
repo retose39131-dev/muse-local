@@ -7,8 +7,8 @@ import { cn } from "../../lib/utils";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { EmptyState } from "../ui/empty-state";
 import { FieldLabel } from "../ui/form-field";
-import { Select } from "../ui/select";
 import { Separator } from "../ui/separator";
+import { PolicyEffectSelect } from "../common/policy-effect-select";
 
 const effectLabel = mcpEffectLabel;
 
@@ -228,25 +228,16 @@ export function McpToolPolicyMatrix({
                     >
                       {`${t("Policy")} · ${tool.name}`}
                     </FieldLabel>
-                    <Select
+                    <PolicyEffectSelect
                       id={`mcp-tool-policy-${tool.id}`}
-                      data-testid="mcp-tool-policy"
-                      aria-label={`${t("Policy")} · ${tool.name}`}
-                      variant="inline"
+                      testId="mcp-tool-policy"
+                      ariaLabel={`${t("Policy")} · ${tool.name}`}
                       value={tool.effect}
                       disabled={busy !== null}
-                      onChange={(event) =>
-                        void onPolicyChange(
-                          server,
-                          tool.id,
-                          event.target.value as "allow" | "ask" | "deny",
-                        )
+                      onChange={(effect) =>
+                        void onPolicyChange(server, tool.id, effect)
                       }
-                    >
-                      <option value="allow">{t("Allow")}</option>
-                      <option value="ask">{t("Ask")}</option>
-                      <option value="deny">{t("Deny")}</option>
-                    </Select>
+                    />
                   </div>
                 </div>
                 <details className="mt-2">

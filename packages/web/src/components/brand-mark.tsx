@@ -12,7 +12,7 @@ export function BrandMark({
     <span
       aria-hidden="true"
       className={cn(
-        "relative inline-flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-fill-inverted text-white shadow-sm ring-1 ring-black/5",
+        "relative inline-flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-fill-inverted text-primary-foreground shadow-sm ring-1 ring-fill-divider",
         className,
       )}
     >

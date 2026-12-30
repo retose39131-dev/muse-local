@@ -1,12 +1,12 @@
-import { useState } from "react";
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
 import { useArtifactHtml, useArtifactSnippet } from "../../hooks/use-artifact-preview";
+import { useSpaceActions } from "../../hooks/use-space-actions";
 import { isHtmlArtifact } from "../../lib/artifacts";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
+import { SpaceActionDialogs } from "../common/space-action-dialogs";
 import { ArtifactGridCard, type ArtifactGridCardProps } from "./artifact-grid-card";
 import type { LibraryViewMode } from "./library-toolbar";
-import { ChangeSpaceIconDialog, RenameSpaceDialog } from "./space-dialogs";
 import { SpaceListRow } from "./space-list-row";
 
 function LibraryArtifactGridItem(
@@ -85,7 +85,7 @@ export interface LibraryArtifactCollectionProps {
 
 /**
  * Renders the "Recent" section header + Grid (3 cols / 2 cols when side chat
- * is open) or List view along with Space rename / icon change dialogs.
+ * is open) or List view along with Space/Artifact rename and icon dialogs.
  */
 export function LibraryArtifactCollection({
   artifacts,
@@ -104,9 +104,36 @@ export function LibraryArtifactCollection({
   onTogglePinSpace,
 }: LibraryArtifactCollectionProps) {
   const { t } = useI18n();
-  const [renameTarget, setRenameTarget] = useState<ArtifactDto | null>(null);
-  const [iconTarget, setIconTarget] = useState<ArtifactDto | null>(null);
-  const [dialogBusy, setDialogBusy] = useState(false);
+  const spaceActions = useSpaceActions({
+    onRename: onRenameSpace,
+    onChangeIcon: onChangeSpaceIcon,
+  });
+
+  const itemHandlers = (artifact: ArtifactDto) => {
+    const isHtml = isHtmlArtifact(artifact);
+    return {
+      onOpen: () => {
+        if (!selecting) onOpenArtifact(artifact);
+      },
+      onPreview:
+        artifact.kind === "markdown" && onPreviewArtifact
+          ? () => onPreviewArtifact(artifact)
+          : undefined,
+      onIterate:
+        isHtml && onIterateSpace ? () => onIterateSpace(artifact) : undefined,
+      onToggleSelect: () => onToggleSelect(artifact.id),
+      onDelete: () => onDeleteArtifact(artifact),
+      onRename: onRenameSpace ? () => spaceActions.openRename(artifact) : undefined,
+      onChangeIcon:
+        isHtml && onChangeSpaceIcon
+          ? () => spaceActions.openChangeIcon(artifact)
+          : undefined,
+      onTogglePin:
+        isHtml && onTogglePinSpace
+          ? () => void onTogglePinSpace(artifact)
+          : undefined,
+    };
+  };
 
   return (
     <>
@@ -119,48 +146,16 @@ export function LibraryArtifactCollection({
           data-testid="library-artifact-list-rows"
           className="flex flex-col gap-1"
         >
-          {artifacts.map((artifact) => {
-            const isHtml = isHtmlArtifact(artifact);
-            return (
-              <LibraryArtifactListItem
-                key={artifact.id}
-                artifact={artifact}
-                selecting={selecting}
-                selected={selectedIds.has(artifact.id)}
-                deleting={busyId === artifact.id}
-                onOpen={() => {
-                  if (!selecting) onOpenArtifact(artifact);
-                }}
-                onPreview={
-                  artifact.kind === "markdown" && onPreviewArtifact
-                    ? () => onPreviewArtifact(artifact)
-                    : undefined
-                }
-                onIterate={
-                  isHtml && onIterateSpace
-                    ? () => onIterateSpace(artifact)
-                    : undefined
-                }
-                onToggleSelect={() => onToggleSelect(artifact.id)}
-                onDelete={() => onDeleteArtifact(artifact)}
-                onRename={
-                  isHtml && onRenameSpace
-                    ? () => setRenameTarget(artifact)
-                    : undefined
-                }
-                onChangeIcon={
-                  isHtml && onChangeSpaceIcon
-                    ? () => setIconTarget(artifact)
-                    : undefined
-                }
-                onTogglePin={
-                  isHtml && onTogglePinSpace
-                    ? () => void onTogglePinSpace(artifact)
-                    : undefined
-                }
-              />
-            );
-          })}
+          {artifacts.map((artifact) => (
+            <LibraryArtifactListItem
+              key={artifact.id}
+              artifact={artifact}
+              selecting={selecting}
+              selected={selectedIds.has(artifact.id)}
+              deleting={busyId === artifact.id}
+              {...itemHandlers(artifact)}
+            />
+          ))}
         </div>
       ) : (
         <div
@@ -169,88 +164,27 @@ export function LibraryArtifactCollection({
             sideChatOpen ? "xl:grid-cols-2" : "xl:grid-cols-3",
           )}
         >
-          {artifacts.map((artifact) => {
-            const isHtml = isHtmlArtifact(artifact);
-            return (
-              <LibraryArtifactGridItem
-                key={artifact.id}
-                artifact={artifact}
-                onOpen={() => {
-                  if (!selecting) onOpenArtifact(artifact);
-                }}
-                onPreview={
-                  artifact.kind === "markdown" && onPreviewArtifact
-                    ? () => onPreviewArtifact(artifact)
-                    : undefined
-                }
-                onIterate={
-                  isHtml && onIterateSpace
-                    ? () => onIterateSpace(artifact)
-                    : undefined
-                }
-                onDelete={() => onDeleteArtifact(artifact)}
-                onRename={
-                  isHtml && onRenameSpace
-                    ? () => setRenameTarget(artifact)
-                    : undefined
-                }
-                onChangeIcon={
-                  isHtml && onChangeSpaceIcon
-                    ? () => setIconTarget(artifact)
-                    : undefined
-                }
-                onTogglePin={
-                  isHtml && onTogglePinSpace
-                    ? () => void onTogglePinSpace(artifact)
-                    : undefined
-                }
-                deleting={busyId === artifact.id}
-                selecting={selecting}
-                selected={selectedIds.has(artifact.id)}
-                onToggleSelect={() => onToggleSelect(artifact.id)}
-              />
-            );
-          })}
+          {artifacts.map((artifact) => (
+            <LibraryArtifactGridItem
+              key={artifact.id}
+              artifact={artifact}
+              deleting={busyId === artifact.id}
+              selecting={selecting}
+              selected={selectedIds.has(artifact.id)}
+              {...itemHandlers(artifact)}
+            />
+          ))}
         </div>
       )}
 
-      <RenameSpaceDialog
-        open={renameTarget !== null}
-        initialTitle={renameTarget?.title ?? ""}
-        busy={dialogBusy}
-        onClose={() => {
-          if (!dialogBusy) setRenameTarget(null);
-        }}
-        onConfirm={(nextTitle) => {
-          const target = renameTarget;
-          if (!target || !onRenameSpace) return;
-          setDialogBusy(true);
-          void onRenameSpace(target.id, nextTitle)
-            .then((updated) => {
-              if (updated) setRenameTarget(null);
-            })
-            .finally(() => setDialogBusy(false));
-        }}
-      />
-
-      <ChangeSpaceIconDialog
-        open={iconTarget !== null}
-        title={iconTarget?.title ?? ""}
-        initialIcon={iconTarget?.icon}
-        busy={dialogBusy}
-        onClose={() => {
-          if (!dialogBusy) setIconTarget(null);
-        }}
-        onConfirm={(nextIcon) => {
-          const target = iconTarget;
-          if (!target || !onChangeSpaceIcon) return;
-          setDialogBusy(true);
-          void onChangeSpaceIcon(target.id, nextIcon)
-            .then((updated) => {
-              if (updated) setIconTarget(null);
-            })
-            .finally(() => setDialogBusy(false));
-        }}
+      <SpaceActionDialogs
+        renameTarget={spaceActions.renameTarget}
+        iconTarget={spaceActions.iconTarget}
+        busy={spaceActions.dialogBusy}
+        onCloseRename={spaceActions.closeRename}
+        onConfirmRename={spaceActions.confirmRename}
+        onCloseChangeIcon={spaceActions.closeChangeIcon}
+        onConfirmChangeIcon={spaceActions.confirmChangeIcon}
       />
     </>
   );

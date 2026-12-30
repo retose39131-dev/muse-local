@@ -5,15 +5,9 @@ import type {
   PolicyEffect,
 } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
-import { SettingsGroup, SettingsSelectRow } from "../common/setting-row";
-
-const EFFECT_LABELS: Record<PolicyEffect, string> = {
-  allow: "Allow",
-  ask: "Ask",
-  deny: "Deny",
-};
-
-const EFFECT_OPTIONS: PolicyEffect[] = ["allow", "ask", "deny"];
+import { PolicyEffectSelect } from "../common/policy-effect-select";
+import { SettingRow, SettingsGroup } from "../common/setting-row";
+import { FieldLabel } from "../ui/form-field";
 
 export function GooglePermissionsCard({
   permissions,
@@ -29,10 +23,6 @@ export function GooglePermissionsCard({
   ) => void;
 }) {
   const { t } = useI18n();
-  const options = EFFECT_OPTIONS.map((effect) => ({
-    value: effect,
-    label: t(EFFECT_LABELS[effect]),
-  }));
   const rows: Array<{
     service: ConnectorServiceId;
     access: ConnectorAccess;
@@ -76,22 +66,35 @@ export function GooglePermissionsCard({
       )}
       divided
     >
-      {rows.map(({ service, access, label, description }) => (
-        <SettingsSelectRow
-          key={`${service}-${access}`}
-          id={`connector-permission-${service}-${access}`}
-          testId={`connector-permission-${service}-${access}`}
-          label={label}
-          ariaLabel={label}
-          description={description}
-          value={permissions[service][access]}
-          options={options}
-          disabled={busy !== null}
-          onValueChange={(value) =>
-            onPermissionChange(service, access, value as PolicyEffect)
-          }
-        />
-      ))}
+      {rows.map(({ service, access, label, description }) => {
+        const controlId = `connector-permission-${service}-${access}`;
+        return (
+          <SettingRow
+            key={`${service}-${access}`}
+            label={
+              <FieldLabel
+                htmlFor={controlId}
+                className="text-body-muse font-normal text-text-primary"
+              >
+                {label}
+              </FieldLabel>
+            }
+            description={description}
+            control={
+              <PolicyEffectSelect
+                id={controlId}
+                testId={controlId}
+                ariaLabel={label}
+                value={permissions[service][access]}
+                disabled={busy !== null}
+                onChange={(effect) =>
+                  onPermissionChange(service, access, effect)
+                }
+              />
+            }
+          />
+        );
+      })}
     </SettingsGroup>
   );
 }

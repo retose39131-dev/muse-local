@@ -263,14 +263,9 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
     expect(rootScrim).not.toBe("");
 
     renderSidebar();
-    const sidebarOverlay = screen.getByRole("button", {
-      name: /Close navigation|关闭导航/,
-    });
-    expect(sidebarOverlay.className).toContain("bg-bg-scrim");
-    expect(sidebarOverlay.className).not.toMatch(/bg-(?:black|white)\//);
-    expect(getComputedStyle(sidebarOverlay).backgroundColor).not.toBe(
-      "rgba(0, 0, 0, 0)",
-    );
+    expect(
+      screen.queryByRole("button", { name: /Close navigation|关闭导航/ }),
+    ).toBeNull();
     cleanup();
 
     const user = userEvent.setup();
@@ -292,10 +287,13 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
     const overlays = await screen.findAllByRole("button", {
       name: /Close navigation|关闭导航/,
     });
-    expect(overlays.length).toBeGreaterThanOrEqual(1);
+    expect(overlays).toHaveLength(1);
     for (const overlay of overlays) {
       expect(overlay.className).toContain("bg-bg-scrim");
       expect(overlay.className).not.toMatch(/bg-(?:black|white)\//);
+      expect(getComputedStyle(overlay).backgroundColor).not.toBe(
+        "rgba(0, 0, 0, 0)",
+      );
     }
   });
 

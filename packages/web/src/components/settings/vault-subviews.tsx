@@ -10,6 +10,7 @@ import {
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
@@ -100,9 +101,7 @@ export function VaultStoredCredentialsGroup({
       {storedRows.length > 0 ? (
         storedRows
       ) : (
-        <p className="px-3 py-2.5 text-footnote text-text-secondary">
-          {t("No key stored")}
-        </p>
+        <EmptyState variant="subtle" description={t("No key stored")} />
       )}
     </SettingsGroup>
   );

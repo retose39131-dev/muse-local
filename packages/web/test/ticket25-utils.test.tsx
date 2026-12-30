@@ -47,7 +47,7 @@ describe("Muse typography-safe tailwind-merge", () => {
     expect(cn("text-footnote", "text-caption-1")).toBe("text-caption-1");
   });
 
-  it("keeps white copy on sm primary and danger Buttons", () => {
+  it("keeps semantic foreground tokens on sm primary and danger Buttons", () => {
     render(
       <div>
         <Button variant="primary" size="sm" data-testid="primary-sm">
@@ -58,10 +58,11 @@ describe("Muse typography-safe tailwind-merge", () => {
         </Button>
       </div>,
     );
-    for (const testId of ["primary-sm", "danger-sm"]) {
-      const className = screen.getByTestId(testId).className;
-      expect(className).toContain("text-white");
-      expect(className).toContain("text-footnote-medium");
-    }
+    const primaryClass = screen.getByTestId("primary-sm").className;
+    expect(primaryClass).toContain("text-accent-foreground");
+    expect(primaryClass).toContain("text-footnote-medium");
+    const dangerClass = screen.getByTestId("danger-sm").className;
+    expect(dangerClass).toContain("text-destructive-foreground");
+    expect(dangerClass).toContain("text-footnote-medium");
   });
 });

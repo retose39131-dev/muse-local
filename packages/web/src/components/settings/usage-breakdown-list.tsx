@@ -1,5 +1,6 @@
 import type { UsageOverviewResponse } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
+import { EmptyState } from "../ui/empty-state";
 import { formatUsd } from "../usage/usage-format";
 
 export type UsageBreakdownListProps = Pick<
@@ -64,9 +65,11 @@ export function UsageBreakdownList({
         ))}
       </div>
       {byDay.length === 0 ? (
-        <p className="text-footnote text-text-tertiary">
-          {t("No usage recorded yet.")}
-        </p>
+        <EmptyState
+          variant="subtle"
+          description={t("No usage recorded yet.")}
+          className="px-0 py-0"
+        />
       ) : null}
     </div>
   );

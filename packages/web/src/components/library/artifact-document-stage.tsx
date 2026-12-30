@@ -5,8 +5,7 @@ import { useArtifactDocument } from "../../hooks/use-artifact-document";
 import { useDockedDiscussion } from "../../hooks/use-docked-discussion";
 import { downloadTextFile } from "../../lib/download";
 import { useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
-import { DockedDiscussionPane } from "../common/docked-discussion-pane";
+import { DockedDiscussionLayout } from "../common/docked-discussion-layout";
 import { DocumentEditor } from "../common/document-editor";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { IconButton } from "../ui/icon-button";
@@ -137,65 +136,63 @@ export function ArtifactDocumentStage({
   };
 
   return (
-    <>
-      <div className="flex min-h-full w-full">
-        <DockedDiscussionPane
-          open={sideChatOpen}
-          onClose={discussion.close}
-          targetTitle={discussion.target?.title ?? null}
-          targetSummary={discussion.target?.summary ?? null}
-          messages={discussion.messages}
-          loading={discussion.loading}
-          sending={discussion.sending}
-          error={discussion.error}
-          quoteDismissed={discussion.quoteDismissed}
-          onDismissQuote={discussion.dismissQuote}
-          draft={discussion.draft}
-          onDraftChange={discussion.setDraft}
-          onSubmit={discussion.submitDraft}
-          inputId="document-dock-composer"
-          formTestId="document-dock-composer-form"
-          messageTestId="document-dock-message"
+    <DockedDiscussionLayout
+      discussion={{
+        open: sideChatOpen,
+        onClose: discussion.close,
+        targetTitle: discussion.target?.title ?? null,
+        targetSummary: discussion.target?.summary ?? null,
+        messages: discussion.messages,
+        loading: discussion.loading,
+        sending: discussion.sending,
+        error: discussion.error,
+        quoteDismissed: discussion.quoteDismissed,
+        onDismissQuote: discussion.dismissQuote,
+        draft: discussion.draft,
+        onDraftChange: discussion.setDraft,
+        onSubmit: discussion.submitDraft,
+        inputId: "document-dock-composer",
+        formTestId: "document-dock-composer-form",
+        messageTestId: "document-dock-message",
+      }}
+      overlays={
+        <ConfirmDialog
+          open={deleteOpen}
+          title={t("Delete {title}?", { title: artifact.title })}
+          description={t(
+            "This permanently deletes this Document. This action cannot be undone.",
+          )}
+          confirmLabel={t("Delete")}
+          cancelLabel={t("Cancel")}
+          busy={deleting}
+          testId="artifact-document-delete-dialog"
+          onCancel={() => {
+            if (!deleting) setDeleteOpen(false);
+          }}
+          onConfirm={() => void confirmDelete()}
         />
-        <div className={cn("min-w-0 flex-1", sideChatOpen && "max-md:hidden")}>
-          <DocumentEditor
-            documentKey={artifact.id}
-            revision={doc.revision}
-            title={artifact.title}
-            value={doc.content}
-            dirty={doc.dirty}
-            saving={doc.saving}
-            readOnly={false}
-            canDelete={Boolean(onDeleteArtifact)}
-            error={doc.error ?? deleteError}
-            sideChatOpen={sideChatOpen}
-            onChange={doc.setContent}
-            onSave={() => void doc.save()}
-            onRevert={doc.revert}
-            onDownload={handleDownload}
-            onDelete={() => setDeleteOpen(true)}
-            onBack={onBack}
-            onToggleSideChat={toggleSideChat}
-            onDiscussSelection={discussSelection}
-          />
-        </div>
-      </div>
-
-      <ConfirmDialog
-        open={deleteOpen}
-        title={t("Delete {title}?", { title: artifact.title })}
-        description={t(
-          "This permanently deletes this Document. This action cannot be undone.",
-        )}
-        confirmLabel={t("Delete")}
-        cancelLabel={t("Cancel")}
-        busy={deleting}
-        testId="artifact-document-delete-dialog"
-        onCancel={() => {
-          if (!deleting) setDeleteOpen(false);
-        }}
-        onConfirm={() => void confirmDelete()}
+      }
+    >
+      <DocumentEditor
+        documentKey={artifact.id}
+        revision={doc.revision}
+        title={artifact.title}
+        value={doc.content}
+        dirty={doc.dirty}
+        saving={doc.saving}
+        readOnly={false}
+        canDelete={Boolean(onDeleteArtifact)}
+        error={doc.error ?? deleteError}
+        sideChatOpen={sideChatOpen}
+        onChange={doc.setContent}
+        onSave={() => void doc.save()}
+        onRevert={doc.revert}
+        onDownload={handleDownload}
+        onDelete={() => setDeleteOpen(true)}
+        onBack={onBack}
+        onToggleSideChat={toggleSideChat}
+        onDiscussSelection={discussSelection}
       />
-    </>
+    </DockedDiscussionLayout>
   );
 }

@@ -39,9 +39,10 @@ export function RenameSpaceDialog({
   return (
     <ModalDialog
       title={t("Rename space")}
+      size="sm"
       onClose={onClose}
       testId="rename-space-dialog"
-      panelClassName="w-full max-w-[420px] squircle-32 border border-fill-divider bg-bg-primary p-6 shadow-elevation-3"
+      panelClassName="p-6"
     >
       <div className="flex flex-col gap-4">
         <DialogHeader
@@ -113,9 +114,10 @@ export function ChangeSpaceIconDialog({
   return (
     <ModalDialog
       title={t("Change icon")}
+      size="sm"
       onClose={onClose}
       testId="change-space-icon-dialog"
-      panelClassName="w-full max-w-[420px] squircle-32 border border-fill-divider bg-bg-primary p-6 shadow-elevation-3"
+      panelClassName="p-6"
     >
       <div className="flex flex-col gap-4">
         <DialogHeader

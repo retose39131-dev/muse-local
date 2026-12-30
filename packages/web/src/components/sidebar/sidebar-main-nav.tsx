@@ -49,7 +49,7 @@ export function SidebarMainNav({
               title={`${t("Activity")} · ${mainRunPhrase ?? ""} · ${activeRunLabel(mainRun.status, t)}`}
               className="inline-flex size-4 shrink-0 items-center justify-center rounded-full"
             >
-              <Activity className="size-3.5 animate-pulse-soft" />
+              <Activity data-icon="inline-start" className="animate-pulse-soft" />
             </span>
           </span>
         ) : null}

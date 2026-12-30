@@ -1,31 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   CheckSquare,
   CircleHelp,
   Download,
-  ExternalLink,
   Keyboard,
   LayoutGrid,
   Lightbulb,
   MessageCircle,
   Newspaper,
-  Pencil,
   Search,
-  Sparkles,
-  Sticker,
-  Trash2,
 } from "lucide-react";
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
+import { useSpaceActions } from "../../hooks/use-space-actions";
+import { useTransientToast } from "../../hooks/use-transient-toast";
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
+import { buildSpaceMenuItems } from "../../lib/space-menu-items";
 import { AppRail } from "../common/app-rail";
+import { SpaceActionDialogs } from "../common/space-action-dialogs";
 import { SpaceIcon } from "../common/space-icon";
-import {
-  ChangeSpaceIconDialog,
-  RenameSpaceDialog,
-} from "../library/space-dialogs";
-import { ConfirmDialog } from "../ui/confirm-dialog";
-import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
+import { FloatingMenu } from "../ui/floating-menu";
 import { Toast } from "../ui/toast";
 
 export interface ShellRailProps {
@@ -82,103 +76,32 @@ export function ShellRail({
   onOpenSettings,
 }: ShellRailProps) {
   const { t } = useI18n();
-  const [menuNotice, setMenuNotice] = useState<string | null>(null);
+  const toast = useTransientToast(3200);
+  const spaceActions = useSpaceActions({
+    onRename: onRenameSpace,
+    onChangeIcon: onChangeSpaceIcon,
+    onDelete: onDeleteSpace,
+  });
   const [spaceMenu, setSpaceMenu] = useState<{
     space: ArtifactDto;
     position: { x: number; y: number };
   } | null>(null);
-  const [renameTarget, setRenameTarget] = useState<ArtifactDto | null>(null);
-  const [iconTarget, setIconTarget] = useState<ArtifactDto | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ArtifactDto | null>(null);
-  const [dialogBusy, setDialogBusy] = useState(false);
-  const noticeTimerRef = useRef<number | null>(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (noticeTimerRef.current !== null) {
-        window.clearTimeout(noticeTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (menuOpen) setSpaceMenu(null);
   }, [menuOpen]);
 
-  const showInstallNotice = () => {
-    setMenuNotice(t("Use your browser menu to install Muse Local as an app."));
-    if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current);
-    }
-    noticeTimerRef.current = window.setTimeout(() => {
-      setMenuNotice(null);
-      noticeTimerRef.current = null;
-    }, 3200);
-  };
-
-  const spaceMenuItems: FloatingMenuItem[] = [
-    {
-      id: "open",
-      label: t("Open"),
-      icon: ExternalLink,
-      testId: "rail-space-menu-open",
-    },
-    ...(onIterateSpace
-      ? [
-          {
-            id: "iterate",
-            label: t("Edit with Muse"),
-            icon: Sparkles,
-            testId: "rail-space-menu-iterate",
-          },
-        ]
-      : []),
-    ...(onRenameSpace
-      ? [
-          {
-            id: "rename",
-            label: t("Rename"),
-            icon: Pencil,
-            testId: "rail-space-menu-rename",
-          },
-        ]
-      : []),
-    ...(onChangeSpaceIcon
-      ? [
-          {
-            id: "icon",
-            label: t("Change icon"),
-            icon: Sticker,
-            testId: "rail-space-menu-icon",
-          },
-        ]
-      : []),
-    ...(onTogglePinSpace
-      ? [
-          {
-            id: "pin",
-            label: t("Move to Library"),
-            icon: LayoutGrid,
-            testId: "rail-space-menu-pin",
-          },
-        ]
-      : []),
-    ...(onDeleteSpace
-      ? [
-          {
-            id: "delete",
-            label: t("Delete"),
-            icon: Trash2,
-            danger: true,
-            separatorBefore: true,
-            testId: "rail-space-menu-delete",
-          },
-        ]
-      : []),
-  ];
+  const spaceMenuItems = buildSpaceMenuItems({
+    t,
+    pinned: true,
+    testIdPrefix: "rail-space-menu",
+    includeOpen: true,
+    includeIterate: Boolean(onIterateSpace),
+    includeRename: Boolean(onRenameSpace),
+    includeChangeIcon: Boolean(onChangeSpaceIcon),
+    includeTogglePin: Boolean(onTogglePinSpace),
+    includeDelete: Boolean(onDeleteSpace),
+  });
 
   return (
     <>
@@ -293,8 +216,11 @@ export function ShellRail({
         onMenuSelect={(id) => {
           onMenuOpenChange(false);
           if (id === "shortcuts") onOpenShortcuts();
-          else if (id === "install") showInstallNotice();
-          else if (id === "diagnostics") onOpenDiagnostics();
+          else if (id === "install") {
+            toast.show(
+              t("Use your browser menu to install Muse Local as an app."),
+            );
+          } else if (id === "diagnostics") onOpenDiagnostics();
         }}
         onPreferencesClick={() => {
           onMenuOpenChange(false);
@@ -315,84 +241,28 @@ export function ShellRail({
           if (!target) return;
           if (id === "open") onSelectSpace(target);
           else if (id === "iterate") onIterateSpace?.(target);
-          else if (id === "rename") setRenameTarget(target);
-          else if (id === "icon") setIconTarget(target);
+          else if (id === "rename") spaceActions.openRename(target);
+          else if (id === "icon") spaceActions.openChangeIcon(target);
           else if (id === "pin") void onTogglePinSpace?.(target);
-          else if (id === "delete") setDeleteTarget(target);
+          else if (id === "delete") spaceActions.openDelete(target);
         }}
       />
 
-      <RenameSpaceDialog
-        open={renameTarget !== null}
-        initialTitle={renameTarget?.title ?? ""}
-        busy={dialogBusy}
-        onClose={() => {
-          if (!dialogBusy) setRenameTarget(null);
-        }}
-        onConfirm={(nextTitle) => {
-          const target = renameTarget;
-          if (!target || !onRenameSpace || dialogBusy) return;
-          setDialogBusy(true);
-          void onRenameSpace(target.id, nextTitle)
-            .then((updated) => {
-              if (mountedRef.current && updated) setRenameTarget(null);
-            })
-            .finally(() => {
-              if (mountedRef.current) setDialogBusy(false);
-            });
-        }}
+      <SpaceActionDialogs
+        renameTarget={spaceActions.renameTarget}
+        iconTarget={spaceActions.iconTarget}
+        deleteTarget={spaceActions.deleteTarget}
+        busy={spaceActions.dialogBusy}
+        deleteTestId="rail-space-delete-dialog"
+        onCloseRename={spaceActions.closeRename}
+        onConfirmRename={spaceActions.confirmRename}
+        onCloseChangeIcon={spaceActions.closeChangeIcon}
+        onConfirmChangeIcon={spaceActions.confirmChangeIcon}
+        onCloseDelete={spaceActions.closeDelete}
+        onConfirmDelete={spaceActions.confirmDelete}
       />
 
-      <ChangeSpaceIconDialog
-        open={iconTarget !== null}
-        title={iconTarget?.title ?? ""}
-        initialIcon={iconTarget?.icon}
-        busy={dialogBusy}
-        onClose={() => {
-          if (!dialogBusy) setIconTarget(null);
-        }}
-        onConfirm={(nextIcon) => {
-          const target = iconTarget;
-          if (!target || !onChangeSpaceIcon || dialogBusy) return;
-          setDialogBusy(true);
-          void onChangeSpaceIcon(target.id, nextIcon)
-            .then((updated) => {
-              if (mountedRef.current && updated) setIconTarget(null);
-            })
-            .finally(() => {
-              if (mountedRef.current) setDialogBusy(false);
-            });
-        }}
-      />
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title={t("Delete {title}?", { title: deleteTarget?.title ?? "" })}
-        description={t(
-          "This permanently deletes this Space. This action cannot be undone.",
-        )}
-        confirmLabel={t("Delete")}
-        cancelLabel={t("Cancel")}
-        busy={dialogBusy}
-        testId="rail-space-delete-dialog"
-        onCancel={() => {
-          if (!dialogBusy) setDeleteTarget(null);
-        }}
-        onConfirm={() => {
-          const target = deleteTarget;
-          if (!target || !onDeleteSpace || dialogBusy) return;
-          setDialogBusy(true);
-          void onDeleteSpace(target.id)
-            .then((ok) => {
-              if (mountedRef.current && ok) setDeleteTarget(null);
-            })
-            .finally(() => {
-              if (mountedRef.current) setDialogBusy(false);
-            });
-        }}
-      />
-
-      <Toast message={menuNotice} testId="shell-rail-toast" />
+      <Toast message={toast.message} testId="shell-rail-toast" />
     </>
   );
 }

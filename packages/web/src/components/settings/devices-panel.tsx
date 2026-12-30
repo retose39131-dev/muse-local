@@ -223,7 +223,7 @@ function DeviceDetailView({
               revoking ? (
                 <Spinner data-icon="inline-start" />
               ) : (
-                <LogOut data-icon="inline-start" aria-hidden="true" />
+                <LogOut aria-hidden="true" />
               )
             }
             label={revoking ? t("Revoking…") : t("Revoke")}

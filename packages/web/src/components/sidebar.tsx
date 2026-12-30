@@ -213,14 +213,6 @@ export function Sidebar({
         }}
         onCancel={() => setDeleteTarget(null)}
       />
-      {!collapsed && (
-        <button
-          type="button"
-          aria-label={t("Close navigation")}
-          onClick={onClose}
-          className="fixed inset-0 z-40 bg-bg-scrim backdrop-blur-[1px] md:hidden"
-        />
-      )}
     </>
   );
 }

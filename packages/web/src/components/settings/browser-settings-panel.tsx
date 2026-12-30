@@ -5,17 +5,18 @@ import type {
 } from "@muse/shared";
 import { useBrowserSettings } from "../../hooks/use-settings-panels";
 import { browserIsAvailable } from "../../lib/browser-activity";
+import { dispatchOpenBrowserEvent } from "../../lib/browser-events";
 import { useI18n } from "../../lib/i18n";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
 import {
-  SettingRow,
-  SettingsGroup,
-  SettingsSelectRow,
-  type SettingsSelectOption,
-} from "../common/setting-row";
+  PolicyEffectSelect,
+  type PolicyEffectOption,
+} from "../common/policy-effect-select";
+import { SettingRow, SettingsGroup } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { ConfirmBar } from "../ui/confirm-bar";
+import { FieldLabel } from "../ui/form-field";
 import { Spinner } from "../ui/spinner";
 
 export interface BrowserPermissionItem {
@@ -90,7 +91,7 @@ export function BrowserSettingsPanel() {
   } = useBrowserSettings();
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
 
-  const effectOptions: readonly SettingsSelectOption[] = [
+  const effectOptions: readonly PolicyEffectOption<BrowserPermissionEffect>[] = [
     {
       value: "allow",
       label: locale === "zh-CN" ? t("Browser allow") : t("Allow"),
@@ -105,42 +106,46 @@ export function BrowserSettingsPanel() {
     },
   ];
 
+  const renderPermissionRow = (item: BrowserPermissionItem, label: string) => {
+    const controlId = `browser-permission-${item.id}`;
+    return (
+      <SettingRow
+        key={item.id}
+        label={
+          <FieldLabel
+            htmlFor={controlId}
+            className="text-body-muse font-normal text-text-primary"
+          >
+            {label}
+          </FieldLabel>
+        }
+        control={
+          <PolicyEffectSelect
+            id={controlId}
+            testId={controlId}
+            ariaLabel={label}
+            value={values[item.id] ?? "ask"}
+            disabled={loading || resetting}
+            options={effectOptions}
+            onChange={(next) => void setPermission(item.id, next)}
+          />
+        }
+      />
+    );
+  };
+
   return (
     <div data-testid="settings-browser-panel" className="flex flex-col gap-5">
       <SettingsGroup label={t("Read permissions")} divided>
-        {READ_PERMISSION_ITEMS.map((item) => (
-          <SettingsSelectRow
-            key={item.id}
-            id={`browser-permission-${item.id}`}
-            testId={`browser-permission-${item.id}`}
-            label={t(item.label)}
-            ariaLabel={t(item.label)}
-            value={values[item.id] ?? "ask"}
-            disabled={loading || resetting}
-            options={effectOptions}
-            onValueChange={(next) =>
-              void setPermission(item.id, next as BrowserPermissionEffect)
-            }
-          />
-        ))}
+        {READ_PERMISSION_ITEMS.map((item) =>
+          renderPermissionRow(item, t(item.label)),
+        )}
       </SettingsGroup>
 
       <SettingsGroup label={t("Write & delete permissions")} divided>
-        {WRITE_PERMISSION_ITEMS.map((item) => (
-          <SettingsSelectRow
-            key={item.id}
-            id={`browser-permission-${item.id}`}
-            testId={`browser-permission-${item.id}`}
-            label={t(item.label)}
-            ariaLabel={t(item.label)}
-            value={values[item.id] ?? "ask"}
-            disabled={loading || resetting}
-            options={effectOptions}
-            onValueChange={(next) =>
-              void setPermission(item.id, next as BrowserPermissionEffect)
-            }
-          />
-        ))}
+        {WRITE_PERMISSION_ITEMS.map((item) =>
+          renderPermissionRow(item, t(item.label)),
+        )}
       </SettingsGroup>
 
       <SettingsGroup label={t("Sandbox browser")} divided>
@@ -167,9 +172,7 @@ export function BrowserSettingsPanel() {
               size="sm"
               data-testid="settings-open-browser"
               className="rounded-full"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent("muse-open-browser"));
-              }}
+              onClick={dispatchOpenBrowserEvent}
             >
               {t("Open Live Browser")}
             </Button>

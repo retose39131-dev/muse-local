@@ -86,10 +86,12 @@ describe("Wave 2a Common Muse Components Visual & Standards Parity", () => {
     const aside = screen.getByTestId("sidebar");
     expect(Math.round(aside.getBoundingClientRect().width)).toBe(240);
     const searchInput = screen.getByTestId("context-search");
-    expect(searchInput.className).toContain("bg-fill-blur-thick");
-    expect(searchInput.className).toContain("border-fill-divider");
-    expect(searchInput.className).toContain("rounded-full");
-    const searchStyle = getComputedStyle(searchInput);
+    const searchGroup = searchInput.closest('[data-slot="input-group"]') as HTMLElement;
+    expect(searchGroup).toBeTruthy();
+    expect(searchGroup.className).toContain("bg-fill-blur-thick");
+    expect(searchGroup.className).toContain("border-fill-divider");
+    expect(searchGroup.className).toContain("rounded-full");
+    const searchStyle = getComputedStyle(searchGroup);
     expect(searchStyle.backgroundColor).toBe("rgba(255, 255, 255, 0.76)");
 
     rerender(

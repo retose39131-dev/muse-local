@@ -1,14 +1,13 @@
 import type { FormEvent, RefObject } from "react";
 import { Plus } from "lucide-react";
-import type { PolicyEffect } from "@muse/shared";
 import type { PolicyFormState } from "../../hooks/use-sentinel";
 import { useI18n } from "../../lib/i18n";
+import { PolicyEffectSelect } from "../common/policy-effect-select";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldGroup, FieldLabel, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
-import { Select } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 
 export interface SentinelPolicyFormProps {
@@ -59,20 +58,14 @@ export function SentinelPolicyForm({
             />
           </FormField>
           <FormField label={t("Effect")} htmlFor="policy-effect-select">
-            <Select
+            <PolicyEffectSelect
               variant="outline"
               id="policy-effect-select"
-              data-testid="policy-effect-select"
-              aria-label={t("Policy effect")}
+              testId="policy-effect-select"
+              ariaLabel={t("Policy effect")}
               value={form.effect}
-              onChange={(event) =>
-                onFormPatch({ effect: event.target.value as PolicyEffect })
-              }
-            >
-              <option value="allow">{t("Allow")}</option>
-              <option value="ask">{t("Ask")}</option>
-              <option value="deny">{t("Deny")}</option>
-            </Select>
+              onChange={(effect) => onFormPatch({ effect })}
+            />
           </FormField>
           <FormField label={t("Target")} htmlFor="policy-target-input">
             <Input

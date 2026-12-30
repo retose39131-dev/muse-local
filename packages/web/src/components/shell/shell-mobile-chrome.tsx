@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Lightbulb,
   MessageCircle,
+  MoreHorizontal,
   Newspaper,
   Settings,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { cn } from "../../lib/utils";
 import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
+import { IconButton } from "../ui/icon-button";
 
 export interface ShellMobileHeaderProps {
   isMobile: boolean;
@@ -69,16 +71,16 @@ export function ShellMobileHeader({
         >
           <AlignJustify className="size-4" />
         </button>
-        <button
-          type="button"
+        <IconButton
           ref={moreButtonRef}
-          data-testid="mobile-more-button"
-          aria-label={t("Menu")}
+          icon={MoreHorizontal}
+          label={t("Menu")}
+          size={36}
+          variant="plain"
+          testId="mobile-more-button"
           onClick={onToggleMenu}
-          className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-fill-divider bg-fill-primary text-text-primary shadow-sm backdrop-blur"
-        >
-          <span className="text-[18px] leading-none">···</span>
-        </button>
+          className="pointer-events-auto border border-fill-divider bg-fill-primary text-text-primary shadow-sm backdrop-blur"
+        />
       </div>
 
       <FloatingMenu
@@ -126,7 +128,7 @@ export function ShellMobileBottomNav({
       data-print-hidden
       aria-label={t("Workspace")}
       className={cn(
-        "fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-fill-divider bg-fill-primary px-1.5 py-1.5 shadow-[0_16px_35px_-18px_rgba(17,24,39,0.35)] backdrop-blur-xl transition-all duration-200 md:hidden",
+        "fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-fill-divider bg-fill-primary px-1.5 py-1.5 shadow-elevation-2 backdrop-blur-xl transition-all duration-200 md:hidden",
         composerFocused && activeView === "main"
           ? "pointer-events-none translate-y-24 opacity-0"
           : "opacity-100",
