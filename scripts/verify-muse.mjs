@@ -15354,6 +15354,478 @@ async function main() {
       );
     }
 
+    // 56. Live fullscreen DocumentEditor paste XSS defense: real ClipboardEvent
+    // carrying malicious text/html triggers zero JS execution, drops <script>
+    // and [onerror], degrades javascript: links and unsafe <img> to plain text,
+    // preserves safe https:// links, persists sanitized Markdown, and cleans up.
+    {
+      const pasteFileName = "verify-v24-paste-security.md";
+      const initialPasteDocContent =
+        "# Muse v24 Paste Security Proof\n\nBaseline line.\n";
+      const maliciousPasteHtml =
+        '<p>Safe prefix <a href="https://example.com/paste-ok">good-paste-link</a> <a href="javascript:alert(1)">bad-paste-link</a></p><img src="x" onerror="window.__musePasteXss=1" alt="xss-img"><script>window.__musePasteXss=2</script>';
+      const hasNoStore = (headers) =>
+        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+
+      let pasteDispatch = null;
+      let pasteDomCapture = null;
+      let persistedCapture = null;
+      let postSaveXssUndefined = false;
+      let fileCleanup = null;
+
+      try {
+        const createRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          {
+            data: {
+              path: pasteFileName,
+              content: initialPasteDocContent,
+            },
+          },
+        );
+        if (createRes.status() !== 200) {
+          throw new Error(
+            `PUT /api/sandbox/files/content returned ${createRes.status()} for ${pasteFileName}.`,
+          );
+        }
+
+        await page.goto(
+          `${baseUrl}/?file=${encodeURIComponent(pasteFileName)}`,
+          { waitUntil: "networkidle" },
+        );
+        await page.waitForSelector('[data-testid="document-editor"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          (expected) =>
+            (
+              document.querySelector('[data-testid="document-title"]')
+                ?.textContent ?? ""
+            ).trim() === expected,
+          pasteFileName,
+          { timeout: 8_000 },
+        );
+        await page.waitForSelector('[data-testid="document-editor-content"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="document-editor-content"]')
+                ?.textContent ?? ""
+            ).includes("Muse v24 Paste Security Proof"),
+          null,
+          { timeout: 8_000 },
+        );
+
+        pasteDispatch = await page.evaluate((payloadHtml) => {
+          delete window.__musePasteXss;
+          const surface = document.querySelector(
+            '[data-testid="document-editor-content"]',
+          );
+          if (!surface) {
+            throw new Error("Missing [data-testid=\"document-editor-content\"]");
+          }
+          surface.focus();
+          const selection = window.getSelection();
+          if (selection) {
+            const range = document.createRange();
+            range.selectNodeContents(surface);
+            range.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          const clipboardData = new DataTransfer();
+          clipboardData.setData("text/html", payloadHtml);
+          const event = new ClipboardEvent("paste", {
+            clipboardData,
+            bubbles: true,
+            cancelable: true,
+          });
+          const dispatchResult = surface.dispatchEvent(event);
+          return {
+            defaultPrevented: event.defaultPrevented,
+            dispatchResult,
+          };
+        }, maliciousPasteHtml);
+
+        await page.waitForSelector(
+          '[data-testid="document-editor-content"] a[href="https://example.com/paste-ok"]',
+          { timeout: 8_000 },
+        );
+        await page.waitForTimeout(150);
+
+        pasteDomCapture = await page.evaluate(() => {
+          const root = document.querySelector(
+            '[data-testid="document-editor-content"]',
+          );
+          if (!root) return null;
+          const anchors = Array.from(root.querySelectorAll("a")).map((el) => ({
+            text: (el.textContent ?? "").trim(),
+            href: (el.getAttribute("href") ?? "").trim(),
+          }));
+          const imgs = Array.from(root.querySelectorAll("img")).map((el) =>
+            (el.getAttribute("src") ?? "").trim(),
+          );
+          const isSafeImgSrc = (src) => {
+            const lower = src.toLowerCase();
+            return (
+              lower.startsWith("https://") ||
+              lower.startsWith("http://") ||
+              (src.startsWith("/") && !src.startsWith("//")) ||
+              src.startsWith("./") ||
+              src.startsWith("../")
+            );
+          };
+          const textContent = root.textContent ?? "";
+          return {
+            xssGlobalUndefined: typeof window.__musePasteXss === "undefined",
+            scriptCount: root.querySelectorAll("script").length,
+            onerrorCount: root.querySelectorAll("[onerror]").length,
+            javascriptHrefCount: anchors.filter((a) =>
+              a.href.toLowerCase().startsWith("javascript:"),
+            ).length,
+            imgCount: imgs.length,
+            unsafeImgCount: imgs.filter((src) => !isSafeImgSrc(src)).length,
+            safeLinkPresent: anchors.some(
+              (a) =>
+                a.href === "https://example.com/paste-ok" &&
+                a.text === "good-paste-link",
+            ),
+            degradedBadLinkTextPresent:
+              textContent.includes("bad-paste-link") &&
+              !anchors.some((a) => a.text === "bad-paste-link"),
+            degradedImgAltPresent: textContent.includes("xss-img"),
+            safePrefixPresent: textContent.includes("Safe prefix"),
+            anchors,
+          };
+        });
+
+        await page.waitForSelector(
+          '[data-testid="document-save-button"]:not([disabled])',
+          { timeout: 8_000 },
+        );
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files/content" &&
+              res.request().method() === "PUT" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="document-save-button"]').click(),
+        ]);
+        await page.waitForFunction(
+          () => {
+            const text = (
+              document.querySelector('[data-testid="document-save-status"]')
+                ?.textContent ?? ""
+            ).trim();
+            return text === "已保存" || text === "Saved";
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        const persistedRes = await context.request.get(
+          `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(pasteFileName)}`,
+        );
+        const persistedBody = await persistedRes.json().catch(() => null);
+        const persistedContent =
+          typeof persistedBody?.content === "string"
+            ? persistedBody.content
+            : "";
+        const persistedLower = persistedContent.toLowerCase();
+        persistedCapture = {
+          status: persistedRes.status(),
+          noStore: hasNoStore(persistedRes.headers()),
+          containsSafeUrl: persistedContent.includes(
+            "https://example.com/paste-ok",
+          ),
+          containsGoodLinkText: persistedContent.includes("good-paste-link"),
+          containsDegradedBadLinkText:
+            persistedContent.includes("bad-paste-link"),
+          containsJavascriptScheme: persistedLower.includes("javascript:"),
+          containsScriptTag: persistedLower.includes("<script"),
+          containsOnerror: persistedLower.includes("onerror"),
+        };
+
+        postSaveXssUndefined = await page.evaluate(
+          () => typeof window.__musePasteXss === "undefined",
+        );
+
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "54-document-editor-paste-sanitization.png",
+          ),
+        });
+      } finally {
+        for (const closeSelector of [
+          '[data-testid="document-close"]',
+          '[data-testid="document-back"]',
+        ]) {
+          try {
+            if ((await page.locator(closeSelector).count()) > 0) {
+              await page
+                .locator(closeSelector)
+                .first()
+                .click({ timeout: 2_000 });
+            }
+          } catch {
+            // Best-effort close so original errors still surface.
+          }
+        }
+        try {
+          const delRes = await context.request.delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(pasteFileName)}`,
+            { timeout: 5_000 },
+          );
+          const verifyRes = await context.request.get(
+            `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(pasteFileName)}`,
+            { timeout: 5_000 },
+          );
+          fileCleanup = {
+            deleteStatus: delRes.status(),
+            getAfterStatus: verifyRes.status(),
+            verified404: verifyRes.status() === 404,
+          };
+        } catch (cleanupError) {
+          fileCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+      }
+
+      evidence.documentEditorPasteSanitization = {
+        pasteDispatch,
+        pasteDom: pasteDomCapture,
+        persisted: persistedCapture,
+        postSaveXssUndefined,
+        fileCleanup,
+        screenshot: "screenshots/54-document-editor-paste-sanitization.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.document_editor_paste_sanitization",
+        pasteDispatch?.defaultPrevented === true &&
+          pasteDomCapture?.xssGlobalUndefined === true &&
+          postSaveXssUndefined === true &&
+          pasteDomCapture?.scriptCount === 0 &&
+          pasteDomCapture?.onerrorCount === 0 &&
+          pasteDomCapture?.javascriptHrefCount === 0 &&
+          pasteDomCapture?.imgCount === 0 &&
+          pasteDomCapture?.unsafeImgCount === 0 &&
+          pasteDomCapture?.safeLinkPresent === true &&
+          pasteDomCapture?.degradedBadLinkTextPresent === true &&
+          pasteDomCapture?.degradedImgAltPresent === true &&
+          pasteDomCapture?.safePrefixPresent === true &&
+          persistedCapture?.status === 200 &&
+          persistedCapture?.noStore === true &&
+          persistedCapture?.containsSafeUrl === true &&
+          persistedCapture?.containsGoodLinkText === true &&
+          persistedCapture?.containsDegradedBadLinkText === true &&
+          persistedCapture?.containsJavascriptScheme === false &&
+          persistedCapture?.containsScriptTag === false &&
+          persistedCapture?.containsOnerror === false &&
+          fileCleanup?.error === undefined &&
+          fileCleanup?.deleteStatus === 204 &&
+          fileCleanup?.getAfterStatus === 404 &&
+          fileCleanup?.verified404 === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.documentEditorPasteSanitization),
+      );
+    }
+
+    // 57. Authenticated unknown /api/* fallback 404 NOT_FOUND + no-store and
+    // secret-free GET /api/data/export feed URL sanitization + Data Controls UI.
+    {
+      const hasNoStore = (headers) =>
+        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+      let fallbackCapture = null;
+      let exportCapture = null;
+      let cardsVisible = null;
+
+      try {
+        const fallbackPath = "/api/verify-v24-nonexistent-route";
+        const fallbackRes = await context.request.get(
+          `${baseUrl}${fallbackPath}`,
+        );
+        const fallbackBody = await fallbackRes.json().catch(() => null);
+        fallbackCapture = {
+          path: fallbackPath,
+          status: fallbackRes.status(),
+          errorCode: fallbackBody?.error?.code ?? null,
+          noStore: hasNoStore(fallbackRes.headers()),
+        };
+
+        const exportRes = await context.request.get(
+          `${baseUrl}/api/data/export`,
+        );
+        const rawText = await exportRes.text();
+        const exportHeaders = exportRes.headers();
+        const cacheControl = exportHeaders["cache-control"] ?? "";
+        const contentDisposition = exportHeaders["content-disposition"] ?? "";
+        let bundle = null;
+        try {
+          bundle = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          bundle = null;
+        }
+        const leakedSecretLabels = sensitiveVerifySecrets
+          .filter(({ value }) => value && rawText.includes(value))
+          .map(({ label }) => label);
+        const feedEntries = Array.isArray(bundle?.feed) ? bundle.feed : [];
+        let nullFeedUrlCount = 0;
+        let httpFeedUrlCount = 0;
+        let invalidFeedCount = 0;
+        for (const entry of feedEntries) {
+          const url = entry?.url;
+          if (url === null) {
+            nullFeedUrlCount += 1;
+            continue;
+          }
+          if (typeof url !== "string" || url.trim().length === 0) {
+            invalidFeedCount += 1;
+            continue;
+          }
+          const lower = url.trim().toLowerCase();
+          if (lower.startsWith("javascript:") || lower.startsWith("data:")) {
+            invalidFeedCount += 1;
+            continue;
+          }
+          try {
+            const parsed = new URL(url);
+            if (
+              (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+              parsed.hostname.trim().length > 0
+            ) {
+              httpFeedUrlCount += 1;
+            } else {
+              invalidFeedCount += 1;
+            }
+          } catch {
+            invalidFeedCount += 1;
+          }
+        }
+        exportCapture = {
+          status: exportRes.status(),
+          noStore: cacheControl.toLowerCase().includes("no-store"),
+          contentDispositionAttachment: contentDisposition
+            .toLowerCase()
+            .includes("attachment"),
+          contentDispositionFilenameOk:
+            contentDisposition.includes("muse-export.json"),
+          schemaVersion: bundle?.schemaVersion ?? null,
+          hasFeedArray: Array.isArray(bundle?.feed),
+          feedCount: feedEntries.length,
+          nullFeedUrlCount,
+          httpFeedUrlCount,
+          invalidFeedCount,
+          allFeedUrlsSafe: feedEntries.length > 0 && invalidFeedCount === 0,
+          checkedSecretCount: sensitiveVerifySecrets.length,
+          leakedSecretLabels,
+          rawExportHasSecrets: leakedSecretLabels.length > 0,
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="settings-data-panel"]', {
+          timeout: 8_000,
+        });
+
+        cardsVisible = {
+          privacy: await page
+            .locator('[data-testid="data-privacy-card"]')
+            .isVisible(),
+          memory: await page
+            .locator('[data-testid="data-memory-card"]')
+            .isVisible(),
+          exportCard: await page
+            .locator('[data-testid="data-export-card"]')
+            .isVisible(),
+          exportAllButton: await page
+            .locator('[data-testid="data-export-all"]')
+            .isVisible(),
+          reset: await page
+            .locator('[data-testid="data-reset-card"]')
+            .isVisible(),
+        };
+
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "55-data-export-and-fallback-no-store.png",
+          ),
+        });
+      } finally {
+        try {
+          if ((await page.locator('[data-testid="settings-close"]').count()) > 0) {
+            await page
+              .locator('[data-testid="settings-close"]')
+              .first()
+              .click({ timeout: 2_000 });
+            await page.waitForSelector('[data-testid="settings-modal"]', {
+              state: "detached",
+              timeout: 2_000,
+            });
+          }
+        } catch {
+          // Best-effort close so original errors still surface.
+        }
+      }
+
+      evidence.dataExportFeedSanitizationAndApiFallbackNoStore = {
+        fallback: fallbackCapture,
+        export: exportCapture,
+        cardsVisible,
+        screenshot: "screenshots/55-data-export-and-fallback-no-store.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.data_export_feed_sanitization_and_api_fallback_no_store",
+        fallbackCapture?.status === 404 &&
+          fallbackCapture?.errorCode === "NOT_FOUND" &&
+          fallbackCapture?.noStore === true &&
+          exportCapture?.status === 200 &&
+          exportCapture?.noStore === true &&
+          exportCapture?.contentDispositionAttachment === true &&
+          exportCapture?.contentDispositionFilenameOk === true &&
+          exportCapture?.schemaVersion === 1 &&
+          exportCapture?.hasFeedArray === true &&
+          exportCapture?.feedCount > 0 &&
+          exportCapture?.invalidFeedCount === 0 &&
+          exportCapture?.allFeedUrlsSafe === true &&
+          exportCapture?.leakedSecretLabels?.length === 0 &&
+          exportCapture?.rawExportHasSecrets === false &&
+          cardsVisible?.privacy === true &&
+          cardsVisible?.memory === true &&
+          cardsVisible?.exportCard === true &&
+          cardsVisible?.exportAllButton === true &&
+          cardsVisible?.reset === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.dataExportFeedSanitizationAndApiFallbackNoStore),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,

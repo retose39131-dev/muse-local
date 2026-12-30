@@ -6874,6 +6874,134 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check56StartIdx = check55EndIdx;
+  const check56MarkerIdx =
+    check56StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.document_editor_paste_sanitization"',
+          check56StartIdx,
+        );
+  const check56EndIdx =
+    check56MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.documentEditorPasteSanitization)",
+          check56MarkerIdx,
+        );
+  const check56Block =
+    check56StartIdx !== -1 && check56MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check56StartIdx,
+          check56EndIdx === -1 ? check56MarkerIdx + 200 : check56EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.document_editor_paste_sanitization",
+    "documentEditorPasteSanitization",
+    "54-document-editor-paste-sanitization.png",
+    "verify-v24-paste-security.md",
+    "document-editor",
+    "document-editor-content",
+    "ClipboardEvent",
+    "text/html",
+    "https://example.com/paste-ok",
+    "good-paste-link",
+    "javascript:alert(1)",
+    "bad-paste-link",
+    "__musePasteXss",
+    "[onerror]",
+    "document-save-button",
+    "/api/sandbox/files/content",
+    "finally",
+    "deleteStatus === 204",
+    "getAfterStatus === 404",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check56Block.includes(token)) {
+      violations.push(
+        `[verify-editor-paste-security] scripts/verify-muse.mjs Check 56 must prove live DocumentEditor paste XSS sanitization and persisted Markdown safety (${token}).`,
+      );
+    }
+  }
+  const check56FinallyIdx = check56Block.lastIndexOf("finally");
+  const check56FinallyBlock =
+    check56FinallyIdx === -1 ? "" : check56Block.slice(check56FinallyIdx);
+  for (const cleanupToken of [
+    "/api/sandbox/files",
+    "/api/sandbox/files/content",
+    "document-close",
+    "timeout: 2_000",
+    "timeout: 5_000",
+    "404",
+  ]) {
+    if (!check56FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-editor-paste-security] scripts/verify-muse.mjs Check 56 finally block must close the editor and clean up the temporary workspace file with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
+  const check57StartIdx = check56EndIdx;
+  const check57MarkerIdx =
+    check57StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.data_export_feed_sanitization_and_api_fallback_no_store"',
+          check57StartIdx,
+        );
+  const check57EndIdx =
+    check57MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.dataExportFeedSanitizationAndApiFallbackNoStore)",
+          check57MarkerIdx,
+        );
+  const check57Block =
+    check57StartIdx !== -1 && check57MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check57StartIdx,
+          check57EndIdx === -1 ? check57MarkerIdx + 200 : check57EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.data_export_feed_sanitization_and_api_fallback_no_store",
+    "dataExportFeedSanitizationAndApiFallbackNoStore",
+    "55-data-export-and-fallback-no-store.png",
+    "/api/verify-v24-nonexistent-route",
+    "NOT_FOUND",
+    "/api/data/export",
+    "no-store",
+    "attachment",
+    "muse-export.json",
+    "sensitiveVerifySecrets",
+    "javascript:",
+    "data:",
+    "settings-nav-data",
+    "settings-data-panel",
+    "data-export-card",
+    "data-memory-card",
+    "data-reset-card",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check57Block.includes(token)) {
+      violations.push(
+        `[verify-data-export-and-fallback-no-store] scripts/verify-muse.mjs Check 57 must prove unknown API 404 fallback no-store and secret-free sanitized Data Controls export (${token}).`,
+      );
+    }
+  }
+  const check57FinallyIdx = check57Block.lastIndexOf("finally");
+  const check57FinallyBlock =
+    check57FinallyIdx === -1 ? "" : check57Block.slice(check57FinallyIdx);
+  for (const cleanupToken of ["settings-close", "timeout: 2_000"]) {
+    if (!check57FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-data-export-and-fallback-no-store] scripts/verify-muse.mjs Check 57 finally block must close Settings with a bounded timeout (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
