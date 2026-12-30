@@ -345,6 +345,9 @@ export const zhBaseTranslations: Record<string, string> = {
   "Reset all approval policies, connector overrides, and presets to defaults?":
     "确认将所有审批策略、连接器权限与预设重置为默认设置？",
   "Reset to defaults": "重置为默认",
+  "Audit log & policy simulator": "审计日志与策略模拟器",
+  "Review Sentinel decisions, export logs, and dry-run policies":
+    "查看哨兵决策、导出日志并模拟策略",
   "Queued…": "排队中…",
   "Save failed": "保存失败",
   "Space": "空间",

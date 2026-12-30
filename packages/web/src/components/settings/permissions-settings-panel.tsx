@@ -13,6 +13,7 @@ import { PermissionsOverview } from "./permissions/permissions-overview";
 import { PermissionsPolicyEditorPage } from "./permissions/permissions-policy-editor-page";
 import {
   buildManagementRows,
+  policyEditorPageProps,
   type ConnectorPermissionTarget,
   type PermissionDetailId,
   type PolicyEditorState,
@@ -69,15 +70,10 @@ export function PermissionsSettingsPanel({
     prefillNonceRef.current += 1;
     setEditor({ target, prefill: { nonce: prefillNonceRef.current, mode, ...(policyId ? { policyId } : {}) } });
   };
-  const openDetail = (id: PermissionDetailId) => {
+  const selectDetail = (id: PermissionDetailId | null) => {
     setEditor(null);
     setSelectedConnector(null);
     setDetail(id);
-  };
-  const closeDetail = () => {
-    setEditor(null);
-    setSelectedConnector(null);
-    setDetail(null);
   };
   const closePolicyEditor = () => {
     setEditor(null);
@@ -85,10 +81,9 @@ export function PermissionsSettingsPanel({
   };
 
   if (editor) {
-    const title = editor.prefill.mode === "edit" ? t("Edit policy") : editor.target === "websites" ? t("New website policy") : t("New tool policy");
     return (
       <PermissionsPanelFrame>
-        <PermissionsPolicyEditorPage title={title} prefill={editor.prefill} onClose={closePolicyEditor} />
+        <PermissionsPolicyEditorPage {...policyEditorPageProps(t, editor)} onClose={closePolicyEditor} />
       </PermissionsPanelFrame>
     );
   }
@@ -109,7 +104,7 @@ export function PermissionsSettingsPanel({
 
   if (detail) {
     const callbacks: PermissionsDetailCallbacks = {
-      onBack: closeDetail,
+      onBack: () => selectDetail(null),
       onOpenTab,
       onOpenLibrary,
       onSelectConnector: setSelectedConnector,
@@ -134,7 +129,9 @@ export function PermissionsSettingsPanel({
         onConnectorDefaultChange={(value) => void setConnector(value)}
         onNetworkDefaultChange={(value) => void setNetwork(value)}
         notice={notice} loading={loading} rows={managementRows}
-        onOpenDetail={openDetail} onResetDefaults={() => void resetDefaults()} busy={busy}
+        onOpenDetail={selectDetail}
+        onOpenSentinel={() => setEditor({ target: "sentinel", prefill: null })}
+        onResetDefaults={() => void resetDefaults()} busy={busy}
       />
     </PermissionsPanelFrame>
   );

@@ -3,7 +3,7 @@ import {
   DEFAULT_OWNER_TIMEZONE,
   isActiveRunStatus,
   type ActivityDto,
-  type ApprovalDto,
+  type ApprovalDecisionRequest,
   type AssistantStatusResponse,
   type PolicyDto,
   type RoutineDto,
@@ -229,23 +229,20 @@ export function useAssistantDrawer({
     }
   };
 
-  const decideApproval = async (approval: ApprovalDto, action: "approve" | "always" | "deny") => {
-    if (approvalBusyId) return;
-    setApprovalBusyId(approval.id);
+  const decideApproval = async (approvalId: string, request: ApprovalDecisionRequest): Promise<boolean> => {
+    if (approvalBusyId === approvalId) return false;
+    setApprovalBusyId(approvalId);
     try {
-      const payload = action === "deny"
-        ? { action: "deny" as const, feedback: t("Denied by Owner") }
-        : action === "always"
-          ? { action: "approve" as const, scope: approval.actionKind === "http" && approval.site ? ("site" as const) : ("always" as const), remember: true }
-          : { action: "approve" as const, remember: false };
-      const ok = await approvalHistory.decide(approval.id, payload);
-      if (!mountedRef.current) return;
-      if (!ok) setDrawerError(t("Unable to record approval decision"));
+      const ok = await approvalHistory.decide(approvalId, request);
+      if (!mountedRef.current) return ok;
+      if (!ok) { setDrawerError(t("Unable to record approval decision")); return false; }
       await Promise.all([loadCore(), loadSentinel()]);
+      return true;
     } catch (error) {
       if (mountedRef.current) setDrawerError(errorMessage(error));
+      return false;
     } finally {
-      if (mountedRef.current) setApprovalBusyId(null);
+      if (mountedRef.current) setApprovalBusyId((cur) => (cur === approvalId ? null : cur));
     }
   };
 

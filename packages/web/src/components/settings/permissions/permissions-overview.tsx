@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ShieldCheck } from "lucide-react";
 import type { PermissionPresetValue } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
 import { AlertBanner } from "../../ui/alert-banner";
@@ -67,6 +68,7 @@ export function PermissionsOverview({
   loading,
   rows,
   onOpenDetail,
+  onOpenSentinel,
   onResetDefaults,
   busy = false,
 }: {
@@ -78,6 +80,7 @@ export function PermissionsOverview({
   loading: boolean;
   rows: PermissionManagementRow[];
   onOpenDetail: (id: PermissionDetailId) => void;
+  onOpenSentinel?: () => void;
   onResetDefaults?: () => void;
   busy?: boolean;
 }) {
@@ -140,6 +143,29 @@ export function PermissionsOverview({
           />
         ))}
       </SettingsGroup>
+
+      {onOpenSentinel ? (
+        <SettingsGroup
+          label={t("Sentinel")}
+          testId="permissions-sentinel-group"
+        >
+          <SettingRow
+            testId="permissions-open-sentinel"
+            icon={
+              <ShieldCheck
+                className="text-text-secondary"
+                aria-hidden="true"
+              />
+            }
+            label={t("Audit log & policy simulator")}
+            description={t(
+              "Review Sentinel decisions, export logs, and dry-run policies",
+            )}
+            disclosure="chevron"
+            onClick={onOpenSentinel}
+          />
+        </SettingsGroup>
+      ) : null}
 
       {onResetDefaults ? (
         confirmingReset ? (

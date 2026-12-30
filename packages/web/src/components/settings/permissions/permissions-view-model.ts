@@ -139,9 +139,39 @@ function translateMcpSegment(t: Translate, segment: string): string {
   return segment;
 }
 
-export interface PolicyEditorState {
-  target: PolicyEditorTarget;
-  prefill: SentinelPolicyPrefill;
+export type PolicyEditorState =
+  | { target: PolicyEditorTarget; prefill: SentinelPolicyPrefill }
+  | { target: "sentinel"; prefill: null };
+
+export function policyEditorPageProps(
+  t: Translate,
+  editor: PolicyEditorState,
+): {
+  title: string;
+  prefill: SentinelPolicyPrefill | null;
+  testId: string;
+  backTestId: string;
+} {
+  if (editor.target === "sentinel") {
+    return {
+      title: t("Audit log & policy simulator"),
+      prefill: null,
+      testId: "permissions-sentinel-page",
+      backTestId: "permissions-sentinel-back",
+    };
+  }
+  const title =
+    editor.prefill.mode === "edit"
+      ? t("Edit policy")
+      : editor.target === "websites"
+        ? t("New website policy")
+        : t("New tool policy");
+  return {
+    title,
+    prefill: editor.prefill,
+    testId: "permissions-policy-editor",
+    backTestId: "permissions-editor-back",
+  };
 }
 
 export interface PermissionNotice {

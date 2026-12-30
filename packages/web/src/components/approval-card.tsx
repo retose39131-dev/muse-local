@@ -91,7 +91,7 @@ export function ApprovalCard({
       data-target={approval.target}
       data-density={density}
       className={cn(
-        "animate-fade-up w-full max-w-[720px] bg-fill-primary text-text-primary",
+        "animate-fade-up w-full min-w-0 max-w-[720px] bg-fill-primary text-text-primary",
         isCompact
           ? "rounded-2xl px-4 py-3 ring-1 ring-black/[0.06]"
           : "rounded-3xl p-5 shadow-[0_18px_50px_-30px_rgba(17,24,39,0.3)] ring-1 ring-black/[0.06]",
@@ -154,13 +154,13 @@ export function ApprovalCard({
           {showDetails ? (
             <div className={cn(isCompact && "mt-2")}>
               {isCompact ? (
-                <p className="text-[11.5px] leading-5 text-text-secondary">
+                <p className="break-words text-[11.5px] leading-5 text-text-secondary">
                   {approval.humanDescription}
                 </p>
               ) : null}
               <p
                 className={cn(
-                  "text-[11.5px] leading-5 text-text-secondary",
+                  "text-[11.5px] leading-5 text-text-secondary [overflow-wrap:anywhere]",
                   isCompact ? "mt-0.5" : "mt-1",
                 )}
               >

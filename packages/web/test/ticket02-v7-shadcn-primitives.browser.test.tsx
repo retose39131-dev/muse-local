@@ -428,7 +428,7 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
   it("routes drawer Sentinel approve, deny and detail expansion actions", async () => {
     const user = userEvent.setup();
     const pending = approvalFixture();
-    const decideApproval = vi.fn();
+    const decideApproval = vi.fn(async () => true);
     render(
       <LocaleProvider>
         <DrawerSentinelTab
@@ -452,12 +452,36 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
     expect(screen.getByTestId("assistant-sentinel-panel").textContent).toContain(
       "Send email with Muse",
     );
+    expect(screen.getByTestId("drawer-approval-item")).toBeTruthy();
+    expect(screen.getByTestId("approval-card").getAttribute("data-density")).toBe(
+      "compact",
+    );
     expect(screen.queryByTestId("drawer-open-sentinel")).toBeNull();
-    await user.click(screen.getByTestId("drawer-approval-deny"));
-    expect(decideApproval).toHaveBeenLastCalledWith(pending, "deny");
-    await user.click(screen.getByTestId("drawer-approval-approve"));
-    expect(decideApproval).toHaveBeenLastCalledWith(pending, "approve");
-    await user.click(screen.getByTestId("drawer-approval-always"));
-    expect(decideApproval).toHaveBeenLastCalledWith(pending, "always");
+    await user.click(screen.getByTestId("approval-approve"));
+    await waitFor(() =>
+      expect(decideApproval).toHaveBeenLastCalledWith(pending.id, {
+        action: "approve",
+        scope: "once",
+      }),
+    );
+    await user.click(screen.getByTestId("approval-quick-always"));
+    await waitFor(() =>
+      expect(decideApproval).toHaveBeenLastCalledWith(pending.id, {
+        action: "approve",
+        scope: "always",
+      }),
+    );
+    await user.click(screen.getByTestId("approval-deny-toggle"));
+    expect(screen.getByTestId("approval-compact-details")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("approval-deny-feedback"), {
+      target: { value: "Not now" },
+    });
+    await user.click(screen.getByTestId("approval-deny-submit"));
+    await waitFor(() =>
+      expect(decideApproval).toHaveBeenLastCalledWith(pending.id, {
+        action: "deny",
+        feedback: "Not now",
+      }),
+    );
   });
 });
