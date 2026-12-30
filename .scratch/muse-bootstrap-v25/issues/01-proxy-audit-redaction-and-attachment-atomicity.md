@@ -1,6 +1,6 @@
 # Ticket #01: Sentinel Proxy Audit Redaction & `no-store` Responses + Attachment Upload Rollback & Atomic Link
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -35,7 +35,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `sanitizeHeadersForAudit()`, `buildAuditParams()`, `readRequestBody()`, `sendJsonResponse()`, and `sendRawSocketResponse()` are hardened while `proxy-headers.ts <= 304` lines and zero existing exports break.
-- [ ] `AttachmentService.upload()` rolls back orphaned Sandbox files on DB error and `linkToMessage()` enforces `isNull(attachments.messageId)` while `attachment-service.ts <= 296` lines.
-- [ ] `[proxy-audit-and-attachment-atomicity]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `packages/control-plane/test/ticket01-v25-proxy-and-attachment-security.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `sanitizeHeadersForAudit()`, `buildAuditParams()`, `readRequestBody()`, `sendJsonResponse()`, and `sendRawSocketResponse()` are hardened while `proxy-headers.ts <= 304` lines and zero existing exports break.
+- [x] `AttachmentService.upload()` rolls back orphaned Sandbox files on DB error and `linkToMessage()` enforces `isNull(attachments.messageId)` while `attachment-service.ts <= 296` lines.
+- [x] `[proxy-audit-and-attachment-atomicity]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `packages/control-plane/test/ticket01-v25-proxy-and-attachment-security.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T05:54:17.080Z] Integrated at 7e7a37a via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
