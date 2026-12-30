@@ -1,4 +1,3 @@
-import { Cloud } from "lucide-react";
 import type { ProviderStatus } from "@muse/shared";
 import type { ModelProvidersController } from "../../hooks/use-model-providers";
 import { useI18n } from "../../lib/i18n";
@@ -67,26 +66,26 @@ export function CustomProvidersPanel({
   handleRemoveModel,
 }: CustomProvidersPanelProps) {
   const { t } = useI18n();
+
   return (
     <section
       data-testid="custom-providers-section"
-      className="mt-10"
       aria-labelledby="custom-providers-heading"
+      className="flex flex-col gap-2.5"
     >
-      <div className="flex items-center gap-2">
-        <Cloud className="size-4 text-text-tertiary" />
+      <div className="flex flex-col gap-1">
         <h2
           id="custom-providers-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.12em] text-text-secondary"
+          className="text-subheadline-emphasized text-text-secondary"
         >
           {t("Custom cloud providers")}
         </h2>
+        <p className="text-footnote text-text-secondary">
+          {t(
+            "Add any OpenAI-compatible or Anthropic-compatible endpoint with its own Base URL, API key, optional headers and arbitrary model IDs. Fetched or manually added models become available to every model role.",
+          )}
+        </p>
       </div>
-      <p className="mt-2 max-w-2xl text-[12.5px] leading-6 text-text-secondary">
-        {t(
-          "Add any OpenAI-compatible or Anthropic-compatible endpoint with its own Base URL, API key, optional headers and arbitrary model IDs. Fetched or manually added models become available to every model role.",
-        )}
-      </p>
 
       <CustomProviderForm
         editingProviderId={editingProviderId}
@@ -108,11 +107,11 @@ export function CustomProvidersPanel({
         handleCustomSubmit={handleCustomSubmit}
       />
 
-      <div data-testid="custom-provider-list" className="mt-4 flex flex-col gap-3">
+      <div data-testid="custom-provider-list" className="flex flex-col gap-3">
         {customProviders.length === 0 ? (
           <EmptyState
             description={t("No custom providers yet. Add an OpenAI or Anthropic compatible endpoint above.")}
-            className="rounded-2xl border border-dashed border-fill-divider py-5"
+            className="rounded-16 bg-fill-secondary-elevated py-5"
           />
         ) : (
           customProviders.map((provider) => (
@@ -122,10 +121,7 @@ export function CustomProvidersPanel({
               customBusy={customBusy}
               modelDraft={modelDrafts[provider.id] ?? ""}
               onModelDraftChange={(value) =>
-                setModelDrafts((current) => ({
-                  ...current,
-                  [provider.id]: value,
-                }))
+                setModelDrafts((current) => ({ ...current, [provider.id]: value }))
               }
               onTest={handleCustomTest}
               onFetchModels={handleCustomFetchModels}

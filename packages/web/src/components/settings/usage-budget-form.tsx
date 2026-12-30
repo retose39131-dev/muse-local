@@ -43,7 +43,7 @@ export function UsageBudgetForm({
     <form
       data-testid="usage-budget-form"
       onSubmit={(event) => void onSaveBudgets(event)}
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-3 px-3 py-3"
     >
       <FieldGroup columns={2}>
         {BUDGET_FIELDS.map((field) => (
@@ -67,7 +67,7 @@ export function UsageBudgetForm({
                   [field.key]: event.target.value,
                 })
               }
-              className="font-mono"
+              className="bg-fill-primary font-mono"
             />
           </FormField>
         ))}
@@ -87,7 +87,7 @@ export function UsageBudgetForm({
           )}
           {t("Save thresholds")}
         </Button>
-        <span className="text-caption-1 text-text-tertiary">
+        <span className="text-caption-1 text-text-secondary">
           {t("Enforced in the Control Plane.")}
         </span>
       </div>

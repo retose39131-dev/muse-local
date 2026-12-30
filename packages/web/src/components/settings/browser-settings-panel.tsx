@@ -1,24 +1,23 @@
-import { useState } from "react";
-import { Cookie, Globe } from "lucide-react";
-import type {
-  BrowserPermissionEffect,
-  BrowserPermissionKey,
+import { useRef, useState } from "react";
+import {
+  BROWSER_PERMISSION_DEFAULTS,
+  BROWSER_PERMISSION_KEYS,
+  type BrowserPermissionEffect,
+  type BrowserPermissionKey,
 } from "@muse/shared";
 import { useBrowserSettings } from "../../hooks/use-settings-panels";
 import { browserIsAvailable } from "../../lib/browser-activity";
 import { useI18n } from "../../lib/i18n";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
+import {
+  SettingRow,
+  SettingsGroup,
+  SettingsSelectRow,
+  type SettingsSelectOption,
+} from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../ui/card";
 import { ConfirmBar } from "../ui/confirm-bar";
-import { Select } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 
 export interface BrowserPermissionItem {
@@ -27,38 +26,59 @@ export interface BrowserPermissionItem {
   description: string;
 }
 
+const VISIT_PERMISSION_ITEM: BrowserPermissionItem = {
+  id: "visit",
+  label: "Visit websites",
+  description: "Open pages and read their content inside the Sandbox browser.",
+};
+
+const FORM_PERMISSION_ITEM: BrowserPermissionItem = {
+  id: "form",
+  label: "Submit forms",
+  description: "Submit forms, place orders or send messages on a page.",
+};
+
+const DOWNLOAD_PERMISSION_ITEM: BrowserPermissionItem = {
+  id: "download",
+  label: "Download files",
+  description: "Download remote files into the Sandbox workspace.",
+};
+
+const UPLOAD_PERMISSION_ITEM: BrowserPermissionItem = {
+  id: "upload",
+  label: "Upload files",
+  description: "Upload workspace files to a website.",
+};
+
+const CREDENTIALS_PERMISSION_ITEM: BrowserPermissionItem = {
+  id: "credentials",
+  label: "Fill saved credentials",
+  description:
+    "Fill passwords or payment details. Takeover is always recommended.",
+};
+
 export const BROWSER_PERMISSION_ITEMS: BrowserPermissionItem[] = [
-  {
-    id: "visit",
-    label: "Visit websites",
-    description: "Open pages and read their content inside the Sandbox browser.",
-  },
-  {
-    id: "form",
-    label: "Submit forms",
-    description: "Submit forms, place orders or send messages on a page.",
-  },
-  {
-    id: "download",
-    label: "Download files",
-    description: "Download remote files into the Sandbox workspace.",
-  },
-  {
-    id: "upload",
-    label: "Upload files",
-    description: "Upload workspace files to a website.",
-  },
-  {
-    id: "credentials",
-    label: "Fill credentials",
-    description:
-      "Fill passwords or payment details. Takeover is always recommended.",
-  },
+  VISIT_PERMISSION_ITEM,
+  FORM_PERMISSION_ITEM,
+  DOWNLOAD_PERMISSION_ITEM,
+  UPLOAD_PERMISSION_ITEM,
+  CREDENTIALS_PERMISSION_ITEM,
+];
+
+const READ_PERMISSION_ITEMS: readonly BrowserPermissionItem[] = [
+  VISIT_PERMISSION_ITEM,
+];
+
+const WRITE_PERMISSION_ITEMS: readonly BrowserPermissionItem[] = [
+  CREDENTIALS_PERMISSION_ITEM,
+  FORM_PERMISSION_ITEM,
+  DOWNLOAD_PERMISSION_ITEM,
+  UPLOAD_PERMISSION_ITEM,
 ];
 
 /** Settings panel for Live Browser availability, Sentinel permissions, and cookie cleanup. */
 export function BrowserSettingsPanel() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     values,
     setPermission,
@@ -69,154 +89,175 @@ export function BrowserSettingsPanel() {
     clearCookies,
   } = useBrowserSettings();
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const resettingRef = useRef(false);
+
+  const effectOptions: readonly SettingsSelectOption[] = [
+    {
+      value: "allow",
+      label: locale === "zh-CN" ? t("Browser allow") : t("Allow"),
+    },
+    {
+      value: "ask",
+      label: locale === "zh-CN" ? t("Browser ask") : t("Ask"),
+    },
+    {
+      value: "deny",
+      label: locale === "zh-CN" ? t("Browser deny") : t("Deny"),
+    },
+  ];
+
+  const handleResetDefaults = async () => {
+    if (resettingRef.current) return;
+    resettingRef.current = true;
+    setResetting(true);
+    try {
+      await Promise.all(
+        BROWSER_PERMISSION_KEYS.map((key) =>
+          setPermission(key, BROWSER_PERMISSION_DEFAULTS[key]),
+        ),
+      );
+    } finally {
+      resettingRef.current = false;
+      setResetting(false);
+    }
+  };
 
   return (
     <div data-testid="settings-browser-panel" className="flex flex-col gap-5">
-      <Card variant="grouped">
-        <CardHeader className="flex-row items-center gap-3 p-3">
-          <span className="inline-flex size-10 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
-            <Globe className="size-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <CardTitle className="text-[14px]">{t("Live Browser")}</CardTitle>
-            <CardDescription>
-              {t(
-                "Watch the Sandbox browser in real time or Takeover when you need to type sensitive details.",
-              )}
-            </CardDescription>
-            {browser && !browserIsAvailable(browser) ? (
+      <SettingsGroup label={t("Read permissions")} divided>
+        {READ_PERMISSION_ITEMS.map((item) => (
+          <SettingsSelectRow
+            key={item.id}
+            id={`browser-permission-${item.id}`}
+            testId={`browser-permission-${item.id}`}
+            label={t(item.label)}
+            ariaLabel={t(item.label)}
+            value={values[item.id] ?? "ask"}
+            disabled={loading || resetting}
+            options={effectOptions}
+            onValueChange={(next) =>
+              void setPermission(item.id, next as BrowserPermissionEffect)
+            }
+          />
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup label={t("Write & delete permissions")} divided>
+        {WRITE_PERMISSION_ITEMS.map((item) => (
+          <SettingsSelectRow
+            key={item.id}
+            id={`browser-permission-${item.id}`}
+            testId={`browser-permission-${item.id}`}
+            label={t(item.label)}
+            ariaLabel={t(item.label)}
+            value={values[item.id] ?? "ask"}
+            disabled={loading || resetting}
+            options={effectOptions}
+            onValueChange={(next) =>
+              void setPermission(item.id, next as BrowserPermissionEffect)
+            }
+          />
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup label={t("Sandbox browser")} divided>
+        <SettingRow
+          label={t("Live Browser")}
+          description={
+            browser && !browserIsAvailable(browser) ? (
               <BrowserAvailabilityNotice
                 compact
                 testId="settings-browser-availability"
                 availability={browser.availability}
                 detail={browser.detail}
-                className="mt-1"
               />
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            data-testid="settings-open-browser"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent("muse-open-browser"));
-            }}
-          >
-            {t("Open Live Browser")}
-          </Button>
-        </CardHeader>
-      </Card>
-
-      <Card variant="grouped">
-        <CardHeader className="p-3 pb-0">
-          <CardTitle className="text-[13.5px]">
-            {t("Browser permission matrix")}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              "Choose how browser actions are governed by Sentinel before Muse runs them.",
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-3 pt-3">
-          <div className="divide-y divide-fill-divider">
-            {BROWSER_PERMISSION_ITEMS.map((item) => {
-              const value = values[item.id] ?? "ask";
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center gap-3 py-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-text-primary">
-                      {t(item.label)}
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] text-text-secondary">
-                      {t(item.description)}
-                    </p>
-                  </div>
-                  <Select
-                    data-testid={`browser-permission-${item.id}`}
-                    aria-label={t(item.label)}
-                    value={value}
-                    disabled={loading}
-                    onChange={(event) =>
-                      void setPermission(
-                        item.id,
-                        event.target.value as BrowserPermissionEffect,
-                      )
-                    }
-                    className="h-8 rounded-lg border border-transparent bg-fill-primary px-2.5 text-[12px] text-text-primary shadow-sm outline-none"
-                  >
-                    <option value="allow">{t("Allow")}</option>
-                    <option value="ask">{t("Ask")}</option>
-                    <option value="deny">{t("Deny")}</option>
-                  </Select>
-                </div>
-              );
-            })}
-          </div>
-          {notice ? (
-            <AlertBanner
-              tone={notice.kind}
-              testId="browser-settings-notice"
-              className="mt-3"
-            >
-              {notice.text}
-            </AlertBanner>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card variant="grouped">
-        <CardHeader className="flex-row items-center gap-3 p-3">
-          <span className="inline-flex size-10 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
-            <Cookie className="size-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <CardTitle className="text-[14px]">
-              {t("Clear browser cookies")}
-            </CardTitle>
-            <CardDescription>
-              {t(
-                "Wipe cookies and site storage without resetting the Sandbox workspace.",
-              )}
-            </CardDescription>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-testid="browser-clear-cookies"
-            aria-busy={clearing}
-            disabled={clearing}
-            onClick={() => setConfirmClearCookies(true)}
-            className="rounded-full"
-          >
-            {clearing ? <Spinner data-icon="inline-start" /> : null}
-            {clearing ? t("Clearing…") : t("Clear cookies")}
-          </Button>
-        </CardHeader>
-        {confirmClearCookies ? (
-          <CardContent className="px-3 pb-3 pt-0">
-            <ConfirmBar
-              testId="browser-clear-cookies-confirm"
-              busy={clearing}
-              message={t(
-                "Clear all browser cookies and site storage? Sandbox files and Artifacts stay.",
-              )}
-              confirmLabel={clearing ? t("Clearing…") : t("Clear cookies")}
-              cancelLabel={t("Cancel")}
-              onConfirm={() => {
-                void clearCookies().finally(() => {
-                  setConfirmClearCookies(false);
-                });
+            ) : (
+              t(
+                "Watch the Sandbox browser in real time or Takeover when you need to type sensitive details.",
+              )
+            )
+          }
+          control={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="settings-open-browser"
+              className="rounded-full"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent("muse-open-browser"));
               }}
-              onCancel={() => setConfirmClearCookies(false)}
-            />
-          </CardContent>
-        ) : null}
-      </Card>
+            >
+              {t("Open Live Browser")}
+            </Button>
+          }
+        />
+
+        <SettingRow
+          label={t("Reset to defaults")}
+          control={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="browser-reset-defaults"
+              aria-busy={resetting}
+              disabled={loading || resetting}
+              onClick={() => void handleResetDefaults()}
+            >
+              {resetting ? <Spinner data-icon="inline-start" /> : null}
+              {resetting ? t("Resetting…") : t("Reset")}
+            </Button>
+          }
+        />
+
+        <SettingRow
+          danger
+          label={t("Clear browser cookies")}
+          description={t(
+            "Wipe cookies and site storage without resetting the Sandbox workspace.",
+          )}
+          control={
+            <Button
+              type="button"
+              variant="ghost-destructive"
+              size="sm"
+              data-testid="browser-clear-cookies"
+              aria-busy={clearing}
+              disabled={clearing}
+              onClick={() => setConfirmClearCookies(true)}
+            >
+              {clearing ? <Spinner data-icon="inline-start" /> : null}
+              {clearing ? t("Clearing…") : t("Clear cookies")}
+            </Button>
+          }
+        />
+      </SettingsGroup>
+
+      {confirmClearCookies ? (
+        <ConfirmBar
+          testId="browser-clear-cookies-confirm"
+          busy={clearing}
+          message={t(
+            "Clear all browser cookies and site storage? Sandbox files and Artifacts stay.",
+          )}
+          confirmLabel={clearing ? t("Clearing…") : t("Clear cookies")}
+          cancelLabel={t("Cancel")}
+          onConfirm={() => {
+            void clearCookies().finally(() => {
+              setConfirmClearCookies(false);
+            });
+          }}
+          onCancel={() => setConfirmClearCookies(false)}
+        />
+      ) : null}
+
+      {notice ? (
+        <AlertBanner tone={notice.kind} testId="browser-settings-notice">
+          {notice.text}
+        </AlertBanner>
+      ) : null}
     </div>
   );
 }

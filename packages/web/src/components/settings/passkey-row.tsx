@@ -77,17 +77,19 @@ export function PasskeyRow({
     <div
       data-testid="passkey-card"
       data-passkey-id={passkey.id}
-      className="flex flex-wrap items-center gap-2.5 rounded-xl border border-fill-divider bg-fill-primary px-3.5 py-2.5"
+      className="flex flex-wrap items-center gap-3 rounded-12 px-3 py-2.5"
     >
-      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill-secondary text-text-secondary">
-        <Fingerprint className="size-4" aria-hidden="true" />
-      </span>
+      <Fingerprint
+        className="size-4 shrink-0 text-text-secondary"
+        aria-hidden="true"
+      />
       <div className="min-w-0 flex-1">
         {editing ? (
           <div className="flex items-center gap-1.5">
             <Input
               data-testid="passkey-rename-input"
               aria-label={t("Passkey name")}
+              inputSize="sm"
               value={renameDraft}
               maxLength={60}
               autoFocus
@@ -103,28 +105,26 @@ export function PasskeyRow({
                   onCancelRename();
                 }
               }}
-              className="h-8 rounded-lg"
+              className="bg-fill-primary"
             />
             <Button
               type="button"
-              size="icon"
+              size="icon-sm"
               data-testid="passkey-rename-save"
               aria-label={t("Save Passkey name")}
               aria-busy={renaming}
               disabled={renaming || !renameDraft.trim()}
               onClick={() => void onCommitRename(passkey)}
-              className="size-8 rounded-lg"
             >
               {renaming ? <Spinner data-icon="inline-start" /> : <Check />}
             </Button>
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               data-testid="passkey-rename-cancel"
               aria-label={t("Cancel Passkey rename")}
               onClick={onCancelRename}
-              className="size-8 rounded-lg"
             >
               <X />
             </Button>
@@ -133,11 +133,11 @@ export function PasskeyRow({
           <>
             <p
               data-testid="passkey-name"
-              className="truncate text-[13px] font-semibold text-text-primary"
+              className="truncate text-subheadline-large-medium text-text-primary"
             >
               {passkey.name}
             </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-text-tertiary">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption-1 text-text-secondary">
               <span>
                 {t(
                   passkey.deviceType === "multiDevice"
@@ -170,27 +170,25 @@ export function PasskeyRow({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             data-testid="passkey-rename"
             aria-label={`${t("Rename")} ${passkey.name}`}
             title={t("Rename Passkey")}
             disabled={deleting}
             onClick={() => onStartRename(passkey)}
-            className="size-8 rounded-lg"
           >
             <Pencil />
           </Button>
           <Button
             type="button"
             variant="ghost-destructive"
-            size="icon"
+            size="icon-sm"
             data-testid="passkey-delete"
             aria-label={`${t("Remove")} ${passkey.name}`}
             title={t("Remove Passkey")}
             aria-busy={deleting}
             disabled={deleting}
             onClick={() => void onDelete(passkey)}
-            className="size-8 rounded-lg"
           >
             {deleting ? <Spinner data-icon="inline-start" /> : <Trash2 />}
           </Button>

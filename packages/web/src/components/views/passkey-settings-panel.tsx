@@ -1,14 +1,17 @@
+import { Fragment } from "react";
 import { Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
 import { usePasskeys } from "../../hooks/use-passkeys";
+import { useI18n } from "../../lib/i18n";
 import { PasskeyRow } from "../settings/passkey-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
-import { Skeleton } from "../ui/skeleton";
-import { useI18n } from "../../lib/i18n";
-import { Button } from "../ui/button";
+import { FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { Separator } from "../ui/separator";
+import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 
 export function PasskeySettingsPanel() {
@@ -38,28 +41,26 @@ export function PasskeySettingsPanel() {
     <section
       aria-labelledby="passkey-settings-heading"
       data-testid="passkey-settings-panel"
-      className="mt-10"
+      className="flex flex-col gap-1.5"
     >
-      <div className="flex items-center gap-2">
-        <Fingerprint className="size-4 text-text-tertiary" aria-hidden="true" />
-        <h2
-          id="passkey-settings-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
-        >
-          {t("Security & access")}
-        </h2>
-      </div>
+      <h2
+        id="passkey-settings-heading"
+        className="text-subheadline-emphasized text-text-secondary"
+      >
+        {t("Security & access")}
+      </h2>
 
-      <Card variant="glass" className="mt-3 p-4">
+      <Card variant="glass" className="flex flex-col gap-3 p-3.5">
         <div className="flex flex-wrap items-start gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <KeyRound className="size-4.5" aria-hidden="true" />
-          </span>
+          <KeyRound
+            className="mt-0.5 size-5 shrink-0 text-text-primary"
+            aria-hidden="true"
+          />
           <div className="min-w-0 flex-1">
-            <h3 className="text-[13.5px] font-semibold text-text-primary">
+            <h3 className="text-body-medium-muse text-text-primary">
               {t("Passkeys (WebAuthn)")}
             </h3>
-            <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-text-secondary">
+            <p className="mt-0.5 text-footnote text-text-secondary">
               {t(
                 "Register a platform or hardware Passkey for passwordless sign-in. Private keys stay inside your authenticator and never reach the Control Plane. Your Owner passphrase always remains available as a fallback.",
               )}
@@ -77,11 +78,7 @@ export function PasskeySettingsPanel() {
         </div>
 
         {!supported ? (
-          <AlertBanner
-            tone="warning"
-            testId="passkey-https-note"
-            className="mt-3"
-          >
+          <AlertBanner tone="warning" testId="passkey-https-note">
             {originIssue
               ? t(originIssue)
               : t(
@@ -90,10 +87,10 @@ export function PasskeySettingsPanel() {
           </AlertBanner>
         ) : null}
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <label htmlFor="passkey-name" className="sr-only">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <FieldLabel htmlFor="passkey-name" className="sr-only">
             {t("Passkey name")}
-          </label>
+          </FieldLabel>
           <Input
             id="passkey-name"
             data-testid="passkey-name-input"
@@ -102,7 +99,7 @@ export function PasskeySettingsPanel() {
             maxLength={60}
             onChange={(event) => setNameDraft(event.target.value)}
             placeholder={t("Passkey name (e.g. MacBook Touch ID)")}
-            className="h-10 rounded-xl sm:max-w-xs"
+            className="sm:max-w-xs"
           />
           <Button
             type="button"
@@ -111,51 +108,53 @@ export function PasskeySettingsPanel() {
             aria-busy={registering}
             disabled={registering || !supported}
             onClick={() => void handleRegister()}
-            className="h-10 rounded-xl px-3.5"
           >
             {registering ? (
               <Spinner data-icon="inline-start" />
             ) : (
-              <Fingerprint data-icon="inline-start" />
+              <Fingerprint data-icon="inline-start" aria-hidden="true" />
             )}
             {t(registering ? "Waiting for authenticator…" : "Register Passkey")}
           </Button>
         </div>
 
         {notice ? (
-          <AlertBanner tone={notice.kind} testId="passkey-notice" className="mt-3">
+          <AlertBanner tone={notice.kind} testId="passkey-notice">
             <span>{notice.text}</span>
           </AlertBanner>
         ) : null}
 
-        <div className="mt-4 flex flex-col gap-2">
-          {loading ? (
-            <Skeleton className="h-4 w-32" />
-          ) : passkeys.length === 0 ? (
-            <EmptyState
-              testId="passkey-empty"
-              description={t(
-                "No Passkeys registered yet. Add one above to unlock Muse with your device biometrics.",
-              )}
-            />
-          ) : (
-            passkeys.map((passkey) => (
-              <PasskeyRow
-                key={passkey.id}
-                passkey={passkey}
-                editing={editingId === passkey.id}
-                deleting={deletingId === passkey.id}
-                renaming={renaming}
-                renameDraft={renameDraft}
-                onRenameDraftChange={setRenameDraft}
-                onStartRename={startRename}
-                onCommitRename={commitRename}
-                onCancelRename={() => setEditingId(null)}
-                onDelete={handleDelete}
-              />
-            ))
-          )}
-        </div>
+        {loading ? (
+          <Skeleton className="h-4 w-32" />
+        ) : passkeys.length === 0 ? (
+          <EmptyState
+            testId="passkey-empty"
+            className="py-5"
+            description={t(
+              "No Passkeys registered yet. Add one above to unlock Muse with your device biometrics.",
+            )}
+          />
+        ) : (
+          <div className="flex flex-col rounded-12 bg-fill-secondary-elevated p-1">
+            {passkeys.map((passkey, index) => (
+              <Fragment key={passkey.id}>
+                {index > 0 ? <Separator className="mx-3 w-auto" /> : null}
+                <PasskeyRow
+                  passkey={passkey}
+                  editing={editingId === passkey.id}
+                  deleting={deletingId === passkey.id}
+                  renaming={renaming}
+                  renameDraft={renameDraft}
+                  onRenameDraftChange={setRenameDraft}
+                  onStartRename={startRename}
+                  onCommitRename={commitRename}
+                  onCancelRename={() => setEditingId(null)}
+                  onDelete={handleDelete}
+                />
+              </Fragment>
+            ))}
+          </div>
+        )}
       </Card>
     </section>
   );

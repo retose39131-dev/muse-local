@@ -16,15 +16,15 @@ export function UsageBreakdownList({
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 px-3 py-2.5">
       {byDay.slice(0, 3).map((row) => (
         <div
           key={row.date}
           data-testid="usage-by-day-row"
           data-date={row.date}
-          className="flex items-center gap-2 text-[11px] text-text-secondary"
+          className="flex items-center gap-2 text-caption-1 text-text-secondary tabular-nums"
         >
-          <span className="font-mono">{row.date}</span>
+          <span className="font-mono text-text-primary">{row.date}</span>
           <span>
             {t("{count} calls", { count: row.calls })} ·{" "}
             {row.inputTokens + row.outputTokens} {t("tokens")}
@@ -37,9 +37,9 @@ export function UsageBreakdownList({
           key={`${row.provider}:${row.model}`}
           data-testid="usage-by-model-row"
           data-model={`${row.provider}/${row.model}`}
-          className="flex items-center gap-2 text-[11px] text-text-secondary"
+          className="flex items-center gap-2 text-caption-1 text-text-secondary tabular-nums"
         >
-          <span className="min-w-0 flex-1 truncate font-mono">
+          <span className="min-w-0 flex-1 truncate font-mono text-text-primary">
             {row.provider}/{row.model}
           </span>
           <span>{t("{count} calls", { count: row.calls })}</span>
@@ -51,9 +51,9 @@ export function UsageBreakdownList({
           <div
             key={row.threadId ?? "unattributed"}
             data-testid="usage-by-thread-row"
-            className="flex items-center gap-2 text-[11px] text-text-secondary"
+            className="flex items-center gap-2 text-caption-1 text-text-secondary tabular-nums"
           >
-            <span className="min-w-0 flex-1 truncate">
+            <span className="min-w-0 flex-1 truncate text-text-primary">
               {row.threadId === "main"
                 ? t("Main Chat")
                 : row.threadTitle || t("Unattributed")}
@@ -64,7 +64,7 @@ export function UsageBreakdownList({
         ))}
       </div>
       {byDay.length === 0 ? (
-        <p className="text-[11px] text-text-tertiary">
+        <p className="text-footnote text-text-tertiary">
           {t("No usage recorded yet.")}
         </p>
       ) : null}

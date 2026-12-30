@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
-import { ChevronRight, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { useGeneralSettings } from "../../hooks/use-general-settings";
 import { useOwnerSettings } from "../../hooks/use-owner-settings";
 import { useSearchSettings } from "../../hooks/use-search-settings";
 import { useI18n } from "../../lib/i18n";
 import { buildOwnerTimezoneOptions } from "../../lib/schedule";
 import type { AccentColor, Theme } from "../../lib/theme";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { SettingRow, SettingsGroup } from "../common/setting-row";
 import { PasskeySettingsPanel } from "../views/passkey-settings-panel";
 import { AppearanceLanguageCard } from "./appearance-language-card";
 import { OwnerTimezoneCard } from "./owner-timezone-card";
@@ -49,33 +48,21 @@ export function GeneralSettingsPanel({
   };
 
   return (
-    <div data-testid="settings-general-panel" className="flex flex-col gap-4">
-      <Card variant="grouped" className="p-1.5">
-        <Button
-          type="button"
-          variant="ghost"
-          data-testid="general-owner-account-jump"
+    <div data-testid="settings-general-panel" className="flex flex-col gap-5">
+      <SettingsGroup>
+        <SettingRow
+          testId="general-owner-account-jump"
+          icon={<UserRound className="size-5 text-text-primary" aria-hidden="true" />}
+          label={t("Owner & security")}
+          description={t("Passkeys, security & personal details")}
+          disclosure="chevron"
           onClick={() =>
             document
               .querySelector('[data-testid="passkey-settings-panel"]')
               ?.scrollIntoView({ behavior: "smooth", block: "start" })
           }
-          className="h-auto w-full justify-start gap-3 rounded-[12px] px-2.5 py-2 text-left whitespace-normal"
-        >
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-secondary text-text-primary">
-            <UserRound aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-subheadline-medium text-text-primary">
-              {t("Owner account")}
-            </span>
-            <span className="block text-caption-1 text-text-secondary">
-              {t("Passkeys, account security and personal data")}
-            </span>
-          </span>
-          <ChevronRight data-icon="inline-end" className="text-text-tertiary" aria-hidden="true" />
-        </Button>
-      </Card>
+        />
+      </SettingsGroup>
 
       <UsageBudgetCard section="summary" containerRef={usageRef} {...usageProps} />
 

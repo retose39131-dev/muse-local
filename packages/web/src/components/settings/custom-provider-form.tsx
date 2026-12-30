@@ -90,161 +90,164 @@ export function CustomProviderForm({
         data-editing={editingProviderId ? "true" : "false"}
         aria-busy={saving}
         onSubmit={(event) => void handleCustomSubmit(event)}
-        className="mt-3 p-4"
+        className="flex flex-col gap-3 p-3.5"
       >
-      <div className="flex items-center gap-2">
-        <Plus className="size-3.5 text-text-tertiary" />
-        <h3 className="text-[13px] font-semibold text-text-primary">
-          {t(editingProviderId ? "Edit custom provider" : "Add custom provider")}
-        </h3>
-        {editingProviderId ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="custom-provider-edit-cancel"
-            disabled={disabled}
-            onClick={resetCustomForm}
-            className="ml-auto h-7 px-2 text-[11.5px] text-text-secondary hover:text-text-primary"
-          >
-            {t("Cancel")}
-          </Button>
-        ) : null}
-      </div>
-      <FieldGroup columns={2} className="mt-3">
-        <FormField label={t("Provider name")} htmlFor="custom-provider-name">
-          <Input
-            id="custom-provider-name"
-            data-testid="custom-provider-name"
-            value={customName}
-            disabled={disabled}
-            onChange={(event) => setCustomName(event.target.value)}
-            placeholder={t("e.g. My Gateway")}
-            className="h-9 rounded-xl"
-          />
-        </FormField>
-        <FormField label={t("Protocol")} htmlFor="custom-provider-protocol">
-          <Select
-            id="custom-provider-protocol"
-            data-testid="custom-provider-protocol"
-            variant="outline"
-            value={customProtocol}
-            disabled={disabled}
-            onChange={(event) =>
-              setCustomProtocol(event.target.value as CustomProviderProtocol)
-            }
-          >
-            {CUSTOM_PROVIDER_PROTOCOLS.map((protocol) => (
-              <option key={protocol} value={protocol}>
-                {t(CUSTOM_PROVIDER_PROTOCOL_LABELS[protocol])}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField label={t("Base URL")} htmlFor="custom-provider-base-url">
-          <Input
-            id="custom-provider-base-url"
-            data-testid="custom-provider-base-url"
-            value={customBaseUrl}
-            disabled={disabled}
-            onChange={(event) => setCustomBaseUrl(event.target.value)}
-            placeholder="https://api.example.com/v1"
-            className="h-9 rounded-xl font-mono text-[12.5px]"
-          />
-        </FormField>
-        <FormField label={t("API key")} htmlFor="custom-provider-api-key">
-          <Input
-            id="custom-provider-api-key"
-            data-testid="custom-provider-api-key"
-            type="password"
-            autoComplete="off"
-            value={customApiKey}
-            disabled={disabled}
-            onChange={(event) => setCustomApiKey(event.target.value)}
-            placeholder={
-              editingProviderId
-                ? t("Leave blank to keep the stored key")
-                : "sk-…"
-            }
-            className="h-9 rounded-xl font-mono text-[12.5px]"
-          />
-        </FormField>
-        <FormField
-          label={t(
-            "Extra headers (Name: Value per line or JSON, encrypted in Vault)",
-          )}
-          htmlFor="custom-provider-headers"
-          className="sm:col-span-2"
-        >
-          <Textarea
-            id="custom-provider-headers"
-            data-testid="custom-provider-headers"
-            rows={2}
-            value={customHeaders}
-            disabled={disabled}
-            onChange={(event) => setCustomHeaders(event.target.value)}
-            placeholder="X-Custom-Header: value"
-            className="w-full rounded-xl border border-fill-divider bg-fill-primary px-3 py-2 font-mono text-[12px] text-text-primary outline-none focus:border-accent focus:ring-4 focus:ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
-          />
-        </FormField>
-      </FieldGroup>
-      {editingProviderId && editingHeaderNames.length > 0 ? (
-        <div className="mt-3 flex flex-col gap-1.5">
-          <p className="text-[11.5px] text-text-secondary">
+        <div className="flex items-center gap-2">
+          <Plus className="size-4 text-text-secondary" aria-hidden="true" />
+          <h3 className="text-body-medium-muse text-text-primary">
             {t(
-              "Saved Vault headers: {headers} — leave blank to keep them.",
-              { headers: editingHeaderNames.join(", ") },
+              editingProviderId ? "Edit custom provider" : "Add custom provider",
             )}
-          </p>
-          <Field
-            orientation="horizontal"
-            disabled={clearHeadersDisabled}
-            className="gap-1.5"
-          >
-            <Checkbox
-              id="custom-provider-clear-headers"
-              testId="custom-provider-clear-headers"
-              checked={clearCustomHeaders}
-              disabled={clearHeadersDisabled}
-              onCheckedChange={setClearCustomHeaders}
-              ariaLabel={t("Clear saved custom headers")}
-            />
-            <FieldLabel
-              htmlFor="custom-provider-clear-headers"
-              className={cn(
-                "text-[11.5px] font-normal text-text-secondary",
-                clearHeadersDisabled
-                  ? "cursor-not-allowed opacity-60"
-                  : "cursor-pointer",
-              )}
+          </h3>
+          {editingProviderId ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="custom-provider-edit-cancel"
+              disabled={disabled}
+              onClick={resetCustomForm}
+              className="ml-auto"
             >
-              {t("Clear saved custom headers")}
-            </FieldLabel>
-          </Field>
+              {t("Cancel")}
+            </Button>
+          ) : null}
         </div>
-      ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          data-testid="custom-provider-submit"
-          aria-busy={saving}
-          disabled={disabled}
-          className="h-9 rounded-xl px-3.5"
-        >
-          {saving ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <Plus data-icon="inline-start" />
-          )}
-          {t(editingProviderId ? "Save changes" : "Add provider")}
-        </Button>
-        <span className="text-[11px] text-text-tertiary">
-          {t(
-            "API keys and headers are encrypted in the Vault and never echoed back.",
-          )}
-        </span>
-      </div>
+
+        <FieldGroup columns={2}>
+          <FormField label={t("Provider name")} htmlFor="custom-provider-name">
+            <Input
+              id="custom-provider-name"
+              data-testid="custom-provider-name"
+              value={customName}
+              disabled={disabled}
+              onChange={(event) => setCustomName(event.target.value)}
+              placeholder={t("e.g. My Gateway")}
+            />
+          </FormField>
+          <FormField label={t("Protocol")} htmlFor="custom-provider-protocol">
+            <Select
+              id="custom-provider-protocol"
+              data-testid="custom-provider-protocol"
+              variant="outline"
+              value={customProtocol}
+              disabled={disabled}
+              onChange={(event) =>
+                setCustomProtocol(event.target.value as CustomProviderProtocol)
+              }
+            >
+              {CUSTOM_PROVIDER_PROTOCOLS.map((protocol) => (
+                <option key={protocol} value={protocol}>
+                  {t(CUSTOM_PROVIDER_PROTOCOL_LABELS[protocol])}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField label={t("Base URL")} htmlFor="custom-provider-base-url">
+            <Input
+              id="custom-provider-base-url"
+              data-testid="custom-provider-base-url"
+              value={customBaseUrl}
+              disabled={disabled}
+              onChange={(event) => setCustomBaseUrl(event.target.value)}
+              placeholder="https://api.example.com/v1"
+              className="font-mono text-footnote"
+            />
+          </FormField>
+          <FormField label={t("API key")} htmlFor="custom-provider-api-key">
+            <Input
+              id="custom-provider-api-key"
+              data-testid="custom-provider-api-key"
+              type="password"
+              autoComplete="off"
+              value={customApiKey}
+              disabled={disabled}
+              onChange={(event) => setCustomApiKey(event.target.value)}
+              placeholder={
+                editingProviderId
+                  ? t("Leave blank to keep the stored key")
+                  : "sk-…"
+              }
+              className="font-mono text-footnote"
+            />
+          </FormField>
+          <FormField
+            label={t(
+              "Extra headers (Name: Value per line or JSON, encrypted in Vault)",
+            )}
+            htmlFor="custom-provider-headers"
+            className="sm:col-span-2"
+          >
+            <Textarea
+              id="custom-provider-headers"
+              data-testid="custom-provider-headers"
+              rows={2}
+              value={customHeaders}
+              disabled={disabled}
+              onChange={(event) => setCustomHeaders(event.target.value)}
+              placeholder="X-Custom-Header: value"
+              className="min-h-16 font-mono text-footnote"
+            />
+          </FormField>
+        </FieldGroup>
+
+        {editingProviderId && editingHeaderNames.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-caption-1 text-text-secondary">
+              {t(
+                "Saved Vault headers: {headers} — leave blank to keep them.",
+                { headers: editingHeaderNames.join(", ") },
+              )}
+            </p>
+            <Field
+              orientation="horizontal"
+              disabled={clearHeadersDisabled}
+              className="gap-1.5"
+            >
+              <Checkbox
+                id="custom-provider-clear-headers"
+                testId="custom-provider-clear-headers"
+                checked={clearCustomHeaders}
+                disabled={clearHeadersDisabled}
+                onCheckedChange={setClearCustomHeaders}
+                ariaLabel={t("Clear saved custom headers")}
+              />
+              <FieldLabel
+                htmlFor="custom-provider-clear-headers"
+                className={cn(
+                  "text-caption-1 font-normal text-text-secondary",
+                  clearHeadersDisabled
+                    ? "cursor-not-allowed opacity-60"
+                    : "cursor-pointer",
+                )}
+              >
+                {t("Clear saved custom headers")}
+              </FieldLabel>
+            </Field>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="submit"
+            size="sm"
+            data-testid="custom-provider-submit"
+            aria-busy={saving}
+            disabled={disabled}
+          >
+            {saving ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <Plus data-icon="inline-start" aria-hidden="true" />
+            )}
+            {t(editingProviderId ? "Save changes" : "Add provider")}
+          </Button>
+          <span className="text-caption-1 text-text-secondary">
+            {t(
+              "API keys and headers are encrypted in the Vault and never echoed back.",
+            )}
+          </span>
+        </div>
       </form>
     </Card>
   );

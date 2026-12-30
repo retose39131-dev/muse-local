@@ -778,7 +778,8 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
 
     fireEvent.click(zhBtn);
     await waitFor(() => expect(zhBtn.getAttribute("aria-pressed")).toBe("true"));
-    expect(panel.textContent).toContain("用量与预算");
+    expect(panel.textContent).toContain("用量");
+    expect(panel.textContent).toContain("预算限额");
     expect(panel.textContent).toContain("保存阈值");
     expect(panel.textContent).toContain("语言");
     expect(panel.textContent).toContain("外观");

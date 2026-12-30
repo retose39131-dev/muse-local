@@ -1,9 +1,8 @@
-import { Globe2, Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useI18n, type Locale } from "../../lib/i18n";
 import { ACCENT_OPTIONS, type AccentColor, type Theme } from "../../lib/theme";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { SettingRow, SettingsGroup } from "../common/setting-row";
 import { ColorSwatchPicker } from "../ui/color-swatch-picker";
-import { SectionLabel } from "../ui/form-field";
 import { SegmentedControl } from "../ui/segmented-control";
 
 export interface AppearanceLanguageCardProps {
@@ -28,42 +27,40 @@ export function AppearanceLanguageCard({
 
   return (
     <>
-      <Card variant="grouped">
-        <CardHeader className="flex-row items-center gap-2 p-2.5">
-          <Globe2 className="size-4 text-text-secondary" aria-hidden="true" />
-          <CardTitle>{t("Language")}</CardTitle>
-          <SegmentedControl<Locale>
-            size="sm"
-            className="ml-auto w-[180px]"
-            ariaLabel={t("Language")}
-            value={locale}
-            onChange={onSelectLocale}
-            options={[
-              {
-                id: "zh-CN",
-                label: t("Chinese"),
-                testId: "settings-language-zh",
-              },
-              {
-                id: "en",
-                label: t("English"),
-                testId: "settings-language-en",
-              },
-            ]}
-          />
-        </CardHeader>
-      </Card>
+      <SettingsGroup>
+        <SettingRow
+          testId="general-language-row"
+          label={t("Language")}
+          control={
+            <SegmentedControl<Locale>
+              size="sm"
+              className="w-44"
+              ariaLabel={t("Language")}
+              value={locale}
+              onChange={onSelectLocale}
+              options={[
+                {
+                  id: "zh-CN",
+                  label: t("Chinese"),
+                  testId: "settings-language-zh",
+                },
+                {
+                  id: "en",
+                  label: t("English"),
+                  testId: "settings-language-en",
+                },
+              ]}
+            />
+          }
+        />
+      </SettingsGroup>
 
-      <section className="flex flex-col gap-2">
-        <SectionLabel>{t("Appearance")}</SectionLabel>
-        <Card variant="grouped">
-          <CardContent className="flex flex-col gap-4 p-2.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13.5px] font-semibold text-text-primary">
-              {t("Mode")}
-            </span>
+      <SettingsGroup label={t("Appearance")} divided>
+        <SettingRow
+          label={t("Mode")}
+          control={
             <SegmentedControl<Theme>
-              className="ml-auto w-[118px]"
+              className="w-32"
               iconOnly
               ariaLabel={t("Theme")}
               value={theme}
@@ -89,13 +86,12 @@ export function AppearanceLanguageCard({
                 },
               ]}
             />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13.5px] font-semibold text-text-primary">
-              {t("Accent color")}
-            </span>
+          }
+        />
+        <SettingRow
+          label={t("Accent color")}
+          control={
             <ColorSwatchPicker
-              className="ml-auto"
               ariaLabel={t("Accent color")}
               value={accent}
               onValueChange={(value) => onSetAccent(value as AccentColor)}
@@ -106,10 +102,9 @@ export function AppearanceLanguageCard({
                 testId: `accent-${option.id}`,
               }))}
             />
-          </div>
-          </CardContent>
-        </Card>
-      </section>
+          }
+        />
+      </SettingsGroup>
     </>
   );
 }
