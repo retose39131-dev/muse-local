@@ -13,7 +13,6 @@ import type { IdeaDto } from "@muse/shared";
 import { useDockedDiscussion } from "../../hooks/use-docked-discussion";
 import { useIdeas } from "../../hooks/use-ideas";
 import { useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { EmptyState } from "../ui/empty-state";
 import { Button } from "../ui/button";
@@ -22,7 +21,8 @@ import {
   menuPositionFromTrigger,
 } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
-import { DockedDiscussionPane } from "../common/docked-discussion-pane";
+import { Skeleton } from "../ui/skeleton";
+import { DockedDiscussionLayout } from "../common/docked-discussion-layout";
 import { IdeaRow } from "../common/idea-row";
 import { SideChatToggle } from "../common/side-chat-toggle";
 import { WorkspaceHeader } from "../common/workspace-header";
@@ -103,163 +103,165 @@ export function IdeasView({
   };
 
   return (
-    <div className="flex min-h-full w-full">
-      <DockedDiscussionPane
-        open={discussion.target !== null}
-        onClose={discussion.close}
-        targetTitle={discussion.target?.title ?? null}
-        targetSummary={discussion.target?.summary ?? null}
-        messages={discussion.messages}
-        loading={discussion.loading}
-        sending={discussion.sending}
-        error={discussion.error}
-        quoteDismissed={discussion.quoteDismissed}
-        onDismissQuote={discussion.dismissQuote}
-        draft={discussion.draft}
-        onDraftChange={discussion.setDraft}
-        onSubmit={discussion.submitDraft}
-        inputId="ideas-dock-composer"
-        formTestId="ideas-dock-composer-form"
-        messageTestId="ideas-dock-message"
-      />
-
+    <DockedDiscussionLayout
+      stageClassName="overflow-y-auto"
+      discussion={{
+        open: discussion.target !== null,
+        onClose: discussion.close,
+        targetTitle: discussion.target?.title ?? null,
+        targetSummary: discussion.target?.summary ?? null,
+        messages: discussion.messages,
+        loading: discussion.loading,
+        sending: discussion.sending,
+        error: discussion.error,
+        quoteDismissed: discussion.quoteDismissed,
+        onDismissQuote: discussion.dismissQuote,
+        draft: discussion.draft,
+        onDraftChange: discussion.setDraft,
+        onSubmit: discussion.submitDraft,
+        inputId: "ideas-dock-composer",
+        formTestId: "ideas-dock-composer-form",
+        messageTestId: "ideas-dock-message",
+      }}
+      overlays={
+        <FloatingMenu
+          position={menu?.position ?? null}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              id: "start",
+              label: t("Start now"),
+              testId: "idea-menu-start",
+            },
+            {
+              id: "more",
+              label: t("More like this"),
+              testId: "idea-menu-more",
+            },
+            {
+              id: "hide",
+              label: t("Not interested"),
+              danger: true,
+              testId: "idea-menu-hide",
+            },
+          ]}
+          onSelect={(id) => {
+            if (!menu) return;
+            const item = menu.item;
+            setMenu(null);
+            if (id === "start") {
+              void handleStart(item);
+            } else if (id === "more") {
+              void generate({ focus: item.title, category: item.category });
+            } else if (id === "hide") {
+              void dismissIdea(item);
+            }
+          }}
+        />
+      }
+    >
+      {onToggleSideChat ? (
+        <SideChatToggle open={sideChatOpen} onToggle={onToggleSideChat} />
+      ) : null}
       <div
-        className={cn(
-          "min-w-0 flex-1 overflow-y-auto",
-          discussion.target !== null && "max-md:hidden",
-        )}
+        data-testid="ideas-view"
+        className="mx-auto w-full max-w-[768px] px-6 pb-24 pt-6"
       >
-        {onToggleSideChat ? (
-          <SideChatToggle open={sideChatOpen} onToggle={onToggleSideChat} />
+        <WorkspaceHeader
+          title={t("Ideas")}
+          subtitle={t(
+            "I'm always thinking about new ways to help. These are my favorite ideas, ready to run.",
+          )}
+          actions={
+            <IconButton
+              icon={RefreshCw}
+              label={t("Generate new ideas")}
+              size={32}
+              variant="plain"
+              testId="ideas-refresh"
+              disabled={generating}
+              onClick={() => void generate()}
+            />
+          }
+        />
+
+        {error ? (
+          <AlertBanner tone="error" testId="ideas-error" className="mt-4">
+            {error}
+          </AlertBanner>
         ) : null}
-        <div
-          data-testid="ideas-view"
-          className="mx-auto w-full max-w-[768px] px-6 pb-24 pt-6"
-        >
-          <WorkspaceHeader
-            title={t("Ideas")}
-            subtitle={t(
-              "I'm always thinking about new ways to help. These are my favorite ideas, ready to run.",
+
+        {loading ? (
+          <div
+            data-testid="ideas-loading"
+            role="status"
+            aria-busy="true"
+            aria-label={t("Loading…")}
+            className="mt-8 flex flex-col gap-3"
+          >
+            <Skeleton className="h-16 rounded-16" />
+            <Skeleton className="h-16 rounded-16" />
+            <Skeleton className="h-16 rounded-16" />
+          </div>
+        ) : groups.length === 0 ? (
+          <EmptyState
+            testId="ideas-empty"
+            title={t("No ideas right now")}
+            description={t(
+              "Ask Muse to generate fresh ideas based on your memories and goals.",
             )}
-            actions={
-              <IconButton
-                icon={RefreshCw}
-                label={t("Generate new ideas")}
-                size={32}
-                variant="plain"
-                testId="ideas-refresh"
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                data-testid="ideas-empty-generate"
                 disabled={generating}
                 onClick={() => void generate()}
-                className="opacity-0 hover:opacity-100 focus-visible:opacity-100"
-              />
+              >
+                {t("Generate new ideas")}
+              </Button>
             }
           />
-
-          {error ? (
-            <AlertBanner tone="error" testId="ideas-error" className="mt-4">
-              {error}
-            </AlertBanner>
-          ) : null}
-
-          {loading ? (
-            <p className="mt-8 text-footnote text-text-secondary">
-              {t("Loading…")}
-            </p>
-          ) : groups.length === 0 ? (
-            <EmptyState
-              testId="ideas-empty"
-              title={t("No ideas right now")}
-              description={t(
-                "Ask Muse to generate fresh ideas based on your memories and goals.",
-              )}
-              action={
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="ideas-empty-generate"
-                  disabled={generating}
-                  onClick={() => void generate()}
-                >
-                  {t("Generate new ideas")}
-                </Button>
-              }
-            />
-          ) : (
-            <div className="mt-8 flex flex-col gap-8">
-              {groups.map((group) => (
-                <section key={group.category} aria-label={group.category}>
-                  <h2 className="mb-2 px-2 text-body-medium-muse text-text-primary">
-                    {group.category}
-                  </h2>
-                  <div className="flex flex-col gap-1">
-                    {group.items.map((item, itemIndex) => {
-                      const visual = visualForIdea(group.category, itemIndex);
-                      return (
-                        <IdeaRow
-                          key={item.id}
-                          id={item.id}
-                          title={item.title}
-                          description={item.description}
-                          icon={visual.icon}
-                          iconPaletteClass={visual.palette}
-                          moreLabel={t("More options")}
-                          discussLabel={t("Discuss")}
-                          className={busyId === item.id ? "opacity-60" : undefined}
-                          onStart={() => void handleStart(item)}
-                          onDiscuss={() => openDiscuss(item)}
-                          onMore={(event) => {
-                            setMenu({
-                              item,
-                              position: menuPositionFromTrigger(
-                                event.currentTarget,
-                              ),
-                            });
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </div>
+        ) : (
+          <div className="mt-8 flex flex-col gap-8">
+            {groups.map((group) => (
+              <section key={group.category} aria-label={group.category}>
+                <h2 className="mb-2 px-2 text-body-medium-muse text-text-primary">
+                  {group.category}
+                </h2>
+                <div className="flex flex-col gap-1">
+                  {group.items.map((item, itemIndex) => {
+                    const visual = visualForIdea(group.category, itemIndex);
+                    return (
+                      <IdeaRow
+                        key={item.id}
+                        id={item.id}
+                        title={item.title}
+                        description={item.description}
+                        icon={visual.icon}
+                        iconPaletteClass={visual.palette}
+                        moreLabel={t("More options")}
+                        discussLabel={t("Discuss")}
+                        className={busyId === item.id ? "opacity-60" : undefined}
+                        onStart={() => void handleStart(item)}
+                        onDiscuss={() => openDiscuss(item)}
+                        onMore={(event) => {
+                          setMenu({
+                            item,
+                            position: menuPositionFromTrigger(
+                              event.currentTarget,
+                            ),
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
-
-      <FloatingMenu
-        position={menu?.position ?? null}
-        onClose={() => setMenu(null)}
-        items={[
-          {
-            id: "start",
-            label: t("Start now"),
-            testId: "idea-menu-start",
-          },
-          {
-            id: "more",
-            label: t("More like this"),
-            testId: "idea-menu-more",
-          },
-          {
-            id: "hide",
-            label: t("Not interested"),
-            danger: true,
-            testId: "idea-menu-hide",
-          },
-        ]}
-        onSelect={(id) => {
-          if (!menu) return;
-          const item = menu.item;
-          setMenu(null);
-          if (id === "start") {
-            void handleStart(item);
-          } else if (id === "more") {
-            void generate({ focus: item.title, category: item.category });
-          } else if (id === "hide") {
-            void dismissIdea(item);
-          }
-        }}
-      />
-    </div>
+    </DockedDiscussionLayout>
   );
 }

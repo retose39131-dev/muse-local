@@ -64,43 +64,16 @@ export function AssistantDrawer({
 }: AssistantDrawerProps) {
   const { t, locale } = useI18n();
   const {
-    tab,
-    setTab,
-    profile,
-    routines,
-    ownerTimezone,
-    approvalHistory,
-    policies,
-    soulUpdatedAt,
-    memoryUpdatedAt,
+    tab, setTab, profile, routines, ownerTimezone, approvalHistory,
+    soulUpdatedAt, memoryUpdatedAt,
     emailInbox, calendarAgenda, discussEmail, draftReplyEmail,
-    routinesOpen,
-    setRoutinesOpen,
-    selectedRunId,
-    setSelectedRunId,
-    editingProfile,
-    setEditingProfile,
-    nameDraft,
-    setNameDraft,
-    profileBusy,
-    profileNotice,
-    drawerError,
-    approvalBusyId,
-    revokingId,
-    stopBusyRunId,
-    avatarInputRef,
-    activityGroups,
-    handleNameSubmit,
-    handleAvatarFile,
-    saveProfile,
-    statusKind,
-    statusLabel,
-    sandboxOnline,
-    handleStopActivity,
-    decideApproval,
-    revokeApproval,
-    runningActivity,
-    requestRoutineEdit,
+    routinesOpen, setRoutinesOpen, selectedRunId, setSelectedRunId,
+    editingProfile, setEditingProfile, nameDraft, setNameDraft,
+    profileBusy, profileNotice, drawerError, approvalBusyId, revokingId,
+    denyAllBusy, stopBusyRunId, avatarInputRef, activityGroups,
+    handleNameSubmit, handleAvatarFile, saveProfile, statusKind, statusLabel,
+    sandboxOnline, handleStopActivity, decideApproval, revokeApproval,
+    denyAllPending, runningActivity, requestRoutineEdit,
   } = useAssistantDrawer({ open, onStatusChange, onOpenSettings, onSendPrompt });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
   useEffect(() => { if (tabRequest) setTab(tabRequest.tab); }, [tabRequest?.nonce, tabRequest?.tab, setTab]);
@@ -189,6 +162,7 @@ export function AssistantDrawer({
             handleStopActivity={handleStopActivity}
             setSelectedRunId={setSelectedRunId}
             onOpenScheduledTasks={() => setScheduledTasksOpen(true)}
+            onEditRoutine={requestRoutineEdit}
             onOpenSettings={onOpenSettings}
           />
         ) : null}
@@ -198,9 +172,10 @@ export function AssistantDrawer({
             approvalHistory={approvalHistory}
             approvalBusyId={approvalBusyId}
             revokingId={revokingId}
-            policies={policies}
+            denyAllBusy={denyAllBusy}
             decideApproval={decideApproval}
             revokeApproval={revokeApproval}
+            onDenyAll={denyAllPending}
             onOpenSettings={onOpenSettings}
           />
         ) : null}

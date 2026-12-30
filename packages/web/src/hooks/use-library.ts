@@ -241,6 +241,24 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
     [busyBatch, forgetArtifacts, t],
   );
 
+  const handleRename = useCallback(
+    async (artifactId: string, title: string): Promise<ArtifactDto | null> => {
+      setNotice(null);
+      try {
+        const result = await api.updateArtifact(artifactId, { title });
+        if (!mountedRef.current) return null;
+        upsertArtifact(result.artifact);
+        return result.artifact;
+      } catch (error) {
+        if (mountedRef.current) {
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+        }
+        return null;
+      }
+    },
+    [upsertArtifact],
+  );
+
   return {
     artifacts,
     loading,
@@ -255,6 +273,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
     notice,
     visible,
     upsertArtifact,
+    handleRename,
     handleDelete,
     handleDeleteMany,
   };

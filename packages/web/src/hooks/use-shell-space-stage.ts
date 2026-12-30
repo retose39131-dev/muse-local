@@ -119,6 +119,38 @@ export function useShellSpaceStage({
     ],
   );
 
+  const openSpaceById = useCallback(
+    (spaceId: string): boolean => {
+      const targetId = spaceId.trim();
+      if (!targetId) return false;
+      const found = pinned.spaces.find((item) => item.id === targetId);
+      if (found) {
+        openSpace(found);
+        return true;
+      }
+      setActiveSpaceId(targetId);
+      setActiveView("library");
+      setLibraryFilter("web");
+      setSideChatOpen(false);
+      onCloseMobileSidebar();
+      onCloseMenu();
+      syncWindowSpaceQuery(targetId);
+      void pinned.recordSpaceOpen(targetId);
+      void pinned.refresh();
+      return true;
+    },
+    [
+      onCloseMenu,
+      onCloseMobileSidebar,
+      openSpace,
+      pinned.recordSpaceOpen,
+      pinned.refresh,
+      pinned.spaces,
+      setActiveView,
+      setLibraryFilter,
+    ],
+  );
+
   const closeSpace = useCallback(() => {
     setActiveSpaceId(null);
     setFallbackSpace(null);
@@ -237,6 +269,7 @@ export function useShellSpaceStage({
     prefillDraft,
     consumePrefillDraft,
     openSpace,
+    openSpaceById,
     closeSpace,
     toggleSideChat,
     openSideChatWithPrefill,

@@ -29,6 +29,7 @@ export interface PermissionsDetailCallbacks {
   onBack: () => void;
   onOpenTab: (tab: SettingsTab) => void;
   onOpenLibrary: () => void;
+  onOpenSpaceById?: (spaceId: string) => void;
   onSelectConnector?: (target: ConnectorPermissionTarget) => void;
   onOpenPolicyEditor: (
     target: PolicyEditorTarget,

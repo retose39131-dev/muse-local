@@ -32,6 +32,7 @@ export interface ShellOverlaysProps {
   onOpenMemoryManagerHandled: () => void;
   onCloseSettings: () => void;
   onOpenLibrary: () => void;
+  onOpenSpaceById?: (spaceId: string) => void;
   onSignOut: () => void;
   paletteOpen: boolean;
   onClosePalette: () => void;
@@ -75,6 +76,7 @@ export function ShellOverlays({
   onOpenMemoryManagerHandled,
   onCloseSettings,
   onOpenLibrary,
+  onOpenSpaceById,
   onSignOut,
   paletteOpen,
   onClosePalette,
@@ -117,6 +119,7 @@ export function ShellOverlays({
           openMemoryManager={pendingMemoryOpen}
           onOpenMemoryManagerHandled={onOpenMemoryManagerHandled}
           onOpenLibrary={onOpenLibrary}
+          onOpenSpaceById={onOpenSpaceById}
           onSignOut={onSignOut}
         />
       ) : null}

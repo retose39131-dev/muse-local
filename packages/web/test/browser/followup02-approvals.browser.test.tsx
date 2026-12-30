@@ -300,7 +300,9 @@ describe("Followup v4 Ticket 01 topbar approval pill removal in a real browser",
       </LocaleProvider>,
     );
     const tray = await screen.findByTestId("approval-cards");
-    expect(tray.textContent).toContain("1 项任务需要审核");
+    await waitFor(() =>
+      expect(tray.textContent).toContain("2 项任务需要审核"),
+    );
     await screen.findByTestId("topbar-active-runs");
     expect(activityCalls).toBeGreaterThan(0);
     expect(screen.queryByTestId("topbar-pending-approvals")).toBeNull();

@@ -1,5 +1,7 @@
 import { useEffect, type ComponentType, type KeyboardEvent, type RefObject } from "react";
 import { Search, X } from "lucide-react";
+import { AlertBanner } from "../ui/alert-banner";
+import { EmptyState } from "../ui/empty-state";
 import { IconButton } from "../ui/icon-button";
 import { ModalDialog } from "../ui/modal-dialog";
 import { cn } from "../../lib/utils";
@@ -116,14 +118,16 @@ export function CommandPaletteDialog({
         className="muse-scrollbar max-h-[56vh] overflow-y-auto px-3 pb-3 pt-1"
       >
         {error ? (
-          <p className="px-3 py-2 text-footnote text-text-destructive">{error}</p>
+          <AlertBanner tone="error" testId="command-palette-error" className="mx-1 my-2">
+            {error}
+          </AlertBanner>
         ) : total === 0 ? (
-          <p
-            data-testid="command-palette-empty"
-            className="px-3 py-6 text-center text-footnote text-text-secondary"
-          >
-            {emptyText}
-          </p>
+          <EmptyState
+            variant="subtle"
+            testId="command-palette-empty"
+            description={emptyText}
+            className="items-center py-6 text-center"
+          />
         ) : (
           (() => {
             let flatIndex = 0;

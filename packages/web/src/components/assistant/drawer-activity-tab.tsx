@@ -1,7 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   AlertCircle,
-  Bell,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -21,6 +20,8 @@ import {
 } from "../../lib/schedule";
 import { cn } from "../../lib/utils";
 import { ActivityRow, ScheduledTaskRow } from "../common/activity-row";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { Spinner } from "../ui/spinner";
 import type { ScheduledTaskItem } from "../common/scheduled-tasks-dialog";
 
@@ -40,6 +41,7 @@ export interface DrawerActivityTabProps {
   handleStopActivity: (activity: ActivityDto) => void | Promise<void>;
   setSelectedRunId: Dispatch<SetStateAction<string | null>>;
   onOpenScheduledTasks: () => void;
+  onEditRoutine?: (routineId: string) => void;
   onOpenSettings?: (tab?: "notifications") => void;
 }
 
@@ -98,6 +100,7 @@ export function DrawerActivityTab({
   handleStopActivity,
   setSelectedRunId,
   onOpenScheduledTasks,
+  onEditRoutine,
   onOpenSettings,
 }: DrawerActivityTabProps) {
   const { t, locale } = useI18n();
@@ -107,37 +110,40 @@ export function DrawerActivityTab({
   return (
           <div data-testid="assistant-activities-panel">
             <section>
-              <button
-                type="button"
-                data-testid="drawer-routines-toggle"
-                aria-expanded={routinesOpen}
-                onClick={() => setRoutinesOpen((value) => !value)}
-                className="flex h-[30px] w-full items-center gap-2 text-left"
-              >
-                <span className="text-body-medium-muse text-text-primary">
-                  {locale === "zh-CN"
+              <ActivityGroupHeader
+                label={
+                  locale === "zh-CN"
                     ? `${routines.length}项预定任务`
-                    : `${routines.length} scheduled routines`}
-                </span>
-                {routinesOpen ? (
-                  <ChevronDown className="ml-auto size-4 text-text-secondary" />
-                ) : (
-                  <ChevronRight className="ml-auto size-4 text-text-secondary" />
-                )}
-              </button>
+                    : `${routines.length} scheduled routines`
+                }
+                collapsed={!routinesOpen}
+                testId="drawer-routines-toggle"
+                onToggle={() => setRoutinesOpen((value) => !value)}
+              />
               {routinesOpen ? (
                 <div
                   data-testid="drawer-routines-list"
                   className="flex flex-col pb-1"
                 >
                   {routines.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenSettings?.("notifications")}
-                      className="w-full rounded-12 bg-fill-secondary px-3 py-4 text-center text-footnote text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated"
-                    >
-                      {t("No scheduled routines yet")}
-                    </button>
+                    <EmptyState
+                      variant="subtle"
+                      testId="drawer-routines-empty"
+                      description={t("No scheduled routines yet")}
+                      className="items-center rounded-12 bg-fill-secondary px-3 py-4 text-center"
+                      action={
+                        onOpenSettings ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onOpenSettings("notifications")}
+                          >
+                            {t("Manage routines")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   ) : (
                     scheduledTasks.slice(0, 3).map((task) => {
                       const Icon = task.icon ?? Clock;
@@ -149,7 +155,11 @@ export function DrawerActivityTab({
                           cadence={task.cadence}
                           icon={<Icon className="size-[18px]" />}
                           scheduleType={task.scheduleType}
-                          onClick={() => onOpenSettings?.("notifications")}
+                          onClick={() =>
+                            onEditRoutine
+                              ? onEditRoutine(task.id)
+                              : onOpenSettings?.("notifications")
+                          }
                         />
                       );
                     })
@@ -272,9 +282,11 @@ export function DrawerActivityTab({
                     collapsed={false}
                     testId="drawer-activity-empty-header"
                   />
-                  <p className="rounded-12 bg-fill-secondary px-3 py-5 text-center text-footnote text-text-secondary">
-                    {t("No activity yet")}
-                  </p>
+                  <EmptyState
+                    variant="subtle"
+                    description={t("No activity yet")}
+                    className="items-center rounded-12 bg-fill-secondary px-3 py-5 text-center"
+                  />
                 </section>
               ) : null}
             </div>

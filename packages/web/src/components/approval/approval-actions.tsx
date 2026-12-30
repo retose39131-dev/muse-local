@@ -32,7 +32,7 @@ export function AdvancedActions({
           data-testid="approval-allow-task"
           disabled={pending}
           onClick={onApproveTask}
-          className="h-8 rounded-full px-3 text-[11.5px] font-medium text-text-secondary"
+          className="text-[11.5px]"
         >
           {t("Allow for this task")}
         </Button>
@@ -45,7 +45,7 @@ export function AdvancedActions({
           data-testid="approval-allow-site"
           disabled={pending}
           onClick={onApproveSite}
-          className="h-8 rounded-full px-3 text-[11.5px] font-medium text-text-secondary"
+          className="text-[11.5px]"
         >
           <Globe data-icon="inline-start" />
           {t("Allow for this site")}
@@ -59,7 +59,7 @@ export function AdvancedActions({
           data-testid="approval-allow-always"
           disabled={pending}
           onClick={onApproveAlways}
-          className="h-8 rounded-full px-3 text-[11.5px] font-medium text-text-secondary"
+          className="text-[11.5px]"
         >
           {t("Always allow")}
         </Button>
@@ -78,7 +78,7 @@ export function AdvancedActions({
         data-testid="approval-edit-toggle"
         disabled={pending}
         onClick={onEdit}
-        className="ml-auto h-8 rounded-full px-3 text-[11.5px] font-medium text-text-secondary"
+        className="ml-auto text-[11.5px]"
       >
         <Pencil data-icon="inline-start" />
         {t("Edit & Approve")}

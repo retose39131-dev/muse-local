@@ -8,7 +8,7 @@ import { Spinner } from "../ui/spinner";
 export interface ApprovalBatchBarProps {
   pendingCount: number;
   busy: boolean;
-  onDenyAll: () => void;
+  onDenyAll?: () => void;
   onOpenConsole?: () => void;
   consoleLabel?: string;
   denyAllLabel?: string;
@@ -75,22 +75,24 @@ export function ApprovalBatchBar({
             {consoleLabel ?? t("Open")}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost-destructive"
-          size="sm"
-          data-testid={`${testId}-deny-all`}
-          aria-busy={busy}
-          disabled={busy}
-          onClick={onDenyAll}
-        >
-          {busy ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <XCircle data-icon="inline-start" />
-          )}
-          {denyAllLabel ?? t("Deny")}
-        </Button>
+        {onDenyAll ? (
+          <Button
+            type="button"
+            variant="ghost-destructive"
+            size="sm"
+            data-testid={`${testId}-deny-all`}
+            aria-busy={busy}
+            disabled={busy}
+            onClick={onDenyAll}
+          >
+            {busy ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <XCircle data-icon="inline-start" />
+            )}
+            {denyAllLabel ?? t("Deny")}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

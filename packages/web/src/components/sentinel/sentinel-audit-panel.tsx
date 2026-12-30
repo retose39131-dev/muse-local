@@ -130,11 +130,7 @@ export function SentinelAuditPanel({
 
       <div data-testid="audit-list" className="mt-2 flex flex-col gap-2">
         {audit?.entries.length === 0 ? (
-          <EmptyState
-            testId="sentinel-audit-empty"
-            description={t("No audit entries match these filters.")}
-            className="rounded-16 border border-dashed border-fill-divider py-5"
-          />
+          <EmptyState variant="dashed" testId="sentinel-audit-empty" description={t("No audit entries match these filters.")} className="py-5" />
         ) : (
           (audit?.entries ?? []).map((entry) => (
             <SentinelAuditEntryCard

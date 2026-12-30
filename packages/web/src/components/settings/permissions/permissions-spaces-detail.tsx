@@ -43,7 +43,13 @@ export function SpacesDetail({
         onEmptyAction={callbacks.onOpenLibrary}
         rowActionLabel={t("Open")}
         rowActionTestId={(item) => `permissions-open-${item.id}`}
-        onRowAction={callbacks.onOpenLibrary}
+        onRowAction={(item) => {
+          if (item.referenceId && callbacks.onOpenSpaceById) {
+            callbacks.onOpenSpaceById(item.referenceId);
+          } else {
+            callbacks.onOpenLibrary();
+          }
+        }}
       />
     </PermissionDetailPage>
   );

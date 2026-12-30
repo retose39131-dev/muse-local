@@ -3,6 +3,7 @@ import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { ApprovalCard } from "../approval-card";
+import { ApprovalBatchBar } from "../common/approval-batch-bar";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
@@ -30,8 +31,10 @@ export function SentinelApprovalsPanel({
   approvalHistory,
   approvalPendingId,
   revokingApprovalId,
+  denyAllBusy = false,
   onDecide,
   onRevoke,
+  onDenyAll,
   onViewAuditRun,
 }: {
   embedded?: boolean;
@@ -39,11 +42,13 @@ export function SentinelApprovalsPanel({
   approvalHistory: ApprovalDto[];
   approvalPendingId: string | null;
   revokingApprovalId: string | null;
+  denyAllBusy?: boolean;
   onDecide: (
     approvalId: string,
     request: ApprovalDecisionRequest,
   ) => Promise<boolean>;
   onRevoke: (approvalId: string) => void;
+  onDenyAll?: () => void;
   onViewAuditRun?: (runId: string) => void;
 }) {
   const { t } = useI18n();
@@ -51,9 +56,14 @@ export function SentinelApprovalsPanel({
     useState<ApprovalHistoryFilterTab>("all");
   const counts = countApprovalHistory(approvalHistory);
   const filteredHistory = filterApprovalHistory(approvalHistory, activeFilter);
+  const pendingCount = pendingApprovals.length;
+  const summaryLabel =
+    pendingCount === 1
+      ? t("{count} pending approval", { count: 1 })
+      : t("{count} pending approvals", { count: pendingCount });
   return (
     <>
-      {pendingApprovals.length > 0 ? (
+      {pendingCount > 0 ? (
         <section
           aria-labelledby="pending-approvals-heading"
           data-testid="sentinel-pending-approvals"
@@ -65,6 +75,14 @@ export function SentinelApprovalsPanel({
           >
             {t("Pending approvals")}
           </h2>
+          <ApprovalBatchBar
+            pendingCount={pendingCount}
+            busy={denyAllBusy}
+            summaryLabel={summaryLabel}
+            denyAllLabel={t("Deny all")}
+            testId="sentinel-approval-batch-bar"
+            onDenyAll={pendingCount >= 2 && onDenyAll ? onDenyAll : undefined}
+          />
           <div className={cn("grid gap-3", !embedded && "lg:grid-cols-2")}>
             {pendingApprovals.map((approval) => (
               <ApprovalCard
@@ -103,15 +121,17 @@ export function SentinelApprovalsPanel({
         />
         {approvalHistory.length === 0 ? (
           <EmptyState
+            variant="dashed"
             testId="sentinel-approval-history-empty"
             description={t("No approval history yet")}
-            className="rounded-16 border border-dashed border-fill-divider py-5"
+            className="py-5"
           />
         ) : filteredHistory.length === 0 ? (
           <EmptyState
+            variant="dashed"
             testId="sentinel-approval-history-filtered-empty"
             description={t("No approval history matches this filter.")}
-            className="rounded-16 border border-dashed border-fill-divider py-5"
+            className="py-5"
           />
         ) : (
           <Card variant="grouped" className="flex flex-col gap-1 p-3">

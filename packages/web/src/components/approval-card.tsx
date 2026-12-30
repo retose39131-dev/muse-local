@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  AlertCircle,
   AlertTriangle,
   Check,
   CheckCircle2,
@@ -16,6 +15,7 @@ import { useApprovalCard } from "../hooks/use-approval-card";
 import { formatApprovalParams } from "../lib/approval-form";
 import {
   compactApprovalSummary,
+  resolveApprovalDescription,
   resolveApprovalTitle,
   riskDetailRows,
   statusStyle,
@@ -26,6 +26,7 @@ import { AdvancedActions } from "./approval/approval-actions";
 import { ApprovalDetails } from "./approval/approval-details";
 import { DenyApprovalPanel } from "./approval/approval-deny-panel";
 import { EditApprovalPanel } from "./approval/approval-edit-panel";
+import { AlertBanner } from "./ui/alert-banner";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 
@@ -48,7 +49,7 @@ export function ApprovalCard({
   onDecide,
   density = "full",
 }: ApprovalCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const {
     mode, setMode, editText, setEditText, feedback, setFeedback,
@@ -60,7 +61,8 @@ export function ApprovalCard({
   const isCompact = density === "compact";
   const isSiteScoped = approval.actionKind === "http" && Boolean(approval.site);
   const style = statusStyle(approval.status);
-  const displayTitle = resolveApprovalTitle(approval, isCompact, t);
+  const displayTitle = resolveApprovalTitle(approval, isCompact, t, locale);
+  const displayDescription = resolveApprovalDescription(approval, t, locale);
   const isSensitiveWrite = approval.riskLevel === "sensitive_write";
   const riskRows = isSensitiveWrite ? riskDetailRows(approval, t) : [];
   const showDetails = !isCompact || expanded;
@@ -93,8 +95,8 @@ export function ApprovalCard({
       className={cn(
         "animate-fade-up w-full min-w-0 max-w-[720px] bg-fill-primary text-text-primary",
         isCompact
-          ? "rounded-2xl px-4 py-3 ring-1 ring-black/[0.06]"
-          : "rounded-3xl p-5 shadow-[0_18px_50px_-30px_rgba(17,24,39,0.3)] ring-1 ring-black/[0.06]",
+          ? "rounded-2xl px-4 py-3 ring-1 ring-fill-divider"
+          : "rounded-3xl p-5 shadow-elevation-2 ring-1 ring-fill-divider",
       )}
     >
       <div className={cn("flex items-start", isCompact ? "gap-2.5" : "gap-3")}>
@@ -121,18 +123,12 @@ export function ApprovalCard({
             >
               {displayTitle}
             </h3>
-            <span
-              data-testid="approval-status"
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
-                style.className,
-              )}
-            >
+            <Badge tone={style.tone} framed data-testid="approval-status">
               {t(style.label)}
-            </span>
+            </Badge>
             {showDetails && isSensitiveWrite ? (
               <Badge tone="danger" data-testid="approval-risk-badge">
-                <ShieldAlert className="size-3" />
+                <ShieldAlert />
                 {t("Sensitive Write")}
               </Badge>
             ) : null}
@@ -142,7 +138,7 @@ export function ApprovalCard({
               data-testid="approval-compact-summary"
               className="mt-0.5 truncate text-[12px] leading-5 text-text-secondary"
             >
-              {compactApprovalSummary(approval)}
+              {compactApprovalSummary(approval, t, locale)}
             </p>
           ) : (
             <p className="mt-1 text-[12.5px] leading-5 text-text-secondary">
@@ -155,7 +151,7 @@ export function ApprovalCard({
             <div className={cn(isCompact && "mt-2")}>
               {isCompact ? (
                 <p className="break-words text-[11.5px] leading-5 text-text-secondary">
-                  {approval.humanDescription}
+                  {displayDescription}
                 </p>
               ) : null}
               <p
@@ -201,10 +197,10 @@ export function ApprovalCard({
       ) : null}
 
       {approval.feedback ? (
-        <p className="mt-2 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3 py-2 text-[11.5px] leading-5 text-text-destructive">
+        <AlertBanner tone="error" className="mt-2">
           <span className="font-medium">{t("Owner feedback:")}</span>{" "}
           {approval.feedback}
-        </p>
+        </AlertBanner>
       ) : null}
 
       {isPending ? (
@@ -241,7 +237,7 @@ export function ApprovalCard({
                   data-testid="approval-quick-always"
                   disabled={pending}
                   onClick={isSiteScoped ? handleApproveSite : handleApproveAlways}
-                  className="h-8 rounded-full px-3 text-[12px] font-medium text-text-secondary"
+                  className="px-3 text-[12px]"
                 >
                   {isSiteScoped ? t("Allow for this site") : t("Always allow")}
                 </Button>
@@ -289,7 +285,7 @@ export function ApprovalCard({
                     data-testid="approval-deny-toggle"
                     disabled={pending}
                     onClick={startDeny}
-                    className="h-11 w-full rounded-full bg-fill-secondary text-[13.5px] font-semibold text-text-primary hover:bg-fill-divider"
+                    className="w-full"
                   >
                     {t("Deny")}
                   </Button>
@@ -299,7 +295,7 @@ export function ApprovalCard({
                     data-testid="approval-approve"
                     disabled={pending}
                     onClick={handleApprove}
-                    className="h-11 w-full rounded-full text-[13.5px] font-semibold"
+                    className="w-full"
                   >
                     <Check data-icon="inline-start" />
                     {t("Allow once")}
@@ -351,13 +347,9 @@ export function ApprovalCard({
       ) : null}
 
       {localError ? (
-        <p
-          role="alert"
-          className="mt-2 flex items-start gap-1.5 text-[11.5px] text-text-destructive"
-        >
-          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+        <AlertBanner tone="error" className="mt-2">
           {localError}
-        </p>
+        </AlertBanner>
       ) : null}
     </section>
   );

@@ -6,8 +6,7 @@ import { useI18n } from "../../lib/i18n";
 import { useContextMenu } from "../../hooks/use-context-menu";
 import { useDockedDiscussion } from "../../hooks/use-docked-discussion";
 import { useSystemFiles } from "../../hooks/use-system-files";
-import { cn } from "../../lib/utils";
-import { DockedDiscussionPane } from "../common/docked-discussion-pane";
+import { DockedDiscussionLayout } from "../common/docked-discussion-layout";
 import { DocumentEditor } from "../common/document-editor";
 import { SystemFileTable } from "../common/system-file-table";
 import { SystemFileBinaryPreview } from "../system-files/system-file-binary-preview";
@@ -135,56 +134,51 @@ export function SystemFilesWorkspace({
       void discussion.open({ key: document.path, title: document.name, summary: excerpt });
     };
     return (
-      <>
-        <div className="flex min-h-full w-full">
-          <DockedDiscussionPane
-            open={sideChatOpen}
-            onClose={discussion.close}
-            targetTitle={discussion.target?.title ?? null}
-            targetSummary={discussion.target?.summary ?? null}
-            messages={discussion.messages}
-            loading={discussion.loading}
-            sending={discussion.sending}
-            error={discussion.error}
-            quoteDismissed={discussion.quoteDismissed}
-            onDismissQuote={discussion.dismissQuote}
-            draft={discussion.draft}
-            onDraftChange={discussion.setDraft}
-            onSubmit={discussion.submitDraft}
-            inputId="document-dock-composer"
-            formTestId="document-dock-composer-form"
-            messageTestId="document-dock-message"
-          />
-          <div
-            className={cn("min-w-0 flex-1", sideChatOpen && "max-md:hidden")}
-          >
-            <DocumentEditor
-              documentKey={document.path}
-              revision={files.revision}
-              title={document.name}
-              description={documentDescription}
-              value={files.draft}
-              dirty={files.dirty}
-              saving={files.saving}
-              readOnly={!document.editable}
-              canDelete={files.canDelete}
-              error={files.error}
-              sideChatOpen={sideChatOpen}
-              onChange={files.setDraft}
-              onSave={() => void files.save()}
-              onRevert={files.revert}
-              onDownload={files.download}
-              onDelete={() =>
-                setDeleteTarget({ name: document.name, path: document.path, kind: "file", isCore: document.isCore })
-              }
-              onBack={files.closeDocument}
-              onToggleSideChat={toggleSideChat}
-              onDiscussSelection={discussSelection}
-            />
-          </div>
-        </div>
-        {deleteDialog}
-      </>
+      <DockedDiscussionLayout
+        discussion={{
+          open: sideChatOpen,
+          onClose: discussion.close,
+          targetTitle: discussion.target?.title ?? null,
+          targetSummary: discussion.target?.summary ?? null,
+          messages: discussion.messages,
+          loading: discussion.loading,
+          sending: discussion.sending,
+          error: discussion.error,
+          quoteDismissed: discussion.quoteDismissed,
+          onDismissQuote: discussion.dismissQuote,
+          draft: discussion.draft,
+          onDraftChange: discussion.setDraft,
+          onSubmit: discussion.submitDraft,
+          inputId: "document-dock-composer",
+          formTestId: "document-dock-composer-form",
+          messageTestId: "document-dock-message",
+        }}
+        overlays={deleteDialog}
+      >
+        <DocumentEditor
+          documentKey={document.path}
+          revision={files.revision}
+          title={document.name}
+          description={documentDescription}
+          value={files.draft}
+          dirty={files.dirty}
+          saving={files.saving}
+          readOnly={!document.editable}
+          canDelete={files.canDelete}
+          error={files.error}
+          sideChatOpen={sideChatOpen}
+          onChange={files.setDraft}
+          onSave={() => void files.save()}
+          onRevert={files.revert}
+          onDownload={files.download}
+          onDelete={() =>
+            setDeleteTarget({ name: document.name, path: document.path, kind: "file", isCore: document.isCore })
+          }
+          onBack={files.closeDocument}
+          onToggleSideChat={toggleSideChat}
+          onDiscussSelection={discussSelection}
+        />
+      </DockedDiscussionLayout>
     );
   }
 

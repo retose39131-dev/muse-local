@@ -4,6 +4,8 @@ import { useI18n } from "../../lib/i18n";
 import { stepDisplayTitle } from "../../lib/activity-status";
 import { iconForStep, statusPill, stepStatusLabel } from "../../lib/task-detail";
 import { cn } from "../../lib/utils";
+import { EmptyState } from "../ui/empty-state";
+import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 
 export function TaskDetailTimeline({
@@ -51,9 +53,11 @@ export function TaskDetailTimeline({
                   className="absolute bottom-3 left-[15px] top-3 w-px bg-[var(--fill-divider)]"
                 />
                 {visibleMainSteps.length === 0 ? (
-                  <p className="px-2 py-3 text-[12px] text-text-tertiary">
-                    {t("No steps yet.")}
-                  </p>
+                  <EmptyState
+                    variant="subtle"
+                    description={t("No steps yet.")}
+                    className="px-2 py-3"
+                  />
                 ) : (
                   <ul className="relative flex flex-col gap-0.5">
                     {visibleMainSteps.map((step) => (
@@ -104,8 +108,9 @@ export function TaskDetailTimeline({
                   key={agent.index}
                   data-testid="task-subagent-group"
                   data-subagent-index={agent.index}
-                  className="mt-5 border-t border-fill-divider pt-4"
+                  className="mt-5"
                 >
+                  <Separator className="mb-4" />
                   <div className="mb-2 flex items-center gap-2 px-2">
                     <h3 className="text-[12.5px] font-semibold text-text-primary">
                       {t("Sub-agent")} {agent.number}

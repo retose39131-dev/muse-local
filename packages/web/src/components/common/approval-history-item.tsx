@@ -9,6 +9,10 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ApprovalDto, ApprovalIconKind } from "@muse/shared";
+import {
+  resolveApprovalDescription,
+  resolveApprovalTitle,
+} from "../../lib/approval-display";
 import { isRevocableApproval } from "../../lib/approval-history";
 import { useI18n } from "../../lib/i18n";
 import { formatRelativeTime } from "../../lib/time";
@@ -107,10 +111,10 @@ export function ApprovalHistoryItem({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-subheadline-medium leading-5 text-text-primary">
-            {approval.humanTitle}
+            {resolveApprovalTitle(approval, true, t, locale)}
           </span>
           <span className="mt-0.5 line-clamp-2 block text-subheadline leading-5 text-text-secondary">
-            {approval.humanDescription}
+            {resolveApprovalDescription(approval, t, locale)}
           </span>
           <span className="mt-1 block text-footnote text-text-secondary">
             {t(decisionLabel(approval))}

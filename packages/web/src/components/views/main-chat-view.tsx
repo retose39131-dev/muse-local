@@ -25,6 +25,7 @@ interface MainChatViewProps {
   assistantOpen?: boolean;
   sidePane?: boolean;
   reviewActive?: boolean;
+  globalPendingApprovalCount?: number;
   browserOpenNonce?: number;
   onBrowserOpenNonceConsumed?: () => void;
   pendingSend?: { id: number; threadId: string; text: string } | null;
@@ -43,6 +44,7 @@ export function MainChatView({
   assistantOpen = false,
   sidePane = false,
   reviewActive = false,
+  globalPendingApprovalCount = 0,
   browserOpenNonce = 0,
   onBrowserOpenNonceConsumed,
   pendingSend = null,
@@ -89,9 +91,8 @@ export function MainChatView({
   const activeRun = chat.state?.activeRun ?? null;
   const latestRun = chat.state?.latestRun ?? null;
   const displayRun = activeRun ?? latestRun;
-  const pendingApprovals = (chat.state?.approvals ?? []).filter(
-    (approval) => approval.status === "pending",
-  );
+  const pendingApprovals = (chat.state?.approvals ?? []).filter((a) => a.status === "pending");
+  const effectivePendingCount = Math.max(pendingApprovals.length, globalPendingApprovalCount ?? 0);
   const artifacts = chat.state?.artifacts ?? [];
   const isRunning = activeRun !== null;
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
@@ -251,12 +252,8 @@ export function MainChatView({
             onFocus={composer.handleComposerFocus}
             onBlur={composer.handleComposerBlur}
             approvalTray={
-              onOpenApprovals && pendingApprovals.length > 0
-                ? {
-                    pendingCount: pendingApprovals.length,
-                    reviewActive,
-                    onReview: onOpenApprovals,
-                  }
+              onOpenApprovals && effectivePendingCount > 0
+                ? { pendingCount: effectivePendingCount, reviewActive, onReview: onOpenApprovals }
                 : null
             }
           />

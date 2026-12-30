@@ -1,6 +1,13 @@
 import type { ApprovalDto } from "@muse/shared";
+import { useI18n } from "../../lib/i18n";
 import { Badge } from "../ui/badge";
-import { RISK_CATEGORY_LABELS, type RiskRow, type Translate } from "../../lib/approval-display";
+import {
+  resolveApprovalDescription,
+  resolveApprovalTitle,
+  RISK_CATEGORY_LABELS,
+  type RiskRow,
+  type Translate,
+} from "../../lib/approval-display";
 
 export function RiskPreview({
   approval,
@@ -8,9 +15,10 @@ export function RiskPreview({
   t,
 }: {
   approval: ApprovalDto;
-  riskRows: Array<{ key: string; label: string; value: string }>;
+  riskRows: RiskRow[];
   t: Translate;
 }) {
+  const { locale } = useI18n();
   return (
     <div
       data-testid="approval-risk-preview"
@@ -33,7 +41,7 @@ export function RiskPreview({
         <div className="flex gap-2">
           <dt className="w-28 shrink-0 text-text-secondary">{t("Action")}</dt>
           <dd className="min-w-0 flex-1 font-medium text-text-primary">
-            {approval.humanTitle}
+            {resolveApprovalTitle(approval, true, t, locale)}
           </dd>
         </div>
         {riskRows.map((row) => (
@@ -47,7 +55,7 @@ export function RiskPreview({
         <div className="flex gap-2">
           <dt className="w-28 shrink-0 text-text-secondary">{t("Impact")}</dt>
           <dd className="min-w-0 flex-1 text-text-primary">
-            {approval.humanDescription}
+            {resolveApprovalDescription(approval, t, locale)}
           </dd>
         </div>
       </dl>

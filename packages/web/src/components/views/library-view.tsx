@@ -51,7 +51,7 @@ export function LibraryView({
   const {
     loading, busyId, busyBatch, preview, setPreview,
     selectedIds, toggleSelected, selectAllVisible, clearSelection,
-    notice, visible, upsertArtifact, handleDelete, handleDeleteMany,
+    notice, visible, upsertArtifact, handleRename, handleDelete, handleDeleteMany,
   } = useLibrary(filter, search);
 
   useEffect(() => {
@@ -178,7 +178,7 @@ export function LibraryView({
               onIterateSpace={onIterateSpace}
               onToggleSelect={toggleSelected}
               onDeleteArtifact={(artifact) => void handleDelete(artifact)}
-              onRenameSpace={wrapSpaceMutation(onRenameSpace)}
+              onRenameSpace={onRenameSpace ? wrapSpaceMutation(onRenameSpace) : handleRename}
               onChangeSpaceIcon={wrapSpaceMutation(onChangeSpaceIcon)}
               onTogglePinSpace={wrapSpaceMutation(onTogglePinSpace)}
             />

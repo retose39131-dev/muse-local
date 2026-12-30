@@ -2,8 +2,11 @@ import type { ApprovalDecisionRequest, PolicyDto } from "@muse/shared";
 import type { ApprovalHistoryController } from "../../hooks/use-approval-history";
 import { useI18n } from "../../lib/i18n";
 import { ApprovalCard } from "../approval-card";
+import { ApprovalBatchBar } from "../common/approval-batch-bar";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
 import { AlertBanner } from "../ui/alert-banner";
+import { EmptyState } from "../ui/empty-state";
+import { Skeleton } from "../ui/skeleton";
 
 export interface DrawerSentinelTabProps {
   approvalHistory: Pick<
@@ -12,36 +15,64 @@ export interface DrawerSentinelTabProps {
   >;
   approvalBusyId: string | null;
   revokingId: string | null;
-  policies: PolicyDto[];
+  denyAllBusy?: boolean;
+  /** @deprecated No longer rendered; kept optional for legacy callers. */
+  policies?: PolicyDto[];
   decideApproval: (
     approvalId: string,
     request: ApprovalDecisionRequest,
   ) => Promise<boolean>;
   revokeApproval: (approvalId: string) => void | Promise<void>;
+  onDenyAll?: () => void | Promise<boolean | void>;
   onOpenSettings?: (tab?: "permissions") => void;
 }
 
 /**
  * Drawer Tab 1 ("Approvals") matching real Meta Muse:
- * Full compact ApprovalCard pending reviews on top + clean Approval history timeline below,
- * without redundant Sentinel shortcut button or policy counter pills.
+ * Compact ApprovalCard pending reviews + shared ApprovalBatchBar on top and
+ * clean Approval history timeline below.
  */
 export function DrawerSentinelTab({
   approvalHistory,
   approvalBusyId,
   revokingId,
+  denyAllBusy = false,
   decideApproval,
   revokeApproval,
+  onDenyAll,
+  onOpenSettings,
 }: DrawerSentinelTabProps) {
   const { t } = useI18n();
+  const pendingCount = approvalHistory.pending.length;
+  const summaryLabel =
+    pendingCount === 1
+      ? t("{count} pending approval", { count: 1 })
+      : t("{count} pending approvals", { count: pendingCount });
+
   return (
     <div data-testid="assistant-sentinel-panel" className="flex flex-col gap-5">
-      {approvalHistory.pending.length > 0 ? (
-        <section>
+      {pendingCount > 0 ? (
+        <section className="flex flex-col gap-2.5">
           <h3 className="text-body-medium-muse text-text-primary">
             {t("Pending approval")}
           </h3>
-          <div className="mt-2.5 flex flex-col gap-3">
+          <ApprovalBatchBar
+            pendingCount={pendingCount}
+            busy={denyAllBusy}
+            summaryLabel={summaryLabel}
+            denyAllLabel={t("Deny all")}
+            consoleLabel={t("Manage permissions")}
+            testId="drawer-approval-batch-bar"
+            onOpenConsole={
+              onOpenSettings ? () => onOpenSettings("permissions") : undefined
+            }
+            onDenyAll={
+              pendingCount >= 2 && onDenyAll
+                ? () => void onDenyAll()
+                : undefined
+            }
+          />
+          <div className="flex flex-col gap-3">
             {approvalHistory.pending.map((approval) => (
               <div
                 key={approval.id}
@@ -70,13 +101,23 @@ export function DrawerSentinelTab({
           </AlertBanner>
         ) : null}
         {approvalHistory.loading && approvalHistory.history.length === 0 ? (
-          <p className="rounded-12 bg-fill-secondary px-3 py-4 text-footnote text-text-secondary">
-            {t("Loading…")}
-          </p>
+          <div
+            data-testid="drawer-approval-history-loading"
+            role="status"
+            aria-busy="true"
+            aria-label={t("Loading…")}
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-14 rounded-12" />
+            <Skeleton className="h-14 rounded-12" />
+          </div>
         ) : approvalHistory.history.length === 0 ? (
-          <p className="rounded-12 bg-fill-secondary px-3 py-4 text-footnote text-text-secondary">
-            {t("No approval history yet")}
-          </p>
+          <EmptyState
+            variant="subtle"
+            testId="drawer-approval-history-empty"
+            description={t("No approval history yet")}
+            className="rounded-12 bg-fill-secondary px-3 py-4"
+          />
         ) : (
           <div data-testid="approval-history-list" className="flex flex-col">
             {approvalHistory.history.map((approval) => (

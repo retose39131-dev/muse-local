@@ -23,9 +23,11 @@ import {
 export function PermissionsSettingsPanel({
   onOpenTab = () => undefined,
   onOpenLibrary = () => undefined,
+  onOpenSpaceById,
 }: {
   onOpenTab?: (tab: SettingsTab) => void;
   onOpenLibrary?: () => void;
+  onOpenSpaceById?: (spaceId: string) => void;
 } = {}) {
   const { t } = useI18n();
   const permissions = usePermissionsSettings();
@@ -104,11 +106,8 @@ export function PermissionsSettingsPanel({
 
   if (detail) {
     const callbacks: PermissionsDetailCallbacks = {
-      onBack: () => selectDetail(null),
-      onOpenTab,
-      onOpenLibrary,
-      onSelectConnector: setSelectedConnector,
-      onOpenPolicyEditor: openPolicyEditor,
+      onBack: () => selectDetail(null), onOpenTab, onOpenLibrary, onOpenSpaceById,
+      onSelectConnector: setSelectedConnector, onOpenPolicyEditor: openPolicyEditor,
       onDomainDraftChange: permissions.setDomainDraft,
       onDomainDescriptionDraftChange: permissions.setDomainDescriptionDraft,
       onAddDomain: () => void permissions.addDomain(),

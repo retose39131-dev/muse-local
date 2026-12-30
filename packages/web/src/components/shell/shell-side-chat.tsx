@@ -14,6 +14,7 @@ export interface ShellSideChatProps {
   avatarSlot: ReactNode;
   assistantOpen: boolean;
   reviewActive?: boolean;
+  globalPendingApprovalCount?: number;
   prefillDraft: PrefillDraftRequest | null;
   onPrefillDraftConsumed: () => void;
   onOpenAssistant: () => void;
@@ -35,6 +36,7 @@ export function ShellSideChat({
   avatarSlot,
   assistantOpen,
   reviewActive = false,
+  globalPendingApprovalCount = 0,
   prefillDraft,
   onPrefillDraftConsumed,
   onOpenAssistant,
@@ -90,6 +92,7 @@ export function ShellSideChat({
           threadId="main"
           assistantOpen={assistantOpen}
           reviewActive={reviewActive}
+          globalPendingApprovalCount={globalPendingApprovalCount}
           sidePane
           prefillDraft={prefillDraft}
           onPrefillDraftConsumed={onPrefillDraftConsumed}

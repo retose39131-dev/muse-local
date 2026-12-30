@@ -1,4 +1,5 @@
 import { useI18n } from "../../../lib/i18n";
+import { queueRoutineEditDraft } from "../../../lib/routine-edit-draft";
 import { Button } from "../../ui/button";
 import { PermissionDetailPage } from "./permissions-detail-page";
 import { PermissionItemsSection } from "./permissions-detail-sections";
@@ -43,7 +44,10 @@ export function RoutinesDetail({
         onEmptyAction={() => callbacks.onOpenTab("notifications")}
         rowActionLabel={t("Manage")}
         rowActionTestId={(item) => `permissions-open-${item.id}`}
-        onRowAction={() => callbacks.onOpenTab("notifications")}
+        onRowAction={(item) => {
+          if (item.referenceId) queueRoutineEditDraft(item.referenceId);
+          callbacks.onOpenTab("notifications");
+        }}
       />
     </PermissionDetailPage>
   );

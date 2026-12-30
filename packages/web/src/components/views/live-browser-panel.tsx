@@ -1,14 +1,12 @@
-import { Hand, Keyboard, Maximize2, Monitor, X } from "lucide-react";
+import { Hand, Keyboard, Maximize2, Minimize2, Monitor, X } from "lucide-react";
 import type { BrowserStateDto } from "@muse/shared";
 import { useLiveBrowser } from "../../hooks/use-live-browser";
-import {
-  browserAvailability,
-  browserHost,
-  browserIsAvailable,
-} from "../../lib/browser-activity";
+import { browserAvailability, browserHost, browserIsAvailable } from "../../lib/browser-activity";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
+import { AlertBanner } from "../ui/alert-banner";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 
@@ -33,23 +31,9 @@ interface LiveBrowserPanelProps {
 }
 
 export function LiveBrowserPanel({
-  browser,
-  modal,
-  embedded = false,
-  actionPending,
-  error,
-  onToggleModal,
-  onClose,
-  onTakeover,
-  onRelease,
-  onRetry,
-  runTitle,
-  subtitle,
-  statusPhrase,
-  host,
-  onStop,
-  stopLabel,
-  stopDisabled = false,
+  browser, modal, embedded = false, actionPending, error, onToggleModal,
+  onClose, onTakeover, onRelease, onRetry, runTitle, subtitle, statusPhrase,
+  host, onStop, stopLabel, stopDisabled = false,
 }: LiveBrowserPanelProps) {
   const { t } = useI18n();
   const { targetRef, vncStatus, locked, imeText, setImeText, handleImeSubmit, reconnect } =
@@ -90,16 +74,17 @@ export function LiveBrowserPanel({
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1">
-          <h3
-            data-testid="browser-run-context"
-            className="truncate text-[14px] font-semibold text-text-primary"
-          >
-            {displayTitle}
-          </h3>
-          <p
-            data-testid="browser-run-subtitle"
-            className="mt-0.5 truncate text-[11.5px] text-text-secondary"
-          >
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 data-testid="browser-run-context" className="truncate text-[14px] font-semibold text-text-primary">
+              {displayTitle}
+            </h3>
+            {resolvedHost ? (
+              <Badge tone="outline" size="sm" data-testid="browser-header-host" className="max-w-[180px] truncate font-mono">
+                {resolvedHost}
+              </Badge>
+            ) : null}
+          </div>
+          <p data-testid="browser-run-subtitle" className="mt-0.5 truncate text-[11.5px] text-text-secondary">
             {displaySubtitle}
           </p>
           <span data-testid="browser-page-title" className="sr-only">
@@ -153,31 +138,32 @@ export function LiveBrowserPanel({
                 </Button>
               )
             ) : null}
-            {!modal ? (
+            {modal ? (
               <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-testid="browser-toggle-modal"
-                aria-label={t("Expand browser panel")}
-                title={t("Expand browser panel")}
-                onClick={onToggleModal}
-                className="size-8 rounded-full"
+                type="button" variant="ghost" size="icon"
+                data-testid="browser-exit-fullscreen"
+                aria-label={t("Exit fullscreen")} title={t("Exit fullscreen")}
+                onClick={onToggleModal} className="size-8 rounded-full"
               >
-                <Maximize2 data-icon="inline-start" />
+                <Minimize2 />
               </Button>
-            ) : null}
+            ) : (
+              <Button
+                type="button" variant="ghost" size="icon"
+                data-testid="browser-toggle-modal"
+                aria-label={t("Expand browser panel")} title={t("Expand browser panel")}
+                onClick={onToggleModal} className="size-8 rounded-full"
+              >
+                <Maximize2 />
+              </Button>
+            )}
             <Button
-              type="button"
-              variant="ghost"
-              size="icon"
+              type="button" variant="ghost" size="icon"
               data-testid="browser-panel-close"
-              aria-label={t("Hide browser panel")}
-              title={t("Hide browser panel")}
-              onClick={onClose}
-              className="size-8 rounded-full"
+              aria-label={t("Hide browser panel")} title={t("Hide browser panel")}
+              onClick={onClose} className="size-8 rounded-full"
             >
-              <X data-icon="inline-start" />
+              <X />
             </Button>
           </div>
         ) : null}
@@ -276,13 +262,13 @@ export function LiveBrowserPanel({
       ) : null}
 
       {error ? (
-        <p
-          role="alert"
-          data-testid="browser-error"
-          className="shrink-0 border-t border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3.5 py-2 text-[11px] text-text-destructive"
+        <AlertBanner
+          tone="error"
+          testId="browser-error"
+          className="shrink-0 rounded-none border-t border-fill-divider py-2 text-[11px]"
         >
           {t(error)}
-        </p>
+        </AlertBanner>
       ) : null}
     </aside>
   );

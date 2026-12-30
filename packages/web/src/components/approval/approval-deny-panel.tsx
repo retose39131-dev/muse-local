@@ -36,17 +36,16 @@ export function DenyApprovalPanel({
         value={feedback}
         onChange={(event) => setFeedback(event.target.value)}
         placeholder={t("Explain why this action should not run…")}
-        className="block w-full rounded-xl border border-fill-divider bg-fill-primary p-2.5 text-[12.5px] leading-5 text-text-primary outline-none focus:border-accent focus:ring-4 focus:ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        className="min-h-0 text-[12.5px] leading-5"
       />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="danger"
           data-testid="approval-deny-submit"
           disabled={pending}
           onClick={onDeny}
-          className="h-8 rounded-lg border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] text-text-destructive"
         >
           <X data-icon="inline-start" />
           {t("Deny with feedback")}
@@ -57,7 +56,6 @@ export function DenyApprovalPanel({
           size="sm"
           disabled={pending}
           onClick={onCancel}
-          className="h-8 rounded-lg"
         >
           {t("Cancel")}
         </Button>

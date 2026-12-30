@@ -105,7 +105,7 @@ export function AssistantProfileHeader({
             {statusKind === "connected" ? (
               <span
                 aria-hidden="true"
-                className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-text-success text-white"
+                className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-text-success text-primary-foreground"
               >
                 <Zap className="size-2.5 fill-current" />
               </span>

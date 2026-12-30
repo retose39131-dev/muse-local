@@ -82,6 +82,7 @@ export function SettingsModal({
   openMemoryManager = false,
   onOpenMemoryManagerHandled,
   onOpenLibrary,
+  onOpenSpaceById,
   onSignOut,
 }: {
   onClose: () => void;
@@ -93,6 +94,7 @@ export function SettingsModal({
   openMemoryManager?: boolean;
   onOpenMemoryManagerHandled?: () => void;
   onOpenLibrary?: () => void;
+  onOpenSpaceById?: (spaceId: string) => void;
   onSignOut: () => void;
 }) {
   const { t } = useI18n();
@@ -195,6 +197,7 @@ export function SettingsModal({
             <PermissionsSettingsPanel
               onOpenTab={setTab}
               onOpenLibrary={onOpenLibrary}
+              onOpenSpaceById={onOpenSpaceById}
             />
           ) : null}
           {tab === "notifications" ? <NotificationsRoutinesPanel /> : null}

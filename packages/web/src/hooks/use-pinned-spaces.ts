@@ -63,12 +63,14 @@ export function usePinnedSpaces() {
         const res = await api.updateArtifact(artifactId, patch);
         if (!mountedRef.current) return null;
         const normalized = withDefaultPinned(res.artifact);
-        seqRef.current += 1;
-        setSpaces((current) =>
-          current.some((item) => item.id === artifactId)
-            ? current.map((item) => (item.id === artifactId ? normalized : item))
-            : [normalized, ...current],
-        );
+        if (isHtmlArtifact(normalized)) {
+          seqRef.current += 1;
+          setSpaces((current) =>
+            current.some((item) => item.id === artifactId)
+              ? current.map((item) => (item.id === artifactId ? normalized : item))
+              : [normalized, ...current],
+          );
+        }
         return normalized;
       } catch {
         return null;

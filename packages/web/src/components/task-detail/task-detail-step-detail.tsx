@@ -3,6 +3,8 @@ import type { RunDetailResponse, RunStepDetailDto } from "@muse/shared";
 import { stepDisplayTitle } from "../../lib/activity-status";
 import { useI18n } from "../../lib/i18n";
 import { formatTokens, iconForStep, stepStatusLabel } from "../../lib/task-detail";
+import { AlertBanner } from "../ui/alert-banner";
+import { EmptyState } from "../ui/empty-state";
 import { MarkdownContent } from "../ui/markdown-content";
 import { BrowserDetailBlock } from "./browser-detail-block";
 
@@ -154,14 +156,16 @@ export function TaskDetailStepDetail({
                       !detailStep.toolCallSummary &&
                       !(detailStep.detail?.trim() &&
                         !detailStep.detail.trim().startsWith("{")) ? (
-                        <p
-                          data-testid="task-step-empty"
-                          className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary"
-                        >
-                          {detailStep.isEmptyModelTurn
-                            ? t("Internal scheduling turn with no visible output")
-                            : t("No output for this step.")}
-                        </p>
+                        <EmptyState
+                          variant="subtle"
+                          testId="task-step-empty"
+                          description={
+                            detailStep.isEmptyModelTurn
+                              ? t("Internal scheduling turn with no visible output")
+                              : t("No output for this step.")
+                          }
+                          className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
+                        />
                       ) : null}
                     </div>
                   ) : (
@@ -188,18 +192,20 @@ export function TaskDetailStepDetail({
                             {detailStep.output}
                           </pre>
                         ) : (
-                          <p className="mt-2 rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary">
-                            {t("No output for this step.")}
-                          </p>
+                          <EmptyState
+                            variant="subtle"
+                            description={t("No output for this step.")}
+                            className="mt-2 rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
+                          />
                         )}
                       </div>
                     </>
                   )}
 
                   {detailStep?.error ? (
-                    <p className="mt-4 rounded-xl border border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] px-3.5 py-2.5 text-[12.5px] leading-5 text-text-destructive">
+                    <AlertBanner tone="error" className="mt-4">
                       {detailStep.error}
-                    </p>
+                    </AlertBanner>
                   ) : null}
 
                   {detailStep?.artifacts.length ? (

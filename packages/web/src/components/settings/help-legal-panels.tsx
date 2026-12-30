@@ -104,7 +104,8 @@ export function buildLegalDocs(t: Translate): LegalDoc[] {
 /** Displays help, diagnostics export, and security architecture overview. */
 export function HelpPanel() {
   const { t } = useI18n();
-  const { overview, copyDiagnostics, notice } = useHelpDiagnostics();
+  const { overview, copyDiagnostics, copyFeedbackTemplate, notice } =
+    useHelpDiagnostics();
   const [architectureOpen, setArchitectureOpen] = useState(false);
   return (
     <div data-testid="settings-help-panel" className="flex flex-col gap-5">
@@ -131,7 +132,7 @@ export function HelpPanel() {
           testId="help-feedback"
           label={t("Send feedback")}
           disclosure="chevron"
-          onClick={() => void copyDiagnostics()}
+          onClick={() => void copyFeedbackTemplate()}
         />
       </SettingsGroup>
 

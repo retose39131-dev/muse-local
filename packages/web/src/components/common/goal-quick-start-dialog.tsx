@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog-header";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
@@ -68,7 +69,7 @@ export function GoalQuickStartDialog({
       testId="goal-quick-start-dialog"
       panelClassName={cn(
         "box-border w-[420px] max-w-[420px] p-5",
-        advancedOpen ? "min-h-[210px]" : "h-[210px]",
+        advancedOpen || error ? "min-h-[210px]" : "h-[210px]",
       )}
     >
       <form
@@ -153,13 +154,13 @@ export function GoalQuickStartDialog({
           </FieldGroup>
         </div>
         {error ? (
-          <p
-            role="alert"
-            data-testid="goal-quick-error"
-            className="shrink-0 truncate text-caption-1 text-text-destructive"
+          <AlertBanner
+            tone="error"
+            testId="goal-quick-error"
+            className="shrink-0 py-1.5 text-caption-1"
           >
             {error}
-          </p>
+          </AlertBanner>
         ) : null}
         <div className="flex shrink-0 items-center gap-2">
           <Button

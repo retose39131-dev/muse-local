@@ -96,13 +96,12 @@ export function SentinelView({ prefill = null, embedded = false }: {
         </div>
 
         <SentinelApprovalsPanel
-          embedded={embedded}
-          pendingApprovals={sentinel.pendingApprovals}
-          approvalHistory={sentinel.approvalHistory}
-          approvalPendingId={sentinel.approvalPendingId}
-          revokingApprovalId={sentinel.revokingApprovalId}
+          embedded={embedded} pendingApprovals={sentinel.pendingApprovals}
+          approvalHistory={sentinel.approvalHistory} approvalPendingId={sentinel.approvalPendingId}
+          revokingApprovalId={sentinel.revokingApprovalId} denyAllBusy={sentinel.denyAllBusy}
           onDecide={sentinel.handleDecideApproval}
           onRevoke={(approvalId) => void sentinel.handleRevokeApproval(approvalId)}
+          onDenyAll={() => void sentinel.denyAllPending()}
           onViewAuditRun={(runId) => {
             sentinel.handleFilterAuditByRun(runId);
             auditSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });

@@ -101,7 +101,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
     onCloseMenu: closeMenu,
   });
 
-  const { activeRuns } = useApprovalAlerts();
+  const { pendingCount, activeRuns } = useApprovalAlerts();
   const activeThread = threads.threads.find((thread) => thread.id === activeThreadId);
   useActiveThreadRead({
     active: activeView === "main" && !spaceStage.activeSpace,
@@ -290,11 +290,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
 
         {showSideChat ? (
           <ShellSideChat
-            profileName={profileName}
-            statusLabel={statusLabel}
+            profileName={profileName} statusLabel={statusLabel}
             avatarSlot={<AssistantAvatar avatar={profile?.avatar} className="size-full" />}
-            assistantOpen={assistantOpen}
-            reviewActive={assistantOpen && drawerActiveTab === 1}
+            assistantOpen={assistantOpen} reviewActive={assistantOpen && drawerActiveTab === 1}
+            globalPendingApprovalCount={pendingCount}
             prefillDraft={spaceStage.prefillDraft}
             onPrefillDraftConsumed={spaceStage.consumePrefillDraft}
             onOpenAssistant={() => setAssistantOpen(true)}
@@ -432,10 +431,9 @@ export function Shell({ session, onSignOut }: ShellProps) {
               )}
             >
               <ShellViewRouter
-                activeView={activeView}
-                activeThreadId={activeThreadId}
-                assistantOpen={assistantOpen}
-                reviewActive={assistantOpen && drawerActiveTab === 1}
+                activeView={activeView} activeThreadId={activeThreadId}
+                assistantOpen={assistantOpen} reviewActive={assistantOpen && drawerActiveTab === 1}
+                globalPendingApprovalCount={pendingCount}
                 sideChatOpen={spaceStage.sideChatOpen}
                 onToggleSideChat={spaceStage.toggleSideChat}
                 browserOpenNonce={browserOpenNonce}
@@ -515,9 +513,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
           pendingMemoryOpen={pendingMemoryOpen}
           onOpenMemoryManagerHandled={handleOpenMemoryManagerHandled}
           onCloseSettings={closeSettings}
-          onOpenLibrary={() => {
+          onOpenLibrary={() => { closeSettings(); navigateView("library"); }}
+          onOpenSpaceById={(spaceId) => {
             closeSettings();
-            navigateView("library");
+            if (!spaceStage.openSpaceById(spaceId)) navigateView("library");
           }}
           onSignOut={handleSignOutFlow}
           paletteOpen={paletteOpen}

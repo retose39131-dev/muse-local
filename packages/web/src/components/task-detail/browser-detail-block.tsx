@@ -2,8 +2,10 @@ import { Globe } from "lucide-react";
 import type { RunDetailResponse, RunStepDetailDto } from "@muse/shared";
 import { cn } from "../../lib/utils";
 import { LiveBrowserPanel } from "../views/live-browser-panel";
+import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 
 export function BrowserDetailBlock({
   detail,
@@ -28,9 +30,11 @@ export function BrowserDetailBlock({
   const snapshot = detailStep?.browserSnapshot ?? null;
   if (!browser && !snapshot) {
     return (
-      <p className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-[12px] text-text-tertiary">
-        {t("This step did not use the Live Browser.")}
-      </p>
+      <EmptyState
+        variant="subtle"
+        description={t("This step did not use the Live Browser.")}
+        className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
+      />
     );
   }
   const mode = !browserAvailable
@@ -136,7 +140,9 @@ export function BrowserDetailBlock({
         </div>
       )}
       {browserError ? (
-        <p className="mt-2 text-[11.5px] text-text-destructive">{browserError}</p>
+        <AlertBanner tone="error" className="mt-2">
+          {browserError}
+        </AlertBanner>
       ) : null}
     </div>
   );

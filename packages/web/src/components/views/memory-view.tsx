@@ -173,9 +173,9 @@ export function MemoryView({ embedded = false }: { embedded?: boolean } = {}) {
             </div>
           ) : visible.length === 0 ? (
             <EmptyState
+              variant="dashed"
               icon={Brain}
               description={t(memories.length === 0 ? "No memories yet. Add one above or let Muse distill them after Runs." : "No memories match this filter.")}
-              className="rounded-16 border border-dashed border-fill-divider"
             />
           ) : (
             visible.map((memory) => (

@@ -12,6 +12,7 @@ export interface ShellViewRouterProps {
   activeThreadId: string;
   assistantOpen: boolean;
   reviewActive?: boolean;
+  globalPendingApprovalCount?: number;
   sideChatOpen?: boolean;
   onToggleSideChat?: () => void;
   browserOpenNonce: number;
@@ -45,6 +46,7 @@ export function ShellViewRouter({
   activeThreadId,
   assistantOpen,
   reviewActive = false,
+  globalPendingApprovalCount = 0,
   sideChatOpen = false,
   onToggleSideChat,
   browserOpenNonce,
@@ -76,6 +78,7 @@ export function ShellViewRouter({
     threadId: activeThreadId,
     assistantOpen,
     reviewActive,
+    globalPendingApprovalCount,
     browserOpenNonce,
     onBrowserOpenNonceConsumed,
     onBrowserDockChange,

@@ -86,11 +86,7 @@ export function CommandPalette({
     <CommandPaletteDialog
       open={open}
       title={t("Global search")}
-      placeholder={
-        trimmed
-          ? t("Search threads, Artifacts, Goals, System Files, Memory and Routines")
-          : t("Search")
-      }
+      placeholder={t("Search threads, Artifacts, Feed, Ideas, Goals, System Files, Memory and Routines")}
       closeLabel={t("Close")}
       query={query}
       onQueryChange={setQuery}
