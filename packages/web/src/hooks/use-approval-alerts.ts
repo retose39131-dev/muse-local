@@ -11,10 +11,14 @@ export function useApprovalAlerts(): {
   const [pendingCount, setPendingCount] = useState(0);
   const [activeRuns, setActiveRuns] = useState<ActiveRunSummary[]>([]);
   const refreshTimer = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const refreshSeqRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const result = await api.systemActivity();
+      if (!mountedRef.current || seq !== refreshSeqRef.current) return;
       setPendingCount(result.pendingApprovals);
       setActiveRuns(result.activeRuns);
     } catch {
@@ -23,6 +27,7 @@ export function useApprovalAlerts(): {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     let disposed = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: number | null = null;
@@ -46,6 +51,7 @@ export function useApprovalAlerts(): {
         void refresh();
       };
       socket.onmessage = (messageEvent) => {
+        if (disposed || !mountedRef.current) return;
         try {
           const event = JSON.parse(String(messageEvent.data)) as {
             type?: string;
@@ -131,6 +137,8 @@ export function useApprovalAlerts(): {
 
     return () => {
       disposed = true;
+      mountedRef.current = false;
+      refreshSeqRef.current += 1;
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
       socket?.close();

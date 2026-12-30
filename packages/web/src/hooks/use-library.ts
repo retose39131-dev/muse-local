@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { isHtmlArtifact } from "../lib/artifacts";
@@ -68,6 +68,16 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   const effectiveSearch = (searchQuery ?? "").trim();
   const [debouncedSearch, setDebouncedSearch] = useState(effectiveSearch);
@@ -80,15 +90,18 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
   }, [effectiveSearch]);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const next = await api.artifacts(
         debouncedSearch ? { q: debouncedSearch } : {},
       );
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setArtifacts(next.artifacts);
     } catch (error) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
   }, [debouncedSearch]);
 
@@ -160,15 +173,17 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
       setNotice(null);
       try {
         await api.deleteArtifact(artifact.id);
+        if (!mountedRef.current) return;
         forgetArtifacts(new Set([artifact.id]));
         setNotice({
           kind: "ok",
           text: t("Deleted {title}.", { title: artifact.title }),
         });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
-        setBusyId(null);
+        if (mountedRef.current) setBusyId(null);
       }
     },
     [busyId, forgetArtifacts, t],
@@ -192,6 +207,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
           if (firstError === null) firstError = translateError(errorMessage(error));
         }
       }
+      if (!mountedRef.current) return;
       forgetArtifacts(deletedIds);
       if (firstError) {
         setNotice({ kind: "error", text: firstError });

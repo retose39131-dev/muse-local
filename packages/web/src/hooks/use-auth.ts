@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import type {
@@ -17,11 +17,23 @@ export type AuthPhase =
 
 export function useAuthSession() {
   const [phase, setPhase] = useState<AuthPhase>({ kind: "loading" });
+  const mountedRef = useRef(true);
+  const statusSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      statusSeqRef.current += 1;
+    };
+  }, []);
 
   const refreshStatus = useCallback(async () => {
+    const seq = ++statusSeqRef.current;
     setPhase({ kind: "loading" });
     try {
       const status = await api.authStatus();
+      if (!mountedRef.current || seq !== statusSeqRef.current) return;
       if (status.setupRequired) {
         setPhase({ kind: "auth", setupRequired: true });
         return;
@@ -32,11 +44,14 @@ export function useAuthSession() {
       }
       try {
         const session = await api.me();
+        if (!mountedRef.current || seq !== statusSeqRef.current) return;
         setPhase({ kind: "ready", session });
       } catch {
+        if (!mountedRef.current || seq !== statusSeqRef.current) return;
         setPhase({ kind: "auth", setupRequired: false });
       }
     } catch (error) {
+      if (!mountedRef.current || seq !== statusSeqRef.current) return;
       setPhase({
         kind: "error",
         message:
@@ -52,20 +67,23 @@ export function useAuthSession() {
   }, [refreshStatus]);
 
   const handleSignOut = useCallback(async () => {
+    statusSeqRef.current += 1;
     try {
       await api.logout();
     } catch {
       // The local UI returns to the login screen regardless; a stale cookie
       // will be rejected by the server on the next request.
     }
-    setPhase({ kind: "auth", setupRequired: false });
+    if (mountedRef.current) setPhase({ kind: "auth", setupRequired: false });
   }, []);
 
   const handleSessionExpired = useCallback(() => {
+    statusSeqRef.current += 1;
     setPhase({ kind: "auth", setupRequired: false });
   }, []);
 
   const completeAuth = useCallback((session: SessionResponse) => {
+    statusSeqRef.current += 1;
     setPhase({ kind: "ready", session });
   }, []);
 

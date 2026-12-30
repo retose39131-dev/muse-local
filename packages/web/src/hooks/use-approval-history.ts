@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ApprovalDecisionRequest,
   ApprovalDto,
@@ -37,16 +37,29 @@ export function useApprovalHistory(): ApprovalHistoryController {
   const [approvals, setApprovals] = useState<ApprovalDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const refreshSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      refreshSeqRef.current += 1;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const result = await api.approvals({ status: "all" });
+      if (!mountedRef.current || seq !== refreshSeqRef.current) return;
       setApprovals(sortPendingFirst(result.approvals));
       setError(null);
     } catch (caught) {
+      if (!mountedRef.current || seq !== refreshSeqRef.current) return;
       setError(errorMessage(caught, "Unable to load approvals"));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === refreshSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -60,6 +73,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
   ): Promise<boolean> => {
     try {
       const result = await api.decideApproval(approvalId, request);
+      if (!mountedRef.current) return true;
       setApprovals((current) =>
         sortPendingFirst(
           current.some((item) => item.id === approvalId)
@@ -69,6 +83,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
       );
       return true;
     } catch (caught) {
+      if (!mountedRef.current) return false;
       setError(errorMessage(caught, "Unable to decide approval"));
       return false;
     }
@@ -77,6 +92,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
   const revoke = useCallback(async (approvalId: string): Promise<boolean> => {
     try {
       const result = await api.revokeApproval(approvalId);
+      if (!mountedRef.current) return true;
       setApprovals((current) =>
         current.map((item) =>
           item.id === approvalId ? result.approval : item,
@@ -84,6 +100,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
       );
       return true;
     } catch (caught) {
+      if (!mountedRef.current) return false;
       setError(errorMessage(caught, "Unable to revoke approval"));
       return false;
     }
