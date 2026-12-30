@@ -712,6 +712,7 @@ function sendHttpViaProxy(proxyPort, targetUrl, extraHeaders = {}) {
         res.on("end", () => {
           resolve({
             status: res.statusCode ?? 0,
+            headers: res.headers,
             body: Buffer.concat(chunks).toString("utf8"),
           });
         });
@@ -15873,6 +15874,997 @@ async function main() {
       );
     }
 
+    // 58. Live Sentinel proxy audit redaction & no-store on blocked Stand-in
+    // Token binding violation + live attachment upload, safe download headers,
+    // duplicate relink rejection (ATTACHMENTS_ALREADY_LINKED), and bounded cleanup.
+    {
+      const extraAuthSecret = "REAL_EXTRA_SECRET_V25";
+      const cookieSecret = "REAL_COOKIE_SECRET_V25";
+      const csrfSecret = "REAL_CSRF_V25";
+      const urlPassSecret = "REAL_URL_PASS_V25";
+      const redactionPath = "/verify-v25-redaction";
+      const boundOnlyHost = "bound-only-v25.example.invalid";
+      const tokenLabel = "Verify v25 Proxy Redaction Token";
+      const tempThreadTitle = "Verify v25 Attachment Lifecycle";
+      const htmlAttachmentName = "verify-v25-active.html";
+      const htmlAttachmentContent =
+        '<!doctype html><html><body><script>window.__museV25AttachmentXss=1;</script><p>v25 active html</p></body></html>';
+      const svgAttachmentName = "verify-v25-active.svg";
+      const svgAttachmentContent =
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>window.__museV25SvgXss=1;</script></svg>';
+
+      sensitiveVerifySecrets.push(
+        { label: "proxy_redaction_extra_secret", value: extraAuthSecret },
+        { label: "proxy_redaction_cookie_secret", value: cookieSecret },
+        { label: "proxy_redaction_csrf_secret", value: csrfSecret },
+        { label: "proxy_redaction_url_pass_secret", value: urlPassSecret },
+      );
+
+      let standinTokenId = null;
+      let standinTokenValue = null;
+      let standinTokenPrefix = null;
+      let standinCreateCapture = null;
+      let proxyBlockCapture = null;
+      let auditRedactionCapture = null;
+      let tempThreadId = null;
+      let threadCreateCapture = null;
+      let htmlAttachmentId = null;
+      let htmlWorkspacePath = null;
+      let htmlUploadCapture = null;
+      let svgAttachmentId = null;
+      let svgWorkspacePath = null;
+      let svgUploadCapture = null;
+      let htmlRawCapture = null;
+      let svgRawCapture = null;
+      let duplicateRelinkCapture = null;
+      let uiRedactionCapture = null;
+      let settingsCloseOk = false;
+      let cleanupCapture = null;
+
+      const checkSafeAttachmentHeaders = (headers, fileName) => {
+        const nosniff =
+          (headers["x-content-type-options"] ?? "").toLowerCase() === "nosniff";
+        const csp = (headers["content-security-policy"] ?? "").trim();
+        const cspOk = csp === "sandbox; default-src 'none'";
+        const noStore = hasNoStoreHeader(headers);
+        const disposition = headers["content-disposition"] ?? "";
+        const dispositionAttachment = disposition
+          .toLowerCase()
+          .includes("attachment");
+        const dispositionHasFileName = disposition.includes(fileName);
+        return {
+          ok:
+            nosniff &&
+            cspOk &&
+            noStore &&
+            dispositionAttachment &&
+            dispositionHasFileName,
+          nosniff,
+          cspOk,
+          noStore,
+          dispositionAttachment,
+          dispositionHasFileName,
+        };
+      };
+
+      const checkNoSecretLeak = (text, secrets) =>
+        secrets.every((secret) => !secret || !text.includes(secret));
+
+      try {
+        const tokenRes = await context.request.post(
+          `${baseUrl}/api/sentinel/standin-tokens`,
+          {
+            data: {
+              label: tokenLabel,
+              allowedHosts: [boundOnlyHost],
+              vaultScope: "verify-v25",
+              vaultName: "proxy-redaction-secret",
+            },
+          },
+        );
+        const tokenBody = await tokenRes.json().catch(() => null);
+        const createdToken = tokenBody?.standInToken ?? null;
+        standinTokenId = createdToken?.id ?? null;
+        standinTokenValue = createdToken?.token ?? null;
+        standinTokenPrefix = createdToken?.tokenPrefix ?? null;
+        if (standinTokenValue) {
+          sensitiveVerifySecrets.push({
+            label: "proxy_redaction_standin_token",
+            value: standinTokenValue,
+          });
+        }
+        standinCreateCapture = {
+          status: tokenRes.status(),
+          noStore: hasNoStoreHeader(tokenRes.headers()),
+          hasId: Boolean(standinTokenId),
+          hasToken: Boolean(standinTokenValue),
+          hasPrefix: Boolean(standinTokenPrefix),
+        };
+        if (tokenRes.status() !== 201 || !standinTokenId || !standinTokenValue) {
+          throw new Error(
+            `POST /api/sentinel/standin-tokens failed in Check 58: status=${tokenRes.status()}`,
+          );
+        }
+
+        const encodedStandin = encodeURIComponent(standinTokenValue);
+        const allSecrets = [
+          extraAuthSecret,
+          cookieSecret,
+          csrfSecret,
+          urlPassSecret,
+          standinTokenValue,
+          encodedStandin,
+        ];
+
+        const proxyRes = await sendHttpViaProxy(
+          sentinelPort,
+          `http://user:${urlPassSecret}@127.0.0.1:${port}${redactionPath}?k=${encodedStandin}`,
+          {
+            Authorization: `Bearer ${standinTokenValue} ${extraAuthSecret}`,
+            Cookie: `session=${cookieSecret}; tok=${standinTokenValue}`,
+            "X-CSRF-Token": csrfSecret,
+            "X-Verify-Public": "v25-redaction-check",
+          },
+        );
+        let proxyBody = null;
+        try {
+          proxyBody = proxyRes.body ? JSON.parse(proxyRes.body) : null;
+        } catch {
+          proxyBody = null;
+        }
+        proxyBlockCapture = {
+          status: proxyRes.status,
+          noStore: hasNoStoreHeader(proxyRes.headers),
+          errorCode: proxyBody?.error?.code ?? null,
+          zeroSecretLeak: checkNoSecretLeak(proxyRes.body, allSecrets),
+        };
+
+        const auditRes = await context.request.get(
+          `${baseUrl}/api/sentinel/audit?target=127.0.0.1&reasonCode=security_standin_token_cross_domain&limit=20`,
+        );
+        const auditRawText = await auditRes.text();
+        let auditBody = null;
+        try {
+          auditBody = auditRawText ? JSON.parse(auditRawText) : null;
+        } catch {
+          auditBody = null;
+        }
+        const auditEntries = Array.isArray(auditBody?.entries)
+          ? auditBody.entries
+          : [];
+        const matchedEntry = auditEntries.find(
+          (entry) => entry?.path === redactionPath,
+        );
+        const entryHeaders = matchedEntry?.params?.headers ?? {};
+        const entryUrl = String(matchedEntry?.params?.url ?? "");
+        auditRedactionCapture = {
+          status: auditRes.status(),
+          noStore: hasNoStoreHeader(auditRes.headers()),
+          entryFound: Boolean(matchedEntry),
+          decision: matchedEntry?.decision ?? null,
+          source: matchedEntry?.source ?? null,
+          reasonCode: matchedEntry?.reasonCode ?? null,
+          authExactMatch:
+            entryHeaders.authorization === "[stand-in-token] [redacted]",
+          cookieExactMatch:
+            entryHeaders.cookie === "[stand-in-token] [redacted]",
+          csrfExactMatch: entryHeaders["x-csrf-token"] === "[redacted]",
+          publicHeaderPreserved:
+            entryHeaders["x-verify-public"] === "v25-redaction-check",
+          urlHasPlaceholder: entryUrl.includes("[stand-in-token]"),
+          urlHasPath: entryUrl.includes(redactionPath),
+          urlStrippedUserinfo:
+            !entryUrl.includes("user:") &&
+            !entryUrl.includes("@") &&
+            !entryUrl.includes(urlPassSecret),
+          zeroSecretLeakInSerializedAudit: checkNoSecretLeak(
+            auditRawText,
+            allSecrets,
+          ),
+        };
+
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: tempThreadTitle },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        tempThreadId = threadBody?.thread?.id ?? null;
+        threadCreateCapture = {
+          status: threadRes.status(),
+          noStore: hasNoStoreHeader(threadRes.headers()),
+          hasId: Boolean(tempThreadId),
+        };
+        if (threadRes.status() !== 201 || !tempThreadId) {
+          throw new Error(
+            `POST /api/threads failed in Check 58: status=${threadRes.status()}`,
+          );
+        }
+
+        const htmlUploadRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/attachments`,
+          {
+            data: {
+              name: htmlAttachmentName,
+              mimeType: "text/html",
+              content: htmlAttachmentContent,
+            },
+          },
+        );
+        const htmlUploadBody = await htmlUploadRes.json().catch(() => null);
+        htmlAttachmentId = htmlUploadBody?.attachment?.id ?? null;
+        htmlWorkspacePath = htmlUploadBody?.attachment?.workspacePath ?? null;
+        htmlUploadCapture = {
+          status: htmlUploadRes.status(),
+          noStore: hasNoStoreHeader(htmlUploadRes.headers()),
+          hasId: Boolean(htmlAttachmentId),
+          hasWorkspacePath: Boolean(htmlWorkspacePath),
+        };
+        if (htmlUploadRes.status() !== 201 || !htmlAttachmentId) {
+          throw new Error(
+            `HTML attachment upload failed in Check 58: status=${htmlUploadRes.status()}`,
+          );
+        }
+
+        const svgUploadRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/attachments`,
+          {
+            data: {
+              name: svgAttachmentName,
+              mimeType: "image/svg+xml",
+              content: svgAttachmentContent,
+            },
+          },
+        );
+        const svgUploadBody = await svgUploadRes.json().catch(() => null);
+        svgAttachmentId = svgUploadBody?.attachment?.id ?? null;
+        svgWorkspacePath = svgUploadBody?.attachment?.workspacePath ?? null;
+        svgUploadCapture = {
+          status: svgUploadRes.status(),
+          noStore: hasNoStoreHeader(svgUploadRes.headers()),
+          hasId: Boolean(svgAttachmentId),
+          hasWorkspacePath: Boolean(svgWorkspacePath),
+        };
+        if (svgUploadRes.status() !== 201 || !svgAttachmentId) {
+          throw new Error(
+            `SVG attachment upload failed in Check 58: status=${svgUploadRes.status()}`,
+          );
+        }
+
+        const htmlRawRes = await context.request.get(
+          `${baseUrl}/api/attachments/${encodeURIComponent(htmlAttachmentId)}/raw`,
+        );
+        const htmlRawText = await htmlRawRes.text();
+        htmlRawCapture = {
+          status: htmlRawRes.status(),
+          headers: checkSafeAttachmentHeaders(
+            htmlRawRes.headers(),
+            htmlAttachmentName,
+          ),
+          bodyMatched: htmlRawText.includes("window.__museV25AttachmentXss=1;"),
+        };
+
+        const svgRawRes = await context.request.get(
+          `${baseUrl}/api/attachments/${encodeURIComponent(svgAttachmentId)}/raw`,
+        );
+        const svgRawText = await svgRawRes.text();
+        svgRawCapture = {
+          status: svgRawRes.status(),
+          headers: checkSafeAttachmentHeaders(
+            svgRawRes.headers(),
+            svgAttachmentName,
+          ),
+          bodyMatched: svgRawText.includes("window.__museV25SvgXss=1;"),
+        };
+
+        const firstMsgRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/messages`,
+          {
+            data: {
+              content: "Verify v25 attachment initial link",
+              attachmentIds: [htmlAttachmentId],
+            },
+          },
+        );
+        const firstMsgBody = await firstMsgRes.json().catch(() => null);
+        const firstMessageId = firstMsgBody?.message?.id ?? null;
+        const firstRunId = firstMsgBody?.run?.id ?? null;
+
+        const duplicateMsgRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/messages`,
+          {
+            data: {
+              content: "Verify v25 attachment duplicate relink",
+              attachmentIds: [htmlAttachmentId],
+            },
+          },
+        );
+        const duplicateMsgBody = await duplicateMsgRes.json().catch(() => null);
+
+        let finalRunStatus = null;
+        if (firstRunId) {
+          const deadline = Date.now() + 10_000;
+          while (Date.now() < deadline) {
+            const runRes = await context.request.get(
+              `${baseUrl}/api/runs/${encodeURIComponent(firstRunId)}`,
+            );
+            const runBody = await runRes.json().catch(() => null);
+            finalRunStatus = runBody?.status ?? null;
+            if (
+              finalRunStatus === "completed" ||
+              finalRunStatus === "failed" ||
+              finalRunStatus === "cancelled"
+            ) {
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 100));
+          }
+        }
+
+        const threadAttsRes = await context.request.get(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/attachments`,
+        );
+        const threadAttsBody = await threadAttsRes.json().catch(() => null);
+        const linkedHtmlAtt = (threadAttsBody?.attachments ?? []).find(
+          (item) => item?.id === htmlAttachmentId,
+        );
+        duplicateRelinkCapture = {
+          firstStatus: firstMsgRes.status(),
+          firstNoStore: hasNoStoreHeader(firstMsgRes.headers()),
+          hasFirstMessageId: typeof firstMessageId === "number",
+          hasFirstRunId: Boolean(firstRunId),
+          duplicateStatus: duplicateMsgRes.status(),
+          duplicateNoStore: hasNoStoreHeader(duplicateMsgRes.headers()),
+          duplicateErrorCode: duplicateMsgBody?.error?.code ?? null,
+          finalRunStatus,
+          stillLinkedToFirstMessage:
+            typeof firstMessageId === "number" &&
+            linkedHtmlAtt?.messageId === firstMessageId,
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-menu"]', {
+          timeout: 10_000,
+        });
+        await openSentinelPermissionsView();
+        const redactionCard = page
+          .locator(
+            '[data-testid="audit-entry"][data-reason-code="security_standin_token_cross_domain"]',
+          )
+          .filter({ hasText: redactionPath })
+          .first();
+        await redactionCard.waitFor({ state: "visible", timeout: 10_000 });
+        await redactionCard.scrollIntoViewIfNeeded();
+        const cardText = (await redactionCard.textContent()) ?? "";
+        const bodyText = (await page.locator("body").textContent()) ?? "";
+        uiRedactionCapture = {
+          hasStandInPlaceholder: cardText.includes("[stand-in-token]"),
+          hasRedactedPlaceholder: cardText.includes("[redacted]"),
+          hasPath: cardText.includes(redactionPath),
+          cardZeroSecretLeak: checkNoSecretLeak(cardText, allSecrets),
+          bodyZeroSecretLeak: checkNoSecretLeak(bodyText, allSecrets),
+        };
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "56-proxy-audit-redaction-and-attachments.png",
+          ),
+        });
+      } finally {
+        try {
+          if ((await page.locator('[data-testid="settings-close"]').count()) > 0) {
+            await page
+              .locator('[data-testid="settings-close"]')
+              .first()
+              .click({ timeout: 2_000 });
+            await page.waitForSelector('[data-testid="settings-modal"]', {
+              state: "detached",
+              timeout: 2_000,
+            });
+          }
+          settingsCloseOk =
+            (await page.locator('[data-testid="settings-modal"]').count()) === 0;
+        } catch {
+          settingsCloseOk = false;
+        }
+
+        let tokenCleanup = null;
+        if (standinTokenId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/sentinel/standin-tokens/${encodeURIComponent(standinTokenId)}`,
+              { timeout: 5_000 },
+            );
+            const listRes = await context.request.get(
+              `${baseUrl}/api/sentinel/standin-tokens`,
+              { timeout: 5_000 },
+            );
+            const listBody = await listRes.json().catch(() => null);
+            const tokens = Array.isArray(listBody?.standInTokens)
+              ? listBody.standInTokens
+              : [];
+            tokenCleanup = {
+              deleteStatus: delRes.status(),
+              listStatus: listRes.status(),
+              remainingTokenCount: tokens.filter(
+                (item) => item?.id === standinTokenId || item?.label === tokenLabel,
+              ).length,
+            };
+          } catch (cleanupError) {
+            tokenCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        } else {
+          tokenCleanup = { skipped: true };
+        }
+
+        let threadCleanup = null;
+        let attachmentCleanup = null;
+        if (tempThreadId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}`,
+              { timeout: 5_000 },
+            );
+            threadCleanup = { deleteStatus: delRes.status() };
+          } catch (cleanupError) {
+            threadCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+          try {
+            const statuses = {};
+            for (const attId of [htmlAttachmentId, svgAttachmentId].filter(
+              Boolean,
+            )) {
+              const checkRes = await context.request.get(
+                `${baseUrl}/api/attachments/${encodeURIComponent(attId)}/raw`,
+                { timeout: 5_000 },
+              );
+              statuses[attId] = checkRes.status();
+            }
+            attachmentCleanup = statuses;
+          } catch (cleanupError) {
+            attachmentCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        } else {
+          threadCleanup = { skipped: true };
+          attachmentCleanup = { skipped: true };
+        }
+
+        let sandboxCleanup = null;
+        try {
+          const statuses = {};
+          for (const wp of [htmlWorkspacePath, svgWorkspacePath].filter(
+            Boolean,
+          )) {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(wp)}`,
+              { timeout: 5_000 },
+            );
+            const verifyRes = await context.request.get(
+              `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(wp)}`,
+              { timeout: 5_000 },
+            );
+            statuses[wp] = {
+              deleteStatus: delRes.status(),
+              getAfterStatus: verifyRes.status(),
+            };
+          }
+          sandboxCleanup = statuses;
+        } catch (cleanupError) {
+          sandboxCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        let emptyDirRemoved = null;
+        try {
+          const sandboxAttachmentsDir = path.join(
+            disposableDataDir,
+            "sandbox-workspace",
+            "attachments",
+          );
+          if (
+            existsSync(sandboxAttachmentsDir) &&
+            readdirSync(sandboxAttachmentsDir).length === 0
+          ) {
+            rmSync(sandboxAttachmentsDir, { recursive: true, force: true });
+          }
+          emptyDirRemoved = !existsSync(sandboxAttachmentsDir);
+        } catch (cleanupError) {
+          emptyDirRemoved = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        cleanupCapture = {
+          settingsCloseOk,
+          token: tokenCleanup,
+          thread: threadCleanup,
+          attachments: attachmentCleanup,
+          sandboxFiles: sandboxCleanup,
+          emptyDirRemoved,
+        };
+      }
+
+      const cleanedAttachmentStatuses =
+        cleanupCapture?.attachments &&
+        !cleanupCapture.attachments.error &&
+        !cleanupCapture.attachments.skipped
+          ? Object.values(cleanupCapture.attachments)
+          : [];
+      const cleanedSandboxEntries =
+        cleanupCapture?.sandboxFiles && !cleanupCapture.sandboxFiles.error
+          ? Object.values(cleanupCapture.sandboxFiles)
+          : [];
+
+      evidence.proxyAuditRedactionAndAttachmentLifecycle = {
+        standinCreate: standinCreateCapture,
+        proxyBlock: proxyBlockCapture,
+        auditRedaction: auditRedactionCapture,
+        threadCreate: threadCreateCapture,
+        htmlUpload: htmlUploadCapture,
+        svgUpload: svgUploadCapture,
+        htmlRaw: htmlRawCapture,
+        svgRaw: svgRawCapture,
+        duplicateRelink: duplicateRelinkCapture,
+        uiRedaction: uiRedactionCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/56-proxy-audit-redaction-and-attachments.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        standinCreateCapture?.status === 201 &&
+          standinCreateCapture?.noStore === true &&
+          standinCreateCapture?.hasId === true &&
+          standinCreateCapture?.hasToken === true &&
+          proxyBlockCapture?.status === 403 &&
+          proxyBlockCapture?.noStore === true &&
+          proxyBlockCapture?.errorCode === "STANDIN_TOKEN_BINDING_VIOLATION" &&
+          proxyBlockCapture?.zeroSecretLeak === true &&
+          auditRedactionCapture?.status === 200 &&
+          auditRedactionCapture?.noStore === true &&
+          auditRedactionCapture?.entryFound === true &&
+          auditRedactionCapture?.decision === "deny" &&
+          auditRedactionCapture?.source === "security" &&
+          auditRedactionCapture?.reasonCode ===
+            "security_standin_token_cross_domain" &&
+          auditRedactionCapture?.authExactMatch === true &&
+          auditRedactionCapture?.cookieExactMatch === true &&
+          auditRedactionCapture?.csrfExactMatch === true &&
+          auditRedactionCapture?.publicHeaderPreserved === true &&
+          auditRedactionCapture?.urlHasPlaceholder === true &&
+          auditRedactionCapture?.urlHasPath === true &&
+          auditRedactionCapture?.urlStrippedUserinfo === true &&
+          auditRedactionCapture?.zeroSecretLeakInSerializedAudit === true &&
+          threadCreateCapture?.status === 201 &&
+          threadCreateCapture?.noStore === true &&
+          htmlUploadCapture?.status === 201 &&
+          htmlUploadCapture?.noStore === true &&
+          svgUploadCapture?.status === 201 &&
+          svgUploadCapture?.noStore === true &&
+          htmlRawCapture?.status === 200 &&
+          htmlRawCapture?.headers?.ok === true &&
+          htmlRawCapture?.bodyMatched === true &&
+          svgRawCapture?.status === 200 &&
+          svgRawCapture?.headers?.ok === true &&
+          svgRawCapture?.bodyMatched === true &&
+          duplicateRelinkCapture?.firstStatus === 201 &&
+          duplicateRelinkCapture?.firstNoStore === true &&
+          duplicateRelinkCapture?.hasFirstMessageId === true &&
+          duplicateRelinkCapture?.hasFirstRunId === true &&
+          duplicateRelinkCapture?.duplicateStatus === 400 &&
+          duplicateRelinkCapture?.duplicateNoStore === true &&
+          duplicateRelinkCapture?.duplicateErrorCode ===
+            "ATTACHMENTS_ALREADY_LINKED" &&
+          duplicateRelinkCapture?.finalRunStatus === "completed" &&
+          duplicateRelinkCapture?.stillLinkedToFirstMessage === true &&
+          uiRedactionCapture?.hasStandInPlaceholder === true &&
+          uiRedactionCapture?.hasRedactedPlaceholder === true &&
+          uiRedactionCapture?.hasPath === true &&
+          uiRedactionCapture?.cardZeroSecretLeak === true &&
+          uiRedactionCapture?.bodyZeroSecretLeak === true &&
+          cleanupCapture?.settingsCloseOk === true &&
+          cleanupCapture?.token?.error === undefined &&
+          cleanupCapture?.token?.deleteStatus === 204 &&
+          cleanupCapture?.token?.listStatus === 200 &&
+          cleanupCapture?.token?.remainingTokenCount === 0 &&
+          cleanupCapture?.thread?.error === undefined &&
+          cleanupCapture?.thread?.deleteStatus === 204 &&
+          cleanedAttachmentStatuses.length === 2 &&
+          cleanedAttachmentStatuses.every((status) => status === 404) &&
+          cleanedSandboxEntries.length === 2 &&
+          cleanedSandboxEntries.every(
+            (item) => item?.deleteStatus === 204 && item?.getAfterStatus === 404,
+          ) &&
+          cleanupCapture?.emptyDirRemoved === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.proxyAuditRedactionAndAttachmentLifecycle),
+      );
+    }
+
+    // 59. Live Settings -> General UsageBudgetCard overview/save/reload
+    // roundtrip with no-store + Feed provenance no-store & GLOSSARY copy.
+    {
+      let initialBudget = null;
+      let updatedDailyBudget = null;
+      let initialOverviewCapture = null;
+      let uiRenderCapture = null;
+      let saveRoundtripCapture = null;
+      let persistedOverviewCapture = null;
+      let feedCreateCapture = null;
+      let feedProvenanceCapture = null;
+      let createdFeedPostId = null;
+      let settingsCloseOk = false;
+      let budgetRestoreCapture = null;
+      let feedCleanup = null;
+
+      try {
+        const initRes = await context.request.get(
+          `${baseUrl}/api/usage/overview`,
+        );
+        const initBody = await initRes.json().catch(() => null);
+        initialBudget = initBody?.budget ?? null;
+        initialOverviewCapture = {
+          status: initRes.status(),
+          noStore: hasNoStoreHeader(initRes.headers()),
+          hasBudget: Boolean(initialBudget),
+          dailyBudgetUsd: initialBudget?.dailyBudgetUsd ?? null,
+        };
+        if (initRes.status() !== 200 || !initialBudget) {
+          throw new Error(
+            `GET /api/usage/overview failed in Check 59: status=${initRes.status()}`,
+          );
+        }
+        updatedDailyBudget = initialBudget.dailyBudgetUsd === 42 ? 48 : 42;
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-menu"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        const [initialUiOverviewRes] = await Promise.all([
+          page.waitForResponse(
+            (response) => {
+              try {
+                return (
+                  new URL(response.url()).pathname === "/api/usage/overview" &&
+                  response.request().method() === "GET" &&
+                  response.status() === 200
+                );
+              } catch {
+                return false;
+              }
+            },
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-menu-settings"]').click(),
+        ]);
+
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="settings-nav-general"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-general"]').click();
+        await page.waitForSelector('[data-testid="settings-general-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="usage-dashboard"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="usage-budget-today"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="usage-budget-month"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="usage-budget-form"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="usage-dashboard"]').scrollIntoViewIfNeeded();
+        const dailyInput = page.locator('[data-testid="budget-daily"]');
+        const initialInputValue = await dailyInput.inputValue();
+        uiRenderCapture = {
+          uiOverviewNoStore: hasNoStoreHeader(initialUiOverviewRes.headers()),
+          dashboardVisible: await page
+            .locator('[data-testid="usage-dashboard"]')
+            .isVisible(),
+          todayVisible: await page
+            .locator('[data-testid="usage-budget-today"]')
+            .isVisible(),
+          monthVisible: await page
+            .locator('[data-testid="usage-budget-month"]')
+            .isVisible(),
+          formVisible: await page
+            .locator('[data-testid="usage-budget-form"]')
+            .isVisible(),
+          loadingCount: await page
+            .locator('[data-testid="usage-budget-loading"]')
+            .count(),
+          unavailableCount: await page
+            .locator('[data-testid="usage-budget-unavailable"]')
+            .count(),
+          initialInputMatched:
+            Number(initialInputValue) === initialBudget.dailyBudgetUsd,
+        };
+
+        await dailyInput.fill(String(updatedDailyBudget));
+        const [saveRes, reloadRes] = await Promise.all([
+          page.waitForResponse(
+            (response) => {
+              try {
+                return (
+                  new URL(response.url()).pathname === "/api/usage/budgets" &&
+                  response.request().method() === "PUT" &&
+                  response.status() === 200
+                );
+              } catch {
+                return false;
+              }
+            },
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (response) => {
+              try {
+                return (
+                  new URL(response.url()).pathname === "/api/usage/overview" &&
+                  response.request().method() === "GET" &&
+                  response.status() === 200
+                );
+              } catch {
+                return false;
+              }
+            },
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="budget-save"]').click(),
+        ]);
+
+        const noticeLocator = page.locator('[data-testid="usage-notice"]');
+        await noticeLocator.waitFor({ state: "visible", timeout: 8_000 });
+        const noticeText = ((await noticeLocator.textContent()) ?? "").trim();
+        await noticeLocator.scrollIntoViewIfNeeded();
+        saveRoundtripCapture = {
+          putStatus: saveRes.status(),
+          putNoStore: hasNoStoreHeader(saveRes.headers()),
+          reloadStatus: reloadRes.status(),
+          reloadNoStore: hasNoStoreHeader(reloadRes.headers()),
+          noticeText,
+          noticeLocalizedOk:
+            noticeText === "预算阈值已保存。" ||
+            noticeText === "Budget thresholds saved.",
+        };
+
+        const verifyRes = await context.request.get(
+          `${baseUrl}/api/usage/overview`,
+        );
+        const verifyBody = await verifyRes.json().catch(() => null);
+        persistedOverviewCapture = {
+          status: verifyRes.status(),
+          noStore: hasNoStoreHeader(verifyRes.headers()),
+          dailyBudgetUsd: verifyBody?.budget?.dailyBudgetUsd ?? null,
+          todayLimitUsd: verifyBody?.today?.limitUsd ?? null,
+          persistedMatch:
+            verifyBody?.budget?.dailyBudgetUsd === updatedDailyBudget &&
+            verifyBody?.today?.limitUsd === updatedDailyBudget,
+        };
+
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "57-usage-budget-and-feed-provenance.png",
+          ),
+        });
+
+        const createFeedRes = await context.request.post(`${baseUrl}/api/feed`, {
+          data: {
+            title: "Verify v25 Feed Provenance",
+            content:
+              "Disposable post verifying live provenance no-store and glossary copy.",
+            source: "verify-v25",
+            category: "verification",
+          },
+        });
+        const createFeedBody = await createFeedRes.json().catch(() => null);
+        createdFeedPostId = createFeedBody?.post?.id ?? null;
+        feedCreateCapture = {
+          status: createFeedRes.status(),
+          noStore: hasNoStoreHeader(createFeedRes.headers()),
+          hasId: Boolean(createdFeedPostId),
+        };
+        if (createFeedRes.status() !== 201 || !createdFeedPostId) {
+          throw new Error(
+            `POST /api/feed failed in Check 59: status=${createFeedRes.status()}`,
+          );
+        }
+
+        const provRes = await context.request.get(
+          `${baseUrl}/api/feed/${encodeURIComponent(createdFeedPostId)}/provenance`,
+        );
+        const provRawText = await provRes.text();
+        let provBody = null;
+        try {
+          provBody = provRawText ? JSON.parse(provRawText) : null;
+        } catch {
+          provBody = null;
+        }
+        const provenance = provBody?.provenance ?? null;
+        const explanation =
+          typeof provenance?.explanation === "string"
+            ? provenance.explanation.trim()
+            : "";
+        feedProvenanceCapture = {
+          status: provRes.status(),
+          noStore: hasNoStoreHeader(provRes.headers()),
+          postIdMatched: provenance?.postId === createdFeedPostId,
+          hasExplanation: explanation.length > 0,
+          hasForbiddenTerm:
+            explanation.includes("例程") || provRawText.includes("例程"),
+        };
+      } finally {
+        try {
+          if ((await page.locator('[data-testid="settings-close"]').count()) > 0) {
+            await page
+              .locator('[data-testid="settings-close"]')
+              .first()
+              .click({ timeout: 2_000 });
+            await page.waitForSelector('[data-testid="settings-modal"]', {
+              state: "detached",
+              timeout: 2_000,
+            });
+          }
+          settingsCloseOk =
+            (await page.locator('[data-testid="settings-modal"]').count()) === 0;
+        } catch {
+          settingsCloseOk = false;
+        }
+
+        if (initialBudget) {
+          try {
+            const restoreRes = await context.request.put(
+              `${baseUrl}/api/usage/budgets`,
+              {
+                data: {
+                  maxStepsPerRun: initialBudget.maxStepsPerRun,
+                  maxCostPerRunUsd: initialBudget.maxCostPerRunUsd,
+                  dailyBudgetUsd: initialBudget.dailyBudgetUsd,
+                  monthlyBudgetUsd: initialBudget.monthlyBudgetUsd,
+                },
+                timeout: 5_000,
+              },
+            );
+            const afterRes = await context.request.get(
+              `${baseUrl}/api/usage/overview`,
+              { timeout: 5_000 },
+            );
+            const afterBody = await afterRes.json().catch(() => null);
+            budgetRestoreCapture = {
+              restoreStatus: restoreRes.status(),
+              restoreNoStore: hasNoStoreHeader(restoreRes.headers()),
+              verifyStatus: afterRes.status(),
+              restoredDailyBudget: afterBody?.budget?.dailyBudgetUsd ?? null,
+              matchedInitial:
+                afterBody?.budget?.dailyBudgetUsd ===
+                initialBudget.dailyBudgetUsd,
+            };
+          } catch (cleanupError) {
+            budgetRestoreCapture = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        }
+
+        if (createdFeedPostId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/feed/${encodeURIComponent(createdFeedPostId)}`,
+              { timeout: 5_000 },
+            );
+            const verifyProvRes = await context.request.get(
+              `${baseUrl}/api/feed/${encodeURIComponent(createdFeedPostId)}/provenance`,
+              { timeout: 5_000 },
+            );
+            feedCleanup = {
+              deleteStatus: delRes.status(),
+              provenanceAfterStatus: verifyProvRes.status(),
+            };
+          } catch (cleanupError) {
+            feedCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
+        }
+      }
+
+      evidence.usageBudgetCardAndFeedProvenanceLive = {
+        initialOverview: initialOverviewCapture,
+        uiRender: uiRenderCapture,
+        saveRoundtrip: saveRoundtripCapture,
+        persistedOverview: persistedOverviewCapture,
+        feedCreate: feedCreateCapture,
+        feedProvenance: feedProvenanceCapture,
+        settingsCloseOk,
+        budgetRestore: budgetRestoreCapture,
+        feedCleanup,
+        screenshot: "screenshots/57-usage-budget-and-feed-provenance.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.usage_budget_card_and_feed_provenance_live",
+        initialOverviewCapture?.status === 200 &&
+          initialOverviewCapture?.noStore === true &&
+          initialOverviewCapture?.hasBudget === true &&
+          uiRenderCapture?.uiOverviewNoStore === true &&
+          uiRenderCapture?.dashboardVisible === true &&
+          uiRenderCapture?.todayVisible === true &&
+          uiRenderCapture?.monthVisible === true &&
+          uiRenderCapture?.formVisible === true &&
+          uiRenderCapture?.loadingCount === 0 &&
+          uiRenderCapture?.unavailableCount === 0 &&
+          uiRenderCapture?.initialInputMatched === true &&
+          saveRoundtripCapture?.putStatus === 200 &&
+          saveRoundtripCapture?.putNoStore === true &&
+          saveRoundtripCapture?.reloadStatus === 200 &&
+          saveRoundtripCapture?.reloadNoStore === true &&
+          saveRoundtripCapture?.noticeLocalizedOk === true &&
+          persistedOverviewCapture?.status === 200 &&
+          persistedOverviewCapture?.noStore === true &&
+          persistedOverviewCapture?.persistedMatch === true &&
+          feedCreateCapture?.status === 201 &&
+          feedCreateCapture?.noStore === true &&
+          feedProvenanceCapture?.status === 200 &&
+          feedProvenanceCapture?.noStore === true &&
+          feedProvenanceCapture?.postIdMatched === true &&
+          feedProvenanceCapture?.hasExplanation === true &&
+          feedProvenanceCapture?.hasForbiddenTerm === false &&
+          settingsCloseOk === true &&
+          budgetRestoreCapture?.error === undefined &&
+          budgetRestoreCapture?.restoreStatus === 200 &&
+          budgetRestoreCapture?.restoreNoStore === true &&
+          budgetRestoreCapture?.verifyStatus === 200 &&
+          budgetRestoreCapture?.matchedInitial === true &&
+          feedCleanup?.error === undefined &&
+          feedCleanup?.deleteStatus === 204 &&
+          feedCleanup?.provenanceAfterStatus === 404 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.usageBudgetCardAndFeedProvenanceLive),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -15910,6 +16902,16 @@ async function main() {
           "feature.vault_credentials_and_standin_no_store",
         vault_nostore_standin_token:
           "feature.vault_credentials_and_standin_no_store",
+        proxy_redaction_standin_token:
+          "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        proxy_redaction_extra_secret:
+          "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        proxy_redaction_cookie_secret:
+          "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        proxy_redaction_csrf_secret:
+          "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        proxy_redaction_url_pass_secret:
+          "feature.proxy_audit_redaction_and_attachment_lifecycle",
       };
       for (const label of leakedSecrets) {
         const targetCheckId = secretLabelToCheckId[label];
