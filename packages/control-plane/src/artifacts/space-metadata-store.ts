@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
-import { SPACE_ICON_IDS } from "@muse/shared";
+import { normalizeMimeType, SPACE_ICON_IDS } from "@muse/shared";
 
 export interface SpaceMetadataRecord {
   pinned?: boolean;
@@ -23,6 +23,15 @@ export interface SpaceMetadataPatch {
 }
 
 const VALID_ICON_SET = new Set<string>(SPACE_ICON_IDS);
+
+function isHtmlSpaceDto(
+  dto: Pick<ArtifactDto, "mimeType" | "fileName">,
+): boolean {
+  return (
+    normalizeMimeType(dto.mimeType) === "text/html" ||
+    /\.html?$/i.test(dto.fileName.trim())
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,13 +76,15 @@ export class SpaceMetadataStore {
 
   decorate(dto: ArtifactDto): ArtifactDto {
     const meta = this.map[dto.id];
-    if (!meta) return dto;
+    const isHtmlSpace = isHtmlSpaceDto(dto);
+    if (!meta && !isHtmlSpace) return dto;
+    const pinned = meta?.pinned ?? (isHtmlSpace ? true : undefined);
     return {
       ...dto,
-      ...(meta.pinned !== undefined ? { pinned: meta.pinned } : {}),
-      ...(meta.icon !== undefined ? { icon: meta.icon } : {}),
-      ...(meta.updatedAt !== undefined ? { updatedAt: meta.updatedAt } : {}),
-      ...(meta.lastOpenedAt !== undefined ? { lastOpenedAt: meta.lastOpenedAt } : {}),
+      ...(pinned !== undefined ? { pinned } : {}),
+      ...(meta?.icon !== undefined ? { icon: meta.icon } : {}),
+      ...(meta?.updatedAt !== undefined ? { updatedAt: meta.updatedAt } : {}),
+      ...(meta?.lastOpenedAt !== undefined ? { lastOpenedAt: meta.lastOpenedAt } : {}),
     };
   }
 

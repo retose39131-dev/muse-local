@@ -1,7 +1,8 @@
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentType, type MouseEvent, type ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
+import { Separator } from "../ui/separator";
 import { Tooltip } from "../ui/tooltip";
 
 export interface AppRailItem {
@@ -11,6 +12,7 @@ export interface AppRailItem {
   active?: boolean;
   badge?: boolean;
   dividerBefore?: boolean;
+  dividerAfter?: boolean;
   testId: string;
   onClick: () => void;
 }
@@ -22,6 +24,7 @@ export interface AppRailPinnedItem {
   testId: string;
   iconSlot: ReactNode;
   onClick: () => void;
+  onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export interface AppRailMenuItem {
@@ -61,8 +64,8 @@ export interface AppRailProps {
  * 72px persistent Left Navigation Rail matching real Meta Muse:
  * - Full-height right divider, no sidebar-collapse button.
  * - Mutually exclusive top 48px assistant avatar (`showAvatar`).
- * - Vertically centered main nav icons + short divider ABOVE Library +
- *   pinned Space icons + "+ Create space".
+ * - Vertically centered main nav icons + short divider BELOW Library +
+ *   scrollable pinned Space icons + "+ Create space".
  * - Bottom double-line "=" menu icon.
  */
 export function AppRail({
@@ -140,10 +143,7 @@ export function AppRail({
           return (
             <div key={item.testId} className="flex flex-col items-center">
               {item.dividerBefore ? (
-                <div
-                  aria-hidden="true"
-                  className="my-2 h-px w-6 bg-fill-divider"
-                />
+                <Separator className="my-2 w-6 shrink-0" />
               ) : null}
               <Tooltip content={item.label} side="right">
                 <button
@@ -172,34 +172,54 @@ export function AppRail({
                   </span>
                 </button>
               </Tooltip>
+              {item.dividerAfter ? (
+                <Separator className="my-2 w-6 shrink-0" />
+              ) : null}
             </div>
           );
         })}
 
-        {pinnedItems.map((pinned) => (
-          <Tooltip key={pinned.id} content={pinned.label} side="right">
-            <button
-              type="button"
-              data-testid={pinned.testId}
-              data-space-id={pinned.id}
-              aria-label={pinned.label}
-              aria-current={pinned.active ? "page" : undefined}
-              onClick={pinned.onClick}
-              className="group relative inline-flex h-[52px] w-[72px] items-center justify-center"
-            >
-              <span
-                className={cn(
-                  "inline-flex size-11 items-center justify-center rounded-full transition-colors duration-200",
-                  pinned.active
-                    ? "bg-fill-secondary"
-                    : "hover:bg-fill-secondary",
-                )}
-              >
-                {pinned.iconSlot}
-              </span>
-            </button>
-          </Tooltip>
-        ))}
+        {items.length > 0 &&
+        (pinnedItems.length > 0 || Boolean(onCreate)) &&
+        !items[items.length - 1]?.dividerAfter ? (
+          <Separator
+            data-testid="rail-spaces-divider"
+            className="my-2 w-6 shrink-0"
+          />
+        ) : null}
+
+        {pinnedItems.length > 0 ? (
+          <div
+            data-testid="rail-pinned-spaces-list"
+            className="muse-scrollbar flex max-h-[34vh] w-[72px] flex-col items-center overflow-x-hidden overflow-y-auto"
+          >
+            {pinnedItems.map((pinned) => (
+              <Tooltip key={pinned.id} content={pinned.label} side="right">
+                <button
+                  type="button"
+                  data-testid={pinned.testId}
+                  data-space-id={pinned.id}
+                  aria-label={pinned.label}
+                  aria-current={pinned.active ? "page" : undefined}
+                  onClick={pinned.onClick}
+                  onContextMenu={pinned.onContextMenu}
+                  className="group relative inline-flex h-[52px] w-[72px] shrink-0 items-center justify-center"
+                >
+                  <span
+                    className={cn(
+                      "inline-flex size-11 items-center justify-center rounded-full transition-colors duration-200",
+                      pinned.active
+                        ? "bg-fill-secondary"
+                        : "hover:bg-fill-secondary",
+                    )}
+                  >
+                    {pinned.iconSlot}
+                  </span>
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        ) : null}
 
         {onCreate ? (
           <Tooltip content={createLabel ?? "Create"} side="right">

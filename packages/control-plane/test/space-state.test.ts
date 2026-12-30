@@ -283,4 +283,122 @@ describe("Interactive Space persistent state API", () => {
     });
     expect(missingPatch.status).toBe(404);
   });
+
+  it("defaults HTML Spaces to pinned: true and persists explicit pinned: false across restarts", async () => {
+    const dbPath = path.join(temp.dir, "muse-default-pin.sqlite3");
+    cp = createControlPlane({
+      dataDir: temp.dir,
+      dbPath,
+      masterKey: TEST_MASTER_KEY,
+      sandboxClient: createFakeSandbox(),
+    });
+    server = await startHttpServer(cp.app);
+    const setupRes = await fetch(`${server.url}/api/auth/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: TEST_OWNER_PASSWORD }),
+    });
+    const cookie = sessionCookieFrom(setupRes);
+
+    const now = Date.now();
+    cp.db
+      .insert(artifacts)
+      .values([
+        {
+          id: "space-html-default",
+          title: "默认置顶空间",
+          fileName: "checklist.html",
+          sourcePath: "checklist.html",
+          storagePath: "checklist.html",
+          kind: "code",
+          mimeType: "text/html; charset=utf-8",
+          size: 512,
+          createdAt: now - 3_000,
+        },
+        {
+          id: "space-htm-ext",
+          title: "扩展名空间",
+          fileName: "board.HTM",
+          sourcePath: "board.HTM",
+          storagePath: "board.HTM",
+          kind: "code",
+          mimeType: "application/octet-stream",
+          size: 256,
+          createdAt: now - 2_000,
+        },
+        {
+          id: "doc-markdown",
+          title: "普通文档",
+          fileName: "notes.md",
+          sourcePath: "notes.md",
+          storagePath: "notes.md",
+          kind: "markdown",
+          mimeType: "text/markdown",
+          size: 128,
+          createdAt: now - 1_000,
+        },
+      ])
+      .run();
+
+    // Newly created & existing HTML Spaces default to pinned: true; non-HTML Artifacts stay undefined.
+    const initialList = await readJson<{
+      artifacts: Array<{ id: string; pinned?: boolean; lastOpenedAt?: string | null }>;
+    }>(await fetch(`${server.url}/api/artifacts`, { headers: { cookie } }));
+    expect(initialList.artifacts.find((a) => a.id === "space-html-default")?.pinned).toBe(true);
+    expect(initialList.artifacts.find((a) => a.id === "space-htm-ext")?.pinned).toBe(true);
+    expect(initialList.artifacts.find((a) => a.id === "doc-markdown")?.pinned).toBeUndefined();
+
+    // Recording open metadata does not clear the default pinned: true on an HTML Space.
+    const openRes = await fetch(`${server.url}/api/artifacts/space-html-default/open`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(openRes.status).toBe(200);
+    const opened = await readJson<{ artifact: { pinned?: boolean; lastOpenedAt?: string | null } }>(openRes);
+    expect(opened.artifact.pinned).toBe(true);
+    expect(opened.artifact.lastOpenedAt).toBeTruthy();
+
+    // Explicitly moving a Space to Library sets pinned: false and persists in space-metadata.json.
+    const unpinRes = await fetch(`${server.url}/api/artifacts/space-html-default`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ pinned: false }),
+    });
+    expect(unpinRes.status).toBe(200);
+    const unpinned = await readJson<{ artifact: { pinned?: boolean } }>(unpinRes);
+    expect(unpinned.artifact.pinned).toBe(false);
+
+    // Survives Control Plane restart: unpinned Space stays false, untouched HTML Space stays true.
+    await server.close();
+    cp.close();
+    cp = createControlPlane({
+      dataDir: temp.dir,
+      dbPath,
+      masterKey: TEST_MASTER_KEY,
+      sandboxClient: createFakeSandbox(),
+    });
+    server = await startHttpServer(cp.app);
+    const loginRes = await fetch(`${server.url}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: TEST_OWNER_PASSWORD }),
+    });
+    const loginCookie = sessionCookieFrom(loginRes);
+
+    const afterRestart = await readJson<{
+      artifacts: Array<{ id: string; pinned?: boolean }>;
+    }>(await fetch(`${server.url}/api/artifacts`, { headers: { cookie: loginCookie } }));
+    expect(afterRestart.artifacts.find((a) => a.id === "space-html-default")?.pinned).toBe(false);
+    expect(afterRestart.artifacts.find((a) => a.id === "space-htm-ext")?.pinned).toBe(true);
+    expect(afterRestart.artifacts.find((a) => a.id === "doc-markdown")?.pinned).toBeUndefined();
+
+    // Re-pinning restores pinned: true.
+    const repinRes = await fetch(`${server.url}/api/artifacts/space-html-default`, {
+      method: "PATCH",
+      headers: { cookie: loginCookie, "content-type": "application/json" },
+      body: JSON.stringify({ pinned: true }),
+    });
+    expect(repinRes.status).toBe(200);
+    expect((await readJson<{ artifact: { pinned?: boolean } }>(repinRes)).artifact.pinned).toBe(true);
+  });
 });

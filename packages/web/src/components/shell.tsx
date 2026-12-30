@@ -297,19 +297,19 @@ export function Shell({ session, onSignOut }: ShellProps) {
           activeSpaceId={spaceStage.activeSpace?.id ?? null}
           pinnedSpaces={spaceStage.pinnedSpaces}
           hasUnreadActivity={
-            activeRuns.length > 0 ||
-            threads.threads.some((thread) => thread.unreadCount > 0)
+            activeRuns.length > 0 || threads.threads.some((thread) => thread.unreadCount > 0)
           }
           isMobile={isMobile}
           menuOpen={menuOpen}
           onMenuOpenChange={setMenuOpen}
-          onSelectMain={() => {
-            navigateView("main");
-            setActiveThreadId("main");
-          }}
+          onSelectMain={() => { navigateView("main"); setActiveThreadId("main"); }}
           onSelectView={navigateView}
           onSelectSpace={spaceStage.openSpace}
           onCreateSpace={spaceStage.startCreateSpaceFlow}
+          onRenameSpace={spaceStage.renameSpace}
+          onChangeSpaceIcon={spaceStage.changeSpaceIcon}
+          onTogglePinSpace={spaceStage.togglePinSpace}
+          onDeleteSpace={spaceStage.deleteSpace}
           onOpenSearch={() => setPaletteOpen(true)}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenDiagnostics={() => setDiagnosticsOpen(true)}

@@ -1,4 +1,4 @@
-import { Download, Pencil, Pin, PinOff, Sticker, Trash2 } from "lucide-react";
+import { Download, LayoutGrid, Pencil, Pin, Sticker, Trash2 } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { triggerDownload } from "../../lib/download";
 import type { Translate } from "../../lib/i18n";
@@ -23,13 +23,14 @@ export function buildArtifactCardMenuItems({
   onChangeIcon,
   onTogglePin,
 }: ArtifactCardMenuOptions): FloatingMenuItem[] {
+  const isPinned = artifact.pinned !== false;
   return [
     ...(isHtml && onTogglePin
       ? [
           {
             id: "pin",
-            label: artifact.pinned ? t("Unpin") : t("Pin"),
-            icon: artifact.pinned ? PinOff : Pin,
+            label: isPinned ? t("Move to Library") : t("Pin to sidebar"),
+            icon: isPinned ? LayoutGrid : Pin,
             testId: "library-artifact-menu-pin",
           },
         ]

@@ -3,18 +3,28 @@ import {
   CheckSquare,
   CircleHelp,
   Download,
+  ExternalLink,
   Keyboard,
   LayoutGrid,
   Lightbulb,
   MessageCircle,
   Newspaper,
+  Pencil,
   Search,
+  Sticker,
+  Trash2,
 } from "lucide-react";
-import type { ArtifactDto } from "@muse/shared";
+import type { ArtifactDto, SpaceIconId } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { AppRail } from "../common/app-rail";
 import { SpaceIcon } from "../common/space-icon";
+import {
+  ChangeSpaceIconDialog,
+  RenameSpaceDialog,
+} from "../library/space-dialogs";
+import { ConfirmDialog } from "../ui/confirm-dialog";
+import { FloatingMenu, type FloatingMenuItem } from "../ui/floating-menu";
 import { Toast } from "../ui/toast";
 
 export interface ShellRailProps {
@@ -33,6 +43,10 @@ export interface ShellRailProps {
   onSelectView: (view: ViewId) => void;
   onSelectSpace: (space: ArtifactDto) => void;
   onCreateSpace: () => void;
+  onRenameSpace?: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
+  onChangeSpaceIcon?: (artifactId: string, icon: SpaceIconId) => Promise<ArtifactDto | null>;
+  onTogglePinSpace?: (artifact: ArtifactDto) => Promise<ArtifactDto | null>;
+  onDeleteSpace?: (artifactId: string) => Promise<boolean>;
   onOpenSearch: () => void;
   onOpenShortcuts: () => void;
   onOpenDiagnostics: () => void;
@@ -55,6 +69,10 @@ export function ShellRail({
   onSelectView,
   onSelectSpace,
   onCreateSpace,
+  onRenameSpace,
+  onChangeSpaceIcon,
+  onTogglePinSpace,
+  onDeleteSpace,
   onOpenSearch,
   onOpenShortcuts,
   onOpenDiagnostics,
@@ -62,7 +80,19 @@ export function ShellRail({
 }: ShellRailProps) {
   const { t } = useI18n();
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
+  const [spaceMenu, setSpaceMenu] = useState<{
+    space: ArtifactDto;
+    position: { x: number; y: number };
+  } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<ArtifactDto | null>(null);
+  const [iconTarget, setIconTarget] = useState<ArtifactDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ArtifactDto | null>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (menuOpen) setSpaceMenu(null);
+  }, [menuOpen]);
 
   useEffect(() => {
     return () => {
@@ -82,6 +112,57 @@ export function ShellRail({
       noticeTimerRef.current = null;
     }, 3200);
   };
+
+  const spaceMenuItems: FloatingMenuItem[] = [
+    {
+      id: "open",
+      label: t("Open"),
+      icon: ExternalLink,
+      testId: "rail-space-menu-open",
+    },
+    ...(onRenameSpace
+      ? [
+          {
+            id: "rename",
+            label: t("Rename"),
+            icon: Pencil,
+            testId: "rail-space-menu-rename",
+          },
+        ]
+      : []),
+    ...(onChangeSpaceIcon
+      ? [
+          {
+            id: "icon",
+            label: t("Change icon"),
+            icon: Sticker,
+            testId: "rail-space-menu-icon",
+          },
+        ]
+      : []),
+    ...(onTogglePinSpace
+      ? [
+          {
+            id: "pin",
+            label: t("Move to Library"),
+            icon: LayoutGrid,
+            testId: "rail-space-menu-pin",
+          },
+        ]
+      : []),
+    ...(onDeleteSpace
+      ? [
+          {
+            id: "delete",
+            label: t("Delete"),
+            icon: Trash2,
+            danger: true,
+            separatorBefore: true,
+            testId: "rail-space-menu-delete",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
@@ -138,7 +219,6 @@ export function ShellRail({
             testId: "rail-library",
             label: t("Library"),
             icon: LayoutGrid,
-            dividerBefore: true,
             active: !activeSpaceId && activeView === "library",
             onClick: () => onSelectView("library"),
           },
@@ -152,13 +232,27 @@ export function ShellRail({
             <SpaceIcon icon={space.icon} title={space.title} size="sm" />
           ),
           onClick: () => onSelectSpace(space),
+          onContextMenu: (event) => {
+            event.preventDefault();
+            onMenuOpenChange(false);
+            const rect = event.currentTarget.getBoundingClientRect();
+            const x =
+              event.clientX > 0
+                ? Math.max(rect.right + 4, event.clientX)
+                : rect.right + 4;
+            const y = event.clientY > 0 ? event.clientY : rect.top;
+            setSpaceMenu({ space, position: { x, y } });
+          },
         }))}
         onCreate={onCreateSpace}
         createLabel={t("Create space")}
         createTestId="rail-create-space"
         menuLabel={t("Menu")}
         menuOpen={!isMobile && menuOpen}
-        onMenuOpenChange={(value) => onMenuOpenChange(isMobile ? false : value)}
+        onMenuOpenChange={(value) => {
+          if (value) setSpaceMenu(null);
+          onMenuOpenChange(isMobile ? false : value);
+        }}
         menuItems={[
           {
             id: "shortcuts",
@@ -192,6 +286,87 @@ export function ShellRail({
         }}
         preferencesLabel={t("Settings")}
         preferencesShortcut="⌘,"
+      />
+
+      <FloatingMenu
+        position={spaceMenu?.position ?? null}
+        items={spaceMenuItems}
+        testId="rail-pinned-space-menu"
+        onClose={() => setSpaceMenu(null)}
+        onSelect={(id) => {
+          const target = spaceMenu?.space ?? null;
+          setSpaceMenu(null);
+          if (!target) return;
+          if (id === "open") onSelectSpace(target);
+          else if (id === "rename") setRenameTarget(target);
+          else if (id === "icon") setIconTarget(target);
+          else if (id === "pin") void onTogglePinSpace?.(target);
+          else if (id === "delete") setDeleteTarget(target);
+        }}
+      />
+
+      <RenameSpaceDialog
+        open={renameTarget !== null}
+        initialTitle={renameTarget?.title ?? ""}
+        busy={dialogBusy}
+        onClose={() => {
+          if (!dialogBusy) setRenameTarget(null);
+        }}
+        onConfirm={(nextTitle) => {
+          const target = renameTarget;
+          if (!target || !onRenameSpace) return;
+          setDialogBusy(true);
+          void onRenameSpace(target.id, nextTitle)
+            .then((updated) => {
+              if (updated) setRenameTarget(null);
+            })
+            .finally(() => setDialogBusy(false));
+        }}
+      />
+
+      <ChangeSpaceIconDialog
+        open={iconTarget !== null}
+        title={iconTarget?.title ?? ""}
+        initialIcon={iconTarget?.icon}
+        busy={dialogBusy}
+        onClose={() => {
+          if (!dialogBusy) setIconTarget(null);
+        }}
+        onConfirm={(nextIcon) => {
+          const target = iconTarget;
+          if (!target || !onChangeSpaceIcon) return;
+          setDialogBusy(true);
+          void onChangeSpaceIcon(target.id, nextIcon)
+            .then((updated) => {
+              if (updated) setIconTarget(null);
+            })
+            .finally(() => setDialogBusy(false));
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={t("Delete {title}?", { title: deleteTarget?.title ?? "" })}
+        description={t(
+          "This permanently deletes this Space. This action cannot be undone.",
+        )}
+        confirmLabel={t("Delete")}
+        cancelLabel={t("Cancel")}
+        busy={dialogBusy}
+        testId="rail-space-delete-dialog"
+        onCancel={() => {
+          if (!dialogBusy) setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          const target = deleteTarget;
+          if (!target || !onDeleteSpace) return;
+          setDialogBusy(true);
+          void onDeleteSpace(target.id)
+            .then((ok) => {
+              if (ok) setDeleteTarget(null);
+            })
+            .finally(() => setDialogBusy(false));
+        }}
       />
 
       <Toast message={menuNotice} testId="shell-rail-toast" />

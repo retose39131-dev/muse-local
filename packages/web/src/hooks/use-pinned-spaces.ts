@@ -4,6 +4,12 @@ import { api } from "../lib/api";
 import { isHtmlArtifact } from "../lib/artifacts";
 import { useRealtimeEvents } from "./use-realtime-events";
 
+function withDefaultPinned(artifact: ArtifactDto): ArtifactDto {
+  return artifact.pinned === undefined
+    ? { ...artifact, pinned: true }
+    : artifact;
+}
+
 /**
  * Maintains the live collection of HTML Spaces so the Shell left Rail can
  * render pinned Space icons and open any Space as a full-canvas workspace.
@@ -26,7 +32,7 @@ export function usePinnedSpaces() {
     try {
       const result = await api.artifacts();
       if (!mountedRef.current || seq !== seqRef.current) return;
-      setSpaces(result.artifacts.filter(isHtmlArtifact));
+      setSpaces(result.artifacts.filter(isHtmlArtifact).map(withDefaultPinned));
     } catch {
       // Optional sidebar shortcut hydration.
     }
@@ -44,7 +50,7 @@ export function usePinnedSpaces() {
   );
 
   const pinnedSpaces = useMemo(
-    () => spaces.filter((item) => item.pinned),
+    () => spaces.filter((item) => item.pinned !== false),
     [spaces],
   );
 
@@ -56,13 +62,14 @@ export function usePinnedSpaces() {
       try {
         const res = await api.updateArtifact(artifactId, patch);
         if (!mountedRef.current) return null;
+        const normalized = withDefaultPinned(res.artifact);
         seqRef.current += 1;
         setSpaces((current) =>
           current.some((item) => item.id === artifactId)
-            ? current.map((item) => (item.id === artifactId ? res.artifact : item))
-            : [res.artifact, ...current],
+            ? current.map((item) => (item.id === artifactId ? normalized : item))
+            : [normalized, ...current],
         );
-        return res.artifact;
+        return normalized;
       } catch {
         return null;
       }
@@ -74,11 +81,12 @@ export function usePinnedSpaces() {
     try {
       const res = await api.recordArtifactOpen(artifactId);
       if (!mountedRef.current) return;
+      const normalized = withDefaultPinned(res.artifact);
       seqRef.current += 1;
       setSpaces((current) =>
         current.some((item) => item.id === artifactId)
-          ? current.map((item) => (item.id === artifactId ? res.artifact : item))
-          : [res.artifact, ...current],
+          ? current.map((item) => (item.id === artifactId ? normalized : item))
+          : [normalized, ...current],
       );
     } catch {
       // Non-blocking recency update.
