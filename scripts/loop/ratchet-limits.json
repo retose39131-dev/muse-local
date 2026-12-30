@@ -247,8 +247,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
-      "maxLines": 222,
-      "targetLines": 222,
+      "maxLines": 211,
+      "targetLines": 211,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/notifications/store.ts": {
@@ -457,8 +457,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/lib/markdown-editor.ts": {
-      "maxLines": 192,
-      "targetLines": 192,
+      "maxLines": 191,
+      "targetLines": 191,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/policy-defaults.ts": {
@@ -755,6 +755,46 @@
       "maxLines": 201,
       "targetLines": 201,
       "ownerTicket": "23"
+    },
+    "packages/control-plane/src/data-controls/service.ts": {
+      "maxLines": 309,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/control-plane/src/routines/cron.ts": {
+      "maxLines": 308,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/web/src/components/views/passkey-settings-panel.tsx": {
+      "maxLines": 308,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/web/src/hooks/use-notification-webhooks.ts": {
+      "maxLines": 308,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/web/src/components/common/document-editor-header.tsx": {
+      "maxLines": 306,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/web/src/components/settings/devices-wallet-panels.tsx": {
+      "maxLines": 305,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/control-plane/src/chat/context-compactor.ts": {
+      "maxLines": 304,
+      "targetLines": 260,
+      "ownerTicket": "24"
+    },
+    "packages/control-plane/src/connectors/mcp/mcp-tool-bridge.ts": {
+      "maxLines": 304,
+      "targetLines": 260,
+      "ownerTicket": "24"
     }
   },
   "rawHexAllowlist": {

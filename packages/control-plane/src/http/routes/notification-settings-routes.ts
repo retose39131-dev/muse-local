@@ -34,8 +34,13 @@ export function registerNotificationSettingsRoutes(
 ): void {
   const { notifications } = deps;
   registerNoStorePaths(app, [
+    "/api/notifications/settings",
+    "/api/settings/notifications",
+    "/api/notifications/vapid-public-key",
     "/api/notifications/subscriptions",
     "/api/notifications/subscriptions/*",
+    "/api/notifications/test-push",
+    "/api/notifications/test",
     "/api/notifications/logs",
     "/api/notifications/webhooks",
     "/api/notifications/webhooks/*",
