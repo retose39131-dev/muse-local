@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Four-Module Deep Decomposition (v24 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v24/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -24,6 +24,9 @@ Decompose the 4 Control Plane onboarded v24 ratchet targets into deep, cohesive,
 
 ## Acceptance Criteria
 
-- [ ] All 4 target files (`data-controls/service.ts`, `routines/cron.ts`, `chat/context-compactor.ts`, `connectors/mcp/mcp-tool-bridge.ts`) are `<= 260` lines with zero removed public exports and tightened `scripts/loop/ratchet-limits.json` ceilings.
-- [ ] Zero circular ESM imports (`[esm-no-cycles]`), zero cross-package relative imports (`[workspace-package-boundary]`), and zero Control Plane test TS diagnostics (`[control-plane-test-typecheck]`).
-- [ ] `packages/control-plane/test/ticket03-v24-backend-modules.test.ts` passes, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] All 4 target files (`data-controls/service.ts`, `routines/cron.ts`, `chat/context-compactor.ts`, `connectors/mcp/mcp-tool-bridge.ts`) are `<= 260` lines with zero removed public exports and tightened `scripts/loop/ratchet-limits.json` ceilings.
+- [x] Zero circular ESM imports (`[esm-no-cycles]`), zero cross-package relative imports (`[workspace-package-boundary]`), and zero Control Plane test TS diagnostics (`[control-plane-test-typecheck]`).
+- [x] `packages/control-plane/test/ticket03-v24-backend-modules.test.ts` passes, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T03:12:40.299Z] Integrated at c5078eb via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
