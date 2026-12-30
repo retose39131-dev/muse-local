@@ -1,6 +1,6 @@
 # Ticket #05: Live Verification Expansion to 59 Checks (Sentinel Proxy Audit Redaction & Attachment Lifecycle + Live `UsageBudgetCard` & Feed Provenance)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01, 02, 03, 04
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -27,7 +27,10 @@ Expand `scripts/verify-muse.mjs` from **57** to **59** real end-to-end checks (a
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` passes **59/59** live checks (including Checks 58 and 59 with screenshots `56` and `57`, `pageErrors = 0`, `consoleErrors = 0`, and zero `REDACTED_LEAK` entries).
-- [ ] `[verify-proxy-redaction-and-attachments]` and `[verify-usage-budget-and-feed-provenance]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] All `.agents/skills/verify-muse/**/*.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` docs pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `verify:muse`, `check:guardrails`, and `check:traceability` pass.
+- [x] `scripts/verify-muse.mjs` passes **59/59** live checks (including Checks 58 and 59 with screenshots `56` and `57`, `pageErrors = 0`, `consoleErrors = 0`, and zero `REDACTED_LEAK` entries).
+- [x] `[verify-proxy-redaction-and-attachments]` and `[verify-usage-budget-and-feed-provenance]` are encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] All `.agents/skills/verify-muse/**/*.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` docs pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `verify:muse`, `check:guardrails`, and `check:traceability` pass.
+
+## Resolution
+- [2026-12-30T08:15:52.159Z] Integrated at cf99b32 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
