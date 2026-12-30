@@ -7,8 +7,14 @@ import type {
 import net from "node:net";
 import type { Socket } from "node:net";
 import { normalizeHost } from "./host-match.js";
-import type { ProxyApprovalParams } from "./proxy-params.js";
 import { PROXY_AUTHORIZATION_HEADER } from "./proxy-run-auth.js";
+
+export {
+  buildAuditParams,
+  sanitizeBodyForAudit,
+  sanitizeHeadersForAudit,
+  sanitizeUrlForAudit,
+} from "./proxy-audit-sanitize.js";
 
 export type HeaderMap = Record<string, string>;
 
@@ -26,15 +32,6 @@ export const HOP_BY_HOP_HEADERS = new Set([
   "trailer",
   "transfer-encoding",
   "upgrade",
-]);
-
-const SENSITIVE_HEADERS = new Set([
-  "authorization",
-  "proxy-authorization",
-  "cookie",
-  "x-api-key",
-  "api-key",
-  "x-auth-token",
 ]);
 
 export class BodyTooLargeError extends Error {
@@ -100,54 +97,6 @@ export function isBrowserRequest(headers: HeaderMap): boolean {
 
 export function detectClient(headers: HeaderMap): "browser" | "script" {
   return isBrowserRequest(headers) ? "browser" : "script";
-}
-
-export function sanitizeHeadersForAudit(
-  headers: HeaderMap,
-  tokens: readonly string[],
-): HeaderMap {
-  const result: HeaderMap = {};
-  const sortedTokens = [...tokens].sort((a, b) => b.length - a.length);
-  for (const [key, originalValue] of Object.entries(headers)) {
-    let value = originalValue;
-    let hadToken = false;
-    for (const token of sortedTokens) {
-      if (value.includes(token)) {
-        hadToken = true;
-        value = value.split(token).join("[stand-in-token]");
-      }
-    }
-    if (SENSITIVE_HEADERS.has(key) && !hadToken) {
-      value = "[redacted]";
-    }
-    if (value.length > 512) {
-      value = `${value.slice(0, 512)}…`;
-    }
-    result[key] = value;
-  }
-  return result;
-}
-
-export function buildAuditParams(
-  params: ProxyApprovalParams,
-  tokens: readonly string[],
-): Record<string, unknown> {
-  const headers = toHeaderMapRecord(params.headers ?? {});
-  return {
-    url: params.url,
-    method: params.method,
-    client: params.client ?? "unknown",
-    headers: sanitizeHeadersForAudit(headers, tokens),
-    ...(params.body !== undefined
-      ? {
-          body:
-            params.body.length > 512
-              ? `${params.body.slice(0, 512)}…`
-              : params.body,
-        }
-      : {}),
-    ...(params.passthrough ? { passthrough: true } : {}),
-  };
 }
 
 export function normalizeOutgoingHeaders(
@@ -246,26 +195,41 @@ export function readRequestBody(
     const chunks: Buffer[] = [];
     let total = 0;
     let settled = false;
-    req.on("data", (chunk: Buffer) => {
+    const cleanup = () => {
+      req.off("data", onData);
+      req.off("end", onEnd);
+      req.off("error", onError);
+    };
+    const onData = (chunk: Buffer | string) => {
       if (settled) return;
-      total += chunk.length;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
       if (total > limit) {
         settled = true;
+        cleanup();
+        chunks.length = 0;
+        if (typeof req.resume === "function") req.resume();
         reject(new BodyTooLargeError(limit));
         return;
       }
-      chunks.push(chunk);
-    });
-    req.on("end", () => {
+      chunks.push(buf);
+    };
+    const onEnd = () => {
       if (settled) return;
       settled = true;
+      cleanup();
       resolve(Buffer.concat(chunks));
-    });
-    req.on("error", (error) => {
+    };
+    const onError = (error: unknown) => {
       if (settled) return;
       settled = true;
+      cleanup();
+      chunks.length = 0;
       reject(error);
-    });
+    };
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("error", onError);
   });
 }
 
@@ -281,6 +245,7 @@ export function sendJsonResponse(
   const payload = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader("content-type", "application/json; charset=utf-8");
+  res.setHeader("cache-control", "no-store");
   res.setHeader("content-length", String(Buffer.byteLength(payload)));
   res.end(payload);
 }
@@ -296,6 +261,7 @@ export function sendRawSocketResponse(
   const response =
     `HTTP/1.1 ${status} ${statusText}\r\n` +
     "Content-Type: application/json; charset=utf-8\r\n" +
+    "Cache-Control: no-store\r\n" +
     `Content-Length: ${Buffer.byteLength(payload)}\r\n` +
     "Connection: close\r\n\r\n" +
     payload;

@@ -5745,6 +5745,249 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-vicies. Sentinel proxy audit sanitization, safe body-limit abort,
+// no-store proxy responses, and AttachmentService upload rollback / atomic link
+// (principle-encode-lessons-in-structure).
+{
+  const proxyHeadersPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/sentinel/proxy-headers.ts",
+  );
+  const proxyAuditHelperPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/sentinel/proxy-audit-sanitize.ts",
+  );
+  if (!existsSync(proxyHeadersPath)) {
+    violations.push(
+      "[proxy-audit-and-attachment-atomicity] Missing packages/control-plane/src/sentinel/proxy-headers.ts.",
+    );
+  } else {
+    const proxyHeadersSource = stripSourceComments(
+      readFileSync(proxyHeadersPath, "utf8"),
+    );
+    const delegatesToAuditHelper =
+      /\bexport\s*\{[^}]*\bsanitizeHeadersForAudit\b[^}]*\}\s*from\s*["']\.\/proxy-audit-sanitize\.js["']/.test(
+        proxyHeadersSource,
+      ) &&
+      /\bexport\s*\{[^}]*\bsanitizeUrlForAudit\b[^}]*\}\s*from\s*["']\.\/proxy-audit-sanitize\.js["']/.test(
+        proxyHeadersSource,
+      ) &&
+      /\bexport\s*\{[^}]*\bbuildAuditParams\b[^}]*\}\s*from\s*["']\.\/proxy-audit-sanitize\.js["']/.test(
+        proxyHeadersSource,
+      );
+    const auditSource =
+      delegatesToAuditHelper && existsSync(proxyAuditHelperPath)
+        ? stripSourceComments(readFileSync(proxyAuditHelperPath, "utf8"))
+        : proxyHeadersSource;
+    const auditLabel =
+      delegatesToAuditHelper && existsSync(proxyAuditHelperPath)
+        ? "proxy-audit-sanitize.ts"
+        : "proxy-headers.ts";
+
+    const requiredSensitiveHeaders = [
+      "authorization",
+      "proxy-authorization",
+      "cookie",
+      "set-cookie",
+      "x-api-key",
+      "api-key",
+      "x-auth-token",
+      "x-csrf-token",
+      "x-xsrf-token",
+      "x-session-token",
+      "x-access-token",
+      "x-muse-session",
+      "x-webhook-secret",
+    ];
+    const missingHeaders = requiredSensitiveHeaders.filter(
+      (name) => !new RegExp(`["']${name}["']`).test(auditSource),
+    );
+    const hasHeaderPattern =
+      /SENSITIVE_HEADER_PATTERN\s*=\s*\/\^\(\?:x-\)\?\(\?:api\|auth\|access\|refresh\|session\|csrf\|xsrf\|secret\|private\|webhook\)/.test(
+        auditSource,
+      );
+    const hasLowerNormalization = /\.toLowerCase\(\)/.test(auditSource);
+    const sanitizeHeadersBody = extractMethodBody(
+      auditSource,
+      /export\s+function\s+sanitizeHeadersForAudit\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    const hasLegacyBypass = /SENSITIVE_HEADERS\.has\(\s*key\s*\)\s*&&\s*!hadToken/.test(
+      auditSource,
+    );
+    if (
+      missingHeaders.length > 0 ||
+      !hasHeaderPattern ||
+      !hasLowerNormalization ||
+      hasLegacyBypass ||
+      !sanitizeHeadersBody ||
+      !(
+        sanitizeHeadersBody.includes("[stand-in-token] [redacted]") ||
+        auditSource.includes('"[stand-in-token] [redacted]"')
+      )
+    ) {
+      violations.push(
+        `[proxy-audit-and-attachment-atomicity] ${auditLabel} must case-insensitively match all required sensitive headers and pattern, avoid the mixed-token bypass, and collapse mixed sensitive headers to "[stand-in-token] [redacted]" (missing: ${missingHeaders.join(", ") || "guard check"}).`,
+      );
+    }
+
+    const sanitizeUrlBody = extractMethodBody(
+      auditSource,
+      /export\s+function\s+sanitizeUrlForAudit\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !sanitizeUrlBody ||
+      !/\bnew\s+URL\s*\(/.test(sanitizeUrlBody) ||
+      !/\.username\s*=\s*["']["']/.test(sanitizeUrlBody) ||
+      !/\.password\s*=\s*["']["']/.test(sanitizeUrlBody) ||
+      !(
+        sanitizeUrlBody.includes("encodeURIComponent(") ||
+        auditSource.includes("encodeURIComponent(")
+      ) ||
+      !/catch\s*\{[\s\S]*?return\s+(?:REDACTED_PLACEHOLDER|["']\[redacted\]["'])/.test(
+        sanitizeUrlBody,
+      ) ||
+      /\breturn\s+url\s*;/.test(sanitizeUrlBody)
+    ) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] sanitizeUrlForAudit() must strip URL username/password via new URL(), handle encodeURIComponent() Stand-in Tokens, and fail closed on invalid URLs.",
+      );
+    }
+
+    const buildAuditBody = extractMethodBody(
+      auditSource,
+      /export\s+function\s+buildAuditParams\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    const sanitizeBodyFn = extractMethodBody(
+      auditSource,
+      /export\s+function\s+sanitizeBodyForAudit\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    const bodyTruncatesAfterSanitize = Boolean(
+      buildAuditBody &&
+        ((buildAuditBody.includes("sanitizeBodyForAudit(") &&
+          sanitizeBodyFn &&
+          sanitizeBodyFn.includes("replaceStandInSubstrings(") &&
+          sanitizeBodyFn.includes("truncateAuditValue(")) ||
+          (buildAuditBody.includes("replaceStandInSubstrings(") &&
+            buildAuditBody.indexOf("replaceStandInSubstrings(") <
+              buildAuditBody.indexOf(".slice(0, 512)"))),
+    );
+    if (
+      !buildAuditBody ||
+      !buildAuditBody.includes("sanitizeUrlForAudit(") ||
+      !buildAuditBody.includes("sanitizeHeadersForAudit(") ||
+      !bodyTruncatesAfterSanitize
+    ) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] buildAuditParams() must sanitize url via sanitizeUrlForAudit(), headers via sanitizeHeadersForAudit(), and replace Stand-in Tokens in body before 512-char truncation.",
+      );
+    }
+
+    const readBodyFn = extractMethodBody(
+      proxyHeadersSource,
+      /export\s+function\s+readRequestBody\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !readBodyFn ||
+      !/\.off\(\s*["']data["']/.test(readBodyFn) ||
+      !/\.off\(\s*["']end["']/.test(readBodyFn) ||
+      !/\.off\(\s*["']error["']/.test(readBodyFn) ||
+      !/chunks\.length\s*=\s*0/.test(readBodyFn) ||
+      !/\.resume\(\)/.test(readBodyFn)
+    ) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] readRequestBody() in proxy-headers.ts must detach data/end/error listeners, clear buffered chunks (chunks.length = 0), and call resume() on limit overshoot.",
+      );
+    }
+
+    const sendJsonFn = extractMethodBody(
+      proxyHeadersSource,
+      /export\s+function\s+sendJsonResponse\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !sendJsonFn ||
+      !/setHeader\(\s*["']cache-control["']\s*,\s*["']no-store["']\s*\)/i.test(
+        sendJsonFn,
+      )
+    ) {
+      violations.push(
+        '[proxy-audit-and-attachment-atomicity] sendJsonResponse() in proxy-headers.ts must set Cache-Control: no-store.',
+      );
+    }
+
+    const sendRawFn = extractMethodBody(
+      proxyHeadersSource,
+      /export\s+function\s+sendRawSocketResponse\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (!sendRawFn || !/Cache-Control:\s*no-store/i.test(sendRawFn)) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] sendRawSocketResponse() in proxy-headers.ts must emit Cache-Control: no-store.",
+      );
+    }
+  }
+
+  const attachmentServicePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/chat/attachment-service.ts",
+  );
+  if (!existsSync(attachmentServicePath)) {
+    violations.push(
+      "[proxy-audit-and-attachment-atomicity] Missing packages/control-plane/src/chat/attachment-service.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(attachmentServicePath, "utf8"),
+    );
+    const importsAndIsNull =
+      /\bimport\s*\{[^}]*\band\b[^}]*\}\s*from\s*["']drizzle-orm["']/.test(
+        source,
+      ) &&
+      /\bimport\s*\{[^}]*\bisNull\b[^}]*\}\s*from\s*["']drizzle-orm["']/.test(
+        source,
+      );
+    const uploadBody = extractMethodBody(
+      source,
+      /async\s+upload\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    const uploadTryBody = uploadBody
+      ? extractMethodBody(uploadBody, /\btry\s*\{/)
+      : "";
+    const uploadCatchBody = uploadBody
+      ? extractMethodBody(uploadBody, /\bcatch\s*\([^)]*\)\s*\{/)
+      : "";
+    if (
+      !uploadBody ||
+      !uploadTryBody ||
+      !uploadTryBody.includes("this.db") ||
+      !uploadTryBody.includes(".insert(attachments)") ||
+      !uploadCatchBody ||
+      !uploadCatchBody.includes("this.sandbox.deleteFile") ||
+      !uploadCatchBody.includes("workspacePath") ||
+      !/\bthrow\s+error\b/.test(uploadCatchBody)
+    ) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] AttachmentService.upload() must wrap DB insertion in try/catch, clean up workspacePath via this.sandbox.deleteFile on failure, and rethrow the original error.",
+      );
+    }
+
+    const linkBody = extractMethodBody(
+      source,
+      /linkToMessage\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !importsAndIsNull ||
+      !linkBody ||
+      !/new\s+Set\(\s*attachmentIds\s*\)/.test(linkBody) ||
+      !/\.where\(\s*and\([\s\S]*inArray\(\s*attachments\.id\s*,[\s\S]*isNull\(\s*attachments\.messageId\s*\)/.test(
+        linkBody,
+      )
+    ) {
+      violations.push(
+        "[proxy-audit-and-attachment-atomicity] AttachmentService.linkToMessage() must deduplicate attachmentIds via new Set(attachmentIds) and guard the update with and(inArray(attachments.id, ...), isNull(attachments.messageId)).",
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
