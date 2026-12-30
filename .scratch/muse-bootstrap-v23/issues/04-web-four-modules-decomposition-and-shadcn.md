@@ -1,6 +1,6 @@
 # Ticket #04: Web Four-Module Deep Decomposition & `shadcn/ui` Alignment (v23 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v23/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/principle-minimize-reader-load/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,6 +25,9 @@ Decompose the 4 Web onboarded v23 ratchet targets into deep, cohesive, independe
 
 ## Acceptance Criteria
 
-- [ ] All 4 target files (`command-palette-results.ts`, `use-thread-message-actions.ts`, `use-memory.ts`, `chat-message-bubble.tsx`) are `<= 260` lines with zero removed public exports and tightened `scripts/loop/ratchet-limits.json` ceilings.
-- [ ] All extracted components are pure presentational (`[isolation]`), `shadcn/ui` compliant (`[shadcn-button-icon]`, `[shadcn-spinner]`, `[no-double-translated-notice]`), and zero circular ESM imports (`[esm-no-cycles]`).
-- [ ] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] All 4 target files (`command-palette-results.ts`, `use-thread-message-actions.ts`, `use-memory.ts`, `chat-message-bubble.tsx`) are `<= 260` lines with zero removed public exports and tightened `scripts/loop/ratchet-limits.json` ceilings.
+- [x] All extracted components are pure presentational (`[isolation]`), `shadcn/ui` compliant (`[shadcn-button-icon]`, `[shadcn-spinner]`, `[no-double-translated-notice]`), and zero circular ESM imports (`[esm-no-cycles]`).
+- [x] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T00:08:34.674Z] Integrated at ba5d7cf via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
