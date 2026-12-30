@@ -5882,8 +5882,31 @@ function checkSharedNoStoreRegistration(
       );
     }
 
+    const proxyWireHelperPath = path.join(
+      REPO_ROOT,
+      "packages/control-plane/src/sentinel/proxy-http-wire.ts",
+    );
+    const delegatesToWireHelper =
+      /\bexport\s*\{[^}]*\breadRequestBody\b[^}]*\}\s*from\s*["']\.\/proxy-http-wire\.js["']/.test(
+        proxyHeadersSource,
+      ) &&
+      /\bexport\s*\{[^}]*\bsendJsonResponse\b[^}]*\}\s*from\s*["']\.\/proxy-http-wire\.js["']/.test(
+        proxyHeadersSource,
+      ) &&
+      /\bexport\s*\{[^}]*\bsendRawSocketResponse\b[^}]*\}\s*from\s*["']\.\/proxy-http-wire\.js["']/.test(
+        proxyHeadersSource,
+      );
+    const wireSource =
+      delegatesToWireHelper && existsSync(proxyWireHelperPath)
+        ? stripSourceComments(readFileSync(proxyWireHelperPath, "utf8"))
+        : proxyHeadersSource;
+    const wireLabel =
+      delegatesToWireHelper && existsSync(proxyWireHelperPath)
+        ? "proxy-http-wire.ts"
+        : "proxy-headers.ts";
+
     const readBodyFn = extractMethodBody(
-      proxyHeadersSource,
+      wireSource,
       /export\s+function\s+readRequestBody\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
     );
     if (
@@ -5895,12 +5918,12 @@ function checkSharedNoStoreRegistration(
       !/\.resume\(\)/.test(readBodyFn)
     ) {
       violations.push(
-        "[proxy-audit-and-attachment-atomicity] readRequestBody() in proxy-headers.ts must detach data/end/error listeners, clear buffered chunks (chunks.length = 0), and call resume() on limit overshoot.",
+        `[proxy-audit-and-attachment-atomicity] readRequestBody() in ${wireLabel} must detach data/end/error listeners, clear buffered chunks (chunks.length = 0), and call resume() on limit overshoot.`,
       );
     }
 
     const sendJsonFn = extractMethodBody(
-      proxyHeadersSource,
+      wireSource,
       /export\s+function\s+sendJsonResponse\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
     );
     if (
@@ -5910,17 +5933,17 @@ function checkSharedNoStoreRegistration(
       )
     ) {
       violations.push(
-        '[proxy-audit-and-attachment-atomicity] sendJsonResponse() in proxy-headers.ts must set Cache-Control: no-store.',
+        `[proxy-audit-and-attachment-atomicity] sendJsonResponse() in ${wireLabel} must set Cache-Control: no-store.`,
       );
     }
 
     const sendRawFn = extractMethodBody(
-      proxyHeadersSource,
+      wireSource,
       /export\s+function\s+sendRawSocketResponse\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
     );
     if (!sendRawFn || !/Cache-Control:\s*no-store/i.test(sendRawFn)) {
       violations.push(
-        "[proxy-audit-and-attachment-atomicity] sendRawSocketResponse() in proxy-headers.ts must emit Cache-Control: no-store.",
+        `[proxy-audit-and-attachment-atomicity] sendRawSocketResponse() in ${wireLabel} must emit Cache-Control: no-store.`,
       );
     }
   }

@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import {
-  MAX_ATTACHMENT_BYTES,
-  MAX_ATTACHMENT_NAME_LENGTH,
-  normalizeMimeType,
-  type AttachmentDto,
-} from "@muse/shared";
+import { MAX_ATTACHMENT_BYTES, type AttachmentDto } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { attachments, threads } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import { mapSandboxError } from "../sandbox/errors.js";
 import { readSandboxFileBytes } from "../sandbox/files.js";
+import {
+  decodeUtf8OrNull,
+  normalizeAttachmentMimeType,
+  sanitizeDisplayName,
+  sanitizeWorkspaceSegment,
+  toAttachmentDto,
+  type AttachmentRow,
+} from "./attachment-helpers.js";
 
-type AttachmentRow = typeof attachments.$inferSelect;
+export { formatAttachmentManifest } from "./attachment-helpers.js";
 
 export interface AttachmentServiceOptions {
   db: MuseDatabase;
@@ -26,57 +28,6 @@ export interface UploadAttachmentInput {
   name: string;
   mimeType?: string | null;
   bytes: Uint8Array;
-}
-
-function toDto(row: AttachmentRow): AttachmentDto {
-  return {
-    id: row.id,
-    threadId: row.threadId,
-    messageId: row.messageId,
-    name: row.name,
-    workspacePath: row.workspacePath,
-    mimeType: row.mimeType,
-    size: row.size,
-    createdAt: new Date(row.createdAt).toISOString(),
-  };
-}
-
-function sanitizeDisplayName(raw: string): string {
-  const base = path.basename(raw.replace(/\\/g, "/")).trim();
-  const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, "");
-  if (!cleaned || cleaned === "." || cleaned === "..") {
-    throw new AppError(400, "INVALID_ATTACHMENT_NAME", "Attachment file name is invalid");
-  }
-  return cleaned.slice(0, MAX_ATTACHMENT_NAME_LENGTH);
-}
-
-function sanitizeWorkspaceSegment(name: string): string {
-  const segment = name
-    .replace(/[^a-zA-Z0-9._-]+/g, "_")
-    .replace(/^\.+/, "")
-    .slice(0, 120);
-  return segment || "file";
-}
-
-function decodeUtf8OrNull(bytes: Uint8Array): string | null {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-export function formatAttachmentManifest(list: AttachmentDto[]): string {
-  if (list.length === 0) return "";
-  const lines = list.map(
-    (attachment) =>
-      `- ${attachment.name}: ${attachment.workspacePath} (${attachment.mimeType}, ${attachment.size} bytes)`,
-  );
-  return [
-    "",
-    "[Attachments in the Sandbox workspace — read with sandbox_read_file]",
-    ...lines,
-  ].join("\n");
 }
 
 export interface AttachmentRawContent {
@@ -128,7 +79,7 @@ export class AttachmentService {
     options: { signal?: AbortSignal } = {},
   ): Promise<AttachmentRawContent> {
     const row = this.getRow(attachmentId);
-    const attachment = toDto(row);
+    const attachment = toAttachmentDto(row);
     const bytes = await this.readBytesForAttachment(attachment, options);
     return { attachment, bytes };
   }
@@ -154,15 +105,7 @@ export class AttachmentService {
     if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
       throw new AppError(413, "ATTACHMENT_TOO_LARGE", `Attachment exceeds the ${MAX_ATTACHMENT_BYTES}-byte limit`);
     }
-    const mimeTypeRaw = input.mimeType?.trim();
-    const normalizedMime = normalizeMimeType(mimeTypeRaw);
-    const mimeType =
-      normalizedMime.length <= 200 &&
-      /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(
-        normalizedMime,
-      )
-        ? normalizedMime
-        : "application/octet-stream";
+    const mimeType = normalizeAttachmentMimeType(input.mimeType);
     const id = randomUUID();
     const workspacePath = `attachments/${id}-${sanitizeWorkspaceSegment(name)}`;
 
@@ -192,7 +135,7 @@ export class AttachmentService {
         })
         .returning()
         .get();
-      return toDto(row);
+      return toAttachmentDto(row);
     } catch (error) {
       try {
         await this.sandbox.deleteFile?.(workspacePath).catch(() => {});
@@ -211,7 +154,7 @@ export class AttachmentService {
       .where(eq(attachments.threadId, threadId))
       .orderBy(asc(attachments.createdAt), asc(attachments.id))
       .all()
-      .map(toDto);
+      .map(toAttachmentDto);
   }
 
   listForMessage(messageId: number): AttachmentDto[] {
@@ -221,7 +164,7 @@ export class AttachmentService {
       .where(eq(attachments.messageId, messageId))
       .orderBy(asc(attachments.createdAt), asc(attachments.id))
       .all()
-      .map(toDto);
+      .map(toAttachmentDto);
   }
 
   listByMessageIds(threadId: string): Map<number, AttachmentDto[]> {
@@ -255,7 +198,7 @@ export class AttachmentService {
         throw new AppError(400, "ATTACHMENTS_ALREADY_LINKED", "Attachment has already been linked to another message");
       }
     }
-    const byId = new Map(rows.map((row) => [row.id, toDto(row)]));
+    const byId = new Map(rows.map((row) => [row.id, toAttachmentDto(row)]));
     return uniqueIds
       .map((id) => byId.get(id))
       .filter((row): row is AttachmentDto => row !== undefined);

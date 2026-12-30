@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import {
   DEFAULT_FEED_GUIDANCE,
-  MAX_FEED_POST_TAGS,
   normalizeSafeFeedUrl,
   type FeedPostDto,
   type FeedPostProvenanceDto,
@@ -19,8 +18,13 @@ import {
 } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-
-type FeedPostRow = typeof feedPosts.$inferSelect;
+import {
+  buildFeedProvenance,
+  normalizeFeedTags,
+  normalizeNullable,
+  toFeedPostDto,
+  type FeedPostRow,
+} from "./feed-helpers.js";
 
 export interface FeedServiceOptions {
   db: MuseDatabase;
@@ -47,51 +51,6 @@ export interface FeedPostUpdate {
   threadId?: string | null;
 }
 
-function parseTags(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((item): item is string => typeof item === "string");
-    }
-  } catch {
-    // Ignore malformed persisted tags.
-  }
-  return [];
-}
-
-function normalizeTags(raw: FeedPostInput["tags"]): string[] {
-  if (!raw) return [];
-  const values = Array.isArray(raw) ? raw : raw.split(/[,，]/);
-  return values
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0)
-    .slice(0, MAX_FEED_POST_TAGS);
-}
-
-function normalizeNullable(value: string | null | undefined): string | null {
-  if (value === undefined || value === null) return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function toDto(row: FeedPostRow): FeedPostDto {
-  return {
-    id: row.id,
-    title: row.title,
-    content: row.content,
-    summary: row.summary,
-    url: normalizeSafeFeedUrl(row.url),
-    source: row.source,
-    category: row.category,
-    tags: parseTags(row.tags),
-    threadId: row.threadId,
-    runId: row.runId,
-    liked: row.liked,
-    createdAt: new Date(row.createdAt).toISOString(),
-  };
-}
-
 export class FeedService {
   private readonly db: MuseDatabase;
   private readonly realtime?: RealtimeHub;
@@ -115,7 +74,7 @@ export class FeedService {
       .orderBy(desc(feedPosts.createdAt), desc(feedPosts.id))
       .limit(bounded)
       .all()
-      .map(toDto);
+      .map(toFeedPostDto);
   }
 
   get(id: string): FeedPostDto {
@@ -127,7 +86,7 @@ export class FeedService {
     if (!row) {
       throw new AppError(404, "FEED_POST_NOT_FOUND", "Feed post not found");
     }
-    return toDto(row);
+    return toFeedPostDto(row);
   }
 
   create(input: FeedPostInput): FeedPostDto {
@@ -159,7 +118,7 @@ export class FeedService {
         url,
         source: normalizeNullable(input.source),
         category: normalizeNullable(input.category),
-        tags: JSON.stringify(normalizeTags(input.tags)),
+        tags: JSON.stringify(normalizeFeedTags(input.tags)),
         threadId: normalizeNullable(input.threadId),
         runId: normalizeNullable(input.runId),
         liked: false,
@@ -167,7 +126,7 @@ export class FeedService {
       })
       .returning()
       .get();
-    const dto = toDto(row);
+    const dto = toFeedPostDto(row);
     this.realtime?.broadcast({ type: "feed.created", post: dto });
     this.realtime?.broadcast({ type: "feed.updated", post: dto });
     return dto;
@@ -249,36 +208,6 @@ export class FeedService {
       ? this.db.select().from(threads).where(eq(threads.id, threadId)).get()
       : undefined;
 
-    const reasons: string[] = [];
-    if (routine?.name) {
-      reasons.push(`由常规任务「${routine.name}」自动生成并发布`);
-    } else if (run?.title) {
-      reasons.push(`由任务「${run.title}」生成并发布`);
-    } else if (post.source) {
-      reasons.push(`来源：${post.source}`);
-    } else {
-      reasons.push("由 Muse 依据你的动态版块说明主动整理并发布");
-    }
-    if (goal?.title) reasons.push(`关联目标「${goal.title}」`);
-    if (post.category) reasons.push(`分类：${post.category}`);
-
-    return {
-      postId: post.id,
-      title: post.title,
-      source: post.source,
-      category: post.category,
-      tags: post.tags,
-      threadId,
-      threadTitle: thread?.title ?? null,
-      runId: post.runId,
-      runTitle: run?.title ?? null,
-      runStatus: run?.status ?? null,
-      routineId,
-      routineName: routine?.name ?? null,
-      goalId: goal?.id ?? null,
-      goalTitle: goal?.title ?? null,
-      explanation: `${reasons.join("；")}。`,
-      createdAt: new Date(post.createdAt).toISOString(),
-    };
+    return buildFeedProvenance({ post, run, routine, goal, thread });
   }
 }
