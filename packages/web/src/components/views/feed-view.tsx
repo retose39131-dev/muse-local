@@ -14,34 +14,23 @@ import { FeedGuidanceDialog } from "../common/feed-guidance-dialog";
 import { FeedPost } from "../common/feed-post";
 import { FeedPostMeta, formatFeedPostTime } from "../common/feed-post-meta";
 import { FeedWhyDialog } from "../common/feed-why-dialog";
+import { SideChatToggle } from "../common/side-chat-toggle";
 import { WorkspaceHeader } from "../common/workspace-header";
 
-export function FeedView() {
+export function FeedView({
+  sideChatOpen = false,
+  onToggleSideChat,
+}: {
+  sideChatOpen?: boolean;
+  onToggleSideChat?: () => void;
+} = {}) {
   const { t, locale } = useI18n();
   const {
-    promptDraft,
-    setPromptDraft,
-    editingPrompt,
-    setEditingPrompt,
-    cancelPromptEdit,
-    savePrompt,
-    savingPrompt,
-    posts,
-    loading,
-    error,
-    toggleLike,
-    deletePost,
-    why,
-    openWhy,
-    closeWhy,
-    discuss,
-    openDiscuss,
-    closeDiscuss,
-    discussQuoteDismissed,
-    dismissDiscussQuote,
-    discussDraft,
-    setDiscussDraft,
-    submitDiscussDraft,
+    promptDraft, setPromptDraft, editingPrompt, setEditingPrompt,
+    cancelPromptEdit, savePrompt, savingPrompt, posts, loading, error,
+    toggleLike, deletePost, why, openWhy, closeWhy, discuss, openDiscuss,
+    closeDiscuss, discussQuoteDismissed, dismissDiscussQuote,
+    discussDraft, setDiscussDraft, submitDiscussDraft,
   } = useFeed();
   const [menu, setMenu] = useState<{
     post: FeedPostDto;
@@ -77,9 +66,12 @@ export function FeedView() {
           discuss !== null && "max-md:hidden",
         )}
       >
+        {onToggleSideChat ? (
+          <SideChatToggle open={sideChatOpen} onToggle={onToggleSideChat} />
+        ) : null}
         <div
           data-testid="feed-content"
-          className="mx-auto w-full max-w-[896px] px-6 pb-28 pt-10 sm:px-16 sm:pt-11"
+          className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-6 md:pl-16 md:pr-8"
         >
           <WorkspaceHeader
             title={t("Feed")}
@@ -131,7 +123,6 @@ export function FeedView() {
                   />
                 }
                 timeLabel={formatFeedPostTime(post.createdAt, locale)}
-                authorHandle={post.source ? `@${post.source}` : "@muse"}
                 liked={post.liked}
                 likeLabel={t("Like")}
                 discussLabel={t("Discuss")}

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import {
-  Bell,
   CircleHelp,
   Cog,
   Database,
   Globe,
+  Hand,
   Lock,
-  Monitor,
+  MessageSquare,
+  MonitorSmartphone,
   Plug,
   Route,
-  ScrollText,
   ShieldCheck,
   Wallet,
   X,
@@ -58,12 +58,12 @@ const TAB_META: Array<{
   { id: "connectors", label: "Connectors", zhLabel: "连接器", icon: Plug },
   { id: "wallet", label: "Wallet", zhLabel: "钱包", icon: Wallet },
   { id: "vault", label: "Secure Store", zhLabel: "安全存储", icon: Lock },
-  { id: "permissions", label: "Permissions & security", zhLabel: "权限", icon: ShieldCheck },
-  { id: "notifications", label: "Notifications & routines", zhLabel: "消息渠道", icon: Bell },
-  { id: "devices", label: "Devices", zhLabel: "设备", icon: Monitor },
+  { id: "permissions", label: "Permissions & security", zhLabel: "权限", icon: Hand },
+  { id: "notifications", label: "Notifications & routines", zhLabel: "消息渠道", icon: MessageSquare },
+  { id: "devices", label: "Devices", zhLabel: "设备", icon: MonitorSmartphone },
   { id: "data", label: "Data controls", zhLabel: "数据控制", icon: Database },
   { id: "help", label: "Help & support", zhLabel: "帮助与支持", icon: CircleHelp },
-  { id: "legal", label: "Legal", zhLabel: "法律信息", icon: ScrollText },
+  { id: "legal", label: "Legal", zhLabel: "法律信息", icon: ShieldCheck },
 ];
 
 export function SettingsModal({
@@ -111,7 +111,7 @@ export function SettingsModal({
       size="lg"
       onClose={onClose}
       testId="settings-modal"
-      panelClassName="flex h-[min(600px,90vh)] max-w-[800px] overflow-hidden rounded-[32px] p-0"
+      panelClassName="flex h-[min(600px,90vh)] max-w-[800px] overflow-hidden rounded-[24px] p-0"
     >
       <SettingsNav
         title={t("Settings")}
@@ -127,7 +127,7 @@ export function SettingsModal({
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center gap-3 px-5 pb-2 pt-5 sm:px-7">
+        <header className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4 sm:px-7">
           <span className="inline-flex size-8 items-center justify-center rounded-full bg-fill-secondary text-text-secondary sm:hidden">
             {(() => {
               const Icon = activeMeta.icon;
@@ -167,7 +167,7 @@ export function SettingsModal({
           ))}
         </div>
 
-        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-4 sm:px-7">
+        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-2.5 sm:px-7">
           {tab === "general" ? (
             <GeneralSettingsPanel
               theme={theme}

@@ -1,11 +1,13 @@
-import type { MouseEvent } from "react";
-import { MessageCircle, MoreHorizontal } from "lucide-react";
+import type { ComponentType, MouseEvent } from "react";
+import { MessageCircle, MoreHorizontal, Sparkles } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export interface IdeaRowProps {
   id: string;
   title: string;
   description: string;
+  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
+  iconPaletteClass?: string;
   onStart: () => void;
   onDiscuss?: () => void;
   discussLabel?: string;
@@ -14,10 +16,17 @@ export interface IdeaRowProps {
   className?: string;
 }
 
+/**
+ * Curated Idea row matching real Meta Muse:
+ * Colorful category icon badge + crisp title/description + trailing "..."
+ * menu (Discuss control reveals softly on row hover/focus to keep resting rows clean).
+ */
 export function IdeaRow({
   id,
   title,
   description,
+  icon: Icon = Sparkles,
+  iconPaletteClass = "idea-icon-sparkles",
   onStart,
   onDiscuss,
   discussLabel = "Discuss",
@@ -34,8 +43,13 @@ export function IdeaRow({
     >
       <span
         aria-hidden
-        className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-fill-secondary"
-      />
+        className={cn(
+          "mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full",
+          iconPaletteClass,
+        )}
+      >
+        <Icon className="size-5" strokeWidth={1.7} />
+      </span>
       <button
         type="button"
         data-testid="idea-card"
@@ -46,7 +60,7 @@ export function IdeaRow({
         <span className="block text-title-3-medium text-text-primary">
           {title}
         </span>
-        <span className="mt-1 block text-subheadline text-text-secondary">
+        <span className="mt-0.5 block text-subheadline text-text-secondary">
           {description}
         </span>
       </button>
@@ -54,11 +68,12 @@ export function IdeaRow({
         <button
           type="button"
           data-testid="idea-discuss"
+          aria-label={discussLabel}
+          title={discussLabel}
           onClick={onDiscuss}
-          className="mt-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-footnote-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
+          className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-opacity duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         >
           <MessageCircle className="size-4" strokeWidth={1.7} aria-hidden />
-          {discussLabel}
         </button>
       ) : null}
       <button
@@ -67,7 +82,7 @@ export function IdeaRow({
         aria-label={moreLabel ?? title}
         title={moreLabel}
         onClick={(event) => onMore(event)}
-        className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
+        className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
       >
         <MoreHorizontal className="size-4" />
       </button>

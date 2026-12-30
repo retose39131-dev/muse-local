@@ -17,6 +17,23 @@ export const MAX_ARTIFACT_TITLE_LENGTH = 200;
 export const MAX_ARTIFACT_FILE_NAME_LENGTH = 255;
 export const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
 
+export const SPACE_ICON_IDS = [
+  "globe",
+  "chart",
+  "checklist",
+  "calendar",
+  "wallet",
+  "sparkles",
+  "book",
+  "compass",
+  "home",
+  "rocket",
+  "heart",
+  "layers",
+] as const;
+
+export type SpaceIconId = (typeof SPACE_ICON_IDS)[number];
+
 export interface ArtifactDto {
   id: string;
   title: string;
@@ -27,6 +44,10 @@ export interface ArtifactDto {
   threadId: string | null;
   runId: string | null;
   createdAt: string;
+  updatedAt?: string;
+  lastOpenedAt?: string | null;
+  pinned?: boolean;
+  icon?: SpaceIconId | null;
   /** True when this Artifact was published from a browser_screenshot file. */
   browserScreenshot?: boolean;
 }
@@ -194,6 +215,24 @@ export const spaceStateUpdateRequestSchema = z.object({
 
 export type SpaceStateUpdateRequest = z.infer<
   typeof spaceStateUpdateRequestSchema
+>;
+
+export const artifactMetadataUpdateRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(MAX_ARTIFACT_TITLE_LENGTH).optional(),
+    pinned: z.boolean().optional(),
+    icon: z.enum(SPACE_ICON_IDS).nullable().optional(),
+  })
+  .refine(
+    (data) =>
+      data.title !== undefined ||
+      data.pinned !== undefined ||
+      data.icon !== undefined,
+    { message: "At least one of title, pinned, or icon is required" },
+  );
+
+export type ArtifactMetadataUpdateRequest = z.infer<
+  typeof artifactMetadataUpdateRequestSchema
 >;
 
 export interface SpaceStateResponse {

@@ -200,10 +200,34 @@ describe("Ticket 31 Library multi-select and sorting", () => {
     await waitFor(() => expect(screen.getByTestId("library-empty")).toBeTruthy());
   });
 
-  it("sorts by newest, oldest, name A-Z, name Z-A and file size", async () => {
-    const oldest = { ...DOC, id: "oldest", title: "Zeta", size: 300, createdAt: "2026-01-01T00:00:00.000Z" };
-    const middle = { ...DOC, id: "middle", title: "Alpha", size: 500, createdAt: "2026-06-01T00:00:00.000Z" };
-    const newest = { ...DOC, id: "newest", title: "Beta", size: 100, createdAt: "2026-12-01T00:00:00.000Z" };
+  it("sorts by last opened, last modified, date created, title and switches grid/list views", async () => {
+    const oldest = {
+      ...DOC,
+      id: "oldest",
+      title: "Zeta",
+      size: 300,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+      lastOpenedAt: "2026-02-01T00:00:00.000Z",
+    };
+    const middle = {
+      ...DOC,
+      id: "middle",
+      title: "Alpha",
+      size: 500,
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z",
+      lastOpenedAt: "2026-12-20T00:00:00.000Z",
+    };
+    const newest = {
+      ...DOC,
+      id: "newest",
+      title: "Beta",
+      size: 100,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      lastOpenedAt: "2026-06-01T00:00:00.000Z",
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -214,7 +238,7 @@ describe("Ticket 31 Library multi-select and sorting", () => {
       wrapper,
     });
     await waitFor(() =>
-      expect(cardIds()).toEqual(["newest", "middle", "oldest"]),
+      expect(cardIds()).toEqual(["middle", "newest", "oldest"]),
     );
 
     const chooseSort = async (mode: string) => {
@@ -222,16 +246,16 @@ describe("Ticket 31 Library multi-select and sorting", () => {
       fireEvent.click(await screen.findByTestId(`library-sort-${mode}`));
     };
 
-    await chooseSort("oldest");
-    expect(cardIds()).toEqual(["oldest", "middle", "newest"]);
-    await chooseSort("name-asc");
-    expect(cardIds()).toEqual(["middle", "newest", "oldest"]);
-    await chooseSort("name-desc");
+    await chooseSort("last-modified");
     expect(cardIds()).toEqual(["oldest", "newest", "middle"]);
-    await chooseSort("size");
-    expect(cardIds()).toEqual(["middle", "oldest", "newest"]);
     await chooseSort("newest");
     expect(cardIds()).toEqual(["newest", "middle", "oldest"]);
+    await chooseSort("name-asc");
+    expect(cardIds()).toEqual(["middle", "newest", "oldest"]);
+
+    fireEvent.click(screen.getByTestId("library-sort"));
+    fireEvent.click(await screen.findByTestId("library-view-list"));
+    expect(screen.getAllByTestId("library-artifact-list-row")).toHaveLength(3);
   });
 });
 
@@ -261,7 +285,7 @@ describe("Ticket 31 audio/video artifact previews and fullscreen Space mode", ()
     );
   });
 
-  it("expands an interactive HTML Space preview into fullscreen", async () => {
+  it("renders a sandboxed HTML Space iframe preview safely", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -280,18 +304,7 @@ describe("Ticket 31 audio/video artifact previews and fullscreen Space mode", ()
     );
     const frame = await screen.findByTestId("artifact-preview-html");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-    const button = screen.getByTestId("artifact-preview-fullscreen");
-    expect(button.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(button);
-    expect(button.getAttribute("aria-pressed")).toBe("true");
-    expect(button.textContent).toContain("退出全屏");
-    const panel = screen
-      .getByTestId("artifact-preview-modal")
-      .querySelector("section");
-    expect(panel?.className).toContain("w-[calc(100vw-1rem)]");
-    expect(screen.getByTestId("artifact-preview-html").getAttribute("sandbox")).toBe(
-      "allow-scripts",
-    );
+    expect(frame.getAttribute("srcdoc")).toContain("Space");
   });
 });
 

@@ -31,7 +31,7 @@ export function SidebarMainNav({
         data-active-run={mainRun ? "true" : "false"}
         onClick={onSelectMain}
         aria-current={isActive ? "page" : undefined}
-        className="h-9 w-full justify-start gap-2 rounded-12 px-2 text-left text-subheadline-medium text-text-primary"
+        className="h-9 w-full justify-start gap-2 rounded-[12px] px-2.5 text-left text-subheadline-medium text-text-primary"
       >
         <span className="truncate">{t("Main chat")}</span>
         {mainRun ? (

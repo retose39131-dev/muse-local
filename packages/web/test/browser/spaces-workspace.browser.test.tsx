@@ -4,10 +4,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ArtifactDto, SpaceStateResponse } from "@muse/shared";
-import { LibraryView } from "../../src/components/views/library-view";
+import { page } from "vitest/browser";
+import type { ArtifactDto, SpaceStateResponse, ThreadDto } from "@muse/shared";
+import { Shell } from "../../src/components/shell";
 import { LocaleProvider } from "../../src/lib/i18n";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -21,16 +23,60 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-const SAMPLE_SPACE: ArtifactDto = {
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  url: string;
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.instances.push(this);
+    queueMicrotask(() => this.onopen?.());
+  }
+  close() {
+    this.readyState = 3;
+  }
+}
+
+const NOW = "2026-12-30T10:00:00.000Z";
+
+const THREAD: ThreadDto = {
+  id: "main",
+  kind: "main",
+  title: "主聊天",
+  pinned: false,
+  titleManuallySet: false,
+  archived: false,
+  lastReadAt: null,
+  unreadCount: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
+const PROFILE = {
+  name: "Muse",
+  locale: "zh-CN",
+  avatar: { kind: "preset" as const, preset: "phoenix", url: null },
+  updatedAt: NOW,
+};
+
+const INITIAL_SPACE: ArtifactDto = {
   id: "space-pg-ha-1",
-  title: "pg-ha 切换演练检查表 · 交互版",
+  title: "pg-ha 切换演练检查表",
   fileName: "pg-ha-switchover-checklist.html",
   kind: "code",
   mimeType: "text/html",
   size: 2048,
   threadId: "main",
   runId: "run-1",
-  createdAt: "2026-12-30T10:00:00.000Z",
+  pinned: false,
+  icon: "checklist",
+  createdAt: NOW,
+  updatedAt: NOW,
+  lastOpenedAt: NOW,
 };
 
 const SAMPLE_HTML = `<!doctype html>
@@ -42,129 +88,216 @@ const SAMPLE_HTML = `<!doctype html>
 </body>
 </html>`;
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  FakeWebSocket.instances = [];
+  window.localStorage.clear();
+  window.history.replaceState({}, "", "/");
+  await page.viewport(1280, 900);
 });
 
-describe("Muse Spaces thumbnails, persistent interactive workspace, and creation dialog (real browser)", () => {
-  it("renders scrollbar-free scaled Space cover with clean metadata, persists checkbox state, and supports iterating & creating Spaces", async () => {
+describe("Meta Muse Spaces workspace and side-by-side chat", () => {
+  it("supports full-canvas Space, state persistence, 411px side chat, Rail pinning, prefill and single avatar", async () => {
+    await page.viewport(1440, 900);
+    let space: ArtifactDto = { ...INITIAL_SPACE };
     let persistedState: Record<string, unknown> = {};
     let saveCalls = 0;
+    let openCalls = 0;
 
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
-        if (url.startsWith("/api/artifacts?")) {
-          return jsonResponse({ artifacts: [SAMPLE_SPACE] });
+        if (url === "/api/artifacts" || url.startsWith("/api/artifacts?")) {
+          return jsonResponse({ artifacts: [space] });
         }
-        if (url === "/api/artifacts") {
-          return jsonResponse({ artifacts: [SAMPLE_SPACE] });
-        }
-        if (url === `/api/artifacts/${SAMPLE_SPACE.id}/content`) {
+        if (url === `/api/artifacts/${space.id}/content`) {
           return new Response(SAMPLE_HTML, {
             status: 200,
             headers: { "content-type": "text/html; charset=utf-8" },
           });
         }
-        if (url === `/api/artifacts/${SAMPLE_SPACE.id}/state` && method === "GET") {
+        if (url === `/api/artifacts/${space.id}/open` && method === "POST") {
+          openCalls += 1;
+          space = { ...space, lastOpenedAt: "2026-12-30T11:00:00.000Z" };
+          return jsonResponse({ artifact: space });
+        }
+        if (url === `/api/artifacts/${space.id}` && method === "PATCH") {
+          const parsed: unknown =
+            typeof init?.body === "string" ? JSON.parse(init.body) : null;
+          if (isRecord(parsed)) {
+            if (typeof parsed.title === "string") space = { ...space, title: parsed.title };
+            if (typeof parsed.pinned === "boolean") space = { ...space, pinned: parsed.pinned };
+            if (typeof parsed.icon === "string") {
+              space = { ...space, icon: parsed.icon as ArtifactDto["icon"] };
+            }
+          }
+          return jsonResponse({ artifact: space });
+        }
+        if (url === `/api/artifacts/${space.id}/state` && method === "GET") {
           const body: SpaceStateResponse = {
-            artifactId: SAMPLE_SPACE.id,
+            artifactId: space.id,
             state: persistedState,
-            updatedAt: saveCalls > 0 ? "2026-12-30T10:05:00.000Z" : null,
+            updatedAt: saveCalls > 0 ? NOW : null,
           };
           return jsonResponse(body);
         }
-        if (url === `/api/artifacts/${SAMPLE_SPACE.id}/state` && method === "PUT") {
+        if (url === `/api/artifacts/${space.id}/state` && method === "PUT") {
           const parsed: unknown =
             typeof init?.body === "string" ? JSON.parse(init.body) : null;
           if (isRecord(parsed) && isRecord(parsed.state)) {
             persistedState = parsed.state;
             saveCalls += 1;
           }
-          const body: SpaceStateResponse = {
-            artifactId: SAMPLE_SPACE.id,
+          return jsonResponse({
+            artifactId: space.id,
             state: persistedState,
-            updatedAt: "2026-12-30T10:05:00.000Z",
-          };
-          return jsonResponse(body);
+            updatedAt: NOW,
+          });
         }
+        if (url.startsWith("/api/threads?archived=all")) {
+          return jsonResponse({ threads: [THREAD] });
+        }
+        if (url === "/api/threads/main") {
+          return jsonResponse({
+            thread: THREAD,
+            messages: [],
+            activeRun: null,
+            latestRun: null,
+            approvals: [],
+            artifacts: [],
+          });
+        }
+        if (url === "/api/threads/main/read") return jsonResponse({ thread: THREAD });
+        if (url.startsWith("/api/browser/state")) {
+          return jsonResponse({
+            browser: {
+              available: false,
+              activeRunId: null,
+              activeThreadId: null,
+              url: "",
+              title: "",
+              takeoverLocked: false,
+              takeoverThreadId: null,
+              takeoverRunId: null,
+              tabs: [],
+              vncPath: "/api/browser/vnc",
+            },
+          });
+        }
+        if (url === "/api/system/overview") {
+          return jsonResponse({
+            version: "test",
+            sandbox: { status: "online" },
+            vault: { unlocked: true },
+          });
+        }
+        if (url === "/api/system/activity") {
+          return jsonResponse({ pendingApprovals: 0, activeRuns: [] });
+        }
+        if (url === "/api/assistant/profile") return jsonResponse({ profile: PROFILE });
+        if (url === "/api/assistant/status") {
+          return jsonResponse({
+            status: "connected",
+            profile: PROFILE,
+            activeRunCount: 0,
+            pendingApprovalCount: 0,
+            updatedAt: NOW,
+          });
+        }
+        if (url === "/api/assistant/soul") {
+          return jsonResponse({ soulMarkdown: "# SOUL", updatedAt: NOW });
+        }
+        if (url === "/api/system-files") return jsonResponse({ files: [] });
+        if (url === "/api/routines") return jsonResponse({ routines: [] });
+        if (url.startsWith("/api/activities")) return jsonResponse({ groups: [] });
+        if (url.startsWith("/api/approvals")) return jsonResponse({ approvals: [] });
+        if (url === "/api/sentinel/policies") return jsonResponse({ policies: [] });
+        if (url === "/api/connectors") return jsonResponse({ connectors: [], permissions: {} });
+        if (url === "/api/connectors/mcp") return jsonResponse({ servers: [] });
         return jsonResponse({ error: { message: "not found" } }, 404);
       }),
     );
 
-    const onSendPrompt = vi.fn();
     render(
       <LocaleProvider>
-        <LibraryView filter="web" onSendPrompt={onSendPrompt} />
+        <Shell
+          session={{ authenticated: true, owner: { id: 1, createdAt: NOW } }}
+          onSignOut={async () => undefined}
+        />
       </LocaleProvider>,
     );
 
-    // Scaled thumbnail hides native scrollbars and displays clean Space metadata (not "代码").
-    const cardFrame = await screen.findByTestId("library-artifact-card-iframe");
-    await waitFor(() => {
-      expect(cardFrame.getAttribute("srcdoc")).toContain("data-muse-preview-lock");
-      expect(cardFrame.getAttribute("scrolling")).toBe("no");
-    });
-    expect(screen.getByTestId("library-artifact-card-title").textContent).toBe(
-      "pg-ha 切换演练检查表 · 交互版",
-    );
-    const meta = screen.getByTestId("library-artifact-card-meta").textContent ?? "";
-    expect(meta).toContain("空间");
-    expect(meta).not.toContain("代码");
+    // 1. On Main Chat with drawer closed: floating avatar visible, Rail top avatar hidden (no duplicate avatar!).
+    await screen.findByTestId("chat-composer");
+    expect(screen.queryByTestId("rail-assistant-avatar")).toBeNull();
+    expect(screen.getByTestId("floating-assistant-avatar")).toBeTruthy();
 
-    // Clicking the Space cover opens the wide interactive Space workspace with safe sandbox="allow-scripts".
-    fireEvent.click(screen.getByTestId("library-artifact-card-open"));
-    const modal = await screen.findByTestId("artifact-preview-modal");
-    expect(modal).toBeTruthy();
-    const workspaceFrame = await screen.findByTestId("artifact-preview-html");
-    expect(workspaceFrame.getAttribute("sandbox")).toBe("allow-scripts");
+    // 2. Navigate to Library -> Spaces: Rail top avatar appears, main floating avatar is unmounted (no ghost click target!).
+    fireEvent.click(screen.getByTestId("rail-library"));
+    await screen.findByTestId("library-artifact-card-iframe");
+    expect(screen.getByTestId("rail-assistant-avatar")).toBeTruthy();
+    expect(screen.queryByTestId("floating-assistant-avatar")).toBeNull();
+    expect(screen.getByTestId("space-icon")).toBeTruthy();
+
+    // 3. Pin Space via card "..." menu -> pinned icon appears in left Rail.
+    const card = screen.getByTestId("library-artifact-card");
+    fireEvent.click(within(card).getByTestId("library-artifact-card-more"));
+    fireEvent.click(await screen.findByTestId("library-artifact-menu-pin"));
     await waitFor(() =>
-      expect(workspaceFrame.getAttribute("srcdoc")).toContain("data-muse-space-bridge"),
+      expect(screen.getByTestId("rail-pinned-space")).toBeTruthy(),
     );
 
-    // Simulate Space bridge postMessage from sandboxed iframe -> persisted via PUT /api/artifacts/:id/state.
-    const frameWindow =
-      workspaceFrame instanceof HTMLIFrameElement
-        ? workspaceFrame.contentWindow
-        : null;
+    // 4. Open Space -> renders full-canvas SpaceWorkspace (NOT a modal!), hides Library sidebar.
+    fireEvent.click(within(card).getByTestId("library-artifact-card-open"));
+    const workspace = await screen.findByTestId("space-workspace");
+    await waitFor(() =>
+      expect(workspace.getBoundingClientRect().width).toBeGreaterThan(1350),
+    );
+    expect(screen.queryByTestId("artifact-preview-modal")).toBeNull();
+    expect(openCalls).toBeGreaterThanOrEqual(1);
+    const frame = await screen.findByTestId("artifact-preview-html");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    await waitFor(() =>
+      expect(frame.getAttribute("srcdoc")).toContain("data-muse-space-bridge"),
+    );
+
+    // 5. Space state bridge persists interactive state via PUT /api/artifacts/:id/state.
+    const frameWindow = frame instanceof HTMLIFrameElement ? frame.contentWindow : null;
     window.dispatchEvent(
       new MessageEvent("message", {
         source: frameWindow,
         data: {
           type: "muse:space-state",
-          spaceId: SAMPLE_SPACE.id,
+          spaceId: space.id,
           state: { __controls: { "id:step-1": true } },
         },
       }),
     );
     await waitFor(() => expect(saveCalls).toBe(1));
-    await waitFor(() =>
-      expect(screen.getByTestId("space-save-status").textContent).toContain("已保存"),
-    );
 
-    // Toggle "Edit with Muse" side pane and submit an iteration request.
-    fireEvent.click(screen.getByTestId("space-iterate-toggle"));
-    const iterateInput = await screen.findByTestId("space-iterate-input");
-    fireEvent.change(iterateInput, { target: { value: "增加回滚命令清单" } });
-    fireEvent.click(screen.getByTestId("space-iterate-submit"));
-    expect(onSendPrompt).toHaveBeenCalledWith(
-      expect.stringContaining("pg-ha 切换演练检查表 · 交互版"),
-    );
-    expect(onSendPrompt).toHaveBeenCalledWith(
-      expect.stringContaining("增加回滚命令清单"),
-    );
+    // 6. Toggle 411px side-by-side chat from Space header: Rail avatar hides (side chat shows its floating avatar).
+    fireEvent.click(screen.getByTestId("space-toggle-side-chat"));
+    const sideChat = await screen.findByTestId("side-by-side-chat");
+    expect(Math.abs(sideChat.getBoundingClientRect().width - 411)).toBeLessThanOrEqual(2);
+    expect(screen.queryByTestId("rail-assistant-avatar")).toBeNull();
+    expect(screen.getByTestId("side-chat-floating-avatar")).toBeTruthy();
 
-    // Clicking "+ 创建空间" opens CreateSpaceDialog with templates.
+    // 7. Close Space -> returns to Spaces list. Clicking "+ 创建空间" slides out 411px side chat & prefills prompt (no modal!).
+    fireEvent.click(screen.getByTestId("space-workspace-close"));
+    await screen.findByTestId("library-view");
     fireEvent.click(screen.getByTestId("library-create-button"));
-    await screen.findByTestId("create-space-dialog");
-    fireEvent.click(screen.getByTestId("create-space-template-checklist"));
-    fireEvent.click(screen.getByTestId("create-space-submit"));
-    expect(onSendPrompt).toHaveBeenCalledWith(
-      expect.stringContaining("create_space"),
-    );
+    expect(screen.queryByTestId("create-space-dialog")).toBeNull();
+    const composer = (await screen.findByTestId("chat-composer")) as HTMLTextAreaElement;
+    await waitFor(() => expect(composer.value).toBe("我想创建一个空间，关于"));
+
+    // 8. Closing side-by-side chat returns cleanly to Library with single Rail avatar restored.
+    fireEvent.click(screen.getByTestId("side-chat-close"));
+    await waitFor(() => expect(screen.queryByTestId("side-by-side-chat")).toBeNull());
+    expect(screen.getByTestId("rail-assistant-avatar")).toBeTruthy();
   });
 });

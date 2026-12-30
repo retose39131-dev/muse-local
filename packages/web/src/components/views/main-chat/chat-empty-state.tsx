@@ -29,12 +29,14 @@ function greetingForNow(): string {
 
 export interface ChatEmptyStateProps {
   isSideChat: boolean;
+  sidePane?: boolean;
   ownerName: string;
   onSuggestion: (prompt: string) => void;
 }
 
 export function ChatEmptyState({
   isSideChat,
+  sidePane = false,
   ownerName,
   onSuggestion,
 }: ChatEmptyStateProps) {
@@ -59,7 +61,7 @@ export function ChatEmptyState({
 
       <section
         aria-label={t("Example requests")}
-        className="mt-8 grid gap-3 sm:grid-cols-3"
+        className={sidePane ? "mt-6 grid grid-cols-1 gap-2.5" : "mt-8 grid gap-3 sm:grid-cols-3"}
       >
         {SUGGESTIONS.map((suggestion, index) => {
           const Icon = suggestion.icon;

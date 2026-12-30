@@ -1,0 +1,152 @@
+import type { ArtifactDto, AssistantStatusResponse, SystemOverviewResponse, ThreadDto } from "@muse/shared";
+import { isHtmlArtifact } from "../../lib/artifacts";
+import { queueRoutineEditDraft } from "../../lib/routine-edit-draft";
+import type { AccentColor, Theme } from "../../lib/theme";
+import { AssistantDrawer } from "../assistant-drawer";
+import { CommandPalette } from "../command-palette";
+import { SettingsModal, type SettingsTab } from "../settings/settings-modal";
+import { ShortcutsModal } from "../shortcuts-modal";
+import { ShellDiagnosticsModal } from "./shell-diagnostics-modal";
+
+export interface ShellOverlaysProps {
+  ownerId: number;
+  assistantOpen: boolean;
+  browserDockVisible: boolean;
+  drawerTabRequest: { tab: 0 | 1 | 2 | 3; nonce: number } | null;
+  onDrawerActiveTabChange?: (tab: 0 | 1 | 2 | 3) => void;
+  onCloseAssistant: () => void;
+  onStatusChange: (status: AssistantStatusResponse | null) => void;
+  onOpenThread: (threadId: string) => void;
+  onOpenSettings: (tab?: SettingsTab) => void;
+  onOpenSystemFile: (path: string) => void;
+  onSendPrompt: (prompt: string) => void;
+  settingsOpen: boolean;
+  settingsTab: SettingsTab;
+  theme: Theme;
+  onSetTheme: (theme: Theme) => void;
+  accent: AccentColor;
+  onSetAccent: (accent: AccentColor) => void;
+  pendingMemoryOpen: boolean;
+  onOpenMemoryManagerHandled: () => void;
+  onCloseSettings: () => void;
+  onOpenLibrary: () => void;
+  onSignOut: () => void;
+  paletteOpen: boolean;
+  onClosePalette: () => void;
+  threads: ThreadDto[];
+  onOpenSpace: (artifact: ArtifactDto) => void;
+  onOpenArtifactFromPalette: (artifact: ArtifactDto) => void;
+  onOpenGoal: (goalId: string) => void;
+  onOpenMemory: () => void;
+  shortcutsOpen: boolean;
+  onCloseShortcuts: () => void;
+  diagnosticsOpen: boolean;
+  onCloseDiagnostics: () => void;
+  overview: SystemOverviewResponse | null;
+}
+
+/**
+ * Shell overlay stack: AssistantDrawer, SettingsModal, CommandPalette,
+ * ShortcutsModal, and ShellDiagnosticsModal.
+ */
+export function ShellOverlays({
+  ownerId,
+  assistantOpen,
+  browserDockVisible,
+  drawerTabRequest,
+  onDrawerActiveTabChange,
+  onCloseAssistant,
+  onStatusChange,
+  onOpenThread,
+  onOpenSettings,
+  onOpenSystemFile,
+  onSendPrompt,
+  settingsOpen,
+  settingsTab,
+  theme,
+  onSetTheme,
+  accent,
+  onSetAccent,
+  pendingMemoryOpen,
+  onOpenMemoryManagerHandled,
+  onCloseSettings,
+  onOpenLibrary,
+  onSignOut,
+  paletteOpen,
+  onClosePalette,
+  threads,
+  onOpenSpace,
+  onOpenArtifactFromPalette,
+  onOpenGoal,
+  onOpenMemory,
+  shortcutsOpen,
+  onCloseShortcuts,
+  diagnosticsOpen,
+  onCloseDiagnostics,
+  overview,
+}: ShellOverlaysProps) {
+  return (
+    <>
+      <AssistantDrawer
+        open={assistantOpen}
+        overlay={browserDockVisible}
+        tabRequest={drawerTabRequest}
+        onActiveTabChange={onDrawerActiveTabChange}
+        onClose={onCloseAssistant}
+        onOpenThread={onOpenThread}
+        onOpenSettings={(tab) => onOpenSettings(tab ?? "general")}
+        onStatusChange={onStatusChange}
+        onOpenSystemFile={onOpenSystemFile}
+        onSendPrompt={onSendPrompt}
+      />
+
+      {settingsOpen ? (
+        <SettingsModal
+          onClose={onCloseSettings}
+          theme={theme}
+          onSetTheme={onSetTheme}
+          accent={accent}
+          onSetAccent={onSetAccent}
+          initialTab={settingsTab}
+          openMemoryManager={pendingMemoryOpen}
+          onOpenMemoryManagerHandled={onOpenMemoryManagerHandled}
+          onOpenLibrary={onOpenLibrary}
+          onSignOut={onSignOut}
+        />
+      ) : null}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={onClosePalette}
+        threads={threads}
+        onSelectThread={onOpenThread}
+        onOpenSystemFile={onOpenSystemFile}
+        onOpenArtifact={(artifact) => {
+          if (isHtmlArtifact(artifact)) {
+            onCloseSettings();
+            onCloseAssistant();
+            onOpenSpace(artifact);
+          } else {
+            onOpenArtifactFromPalette(artifact);
+          }
+        }}
+        onOpenGoal={onOpenGoal}
+        onOpenRoutine={(routineId) => {
+          queueRoutineEditDraft(routineId);
+          onOpenSettings("notifications");
+        }}
+        onOpenMemory={onOpenMemory}
+      />
+
+      {shortcutsOpen ? <ShortcutsModal onClose={onCloseShortcuts} /> : null}
+
+      <ShellDiagnosticsModal
+        open={diagnosticsOpen}
+        onClose={onCloseDiagnostics}
+        version={overview?.version ?? null}
+        sandboxStatus={overview?.sandbox.status ?? null}
+        ownerId={ownerId}
+      />
+    </>
+  );
+}

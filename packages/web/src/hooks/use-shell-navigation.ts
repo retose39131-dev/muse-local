@@ -83,9 +83,12 @@ export function useShellNavigation({
 
   const openArtifactFromPalette = useCallback(
     (artifact: ArtifactDto) => {
+      const targetFilter: LibraryFilter =
+        artifact.kind === "image" ? "images" : artifact.kind === "video" ? "videos"
+        : artifact.kind === "audio" ? "podcasts" : "documents";
       setPendingArtifact(artifact);
       setActiveView("library");
-      setLibraryFilter("all");
+      setLibraryFilter(targetFilter);
       clearSystemFile();
       setSettingsOpen(false);
       onCloseAssistant();
@@ -94,18 +97,9 @@ export function useShellNavigation({
     },
     [clearSystemFile, onCloseAssistant, onCloseMobileSidebar],
   );
-
-  const handleOpenArtifactHandled = useCallback(() => {
-    setPendingArtifact(null);
-  }, []);
-
-  const handleFocusGoalHandled = useCallback(() => {
-    setPendingGoal(null);
-  }, []);
-
-  const handleOpenMemoryManagerHandled = useCallback(() => {
-    setPendingMemoryOpen(false);
-  }, []);
+  const handleOpenArtifactHandled = useCallback(() => setPendingArtifact(null), []);
+  const handleFocusGoalHandled = useCallback(() => setPendingGoal(null), []);
+  const handleOpenMemoryManagerHandled = useCallback(() => setPendingMemoryOpen(false), []);
 
   const applyDeepLink = useCallback(
     (raw: string) => {

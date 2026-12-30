@@ -195,6 +195,7 @@ describe("Ticket 31 Library in a real browser", () => {
     );
     fireEvent.click(await screen.findByTestId("rail-library"));
     expect(await screen.findByRole("heading", { name: "空间" })).toBeTruthy();
+    expect(screen.queryByTestId("library-filter-all")).toBeNull();
     await waitFor(() => {
       const cards = screen.getAllByTestId("library-artifact-card");
       expect(cards.map((card) => card.getAttribute("data-artifact-id"))).toEqual([
@@ -202,11 +203,14 @@ describe("Ticket 31 Library in a real browser", () => {
       ]);
     });
 
-    fireEvent.click(screen.getByTestId("library-filter-all"));
-    expect(await screen.findByRole("heading", { name: "全部产物" })).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.getAllByTestId("library-artifact-card")).toHaveLength(4),
-    );
+    fireEvent.click(screen.getByTestId("library-filter-documents"));
+    expect(await screen.findByRole("heading", { name: "文档" })).toBeTruthy();
+    await waitFor(() => {
+      const cards = screen.getAllByTestId("library-artifact-card");
+      expect(cards.map((card) => card.getAttribute("data-artifact-id"))).toEqual([
+        DOC.id,
+      ]);
+    });
 
     const search = screen.getByTestId("library-sidebar-search");
     fireEvent.change(search, { target: { value: "周报" } });
@@ -217,23 +221,16 @@ describe("Ticket 31 Library in a real browser", () => {
       ]);
     });
     fireEvent.change(search, { target: { value: "" } });
-    await waitFor(() =>
-      expect(screen.getAllByTestId("library-artifact-card")).toHaveLength(4),
-    );
 
-    const cardIds = () =>
-      screen
-        .getAllByTestId("library-artifact-card")
-        .map((card) => card.getAttribute("data-artifact-id"));
     fireEvent.click(screen.getByTestId("library-sort"));
-    fireEvent.click(await screen.findByTestId("library-sort-size"));
-    await waitFor(() =>
-      expect(cardIds()).toEqual([VIDEO.id, AUDIO.id, SPACE.id, DOC.id]),
-    );
+    fireEvent.click(await screen.findByTestId("library-view-list"));
+    await screen.findByTestId("library-artifact-list-rows");
+    fireEvent.click(screen.getByTestId("library-sort"));
+    fireEvent.click(await screen.findByTestId("library-view-grid"));
 
     fireEvent.click(screen.getByTestId("library-select-toggle"));
     await waitFor(() =>
-      expect(screen.getAllByTestId("library-artifact-checkbox")).toHaveLength(4),
+      expect(screen.getAllByTestId("library-artifact-checkbox")).toHaveLength(1),
     );
     const firstCard = screen.getAllByTestId("library-artifact-card")[0]!;
     fireEvent.click(firstCard);
@@ -241,13 +238,9 @@ describe("Ticket 31 Library in a real browser", () => {
       "已选 1 项",
     );
     expect(screen.queryByTestId("artifact-preview-modal")).toBeNull();
-    fireEvent.click(screen.getByTestId("library-batch-bar-select-all"));
-    expect(screen.getByTestId("library-batch-bar-count").textContent).toContain(
-      "已选 4 项",
-    );
     fireEvent.click(screen.getByTestId("library-batch-bar-delete"));
     const dialog = await screen.findByTestId("library-batch-delete-dialog");
-    expect(dialog.textContent).toContain("删除 4 个产物");
+    expect(dialog.textContent).toContain("删除 1 个产物");
     fireEvent.click(screen.getByTestId("library-batch-delete-dialog-cancel"));
     await waitFor(() =>
       expect(screen.queryByTestId("library-batch-delete-dialog")).toBeNull(),
@@ -290,16 +283,8 @@ describe("Ticket 31 media previews in a real browser", () => {
     await waitFor(() =>
       expect(frame.getAttribute("srcdoc")).toContain("Focus Space"),
     );
-    const before = frame.getBoundingClientRect().width;
-    fireEvent.click(screen.getByTestId("artifact-preview-fullscreen"));
-    await waitFor(() => {
-      const after = screen.getByTestId("artifact-preview-html").getBoundingClientRect();
-      expect(after.width).toBeGreaterThan(before);
-      expect(after.height).toBeGreaterThan(500);
-    });
-    expect(
-      screen.getByTestId("artifact-preview-html").getAttribute("sandbox"),
-    ).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getBoundingClientRect().height).toBeGreaterThan(250);
   });
 
   it("renders native media controls and image lightbox in chat attachments", async () => {

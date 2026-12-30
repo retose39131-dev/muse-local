@@ -32,6 +32,7 @@ interface AssistantDrawerProps {
   onClose: () => void;
   overlay?: boolean;
   tabRequest?: { tab: 0 | 1 | 2 | 3; nonce: number } | null;
+  onActiveTabChange?: (tab: 0 | 1 | 2 | 3) => void;
   onOpenThread?: (threadId: string) => void;
   onOpenSettings?: (
     tab?:
@@ -54,6 +55,7 @@ export function AssistantDrawer({
   onClose,
   overlay = false,
   tabRequest = null,
+  onActiveTabChange,
   onOpenThread,
   onOpenSettings,
   onOpenSystemFile,
@@ -101,38 +103,17 @@ export function AssistantDrawer({
     requestRoutineEdit,
   } = useAssistantDrawer({ open, onStatusChange, onOpenSettings, onSendPrompt });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
-  useEffect(() => {
-    if (!tabRequest) return;
-    setTab(tabRequest.tab);
-  }, [tabRequest?.nonce, tabRequest?.tab, setTab]);
+  useEffect(() => { if (tabRequest) setTab(tabRequest.tab); }, [tabRequest?.nonce, tabRequest?.tab, setTab]);
+  useEffect(() => { onActiveTabChange?.(tab); }, [onActiveTabChange, tab]);
 
   const tabs: StatusDrawerTab[] = [
+    { id: 0, label: t("Activity and routines"), icon: ListTodo, testId: "assistant-tab-0" },
     {
-      id: 0,
-      label: t("Activity and routines"),
-      icon: ListTodo,
-      testId: "assistant-tab-0",
+      id: 1, label: t("Approvals and security"), icon: ShieldCheck, testId: "assistant-tab-1",
+      badge: approvalHistory.pending.length > 0, badgeTestId: "assistant-approval-dot",
     },
-    {
-      id: 1,
-      label: t("Approvals and security"),
-      icon: ShieldCheck,
-      testId: "assistant-tab-1",
-      badge: approvalHistory.pending.length > 0,
-      badgeTestId: "assistant-approval-dot",
-    },
-    {
-      id: 2,
-      label: t("Identity and Memory"),
-      icon: Fingerprint,
-      testId: "assistant-tab-2",
-    },
-    {
-      id: 3,
-      label: t("Email and tools"),
-      icon: Mail,
-      testId: "assistant-tab-3",
-    },
+    { id: 2, label: t("Identity and Memory"), icon: Fingerprint, testId: "assistant-tab-2" },
+    { id: 3, label: t("Email and tools"), icon: Mail, testId: "assistant-tab-3" },
   ];
 
   const scheduledTasks: ScheduledTaskItem[] = routines.map((routine) => {
@@ -234,6 +215,7 @@ export function AssistantDrawer({
 
         {tab === 2 ? (
           <DrawerIdentityTab
+            profileName={profile?.name ?? "Phoenix"}
             soulUpdatedAt={soulUpdatedAt}
             memoryUpdatedAt={memoryUpdatedAt}
             onOpenSystemFile={onOpenSystemFile}
@@ -245,13 +227,8 @@ export function AssistantDrawer({
         open={scheduledTasksOpen}
         tasks={scheduledTasks}
         title={locale === "zh-CN" ? "预定任务" : t("Scheduled routines")}
-        closeLabel={t("Close")}
-        editLabel={t("Edit")}
-        completedLabel={t("Completed")}
-        onEditTask={(task) => {
-          setScheduledTasksOpen(false);
-          requestRoutineEdit(task.id);
-        }}
+        closeLabel={t("Close")} editLabel={t("Edit")} completedLabel={t("Completed")}
+        onEditTask={(task) => { setScheduledTasksOpen(false); requestRoutineEdit(task.id); }}
         onClose={() => setScheduledTasksOpen(false)}
       />
 

@@ -149,6 +149,18 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
     );
   }, []);
 
+  const upsertArtifact = useCallback((updated: ArtifactDto) => {
+    loadSeqRef.current += 1;
+    setArtifacts((current) =>
+      current.some((item) => item.id === updated.id)
+        ? current.map((item) => (item.id === updated.id ? updated : item))
+        : [updated, ...current],
+    );
+    setPreview((current) =>
+      current && current.id === updated.id ? updated : current,
+    );
+  }, []);
+
   const toggleSelected = useCallback((artifactId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -240,6 +252,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
     clearSelection,
     notice,
     visible,
+    upsertArtifact,
     handleDelete,
     handleDeleteMany,
   };

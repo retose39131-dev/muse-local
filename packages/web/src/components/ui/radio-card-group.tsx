@@ -32,7 +32,7 @@ export function RadioCardGroup<T extends string>({
       data-testid={testId}
       className={cn("flex flex-col", className)}
     >
-      {options.map((option, index) => {
+      {options.map((option) => {
         const selected = option.value === value;
         return (
           <button
@@ -42,17 +42,14 @@ export function RadioCardGroup<T extends string>({
             aria-checked={selected}
             data-testid={option.testId}
             onClick={() => onValueChange(option.value)}
-            className={cn(
-              "flex w-full items-start gap-3 px-3 py-3.5 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated",
-              index > 0 && "border-t border-fill-divider",
-            )}
+            className="flex w-full items-start gap-3 rounded-12 px-3 py-2 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-body-emphasized text-text-primary">
+              <span className="block text-subheadline-medium text-text-primary">
                 {option.title}
               </span>
               {option.description ? (
-                <span className="mt-0.5 block text-subheadline text-text-secondary">
+                <span className="mt-0.5 block text-footnote text-text-secondary">
                   {option.description}
                 </span>
               ) : null}
@@ -60,11 +57,11 @@ export function RadioCardGroup<T extends string>({
             {selected ? (
               <Check
                 aria-hidden
-                className="mt-0.5 size-5 shrink-0 text-text-primary"
-                strokeWidth={2.4}
+                className="mt-0.5 size-4 shrink-0 text-text-primary"
+                strokeWidth={2.2}
               />
             ) : (
-              <span aria-hidden className="mt-0.5 size-5 shrink-0" />
+              <span aria-hidden className="mt-0.5 size-4 shrink-0" />
             )}
           </button>
         );

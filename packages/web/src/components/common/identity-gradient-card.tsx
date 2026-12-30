@@ -31,11 +31,15 @@ export function IdentityGradientCard({
         className,
       )}
     >
-      <span className="text-[16px] font-semibold leading-[22px]">{title}</span>
-      <span className="mt-0.5 text-caption-1 text-white/70">{subtitle}</span>
-      <span className="mt-auto flex items-center justify-between text-caption-1 font-medium text-white/85">
+      <span className="relative z-10 text-[16px] font-semibold leading-[22px]">
+        {title}
+      </span>
+      <span className="relative z-10 mt-0.5 text-caption-1 text-white/75">
+        {subtitle}
+      </span>
+      <span className="relative z-10 mt-auto flex items-center justify-between text-caption-1 font-medium text-white/85">
         <span>{dateLabel}</span>
-        <Heart className="size-4 fill-white/90 text-white/90" aria-hidden />
+        <Heart className="size-4 fill-white/65 text-white/65" aria-hidden />
       </span>
     </button>
   );

@@ -24,7 +24,19 @@ afterEach(() => {
 });
 
 describe("Library create prompts", () => {
-  it("sends a clean Chinese create_space instruction instead of mixed English", async () => {
+  it("opens the side-chat Space creation flow or sends a clean Chinese create_space instruction", async () => {
+    const onStartCreateSpace = vi.fn();
+    const first = render(
+      <LocaleProvider>
+        <LibraryView filter="web" onStartCreateSpace={onStartCreateSpace} />
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("library-empty")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("library-create-button"));
+    expect(onStartCreateSpace).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("create-space-dialog")).toBeNull();
+    first.unmount();
+
     const onSendPrompt = vi.fn();
     render(
       <LocaleProvider>
@@ -33,9 +45,6 @@ describe("Library create prompts", () => {
     );
     await waitFor(() => expect(screen.getByTestId("library-empty")).toBeTruthy());
     fireEvent.click(screen.getByTestId("library-create-button"));
-    await waitFor(() => expect(screen.getByTestId("create-space-dialog")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("create-space-template-checklist"));
-    fireEvent.click(screen.getByTestId("create-space-submit"));
     expect(onSendPrompt).toHaveBeenCalledTimes(1);
     const prompt = String(onSendPrompt.mock.calls[0]?.[0] ?? "");
     expect(prompt).toContain("create_space");

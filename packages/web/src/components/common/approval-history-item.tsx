@@ -99,8 +99,8 @@ export function ApprovalHistoryItem({
         onClick={() => setExpanded((value) => !value)}
         className="flex w-full items-start gap-2.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
       >
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-8 bg-fill-secondary text-text-primary">
-          <Icon className="size-[18px]" />
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-secondary text-text-primary">
+          <Icon className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-subheadline-medium leading-5 text-text-primary">

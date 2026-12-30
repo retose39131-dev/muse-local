@@ -8,29 +8,31 @@ import {
   Lightbulb,
   MessageCircle,
   Newspaper,
-  PanelLeft,
-  PanelLeftClose,
   Search,
 } from "lucide-react";
+import type { ArtifactDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { AppRail } from "../common/app-rail";
-import { CreateSpaceDialog } from "../library/create-space-dialog";
+import { SpaceIcon } from "../common/space-icon";
 import { Toast } from "../ui/toast";
 
 export interface ShellRailProps {
   profileName: string;
   avatarSlot: ReactNode;
-  sidebarCollapsed: boolean;
-  onToggleSidebar: () => void;
+  showAvatar: boolean;
+  onAvatarClick: () => void;
   activeView: ViewId;
+  activeSpaceId: string | null;
+  pinnedSpaces: ArtifactDto[];
   hasUnreadActivity: boolean;
   isMobile: boolean;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   onSelectMain: () => void;
   onSelectView: (view: ViewId) => void;
-  onCreateSpace?: (prompt: string) => void;
+  onSelectSpace: (space: ArtifactDto) => void;
+  onCreateSpace: () => void;
   onOpenSearch: () => void;
   onOpenShortcuts: () => void;
   onOpenDiagnostics: () => void;
@@ -40,15 +42,18 @@ export interface ShellRailProps {
 export function ShellRail({
   profileName,
   avatarSlot,
-  sidebarCollapsed,
-  onToggleSidebar,
+  showAvatar,
+  onAvatarClick,
   activeView,
+  activeSpaceId,
+  pinnedSpaces,
   hasUnreadActivity,
   isMobile,
   menuOpen,
   onMenuOpenChange,
   onSelectMain,
   onSelectView,
+  onSelectSpace,
   onCreateSpace,
   onOpenSearch,
   onOpenShortcuts,
@@ -57,7 +62,6 @@ export function ShellRail({
 }: ShellRailProps) {
   const { t } = useI18n();
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
-  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -85,29 +89,15 @@ export function ShellRail({
         ariaLabel={t("Workspace")}
         profileName={profileName}
         avatarSlot={avatarSlot}
-        headerSlot={
-          <button
-            type="button"
-            data-testid="sidebar-toggle"
-            aria-label={sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")}
-            title={sidebarCollapsed ? t("Open navigation") : t("Collapse sidebar")}
-            onClick={onToggleSidebar}
-            className="inline-flex size-7 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeft className="size-4" />
-            ) : (
-              <PanelLeftClose className="size-4" />
-            )}
-          </button>
-        }
+        showAvatar={showAvatar}
+        onAvatarClick={onAvatarClick}
         items={[
           {
             id: "main",
             testId: "rail-chat",
             label: t("Main chat"),
             icon: MessageCircle,
-            active: activeView === "main",
+            active: !activeSpaceId && activeView === "main",
             badge: hasUnreadActivity,
             onClick: onSelectMain,
           },
@@ -124,7 +114,7 @@ export function ShellRail({
             testId: "rail-feed",
             label: t("Feed"),
             icon: Newspaper,
-            active: activeView === "feed",
+            active: !activeSpaceId && activeView === "feed",
             onClick: () => onSelectView("feed"),
           },
           {
@@ -132,7 +122,7 @@ export function ShellRail({
             testId: "rail-ideas",
             label: t("Ideas"),
             icon: Lightbulb,
-            active: activeView === "ideas",
+            active: !activeSpaceId && activeView === "ideas",
             onClick: () => onSelectView("ideas"),
           },
           {
@@ -140,7 +130,7 @@ export function ShellRail({
             testId: "rail-goals",
             label: t("Goals"),
             icon: CheckSquare,
-            active: activeView === "goals",
+            active: !activeSpaceId && activeView === "goals",
             onClick: () => onSelectView("goals"),
           },
           {
@@ -148,30 +138,24 @@ export function ShellRail({
             testId: "rail-library",
             label: t("Library"),
             icon: LayoutGrid,
-            active: activeView === "library",
+            dividerBefore: true,
+            active: !activeSpaceId && activeView === "library",
             onClick: () => onSelectView("library"),
           },
         ]}
-        onCreate={() => {
-          if (onCreateSpace) setCreateSpaceOpen(true);
-          else onSelectView("library");
-        }}
+        pinnedItems={pinnedSpaces.map((space) => ({
+          id: space.id,
+          label: space.title,
+          active: activeSpaceId === space.id,
+          testId: "rail-pinned-space",
+          iconSlot: (
+            <SpaceIcon icon={space.icon} title={space.title} size="sm" />
+          ),
+          onClick: () => onSelectSpace(space),
+        }))}
+        onCreate={onCreateSpace}
         createLabel={t("Create space")}
         createTestId="rail-create-space"
-        footerSlot={
-          <button
-            type="button"
-            data-testid="rail-download"
-            aria-label={t("Download app")}
-            title={t("Download app")}
-            onClick={showInstallNotice}
-            className="inline-flex h-14 w-[72px] items-center justify-center"
-          >
-            <span className="inline-flex size-11 items-center justify-center rounded-full text-text-primary transition-colors duration-200 hover:bg-fill-secondary">
-              <Download className="size-5" strokeWidth={1.8} />
-            </span>
-          </button>
-        }
         menuLabel={t("Menu")}
         menuOpen={!isMobile && menuOpen}
         onMenuOpenChange={(value) => onMenuOpenChange(isMobile ? false : value)}
@@ -208,12 +192,6 @@ export function ShellRail({
         }}
         preferencesLabel={t("Settings")}
         preferencesShortcut="⌘,"
-      />
-
-      <CreateSpaceDialog
-        open={createSpaceOpen}
-        onClose={() => setCreateSpaceOpen(false)}
-        onSubmit={(prompt) => onCreateSpace?.(prompt)}
       />
 
       <Toast message={menuNotice} testId="shell-rail-toast" />

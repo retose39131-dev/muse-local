@@ -11,6 +11,7 @@ import {
   SlashCommandMenu,
   type SlashCommandMenuEntry,
 } from "../../common/slash-command-menu";
+import { ChatApprovalTray } from "./chat-approval-tray";
 
 export interface ChatComposerDockProps {
   inputId: string;
@@ -37,6 +38,11 @@ export interface ChatComposerDockProps {
   onScrollToBottom: () => void;
   onFocus: () => void;
   onBlur: () => void;
+  approvalTray?: {
+    pendingCount: number;
+    reviewActive?: boolean;
+    onReview: () => void;
+  } | null;
 }
 
 export function ChatComposerDock({
@@ -64,6 +70,7 @@ export function ChatComposerDock({
   onScrollToBottom,
   onFocus,
   onBlur,
+  approvalTray = null,
 }: ChatComposerDockProps) {
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -112,6 +119,11 @@ export function ChatComposerDock({
           <ChevronDown className="size-3.5" />
         </button>
       ) : null}
+      <ChatApprovalTray
+        pendingCount={approvalTray?.pendingCount ?? 0}
+        reviewActive={approvalTray?.reviewActive}
+        onReview={approvalTray?.onReview ?? (() => undefined)}
+      >
       <ChatComposer
         value={value}
         onChange={onChange}
@@ -246,6 +258,7 @@ export function ChatComposerDock({
           ) : undefined
         }
       />
+      </ChatApprovalTray>
     </div>
   );
 }

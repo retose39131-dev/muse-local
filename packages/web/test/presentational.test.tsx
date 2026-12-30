@@ -128,7 +128,7 @@ describe("SystemFileRow", () => {
     expect(row.textContent).toContain("HEARTBEAT.md");
     expect(screen.getByTestId("system-file-type").textContent).toBe("文本");
     expect(row.textContent).toContain("文本");
-    expect(row.textContent).toContain("7h");
+    expect(row.textContent).toContain("7小时前");
     expect(row.textContent).toContain("113 B");
     fireEvent.click(row);
     expect(onOpen).toHaveBeenCalledTimes(1);

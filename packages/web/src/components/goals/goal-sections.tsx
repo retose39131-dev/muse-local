@@ -71,35 +71,31 @@ export function GoalSections({
         )}
       </section>
 
-      <section aria-label={t("Goals")} data-testid="goals-long-section">
-        <div className="mb-2 flex items-center gap-2 px-2">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-6 items-center justify-center rounded-full bg-accent-soft"
-          >
-            <span className="size-2 rounded-full bg-accent" />
-          </span>
-          <h2 className="text-title-3-emphasized text-text-primary">
-            {t("Long-term goals")}
-          </h2>
-        </div>
-        {longGoals.length === 0 ? (
-          <p className="px-2 text-footnote text-text-tertiary">
-            {t("No long-term goals yet")}
-          </p>
-        ) : (
+      {longGoals.length > 0 ? (
+        <section aria-label={t("Goals")} data-testid="goals-long-section">
+          <div className="mb-2 flex items-center gap-2 px-2">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-6 items-center justify-center rounded-full bg-accent-soft"
+            >
+              <span className="size-2 rounded-full bg-accent" />
+            </span>
+            <h2 className="text-title-3-emphasized text-text-primary">
+              {t("Long-term goals")}
+            </h2>
+          </div>
           <div className="flex flex-col gap-1">
             {longGoals.map(renderGoal)}
           </div>
-        )}
-      </section>
+        </section>
+      ) : null}
 
       <section aria-label={t("Create a goal")}>
         <h2 className="mb-2 px-2 text-title-3-emphasized text-text-primary">
           {t("Create a goal")}
         </h2>
         <div className="flex flex-col">
-          {GOAL_CATEGORIES.map((category) => {
+          {GOAL_CATEGORIES.filter((category) => category !== "other").map((category) => {
             const meta = GOAL_CATEGORY_META[category];
             return (
               <GoalCategoryRow

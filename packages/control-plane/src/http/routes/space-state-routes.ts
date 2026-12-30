@@ -1,5 +1,9 @@
 import type { Hono } from "hono";
-import { spaceStateUpdateRequestSchema } from "@muse/shared";
+import {
+  artifactMetadataUpdateRequestSchema,
+  spaceStateUpdateRequestSchema,
+  type ArtifactResponse,
+} from "@muse/shared";
 import type { ArtifactService } from "../../artifacts/service.js";
 import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
 import { readValidatedBody, type MuseAppEnv } from "../context.js";
@@ -11,6 +15,22 @@ export function registerSpaceStateRoutes(
 ): void {
   const { artifacts, spaceStates } = deps;
   registerNoStorePaths(app, ["/api/artifacts/*"]);
+
+  app.patch("/api/artifacts/:artifactId", async (c) => {
+    const parsed = await readValidatedBody(c, artifactMetadataUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: ArtifactResponse = {
+      artifact: artifacts.updateMetadata(c.req.param("artifactId"), parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.post("/api/artifacts/:artifactId/open", (c) => {
+    const body: ArtifactResponse = {
+      artifact: artifacts.recordOpen(c.req.param("artifactId")),
+    };
+    return c.json(body, 200);
+  });
 
   app.get("/api/artifacts/:artifactId/state", async (c) => {
     const artifactId = c.req.param("artifactId");

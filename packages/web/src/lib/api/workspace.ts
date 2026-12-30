@@ -1,5 +1,7 @@
 import type {
   ArtifactListResponse,
+  ArtifactMetadataUpdateRequest,
+  ArtifactResponse,
   ArtifactKind,
   DataExportResponse,
   DataResetResponse,
@@ -65,6 +67,19 @@ export const workspaceApi = {
     request<void>(`/api/artifacts/${encodeURIComponent(artifactId)}`, {
       method: "DELETE",
     }),
+  updateArtifact: (artifactId: string, body: ArtifactMetadataUpdateRequest) =>
+    request<ArtifactResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      },
+    ),
+  recordArtifactOpen: (artifactId: string) =>
+    request<ArtifactResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/open`,
+      { method: "POST" },
+    ),
   artifactContentUrl: (artifactId: string, download = false) =>
     `/api/artifacts/${encodeURIComponent(artifactId)}/content${download ? "?download=1" : ""}`,
   artifactText: (artifactId: string) =>

@@ -42,12 +42,12 @@
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
-      "maxLines": 304,
+      "maxLines": 295,
       "targetLines": 650,
       "ownerTicket": "04"
     },
     "packages/web/src/components/shell.tsx": {
-      "maxLines": 579,
+      "maxLines": 575,
       "targetLines": 650,
       "ownerTicket": "04"
     },
@@ -72,8 +72,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/assistant-drawer.tsx": {
-      "maxLines": 272,
-      "targetLines": 272,
+      "maxLines": 249,
+      "targetLines": 249,
       "ownerTicket": "04"
     },
     "packages/web/src/components/task-detail-modal.tsx": {
@@ -182,8 +182,8 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/artifact-preview.tsx": {
-      "maxLines": 198,
-      "targetLines": 198,
+      "maxLines": 195,
+      "targetLines": 195,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/chat/thread-store.ts": {
@@ -217,8 +217,8 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 229,
-      "targetLines": 229,
+      "maxLines": 224,
+      "targetLines": 224,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
@@ -292,8 +292,8 @@
       "ownerTicket": "12"
     },
     "packages/web/src/components/views/goals-view.tsx": {
-      "maxLines": 246,
-      "targetLines": 246,
+      "maxLines": 242,
+      "targetLines": 242,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/chat/tool-call-coordinator.ts": {
@@ -377,8 +377,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {
-      "maxLines": 297,
-      "targetLines": 297,
+      "maxLines": 285,
+      "targetLines": 285,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/builtin-tools.ts": {
@@ -442,8 +442,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
-      "maxLines": 140,
-      "targetLines": 140,
+      "maxLines": 124,
+      "targetLines": 124,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
@@ -587,8 +587,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/components/views/feed-view.tsx": {
-      "maxLines": 209,
-      "targetLines": 209,
+      "maxLines": 200,
+      "targetLines": 200,
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-custom-model-providers.ts": {
@@ -652,8 +652,8 @@
       "ownerTicket": "21"
     },
     "packages/web/src/hooks/use-shell-navigation.ts": {
-      "maxLines": 255,
-      "targetLines": 255,
+      "maxLines": 249,
+      "targetLines": 249,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/connectors/mcp/mcp-store.ts": {
@@ -817,8 +817,8 @@
       "ownerTicket": "25"
     },
     "packages/web/src/components/settings/usage-budget-card.tsx": {
-      "maxLines": 176,
-      "targetLines": 176,
+      "maxLines": 121,
+      "targetLines": 121,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/feed/service.ts": {

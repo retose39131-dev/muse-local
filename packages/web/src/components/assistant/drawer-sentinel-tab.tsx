@@ -1,11 +1,13 @@
-import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { ApprovalDto, PolicyDto } from "@muse/shared";
 import type { ApprovalHistoryController } from "../../hooks/use-approval-history";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { CodeBlock } from "../ui/code-block";
 
 export interface DrawerSentinelTabProps {
   approvalHistory: Pick<
@@ -23,91 +25,132 @@ export interface DrawerSentinelTabProps {
   onOpenSettings?: (tab?: "permissions") => void;
 }
 
+function PendingApprovalDrawerCard({
+  approval,
+  busy,
+  onDecide,
+}: {
+  approval: ApprovalDto;
+  busy: boolean;
+  onDecide: (action: "approve" | "always" | "deny") => void;
+}) {
+  const { t } = useI18n();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailText = `${approval.actionKind}:${approval.method}${approval.path ?? ""} ${approval.target}\n${JSON.stringify(approval.params ?? {}, null, 2)}`;
+
+  return (
+    <div
+      data-testid="drawer-approval-item"
+      className="flex flex-col gap-2.5 rounded-[20px] bg-fill-secondary p-4"
+    >
+      <div className="min-w-0">
+        <p className="text-subheadline-medium text-text-primary">
+          {approval.humanTitle}
+        </p>
+        <p className="mt-0.5 text-footnote leading-5 text-text-secondary">
+          {approval.humanDescription}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen((open) => !open)}
+        className="flex w-full items-center justify-between gap-2 rounded-12 bg-fill-secondary-elevated px-3 py-2 text-left text-footnote-medium text-text-secondary transition-colors duration-150 hover:text-text-primary"
+      >
+        <span className="truncate">{t("View details")}</span>
+        <ChevronDown
+          className={cn(
+            "size-4 shrink-0 transition-transform duration-150",
+            detailsOpen && "rotate-180",
+          )}
+        />
+      </button>
+
+      {detailsOpen ? (
+        <CodeBlock
+          code={detailText}
+          className="max-h-36 whitespace-pre break-normal"
+        />
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <Button
+          type="button"
+          size="sm"
+          data-testid="drawer-approval-approve"
+          disabled={busy}
+          onClick={() => onDecide("approve")}
+          className="h-8 px-4 text-footnote-medium"
+        >
+          {t("Allow")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          data-testid="drawer-approval-deny"
+          disabled={busy}
+          onClick={() => onDecide("deny")}
+          className="h-8 px-4 text-footnote-medium"
+        >
+          {t("Deny")}
+        </Button>
+        {approval.canAlwaysAllow ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid="drawer-approval-always"
+            disabled={busy}
+            onClick={() => onDecide("always")}
+            className="h-8 px-2.5 text-caption-1 text-text-secondary hover:text-text-primary"
+          >
+            {approval.actionKind === "http" && approval.site
+              ? t("Allow for this site")
+              : t("Always allow")}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Drawer Tab 1 ("Approvals") matching real Meta Muse:
+ * Pending review cards on top + clean Approval history timeline below,
+ * without redundant Sentinel shortcut button or policy counter pills.
+ */
 export function DrawerSentinelTab({
   approvalHistory,
   approvalBusyId,
   revokingId,
-  policies,
   decideApproval,
   revokeApproval,
-  onOpenSettings,
 }: DrawerSentinelTabProps) {
   const { t } = useI18n();
   return (
     <div data-testid="assistant-sentinel-panel" className="flex flex-col gap-5">
       {approvalHistory.pending.length > 0 ? (
         <section>
-          <div className="flex items-center gap-2">
-            <h3 className="text-body-medium-muse text-text-primary">
-              {t("Pending approval")}
-            </h3>
-            <Badge tone="warning">{approvalHistory.pending.length}</Badge>
-          </div>
-          <div className="mt-2 flex flex-col gap-2">
+          <h3 className="text-body-medium-muse text-text-primary">
+            {t("Pending approval")}
+          </h3>
+          <div className="mt-2.5 flex flex-col gap-3">
             {approvalHistory.pending.map((approval) => (
-              <div
+              <PendingApprovalDrawerCard
                 key={approval.id}
-                data-testid="drawer-approval-item"
-                className="rounded-16 bg-fill-secondary-elevated p-3"
-              >
-                <button
-                  type="button"
-                  onClick={() => onOpenSettings?.("permissions")}
-                  className="block w-full text-left"
-                >
-                  <span className="block truncate text-footnote-medium text-text-primary">
-                    {approval.humanTitle}
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 block text-caption-1 leading-4 text-text-secondary">
-                    {approval.humanDescription}
-                  </span>
-                </button>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="drawer-approval-deny"
-                    disabled={approvalBusyId === approval.id}
-                    onClick={() => void decideApproval(approval, "deny")}
-                    className="h-7 flex-1 px-2 text-caption-1"
-                  >
-                    {t("Deny")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    data-testid="drawer-approval-approve"
-                    disabled={approvalBusyId === approval.id}
-                    onClick={() => void decideApproval(approval, "approve")}
-                    className="h-7 flex-1 px-2 text-caption-1 font-semibold"
-                  >
-                    {t("Allow once")}
-                  </Button>
-                  {approval.canAlwaysAllow ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      data-testid="drawer-approval-always"
-                      disabled={approvalBusyId === approval.id}
-                      onClick={() => void decideApproval(approval, "always")}
-                      className="h-7 w-full px-2 text-caption-1 font-medium"
-                    >
-                      {approval.actionKind === "http" && approval.site
-                        ? t("Allow for this site")
-                        : t("Always allow")}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
+                approval={approval}
+                busy={approvalBusyId === approval.id}
+                onDecide={(action) => void decideApproval(approval, action)}
+              />
             ))}
           </div>
         </section>
       ) : null}
 
       <section>
-        <h3 className="mb-1 text-body-medium-muse text-text-primary">
+        <h3 className="mb-1.5 text-body-medium-muse text-text-primary">
           {t("Approval history")}
         </h3>
         {approvalHistory.error ? (
@@ -124,10 +167,7 @@ export function DrawerSentinelTab({
             {t("No approval history yet")}
           </p>
         ) : (
-          <div
-            data-testid="approval-history-list"
-            className="flex flex-col"
-          >
+          <div data-testid="approval-history-list" className="flex flex-col">
             {approvalHistory.history.map((approval) => (
               <ApprovalHistoryItem
                 key={approval.id}
@@ -138,52 +178,6 @@ export function DrawerSentinelTab({
             ))}
           </div>
         )}
-        <Button
-          type="button"
-          size="sm"
-          data-testid="drawer-open-sentinel"
-          variant="secondary"
-          onClick={() => onOpenSettings?.("permissions")}
-          className="mt-3 h-9 w-full"
-        >
-          <ShieldCheck data-icon="inline-start" />
-          {t("Open Sentinel")}
-        </Button>
-      </section>
-
-      <section>
-        <h3 className="text-body-medium-muse text-text-primary">
-          {t("Policies")}
-        </h3>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {(["allow", "ask", "deny"] as const).map((effect) => {
-            const count = policies.filter(
-              (policy) => policy.effect === effect,
-            ).length;
-            return (
-              <Badge
-                key={effect}
-                tone={
-                  effect === "allow"
-                    ? "success"
-                    : effect === "ask"
-                      ? "warning"
-                      : "danger"
-                }
-                size="md"
-              >
-                {t(
-                  effect === "allow"
-                    ? "Allow"
-                    : effect === "ask"
-                      ? "Ask"
-                      : "Deny",
-                )}
-                <span className="font-mono">{count}</span>
-              </Badge>
-            );
-          })}
-        </div>
       </section>
     </div>
   );

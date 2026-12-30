@@ -523,7 +523,8 @@ describe("Ticket 04 v12 decomposed GoalsView", () => {
     expect(longTerm.textContent).toContain("Promotion");
     expect(longTerm.textContent).toContain("Weekly review");
 
-    for (const category of GOAL_CATEGORIES) {
+    const visibleCategories = GOAL_CATEGORIES.filter((c) => c !== "other");
+    for (const category of visibleCategories) {
       expect(screen.getByTestId(`goal-category-${category}`)).toBeTruthy();
     }
     expect(screen.getByTestId("goal-category-health").textContent).toContain(
@@ -592,9 +593,8 @@ describe("Ticket 04 v12 decomposed GoalsView", () => {
       "Career",
       "Interests",
       "Productivity",
-      "Something else",
     ];
-    GOAL_CATEGORIES.forEach((category, index) => {
+    visibleCategories.forEach((category, index) => {
       expect(
         screen.getByTestId(`goal-category-${category}`).textContent,
       ).toContain(expectedEnglishCategories[index]);

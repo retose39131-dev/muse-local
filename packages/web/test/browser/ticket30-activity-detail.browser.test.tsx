@@ -194,8 +194,7 @@ describe("Ticket 30 real browser Activity drawer alignment", () => {
     expect(groupRect.top).toBeGreaterThan(viewAllRect.bottom);
     const viewAllStyle = getComputedStyle(viewAll);
     expect(parseFloat(viewAllStyle.borderTopLeftRadius)).toBeGreaterThanOrEqual(16);
-    const pillBg = viewAllStyle.backgroundColor;
-    expect(pillBg).not.toBe("rgba(0, 0, 0, 0)");
+    expect(Number(viewAllStyle.fontWeight)).toBeGreaterThanOrEqual(600);
 
     const card = screen.getByTestId("activity-card");
     expect(card.textContent).toContain("整理 Apple Pay 买礼品卡清单");

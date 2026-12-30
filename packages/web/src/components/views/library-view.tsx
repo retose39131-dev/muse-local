@@ -1,81 +1,96 @@
 import { useEffect, useMemo, useState } from "react";
-import { Globe } from "lucide-react";
-import type { ArtifactDto } from "@muse/shared";
+import type { ArtifactDto, SpaceIconId } from "@muse/shared";
 import { AlertBanner } from "../ui/alert-banner";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { EmptyState } from "../ui/empty-state";
-import { SelectionToolbar } from "../ui/selection-toolbar";
-import { useArtifactHtml, useArtifactSnippet } from "../../hooks/use-artifact-preview";
 import { useLibrary, type LibraryFilter } from "../../hooks/use-library";
+import { isHtmlArtifact } from "../../lib/artifacts";
 import { useI18n } from "../../lib/i18n";
 import { ArtifactPreviewModal } from "../artifact-preview";
 import { SystemFilesWorkspace, type SystemFilesWorkspaceProps } from "./system-files-workspace";
 import { WorkspaceHeader } from "../common/workspace-header";
-import { ArtifactGridCard, type ArtifactGridCardProps } from "../library/artifact-grid-card";
-import { CreateSpaceDialog } from "../library/create-space-dialog";
+import { LibraryArtifactCollection } from "../library/library-artifact-collection";
 import { LibrarySkeletonGrid } from "../library/library-skeleton-grid";
 import {
+  emptyIconForFilter,
   LIBRARY_SECTIONS,
+  LibrarySelectionHeader,
   LibraryToolbar,
   sortArtifacts,
   type LibrarySortMode,
+  type LibraryViewMode,
 } from "../library/library-toolbar";
 
 export type { LibraryFilter };
 
-function LibraryArtifactItem(props: Omit<ArtifactGridCardProps, "snippet" | "htmlPreview">) {
-  const snippet = useArtifactSnippet(props.artifact);
-  const htmlPreview = useArtifactHtml(props.artifact);
-  return <ArtifactGridCard {...props} snippet={snippet} htmlPreview={htmlPreview} />;
-}
-
 export function LibraryView({
-  filter = "all",
+  filter = "web",
   search,
+  sideChatOpen = false,
   onSendPrompt,
+  onOpenSpace,
+  onStartCreateSpace,
+  onRenameSpace,
+  onChangeSpaceIcon,
+  onTogglePinSpace,
   systemFiles,
   openArtifact = null,
   onOpenArtifactHandled,
 }: {
   filter?: LibraryFilter;
   search?: string;
+  sideChatOpen?: boolean;
   onSendPrompt?: (prompt: string) => void;
+  onOpenSpace?: (artifact: ArtifactDto) => void;
+  onStartCreateSpace?: () => void;
+  onRenameSpace?: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
+  onChangeSpaceIcon?: (artifactId: string, icon: SpaceIconId) => Promise<ArtifactDto | null>;
+  onTogglePinSpace?: (artifact: ArtifactDto) => Promise<ArtifactDto | null>;
   systemFiles?: SystemFilesWorkspaceProps;
   openArtifact?: ArtifactDto | null;
   onOpenArtifactHandled?: () => void;
 }) {
   const { t } = useI18n();
   const [selecting, setSelecting] = useState(false);
-  const [sortMode, setSortMode] = useState<LibrarySortMode>("newest");
+  const [sortMode, setSortMode] = useState<LibrarySortMode>("last-opened");
+  const [viewMode, setViewMode] = useState<LibraryViewMode>("grid");
   const [deleteTargets, setDeleteTargets] = useState<ArtifactDto[] | null>(null);
-  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const {
-    loading,
-    busyId,
-    busyBatch,
-    preview,
-    setPreview,
-    selectedIds,
-    toggleSelected,
-    selectAllVisible,
-    clearSelection,
-    notice,
-    visible,
-    handleDelete,
-    handleDeleteMany,
+    loading, busyId, busyBatch, preview, setPreview,
+    selectedIds, toggleSelected, selectAllVisible, clearSelection,
+    notice, visible, upsertArtifact, handleDelete, handleDeleteMany,
   } = useLibrary(filter, search);
 
   useEffect(() => {
+    setSelecting(false);
+    clearSelection();
+  }, [clearSelection, filter]);
+
+  const wrapSpaceMutation = <A extends unknown[]>(
+    fn?: (...args: A) => Promise<ArtifactDto | null>,
+  ) =>
+    fn
+      ? async (...args: A) => {
+          const updated = await fn(...args);
+          if (updated) upsertArtifact(updated);
+          return updated;
+        }
+      : undefined;
+
+  const openEntry = (artifact: ArtifactDto) => {
+    if (isHtmlArtifact(artifact) && onOpenSpace) { onOpenSpace(artifact); return; }
+    setPreview(artifact);
+  };
+
+  useEffect(() => {
     if (!openArtifact) return;
-    setPreview(openArtifact);
+    if (isHtmlArtifact(openArtifact) && onOpenSpace) onOpenSpace(openArtifact);
+    else setPreview(openArtifact);
     onOpenArtifactHandled?.();
-  }, [onOpenArtifactHandled, openArtifact, setPreview]);
+  }, [onOpenArtifactHandled, onOpenSpace, openArtifact, setPreview]);
 
   const section = LIBRARY_SECTIONS[filter];
-  const sortedVisible = useMemo(
-    () => sortArtifacts(visible, sortMode),
-    [visible, sortMode],
-  );
+  const sortedVisible = useMemo(() => sortArtifacts(visible, sortMode), [visible, sortMode]);
   const selectedTargets = useMemo(
     () => sortedVisible.filter((artifact) => selectedIds.has(artifact.id)),
     [sortedVisible, selectedIds],
@@ -93,49 +108,43 @@ export function LibraryView({
 
   return (
     <div data-testid="library-view" className="relative min-h-full">
-      <div className="mx-auto w-full max-w-[1120px] px-6 pb-24 pt-10 sm:pt-11">
-        <WorkspaceHeader
-          title={t(section.title)}
-          actions={
-            <LibraryToolbar
-              selecting={selecting}
-              onToggleSelect={() => {
-                if (selecting) {
-                  clearSelection();
-                  setSelecting(false);
-                } else {
-                  setSelecting(true);
-                }
-              }}
-              sortMode={sortMode}
-              onSortModeChange={setSortMode}
-              createLabel={t(section.createLabel)}
-              onCreate={() => {
-                if (filter === "web" || filter === "all") setCreateSpaceOpen(true);
-                else onSendPrompt?.(t(section.prompt));
-              }}
-            />
-          }
-        />
-
+      <div className="mx-auto w-full max-w-[1160px] px-8 pb-24 pt-[42px] lg:px-16">
         {selecting ? (
-          <SelectionToolbar
-            testId="library-batch-bar"
+          <LibrarySelectionHeader
             selectedCount={selectedTargets.length}
-            selectedLabel={t("{count} selected", {
-              count: selectedTargets.length,
-            })}
             allSelected={allSelected}
-            selectAllLabel={t("Select all")}
-            deselectAllLabel={t("Deselect all")}
-            deleteLabel={t("Delete selected")}
             busy={busyBatch}
             onSelectAll={selectAllVisible}
             onDeselectAll={clearSelection}
             onDelete={() => setDeleteTargets(selectedTargets)}
-            className="sticky top-2 z-20 mt-4"
+            onExit={() => {
+              clearSelection();
+              setSelecting(false);
+            }}
           />
-        ) : null}
+        ) : (
+          <WorkspaceHeader
+            title={t(section.title)}
+            actions={
+              <LibraryToolbar
+                selecting={selecting}
+                onToggleSelect={() => setSelecting(true)}
+                sortMode={sortMode}
+                onSortModeChange={setSortMode}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                createLabel={t(section.createLabel)}
+                onCreate={() => {
+                  if ((filter === "web" || filter === "all") && onStartCreateSpace) {
+                    onStartCreateSpace();
+                  } else {
+                    onSendPrompt?.(t(section.prompt));
+                  }
+                }}
+              />
+            }
+          />
+        )}
 
         {notice ? (
           <AlertBanner tone={notice.kind} testId="library-notice" className="mt-4">
@@ -143,61 +152,46 @@ export function LibraryView({
           </AlertBanner>
         ) : null}
 
-        <section aria-label={t("Artifacts")} data-testid="library-artifact-list" className="mt-5">
+        <section
+          aria-label={t("Artifacts")}
+          data-testid="library-artifact-list"
+          className="mt-8"
+        >
           {loading ? (
             <LibrarySkeletonGrid />
           ) : visible.length === 0 ? (
             <EmptyState
               testId="library-empty"
-              className="py-16"
-              icon={filter === "web" ? Globe : undefined}
+              className="min-h-[55vh] justify-center py-12"
+              icon={emptyIconForFilter(filter)}
               title={
                 search?.trim()
                   ? t("No Artifacts match this filter.")
-                  : filter === "web"
-                    ? t("No spaces yet")
-                    : t("No Artifacts yet.")
-              }
-              description={
-                search?.trim()
-                  ? undefined
-                  : t("Ask Muse to build a deliverable and publish it to the Library.")
+                  : t(section.emptyTitle)
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {sortedVisible.map((artifact) => (
-                <LibraryArtifactItem
-                  key={artifact.id}
-                  artifact={artifact}
-                  onOpen={() => {
-                    if (!selecting) setPreview(artifact);
-                  }}
-                  onDelete={() => void handleDelete(artifact)}
-                  deleting={busyId === artifact.id}
-                  selecting={selecting}
-                  selected={selectedIds.has(artifact.id)}
-                  onToggleSelect={() => toggleSelected(artifact.id)}
-                />
-              ))}
-            </div>
+            <LibraryArtifactCollection
+              artifacts={sortedVisible}
+              viewMode={viewMode}
+              sideChatOpen={sideChatOpen}
+              busyId={busyId}
+              selecting={selecting}
+              selectedIds={selectedIds}
+              onOpenArtifact={openEntry}
+              onToggleSelect={toggleSelected}
+              onDeleteArtifact={(artifact) => void handleDelete(artifact)}
+              onRenameSpace={wrapSpaceMutation(onRenameSpace)}
+              onChangeSpaceIcon={wrapSpaceMutation(onChangeSpaceIcon)}
+              onTogglePinSpace={wrapSpaceMutation(onTogglePinSpace)}
+            />
           )}
         </section>
       </div>
 
       {preview ? (
-        <ArtifactPreviewModal
-          artifact={preview}
-          onClose={() => setPreview(null)}
-          onIterateSpace={onSendPrompt}
-        />
+        <ArtifactPreviewModal artifact={preview} onClose={() => setPreview(null)} />
       ) : null}
-
-      <CreateSpaceDialog
-        open={createSpaceOpen}
-        onClose={() => setCreateSpaceOpen(false)}
-        onSubmit={(prompt) => onSendPrompt?.(prompt)}
-      />
 
       <ConfirmDialog
         open={deleteTargets !== null}
@@ -220,6 +214,7 @@ export function LibraryView({
           if (!targets) return;
           void handleDeleteMany(targets).then(() => {
             setDeleteTargets(null);
+            setSelecting(false);
           });
         }}
       />

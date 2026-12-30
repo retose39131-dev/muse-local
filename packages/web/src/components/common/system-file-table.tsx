@@ -34,7 +34,7 @@ export function SystemFileTable({
   const { t } = useI18n();
   return (
     <div data-testid="system-files-browser" className="flex min-h-full w-full flex-col">
-      <div className="flex flex-wrap items-center gap-3 px-6 pb-4 pt-10 sm:px-8">
+      <div className="flex flex-wrap items-center gap-3 px-8 pb-5 pt-[42px] lg:px-16">
         {folderPath !== "." ? (
           <IconButton
             icon={ArrowLeft}
@@ -51,23 +51,24 @@ export function SystemFileTable({
             /{folderPath}
           </span>
         ) : null}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1">
           {onCreate ? (
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
+              variant="ghost"
+              size="icon-sm"
               data-testid="system-files-create"
+              aria-label={t("New file")}
+              title={t("New file")}
               onClick={onCreate}
             >
-              <Plus data-icon="inline-start" />
-              {t("New file")}
+              <Plus />
             </Button>
           ) : null}
           <IconButton
             icon={RefreshCw}
             label={t("Refresh")}
-            size={36}
+            size={28}
             variant="plain"
             testId="system-files-refresh"
             onClick={onRefresh}
@@ -76,12 +77,12 @@ export function SystemFileTable({
       </div>
 
       {error ? (
-        <AlertBanner tone="warning" className="mx-6 mb-2 sm:mx-8">
+        <AlertBanner tone="warning" className="mx-8 mb-2 lg:mx-16">
           {error}
         </AlertBanner>
       ) : null}
 
-      <div className="w-full flex-1 px-4 pb-20 pt-1 sm:px-8">
+      <div className="w-full flex-1 px-4 pb-20 pt-1 lg:px-12">
         {loading ? (
           <p className="px-6 py-10 text-footnote text-text-secondary">
             {t("Loading…")}
@@ -93,17 +94,17 @@ export function SystemFileTable({
         ) : (
           <table className="w-full table-fixed border-collapse text-left">
             <thead>
-              <tr className="border-b border-fill-divider text-subheadline text-text-secondary">
-                <th scope="col" className="pl-4 pr-3 py-2 font-normal">
+              <tr className="text-subheadline-medium text-text-primary">
+                <th scope="col" className="py-2.5 pl-4 pr-3 font-semibold">
                   {t("Name")}
                 </th>
-                <th scope="col" className="px-3 py-2 font-normal">
+                <th scope="col" className="px-3 py-2.5 font-semibold">
                   {t("Type")}
                 </th>
-                <th scope="col" className="px-3 py-2 font-normal">
+                <th scope="col" className="px-3 py-2.5 font-semibold">
                   {t("Last modified")}
                 </th>
-                <th scope="col" className="pl-3 pr-4 py-2 text-right font-normal">
+                <th scope="col" className="py-2.5 pl-3 pr-4 text-right font-semibold">
                   {t("Size")}
                 </th>
               </tr>

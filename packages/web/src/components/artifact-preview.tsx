@@ -7,7 +7,6 @@ import { useI18n } from "../lib/i18n";
 import { artifactContentUrl } from "../lib/urls";
 import { CsvPreview } from "./artifact/csv-preview";
 import { ARTIFACT_KIND_LABELS, ArtifactCard } from "./artifact/artifact-card";
-import { SpaceWorkspaceModal } from "./library/space-workspace-modal";
 import { AlertBanner } from "./ui/alert-banner";
 import { Button } from "./ui/button";
 import { MarkdownContent } from "./ui/markdown-content";
@@ -99,6 +98,18 @@ function PreviewBody({
   if (artifact.kind === "csv") {
     return <CsvPreview text={text ?? ""} />;
   }
+  if (isHtmlArtifact(artifact)) {
+    return (
+      <iframe
+        data-testid="artifact-preview-html"
+        sandbox="allow-scripts"
+        srcDoc={text ?? ""}
+        title={`${artifact.title} ${t("preview")}`}
+        referrerPolicy="no-referrer"
+        className="h-[65vh] w-full rounded-xl border border-fill-divider bg-fill-primary"
+      />
+    );
+  }
   if (artifact.kind === "code") {
     return (
       <pre
@@ -119,7 +130,6 @@ function PreviewBody({
 export function ArtifactPreviewModal({
   artifact,
   onClose,
-  onIterateSpace,
 }: {
   artifact: ArtifactDto;
   onClose: () => void;
@@ -127,19 +137,6 @@ export function ArtifactPreviewModal({
 }) {
   const { t } = useI18n();
   const { text, loading, error } = useArtifactPreview(artifact);
-
-  if (isHtmlArtifact(artifact)) {
-    return (
-      <SpaceWorkspaceModal
-        artifact={artifact}
-        html={text}
-        loading={loading}
-        error={error}
-        onClose={onClose}
-        onIterateSpace={onIterateSpace}
-      />
-    );
-  }
 
   return (
     <ModalDialog

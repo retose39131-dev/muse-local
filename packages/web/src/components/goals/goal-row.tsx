@@ -4,7 +4,7 @@ import { useI18n } from "../../lib/i18n";
 import { GoalTrackingRow } from "../common/goal-tracking-row";
 import { menuPositionFromTrigger } from "../ui/floating-menu";
 import { IconButton } from "../ui/icon-button";
-import { formatGoalCheckIn, GOAL_CATEGORY_META } from "./goal-view-meta";
+import { formatGoalCheckIn } from "./goal-view-meta";
 
 export interface GoalRowProps {
   goal: GoalDto;
@@ -26,9 +26,10 @@ export function GoalRow({
   onMore,
 }: GoalRowProps) {
   const { t, locale } = useI18n();
-  const meta = GOAL_CATEGORY_META[goal.category] ?? GOAL_CATEGORY_META.other;
-  const Icon = meta.icon;
   const done = goal.status === "completed";
+  const hasMeta = Boolean(
+    linkedRoutine || goal.checkInCron || goal.progress > 0 || goal.lastCheckInAt,
+  );
   return (
     <GoalTrackingRow
       id={goal.id}
@@ -44,29 +45,27 @@ export function GoalRow({
       onToggle={onToggle}
       onOpen={onOpen}
       meta={
-        <>
-          <span className="inline-flex items-center gap-1">
-            <Icon aria-hidden="true" className="size-3" />
-            {t(meta.label)}
-          </span>
-          {linkedRoutine ? (
-            <span className="inline-flex items-center gap-1 text-text-success">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-text-success" />
-              {linkedRoutine.name}
-            </span>
-          ) : null}
-          {goal.checkInCron ? <span>{goal.checkInCron}</span> : null}
-          {goal.progress > 0 ? (
-            <span>{t("Progress {progress}%", { progress: goal.progress })}</span>
-          ) : null}
-          {goal.lastCheckInAt ? (
-            <span>
-              {t("Last check-in {time}", {
-                time: formatGoalCheckIn(goal.lastCheckInAt, locale),
-              })}
-            </span>
-          ) : null}
-        </>
+        hasMeta ? (
+          <>
+            {linkedRoutine ? (
+              <span className="inline-flex items-center gap-1 text-text-success">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-text-success" />
+                {linkedRoutine.name}
+              </span>
+            ) : null}
+            {goal.checkInCron ? <span>{goal.checkInCron}</span> : null}
+            {goal.progress > 0 ? (
+              <span>{t("Progress {progress}%", { progress: goal.progress })}</span>
+            ) : null}
+            {goal.lastCheckInAt ? (
+              <span>
+                {t("Last check-in {time}", {
+                  time: formatGoalCheckIn(goal.lastCheckInAt, locale),
+                })}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
       }
       actions={
         <IconButton

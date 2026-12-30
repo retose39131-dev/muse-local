@@ -36,8 +36,8 @@ export function Checkbox({
         onCheckedChange?.(!checked);
       }}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[6px] border border-text-tertiary bg-transparent text-transparent transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
-        "size-5",
+        "inline-flex shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-text-primary/55 bg-transparent text-transparent transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+        "size-[18px]",
         checked && "border-text-primary bg-text-primary text-fill-primary",
         className,
       )}

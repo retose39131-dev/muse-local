@@ -299,10 +299,13 @@ describe("Followup v4 Ticket 01 topbar approval pill removal in a real browser",
         />
       </LocaleProvider>,
     );
-    await screen.findByTestId("approval-card");
+    const tray = await screen.findByTestId("approval-cards");
+    expect(tray.textContent).toContain("1 项任务需要审核");
     await screen.findByTestId("topbar-active-runs");
     expect(activityCalls).toBeGreaterThan(0);
     expect(screen.queryByTestId("topbar-pending-approvals")).toBeNull();
     expect(screen.queryByTestId("pending-approvals-badge")).toBeNull();
+    fireEvent.click(screen.getByTestId("approval-tray-review"));
+    await screen.findByTestId("drawer-approval-item");
   });
 });

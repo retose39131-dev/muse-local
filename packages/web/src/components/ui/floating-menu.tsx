@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface FloatingMenuItem {
@@ -9,6 +10,7 @@ export interface FloatingMenuItem {
   icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   danger?: boolean;
   disabled?: boolean;
+  checked?: boolean;
   testId?: string;
   shortcut?: string;
   separatorBefore?: boolean;
@@ -132,6 +134,13 @@ export function FloatingMenu({
                     >
                       {Icon ? <Icon className="size-[15px] shrink-0" aria-hidden /> : null}
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {item.checked ? (
+                        <Check
+                          className="size-4 shrink-0 text-text-primary"
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       {item.shortcut ? (
                         <span className="shrink-0 text-caption-1 text-text-secondary">
                           {item.shortcut}

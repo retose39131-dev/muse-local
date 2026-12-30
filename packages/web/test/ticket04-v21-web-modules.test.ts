@@ -309,7 +309,7 @@ describe("Ticket 04 v21 useShellNavigation behavior", () => {
     });
     expect(result.current.pendingArtifact).toEqual(SAMPLE_ARTIFACT);
     expect(result.current.activeView).toBe("library");
-    expect(result.current.libraryFilter).toBe("all");
+    expect(result.current.libraryFilter).toBe("documents");
     expect(window.location.search).toBe("");
 
     act(() => {

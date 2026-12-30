@@ -23,6 +23,8 @@ export interface UseMainChatComposerOptions {
   threadId: string;
   chat: ThreadChatController;
   usageDisplay: UsageDisplayPreference;
+  prefillDraft?: { id: number; text: string } | null;
+  onPrefillDraftConsumed?: () => void;
   onOpenActivity?: () => void;
   onJumpToLatest: () => void;
 }
@@ -31,6 +33,8 @@ export function useMainChatComposer({
   threadId,
   chat,
   usageDisplay,
+  prefillDraft = null,
+  onPrefillDraftConsumed,
   onOpenActivity,
   onJumpToLatest,
 }: UseMainChatComposerOptions) {
@@ -44,6 +48,42 @@ export function useMainChatComposer({
   const [replyTarget, setReplyTarget] = useState<ChatMessageDto | null>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const consumedPrefillRef = useRef<number | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!prefillDraft) {
+      consumedPrefillRef.current = null;
+      return;
+    }
+    if (consumedPrefillRef.current === prefillDraft.id) return;
+    consumedPrefillRef.current = prefillDraft.id;
+    setDraft(prefillDraft.text);
+    setSlashActiveIndex(0);
+    setSlashDismissed(false);
+    setCommandNotice(null);
+    onPrefillDraftConsumed?.();
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const end = el.value.length;
+      el.setSelectionRange?.(end, end);
+    }, 20);
+  }, [onPrefillDraftConsumed, prefillDraft]);
   const {
     pendingAttachments,
     setPendingAttachments,

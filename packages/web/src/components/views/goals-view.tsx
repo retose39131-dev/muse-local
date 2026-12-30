@@ -9,6 +9,7 @@ import { GoalCreateDialog } from "../common/goal-create-dialog";
 import { GoalQuickStartDialog } from "../common/goal-quick-start-dialog";
 import type { GoalQuickStartValues } from "../common/goal-quick-start-dialog";
 import { DockedDiscussionPane } from "../common/docked-discussion-pane";
+import { SideChatToggle } from "../common/side-chat-toggle";
 import { WorkspaceHeader } from "../common/workspace-header";
 import { GoalSections } from "../goals/goal-sections";
 import {
@@ -28,28 +29,20 @@ export function GoalsView({
   onSendPrompt,
   focusGoalId,
   onFocusGoalHandled,
+  sideChatOpen = false,
+  onToggleSideChat,
 }: {
   onSendPrompt?: (prompt: string) => void;
   focusGoalId?: string | null;
   onFocusGoalHandled?: () => void;
+  sideChatOpen?: boolean;
+  onToggleSideChat?: () => void;
 }) {
   const { t } = useI18n();
   const {
-    routines,
-    loading,
-    busyId,
-    notice,
-    form,
-    setForm,
-    tracking,
-    longGoals,
-    submitGoal,
-    handleSubmit,
-    toggleStatus,
-    togglePause,
-    handleDelete,
-    linkRoutine,
-    clearNotice,
+    routines, loading, busyId, notice, form, setForm, tracking, longGoals,
+    submitGoal, handleSubmit, toggleStatus, togglePause, handleDelete,
+    linkRoutine, clearNotice,
   } = useGoals();
   const [menu, setMenu] = useState<{
     goal: GoalDto;
@@ -114,9 +107,12 @@ export function GoalsView({
           discussion.target !== null && "max-md:hidden",
         )}
       >
+        {onToggleSideChat ? (
+          <SideChatToggle open={sideChatOpen} onToggle={onToggleSideChat} />
+        ) : null}
         <div
           data-testid="goals-view"
-          className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-10 sm:pt-11"
+          className="mx-auto w-full max-w-[768px] px-6 pb-28 pt-6"
         >
           <WorkspaceHeader
             title={t("Goals")}

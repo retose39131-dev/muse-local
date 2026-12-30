@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { Fragment, type ComponentType, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
 export interface SegmentedOption<T extends string> {
@@ -37,6 +37,7 @@ export function SegmentedControl<T extends string>({
   size = "md",
   iconOnly = false,
 }: SegmentedControlProps<T>) {
+  const activeIndex = options.findIndex((option) => option.id === value);
   return (
     <div
       role="tablist"
@@ -48,35 +49,44 @@ export function SegmentedControl<T extends string>({
         className,
       )}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const active = option.id === value;
         const Icon = option.icon;
+        const showDivider =
+          index > 0 && index !== activeIndex && index - 1 !== activeIndex;
         return (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            data-testid={option.testId}
-            aria-selected={active}
-            aria-pressed={active}
-            aria-label={option.ariaLabel}
-            disabled={option.disabled}
-            onClick={() => onChange(option.id)}
-            className={cn(
-              "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full transition-colors duration-150",
-              iconOnly ? "px-1" : "px-3 text-subheadline-medium",
-              active
-                ? "bg-fill-primary text-text-primary shadow-elevation-1"
-                : "text-text-secondary hover:text-text-primary",
-            )}
-          >
-            {Icon ? (
-              <Icon className={cn("size-4", iconOnly && "size-[18px]")} />
+          <Fragment key={option.id}>
+            {showDivider ? (
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-px shrink-0 bg-fill-divider"
+              />
             ) : null}
-            {!iconOnly && option.label !== undefined ? (
-              <span className="truncate">{option.label}</span>
-            ) : null}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid={option.testId}
+              aria-selected={active}
+              aria-pressed={active}
+              aria-label={option.ariaLabel}
+              disabled={option.disabled}
+              onClick={() => onChange(option.id)}
+              className={cn(
+                "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full transition-colors duration-150",
+                iconOnly ? "px-1" : "px-3 text-subheadline-medium",
+                active
+                  ? "bg-fill-primary text-text-primary shadow-elevation-1"
+                  : "text-text-secondary hover:text-text-primary",
+              )}
+            >
+              {Icon ? (
+                <Icon className={cn("size-4", iconOnly && "size-[18px]")} />
+              ) : null}
+              {!iconOnly && option.label !== undefined ? (
+                <span className="truncate">{option.label}</span>
+              ) : null}
+            </button>
+          </Fragment>
         );
       })}
     </div>

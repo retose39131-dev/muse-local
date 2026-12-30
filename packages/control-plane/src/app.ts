@@ -250,7 +250,7 @@ export function createControlPlane(
   });
   const spaceStates = new SpaceStateStore(options.dataDir);
   const artifacts = new ArtifactService({
-    db: handle.db, sandboxClient, realtime, clock,
+    db: handle.db, sandboxClient, realtime, clock, dataDir: options.dataDir,
     onDeleted: (id) => spaceStates.remove(id),
   });
   const feed = new FeedService({ db: handle.db, realtime, clock });

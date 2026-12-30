@@ -427,15 +427,19 @@ describe("Ticket 02 Radix primitives and shell closure in a real browser", () =>
           <ShellRail
             profileName="Phoenix"
             avatarSlot={<span>avatar</span>}
-            sidebarCollapsed={false}
-            onToggleSidebar={() => undefined}
+            showAvatar={true}
+            onAvatarClick={() => undefined}
             activeView="main"
+            activeSpaceId={null}
+            pinnedSpaces={[]}
             hasUnreadActivity={false}
             isMobile={false}
-            menuOpen={false}
+            menuOpen={true}
             onMenuOpenChange={() => undefined}
             onSelectMain={() => undefined}
             onSelectView={() => undefined}
+            onSelectSpace={() => undefined}
+            onCreateSpace={() => undefined}
             onOpenSearch={() => undefined}
             onOpenShortcuts={() => undefined}
             onOpenDiagnostics={() => undefined}
@@ -444,7 +448,7 @@ describe("Ticket 02 Radix primitives and shell closure in a real browser", () =>
         </TooltipProvider>
       </LocaleProvider>,
     );
-    await user.click(screen.getByTestId("rail-download"));
+    await user.click(await screen.findByTestId("rail-menu-install"));
     const toast = await screen.findByTestId("shell-rail-toast");
     expect(toast.getAttribute("role")).toBe("status");
     expect(toast.textContent).toContain("浏览器菜单");

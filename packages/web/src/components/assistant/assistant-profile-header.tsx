@@ -75,8 +75,8 @@ export function AssistantProfileHeader({
             avatar={profile?.avatar}
             className="size-32 shadow-elevation-1 ring-1 ring-fill-divider"
           />
-          <span className="absolute bottom-0.5 right-0 inline-flex size-8 items-center justify-center rounded-full bg-fill-primary text-text-primary shadow-elevation-1 transition-transform duration-150 group-hover:scale-105">
-            <Pencil className="size-[15px]" />
+          <span className="absolute bottom-0.5 right-0 inline-flex size-8 items-center justify-center rounded-full bg-fill-secondary text-text-primary shadow-elevation-1 ring-2 ring-bg-primary transition-transform duration-150 group-hover:scale-105">
+            <Pencil className="size-3.5" strokeWidth={1.8} />
           </span>
         </button>
         <h2
@@ -93,28 +93,28 @@ export function AssistantProfileHeader({
           >
             <span className="size-2 shrink-0 animate-pulse-soft rounded-full bg-accent" />
             <span className="truncate">
-              ⚡ {runningActivity.statusPhrase ?? runningActivity.title}
+              {runningActivity.statusPhrase ?? runningActivity.title}
             </span>
           </p>
         ) : (
           <p
             data-testid="assistant-status"
             data-status={statusKind}
-            className={cn(
-              "mt-1 inline-flex items-center gap-1.5 text-body-muse",
-              statusKind === "connected"
-                ? "text-text-success"
-                : "text-text-secondary",
-            )}
+            className="mt-1 inline-flex items-center gap-1.5 text-body-muse text-text-secondary"
           >
             {statusKind === "connected" ? (
-              <Zap className="size-4 fill-current" aria-hidden />
+              <span
+                aria-hidden="true"
+                className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-text-success text-white"
+              >
+                <Zap className="size-2.5 fill-current" />
+              </span>
             ) : statusKind === "working" ? (
               <span className="size-2 animate-pulse-soft rounded-full bg-accent" />
             ) : (
               <span className="size-2 rounded-full bg-text-warning" />
             )}
-            {statusLabel}
+            <span>{statusLabel}</span>
           </p>
         )}
       </div>

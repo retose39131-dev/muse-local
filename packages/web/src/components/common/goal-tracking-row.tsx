@@ -80,15 +80,16 @@ export function GoalTrackingRow({
         <button
           type="button"
           data-testid="goal-discuss"
+          aria-label={discussLabel}
+          title={discussLabel}
           onClick={onDiscuss}
-          className="mt-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-footnote-medium text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary"
+          className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-opacity duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         >
           <MessageCircle className="size-4" strokeWidth={1.7} aria-hidden />
-          {discussLabel}
         </button>
       ) : null}
       {actions ? (
-        <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition-opacity duration-150 group-hover:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 transition-opacity duration-150 focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
           {actions}
         </div>
       ) : null}

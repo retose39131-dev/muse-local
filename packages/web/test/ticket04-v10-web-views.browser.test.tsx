@@ -165,9 +165,9 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     );
 
     fireEvent.click(screen.getByTestId("library-sort"));
-    fireEvent.click(screen.getByTestId("library-sort-size"));
+    fireEvent.click(screen.getByTestId("library-sort-newest"));
     await waitFor(
-      () => expect(cardIds()).toEqual([IMAGE.id, SPACE.id, DOC.id]),
+      () => expect(cardIds()).toEqual([IMAGE.id, DOC.id, SPACE.id]),
       { timeout: 5_000 },
     );
     expect(screen.getByTestId("library-create-button")).toBeTruthy();
@@ -187,13 +187,9 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("artifact-preview-modal")).toBeNull(),
     );
-
-    const download = within(docCard).getByTestId("library-artifact-card-download");
-    expect(download.getAttribute("href")).toContain("/api/artifacts/doc-1/content");
-    expect(download.getAttribute("aria-label")).toContain("Weekly Report");
   });
 
-  it("supports select mode, context menu actions and card delete", async () => {
+  it("supports inline select mode, card menu actions and card delete", async () => {
     const { deletes } = installLibraryFetch();
     render(
       <LocaleProvider>
@@ -205,23 +201,17 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     fireEvent.click(screen.getByTestId("library-select-toggle"));
     expect(screen.getByTestId("library-batch-bar")).toBeTruthy();
     expect(screen.getAllByTestId("library-artifact-checkbox")).toHaveLength(3);
-    fireEvent.click(screen.getByTestId("library-select-toggle"));
+    fireEvent.click(screen.getByTestId("library-batch-bar-close"));
     expect(screen.queryByTestId("library-batch-bar")).toBeNull();
 
     const imageCard = screen
       .getAllByTestId("library-artifact-card")
       .find((card) => card.getAttribute("data-artifact-id") === IMAGE.id)!;
-    fireEvent.contextMenu(imageCard);
+    fireEvent.click(within(imageCard).getByTestId("library-artifact-card-more"));
     const menu = await screen.findByTestId("floating-menu");
-    expect(menu.textContent).toContain("Preview");
-    fireEvent.click(within(menu).getByTestId("library-artifact-menu-preview"));
-    await screen.findByTestId("artifact-preview-modal");
-    fireEvent.click(screen.getByTestId("artifact-preview-close"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("artifact-preview-modal")).toBeNull(),
-    );
-
-    fireEvent.click(within(imageCard).getByTestId("library-artifact-card-delete"));
+    expect(menu.textContent).toContain("Download");
+    expect(menu.textContent).toContain("Delete");
+    fireEvent.click(within(menu).getByTestId("library-artifact-menu-delete"));
     await waitFor(() => expect(deletes).toEqual([IMAGE.id]));
     await waitFor(() => expect(cardIds()).not.toContain(IMAGE.id));
     expect(screen.getByTestId("library-notice").textContent).toContain(

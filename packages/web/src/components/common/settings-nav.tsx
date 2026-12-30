@@ -49,13 +49,13 @@ export function SettingsNav({
               aria-current={active ? "page" : undefined}
               onClick={() => onSelect(item.id)}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-subheadline transition-colors duration-150",
+                "flex h-8 w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-subheadline transition-colors duration-150",
                 active
                   ? "bg-fill-secondary-elevated font-medium text-text-primary"
                   : "text-text-primary hover:bg-fill-secondary",
               )}
             >
-              <Icon className="size-5 shrink-0" strokeWidth={1.8} />
+              <Icon className="size-[18px] shrink-0" strokeWidth={1.65} />
               <span className="truncate">{item.label}</span>
             </button>
           );
@@ -66,15 +66,15 @@ export function SettingsNav({
           type="button"
           data-testid="settings-sign-out"
           onClick={onSignOut}
-          className="mt-2 flex h-8 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-subheadline text-text-primary transition-colors duration-150 hover:bg-fill-secondary"
+          className="mb-3 mt-2 flex h-8 w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-subheadline text-text-primary transition-colors duration-150 hover:bg-fill-secondary"
         >
           <svg
             viewBox="0 0 24 24"
             aria-hidden
-            className="size-5 shrink-0"
+            className="size-[18px] shrink-0"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.8"
+            strokeWidth="1.65"
           >
             <path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

@@ -179,4 +179,108 @@ describe("Interactive Space persistent state API", () => {
     );
     expect(afterDeleteRes.status).toBe(404);
   });
+
+  it("supports renaming, pinning, changing icon, and recording lastOpenedAt on Spaces across restarts", async () => {
+    const dbPath = path.join(temp.dir, "muse-meta.sqlite3");
+    cp = createControlPlane({
+      dataDir: temp.dir,
+      dbPath,
+      masterKey: TEST_MASTER_KEY,
+      sandboxClient: createFakeSandbox(),
+    });
+    server = await startHttpServer(cp.app);
+    const setupRes = await fetch(`${server.url}/api/auth/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: TEST_OWNER_PASSWORD }),
+    });
+    const cookie = sessionCookieFrom(setupRes);
+
+    const spaceId = "space-usage-1";
+    cp.db
+      .insert(artifacts)
+      .values({
+        id: spaceId,
+        title: "用量与账单",
+        fileName: "usage.html",
+        sourcePath: "usage.html",
+        storagePath: "usage.html",
+        kind: "code",
+        mimeType: "text/html",
+        size: 512,
+        createdAt: Date.now() - 10_000,
+      })
+      .run();
+
+    // Update title, pin to left rail, and set custom Space icon.
+    const patchRes = await fetch(`${server.url}/api/artifacts/${spaceId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ title: "用量与账单看板", pinned: true, icon: "chart" }),
+    });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.headers.get("cache-control")).toBe("no-store");
+    const patched = await readJson<{ artifact: { title: string; pinned?: boolean; icon?: string | null; updatedAt?: string } }>(patchRes);
+    expect(patched.artifact.title).toBe("用量与账单看板");
+    expect(patched.artifact.pinned).toBe(true);
+    expect(patched.artifact.icon).toBe("chart");
+    expect(patched.artifact.updatedAt).toBeTruthy();
+
+    // Record open timestamp for "上次打开" sorting.
+    const openRes = await fetch(`${server.url}/api/artifacts/${spaceId}/open`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(openRes.status).toBe(200);
+    expect(openRes.headers.get("cache-control")).toBe("no-store");
+    const opened = await readJson<{ artifact: { lastOpenedAt?: string | null } }>(openRes);
+    expect(opened.artifact.lastOpenedAt).toBeTruthy();
+
+    // Survives Control Plane restart and appears in GET /api/artifacts.
+    await server.close();
+    cp.close();
+    cp = createControlPlane({
+      dataDir: temp.dir,
+      dbPath,
+      masterKey: TEST_MASTER_KEY,
+      sandboxClient: createFakeSandbox(),
+    });
+    server = await startHttpServer(cp.app);
+    const loginRes = await fetch(`${server.url}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: TEST_OWNER_PASSWORD }),
+    });
+    const loginCookie = sessionCookieFrom(loginRes);
+    const listBody = await readJson<{ artifacts: Array<{ id: string; title: string; pinned?: boolean; icon?: string | null; lastOpenedAt?: string | null }> }>(
+      await fetch(`${server.url}/api/artifacts`, { headers: { cookie: loginCookie } }),
+    );
+    const item = listBody.artifacts.find((a) => a.id === spaceId);
+    expect(item?.title).toBe("用量与账单看板");
+    expect(item?.pinned).toBe(true);
+    expect(item?.icon).toBe("chart");
+    expect(item?.lastOpenedAt).toBe(opened.artifact.lastOpenedAt);
+
+    // Negative cases: empty PATCH -> 400, invalid icon -> 400, unknown id -> 404.
+    const emptyPatch = await fetch(`${server.url}/api/artifacts/${spaceId}`, {
+      method: "PATCH",
+      headers: { cookie: loginCookie, "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(emptyPatch.status).toBe(400);
+
+    const badIconPatch = await fetch(`${server.url}/api/artifacts/${spaceId}`, {
+      method: "PATCH",
+      headers: { cookie: loginCookie, "content-type": "application/json" },
+      body: JSON.stringify({ icon: "not-a-valid-icon" }),
+    });
+    expect(badIconPatch.status).toBe(400);
+
+    const missingPatch = await fetch(`${server.url}/api/artifacts/nonexistent-id`, {
+      method: "PATCH",
+      headers: { cookie: loginCookie, "content-type": "application/json" },
+      body: JSON.stringify({ pinned: true }),
+    });
+    expect(missingPatch.status).toBe(404);
+  });
 });

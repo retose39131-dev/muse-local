@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ArtifactDto, ArtifactMetadataUpdateRequest } from "@muse/shared";
+import { api } from "../lib/api";
+import { isHtmlArtifact } from "../lib/artifacts";
+import { useRealtimeEvents } from "./use-realtime-events";
+
+/**
+ * Maintains the live collection of HTML Spaces so the Shell left Rail can
+ * render pinned Space icons and open any Space as a full-canvas workspace.
+ */
+export function usePinnedSpaces() {
+  const [spaces, setSpaces] = useState<ArtifactDto[]>([]);
+  const mountedRef = useRef(true);
+  const seqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const seq = ++seqRef.current;
+    try {
+      const result = await api.artifacts();
+      if (!mountedRef.current || seq !== seqRef.current) return;
+      setSpaces(result.artifacts.filter(isHtmlArtifact));
+    } catch {
+      // Optional sidebar shortcut hydration.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useRealtimeEvents(
+    ["artifact.published", "artifact.updated", "artifact.deleted"],
+    () => {
+      void refresh();
+    },
+  );
+
+  const pinnedSpaces = useMemo(
+    () => spaces.filter((item) => item.pinned),
+    [spaces],
+  );
+
+  const updateSpace = useCallback(
+    async (
+      artifactId: string,
+      patch: ArtifactMetadataUpdateRequest,
+    ): Promise<ArtifactDto | null> => {
+      try {
+        const res = await api.updateArtifact(artifactId, patch);
+        if (!mountedRef.current) return null;
+        seqRef.current += 1;
+        setSpaces((current) =>
+          current.some((item) => item.id === artifactId)
+            ? current.map((item) => (item.id === artifactId ? res.artifact : item))
+            : [res.artifact, ...current],
+        );
+        return res.artifact;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const recordSpaceOpen = useCallback(async (artifactId: string) => {
+    try {
+      const res = await api.recordArtifactOpen(artifactId);
+      if (!mountedRef.current) return;
+      seqRef.current += 1;
+      setSpaces((current) =>
+        current.some((item) => item.id === artifactId)
+          ? current.map((item) => (item.id === artifactId ? res.artifact : item))
+          : [res.artifact, ...current],
+      );
+    } catch {
+      // Non-blocking recency update.
+    }
+  }, []);
+
+  const deleteSpace = useCallback(async (artifactId: string): Promise<boolean> => {
+    try {
+      await api.deleteArtifact(artifactId);
+      if (!mountedRef.current) return false;
+      seqRef.current += 1;
+      setSpaces((current) => current.filter((item) => item.id !== artifactId));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  return {
+    spaces,
+    pinnedSpaces,
+    refresh,
+    updateSpace,
+    recordSpaceOpen,
+    deleteSpace,
+  };
+}

@@ -7,24 +7,24 @@ import { useApprovalAlerts } from "../hooks/use-approval-alerts";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { useShellNavigation } from "../hooks/use-shell-navigation";
 import { useShellShortcuts } from "../hooks/use-shell-shortcuts";
+import { useShellSpaceStage } from "../hooks/use-shell-space-stage";
 import { useShellStatus } from "../hooks/use-shell-status";
 import { useShellTheme } from "../hooks/use-shell-theme";
+import { useShellThreadActions } from "../hooks/use-shell-thread-actions";
 import { useSidebarPreferences } from "../hooks/use-sidebar-preferences";
 import { useThreads } from "../hooks/use-threads";
 import { useI18n } from "../lib/i18n";
 import type { ViewId } from "../lib/navigation";
 import { cn } from "../lib/utils";
-import { queueRoutineEditDraft } from "../lib/routine-edit-draft";
 import { AssistantAvatar } from "./assistant-avatar";
-import { AssistantDrawer } from "./assistant-drawer";
-import { CommandPalette } from "./command-palette";
 import { FloatingAssistantAvatar } from "./common/floating-assistant-avatar";
-import { ShellDiagnosticsModal } from "./shell/shell-diagnostics-modal";
+import { FloatingChatPill } from "./common/floating-chat-pill";
 import { ShellMobileBottomNav, ShellMobileHeader } from "./shell/shell-mobile-chrome";
+import { ShellOverlays } from "./shell/shell-overlays";
 import { ShellRail } from "./shell/shell-rail";
+import { ShellSideChat } from "./shell/shell-side-chat";
+import { ShellSpaceStage } from "./shell/shell-space-stage";
 import { ShellViewRouter } from "./shell/shell-view-router";
-import { ShortcutsModal } from "./shortcuts-modal";
-import { SettingsModal } from "./settings/settings-modal";
 import { Sidebar } from "./sidebar";
 import { TooltipProvider } from "./ui/tooltip";
 
@@ -62,6 +62,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
     tab: 0 | 1 | 2 | 3;
     nonce: number;
   } | null>(null);
+  const [drawerActiveTab, setDrawerActiveTab] = useState<0 | 1 | 2 | 3>(0);
   const { assistantStatus, setAssistantStatus, overview, liveStatusPhrase } =
     useShellStatus(locale);
   const [browserOpenNonce, setBrowserOpenNonce] = useState(0);
@@ -119,151 +120,90 @@ export function Shell({ session, onSignOut }: ShellProps) {
     handlePendingSendConsumed,
   } = navigation;
 
+  const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
+  const spaceStage = useShellSpaceStage({
+    activeView,
+    setActiveView,
+    setLibraryFilter,
+    onCloseMobileSidebar: closeMobileSidebar,
+    onCloseMenu: closeMenu,
+  });
+
   const { activeRuns } = useApprovalAlerts();
-  const activeThread = threads.threads.find(
-    (thread) => thread.id === activeThreadId,
-  );
+  const activeThread = threads.threads.find((thread) => thread.id === activeThreadId);
   useActiveThreadRead({
-    active: activeView === "main",
+    active: activeView === "main" && !spaceStage.activeSpace,
     thread: activeThread,
     markRead: threads.markRead,
   });
 
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
-  }, [activeView, activeThreadId]);
+  }, [activeView, activeThreadId, spaceStage.activeSpace?.id]);
 
   useEffect(() => {
-    document.title = `${t("Muse Local")} · ${localizedHeading(activeView, t)}`;
-  }, [activeView, t]);
+    const title = spaceStage.activeSpace?.title ?? localizedHeading(activeView, t);
+    document.title = `${t("Muse Local")} · ${title}`;
+  }, [activeView, spaceStage.activeSpace?.title, t]);
 
-  const openActivityDrawer = useCallback(() => {
-    setAssistantOpen(true);
-    setSettingsOpen(false);
-    setMobileSidebarOpen(false);
-    setDrawerTabRequest((current) => ({
-      tab: 0,
-      nonce: (current?.nonce ?? 0) + 1,
-    }));
-  }, [setSettingsOpen]);
-
-  useEffect(() => {
-    const onOpenBrowser = () => {
-      setActiveView("main");
+  const openDrawerTab = useCallback(
+    (tab: 0 | 1 | 2 | 3) => {
+      setAssistantOpen(true);
       setSettingsOpen(false);
       setMobileSidebarOpen(false);
-      setBrowserOpenNonce((value) => value + 1);
-    };
-    const onOpenActivity = () => openActivityDrawer();
-    const onComposerFocus = (event: Event) => {
-      const detail = (event as CustomEvent<{ focused?: boolean }>).detail;
-      setComposerFocused(Boolean(detail?.focused));
-    };
-    window.addEventListener("muse-open-browser", onOpenBrowser);
-    window.addEventListener("muse-open-activity", onOpenActivity);
-    window.addEventListener("muse-composer-focus", onComposerFocus);
-    return () => {
-      window.removeEventListener("muse-open-browser", onOpenBrowser);
-      window.removeEventListener("muse-open-activity", onOpenActivity);
-      window.removeEventListener("muse-composer-focus", onComposerFocus);
-    };
-  }, [openActivityDrawer, setActiveView, setSettingsOpen]);
-
-  const handleCreateSideThread = useCallback(() => {
-    void threads.createSideThread().then((thread) => {
-      if (!thread) return;
-      setActiveThreadId(thread.id);
-      setActiveView("main");
-      setMobileSidebarOpen(false);
-    });
-  }, [setActiveThreadId, setActiveView, threads]);
-
-  const handleRenameThread = useCallback(
-    (threadId: string, title: string) => {
-      void threads.updateThread(threadId, { title });
+      setDrawerTabRequest((current) => ({
+        tab,
+        nonce: (current?.nonce ?? 0) + 1,
+      }));
     },
-    [threads],
+    [setSettingsOpen],
   );
+  const openActivityDrawer = useCallback(() => openDrawerTab(0), [openDrawerTab]);
+  const openApprovalsDrawer = useCallback(() => openDrawerTab(1), [openDrawerTab]);
 
-  const handleTogglePinThread = useCallback(
-    (threadId: string, pinned: boolean) => {
-      void threads.updateThread(threadId, { pinned });
-    },
-    [threads],
-  );
+  const {
+    navigateView,
+    navigateThread,
+    handleCreateSideThread,
+    handleRenameThread,
+    handleTogglePinThread,
+    handleArchiveThread,
+    handleDeleteThread,
+  } = useShellThreadActions({
+    threads,
+    activeThreadId,
+    setActiveThreadId,
+    setActiveView,
+    setSettingsOpen,
+    setPaletteOpen,
+    setMobileSidebarOpen,
+    setBrowserOpenNonce,
+    setComposerFocused,
+    openActivityDrawer,
+    selectView,
+    handleSelectThread,
+    closeSpace: spaceStage.closeSpace,
+    setSideChatOpen: spaceStage.setSideChatOpen,
+    handleOpenArtifactHandled,
+    handleFocusGoalHandled,
+    handleOpenMemoryManagerHandled,
+  });
 
-  const handleArchiveThread = useCallback(
-    (threadId: string, archived: boolean) => {
-      void threads.updateThread(threadId, { archived }).then((thread) => {
-        if (archived && activeThreadId === threadId) {
-          setActiveThreadId("main");
-          setActiveView("main");
-        }
-        return thread;
-      });
-    },
-    [activeThreadId, setActiveThreadId, setActiveView, threads],
-  );
-
-  const handleDeleteThread = useCallback(
-    (threadId: string) => {
-      void threads.deleteThread(threadId).then((deleted) => {
-        if (deleted && activeThreadId === threadId) {
-          setActiveThreadId("main");
-          setActiveView("main");
-        }
-        return deleted;
-      });
-    },
-    [activeThreadId, setActiveThreadId, setActiveView, threads],
-  );
-
-  const handleBrowserDockChange = useCallback((visible: boolean) => {
-    setBrowserDockVisible(visible);
-  }, []);
-
-  const handleBrowserOpenNonceConsumed = useCallback(() => {
-    setBrowserOpenNonce(0);
-  }, []);
+  const handleBrowserDockChange = useCallback((visible: boolean) => setBrowserDockVisible(visible), []);
+  const handleBrowserOpenNonceConsumed = useCallback(() => setBrowserOpenNonce(0), []);
 
   const focusComposer = useCallback(() => {
+    spaceStage.closeSpace();
     setActiveView("main");
     window.setTimeout(() => {
-      const element = document.querySelector<HTMLTextAreaElement>(
-        '[data-testid="chat-composer"]',
-      );
-      element?.focus();
+      document.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer"]')?.focus();
     }, 30);
-  }, [setActiveView]);
+  }, [setActiveView, spaceStage.closeSpace]);
 
   const handleSignOutFlow = useCallback(() => {
     setSettingsOpen(false);
     void onSignOut();
   }, [onSignOut, setSettingsOpen]);
-
-  useEffect(() => {
-    const onReset = () => {
-      void threads.refresh();
-      setActiveThreadId("main");
-      setActiveView("main");
-      setSettingsOpen(false);
-      setPaletteOpen(false);
-      handleOpenArtifactHandled();
-      handleFocusGoalHandled();
-      handleOpenMemoryManagerHandled();
-    };
-    window.addEventListener("muse-data-reset", onReset);
-    return () => window.removeEventListener("muse-data-reset", onReset);
-  }, [
-    handleFocusGoalHandled,
-    handleOpenArtifactHandled,
-    handleOpenMemoryManagerHandled,
-    setActiveThreadId,
-    setActiveView,
-    setPaletteOpen,
-    setSettingsOpen,
-    threads.refresh,
-  ]);
 
   const toggleSidebar = useCallback(() => {
     if (isMobile) setMobileSidebarOpen((value) => !value);
@@ -286,30 +226,44 @@ export function Shell({ session, onSignOut }: ShellProps) {
     setDiagnosticsOpen,
     menuOpen,
     setMenuOpen,
-    setActiveView,
+    setActiveView: navigateView,
     setActiveThreadId,
   });
 
-  const sideThread = threads.threads.find(
-    (thread) => thread.id === activeThreadId,
-  );
+  const sideThread = threads.threads.find((thread) => thread.id === activeThreadId);
   const sideChatTitle =
     sideThread?.title?.trim() === "New side chat" || !sideThread?.title?.trim()
       ? t("New side chat")
       : sideThread?.title?.trim();
-  const headingTitle =
-    activeView === "main" && activeThreadId !== "main"
+  const headingTitle = spaceStage.activeSpace
+    ? spaceStage.activeSpace.title
+    : activeView === "main" && activeThreadId !== "main"
       ? (sideChatTitle ?? t("Side Chat"))
       : localizedHeading(activeView, t);
 
   const profile = assistantStatus?.profile ?? null;
-  const showContextSidebar = isMobile
-    ? mobileSidebarOpen && !systemFileOpen
-    : !systemFileOpen &&
-      (sidebarPrefs.keepPanelOpen ||
-        (!sidebarCollapsed &&
-          (activeView === "main" || activeView === "library")));
+  const profileName = profile?.name ?? "Phoenix";
+  const statusLabel = formatAssistantStatusLabel(t, assistantStatus, liveStatusPhrase);
+  const showSideChat =
+    spaceStage.sideChatOpen && (activeView !== "main" || Boolean(spaceStage.activeSpace));
+  const showContextSidebar = spaceStage.activeSpace
+    ? false
+    : showSideChat && activeView !== "library"
+      ? false
+      : isMobile
+        ? mobileSidebarOpen && !systemFileOpen
+        : !systemFileOpen &&
+          (sidebarPrefs.keepPanelOpen ||
+            (!sidebarCollapsed &&
+              (activeView === "main" || activeView === "library")));
   const sidebarCollapsedForAttr = !showContextSidebar;
+
+  // Mutually-exclusive avatar state machine: avatar appears in at most ONE place.
+  const mainFloatingAvatarVisible =
+    !assistantOpen && !spaceStage.activeSpace && !showSideChat && activeView === "main";
+  const sideChatFloatingAvatarVisible = !assistantOpen && showSideChat;
+  const railShowAvatar =
+    !assistantOpen && !mainFloatingAvatarVisible && !sideChatFloatingAvatarVisible;
 
   const closeSidebar = () => {
     if (isMobile) setMobileSidebarOpen(false);
@@ -325,253 +279,295 @@ export function Shell({ session, onSignOut }: ShellProps) {
         data-print-surface
         className="relative isolate flex h-dvh min-h-0 overflow-hidden bg-bg-primary text-text-primary"
       >
-      <span data-testid="view-title" className="sr-only">
-        {headingTitle}
-      </span>
-      {settingsOpen ? (
-        <span data-testid="settings-view-title" className="sr-only">
-          {t("Settings")}
+        <span data-testid="view-title" className="sr-only">
+          {headingTitle}
         </span>
-      ) : null}
+        {settingsOpen ? (
+          <span data-testid="settings-view-title" className="sr-only">
+            {t("Settings")}
+          </span>
+        ) : null}
 
-      <ShellRail
-        profileName={profile?.name ?? "Phoenix"}
-        avatarSlot={
-          <AssistantAvatar avatar={profile?.avatar} className="size-11" />
-        }
-        sidebarCollapsed={sidebarCollapsed}
-        onToggleSidebar={toggleSidebar}
-        activeView={activeView}
-        hasUnreadActivity={
-          activeRuns.length > 0 ||
-          threads.threads.some((thread) => thread.unreadCount > 0)
-        }
-        isMobile={isMobile}
-        menuOpen={menuOpen}
-        onMenuOpenChange={setMenuOpen}
-        onSelectMain={() => {
-          selectView("main");
-          setActiveThreadId("main");
-        }}
-        onSelectView={selectView}
-        onCreateSpace={sendPrompt}
-        onOpenSearch={() => setPaletteOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenDiagnostics={() => setDiagnosticsOpen(true)} onOpenSettings={() => openSettings("general")}
-      />
-
-      <Sidebar
-        collapsed={sidebarCollapsedForAttr}
-        activeView={activeView === "library" ? "library" : "main"}
-        activeThreadId={activeThreadId}
-        threads={threads.threads}
-        threadsError={threads.error}
-        activeRuns={activeRuns}
-        keepPanelOpen={sidebarPrefs.keepPanelOpen}
-        showArchived={sidebarPrefs.showArchived}
-        onKeepPanelOpenChange={(value) => {
-          sidebarPrefs.setKeepPanelOpen(value);
-          if (value) setSidebarCollapsed(false);
-        }}
-        onShowArchivedChange={sidebarPrefs.setShowArchived}
-        libraryFilter={libraryFilter}
-        librarySearch={librarySearch}
-        onLibraryFilterChange={(filter) => {
-          setLibraryFilter(filter);
-          setActiveView("library");
-        }}
-        onLibrarySearchChange={setLibrarySearch}
-        onClose={closeSidebar}
-        onSelect={selectView}
-        onSelectThread={handleSelectThread}
-        onCreateSideThread={handleCreateSideThread}
-        onRenameThread={handleRenameThread}
-        onTogglePinThread={handleTogglePinThread}
-        onArchiveThread={handleArchiveThread}
-        onDeleteThread={handleDeleteThread}
-      />
-
-      {isMobile && mobileSidebarOpen ? (
-        <button
-          type="button"
-          data-print-hidden
-          aria-label={t("Close navigation")}
-          onClick={() => setMobileSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-bg-scrim backdrop-blur-[1px] md:hidden"
-        />
-      ) : null}
-
-      {/* Main Stage */}
-      <div
-        data-print-surface
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-primary"
-      >
-        <ShellMobileHeader
+        <ShellRail
+          profileName={profileName}
+          avatarSlot={<AssistantAvatar avatar={profile?.avatar} className="size-12" />}
+          showAvatar={railShowAvatar}
+          onAvatarClick={() => setAssistantOpen(true)}
+          activeView={activeView}
+          activeSpaceId={spaceStage.activeSpace?.id ?? null}
+          pinnedSpaces={spaceStage.pinnedSpaces}
+          hasUnreadActivity={
+            activeRuns.length > 0 ||
+            threads.threads.some((thread) => thread.unreadCount > 0)
+          }
           isMobile={isMobile}
           menuOpen={menuOpen}
-          onOpenSidebar={() => setMobileSidebarOpen(true)}
-          onToggleMenu={() => setMenuOpen((value) => !value)}
-          onCloseMenu={() => setMenuOpen(false)}
-          onOpenShortcuts={() => {
-            setMenuOpen(false);
-            setShortcutsOpen(true);
+          onMenuOpenChange={setMenuOpen}
+          onSelectMain={() => {
+            navigateView("main");
+            setActiveThreadId("main");
           }}
+          onSelectView={navigateView}
+          onSelectSpace={spaceStage.openSpace}
+          onCreateSpace={spaceStage.startCreateSpaceFlow}
+          onOpenSearch={() => setPaletteOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onOpenDiagnostics={() => setDiagnosticsOpen(true)}
           onOpenSettings={() => openSettings("general")}
         />
 
-        {activeView === "main" ? (
-          <div
-            data-testid="chat-top-fade"
-            data-print-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-24 bg-gradient-to-b from-bg-primary via-bg-primary/80 to-transparent"
+        {showSideChat ? (
+          <ShellSideChat
+            profileName={profileName}
+            statusLabel={statusLabel}
+            avatarSlot={<AssistantAvatar avatar={profile?.avatar} className="size-full" />}
+            assistantOpen={assistantOpen}
+            reviewActive={assistantOpen && drawerActiveTab === 1}
+            prefillDraft={spaceStage.prefillDraft}
+            onPrefillDraftConsumed={spaceStage.consumePrefillDraft}
+            onOpenAssistant={() => setAssistantOpen(true)}
+            onOpenApprovals={openApprovalsDrawer}
+            onOpenActivity={openActivityDrawer}
+            onOpenFullChat={() => {
+              spaceStage.closeSpace();
+              spaceStage.setSideChatOpen(false);
+              setActiveView("main");
+              setActiveThreadId("main");
+              setSidebarCollapsed(false);
+            }}
+            onClose={() => spaceStage.setSideChatOpen(false)}
+            onOpenSpace={spaceStage.openSpace}
           />
         ) : null}
+
+        <Sidebar
+          collapsed={sidebarCollapsedForAttr}
+          activeView={activeView === "library" ? "library" : "main"}
+          activeThreadId={activeThreadId}
+          threads={threads.threads}
+          threadsError={threads.error}
+          activeRuns={activeRuns}
+          keepPanelOpen={sidebarPrefs.keepPanelOpen}
+          showArchived={sidebarPrefs.showArchived}
+          onKeepPanelOpenChange={(value) => {
+            sidebarPrefs.setKeepPanelOpen(value);
+            if (value) setSidebarCollapsed(false);
+          }}
+          onShowArchivedChange={sidebarPrefs.setShowArchived}
+          libraryFilter={libraryFilter}
+          librarySearch={librarySearch}
+          onLibraryFilterChange={(filter) => {
+            spaceStage.closeSpace();
+            setLibraryFilter(filter);
+            setActiveView("library");
+          }}
+          onLibrarySearchChange={setLibrarySearch}
+          onClose={closeSidebar}
+          onSelect={navigateView}
+          onSelectThread={navigateThread}
+          onCreateSideThread={handleCreateSideThread}
+          onRenameThread={handleRenameThread}
+          onTogglePinThread={handleTogglePinThread}
+          onArchiveThread={handleArchiveThread}
+          onDeleteThread={handleDeleteThread}
+        />
+
+        {isMobile && mobileSidebarOpen ? (
+          <button
+            type="button"
+            data-print-hidden
+            aria-label={t("Close navigation")}
+            onClick={() => setMobileSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-bg-scrim backdrop-blur-[1px] md:hidden"
+          />
+        ) : null}
+
+        {/* Main Stage */}
         <div
-          data-testid="floating-avatar-layer"
-          data-print-hidden
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center transition-all duration-300",
-            assistantOpen || activeView !== "main"
-              ? "-translate-y-2 opacity-0 pointer-events-none"
-              : "translate-y-0 opacity-100",
-          )}
+          data-print-surface
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-primary"
         >
-          <FloatingAssistantAvatar
-            name={profile?.name ?? "Phoenix"}
-            statusLabel={formatAssistantStatusLabel(
-              t,
-              assistantStatus,
-              liveStatusPhrase,
-            )}
-            avatarSlot={
-              <AssistantAvatar avatar={profile?.avatar} className="size-full" />
-            }
-            onOpen={() => setAssistantOpen(true)}
-            open={assistantOpen}
-            openLabel={t("Open assistant panel")}
+          <ShellMobileHeader
+            isMobile={isMobile}
+            menuOpen={menuOpen}
+            onOpenSidebar={() => setMobileSidebarOpen(true)}
+            onToggleMenu={() => setMenuOpen((value) => !value)}
+            onCloseMenu={() => setMenuOpen(false)}
+            onOpenShortcuts={() => {
+              setMenuOpen(false);
+              setShortcutsOpen(true);
+            }}
+            onOpenSettings={() => openSettings("general")}
+          />
+
+          {activeView === "main" && !spaceStage.activeSpace ? (
+            <>
+              <div
+                data-testid="chat-top-fade"
+                data-print-hidden
+                className="pointer-events-none absolute inset-x-0 top-0 z-20 h-24 bg-gradient-to-b from-bg-primary via-bg-primary/80 to-transparent"
+              />
+              {sidebarCollapsedForAttr ? (
+                <FloatingChatPill
+                  label={t("Chat")}
+                  ariaLabel={t("Open navigation")}
+                  testId="sidebar-toggle"
+                  onClick={toggleSidebar}
+                  className="absolute left-4 top-4 z-30 hidden md:inline-flex"
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {mainFloatingAvatarVisible ? (
+            <div
+              data-testid="floating-avatar-layer"
+              data-print-hidden
+              className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center"
+            >
+              <FloatingAssistantAvatar
+                name={profileName}
+                statusLabel={statusLabel}
+                avatarSlot={<AssistantAvatar avatar={profile?.avatar} className="size-full" />}
+                onOpen={() => setAssistantOpen(true)}
+                open={assistantOpen}
+                openLabel={t("Open assistant panel")}
+              />
+            </div>
+          ) : null}
+
+          {spaceStage.activeSpace ? (
+            <ShellSpaceStage
+              key={spaceStage.activeSpace.id}
+              artifact={spaceStage.activeSpace}
+              sideChatOpen={spaceStage.sideChatOpen}
+              onToggleSideChat={spaceStage.toggleSideChat}
+              onClose={spaceStage.closeSpace}
+              onRenameSpace={spaceStage.renameSpace}
+              onChangeSpaceIcon={spaceStage.changeSpaceIcon}
+              onTogglePinSpace={spaceStage.togglePinSpace}
+              onDeleteSpace={spaceStage.deleteSpace}
+            />
+          ) : (
+            <main
+              ref={mainScrollRef}
+              data-testid="main-scroll"
+              data-print-surface
+              className={cn(
+                "muse-scrollbar min-h-0 flex-1 overflow-y-auto",
+                activeView !== "main" && "pt-12 md:pt-0",
+              )}
+            >
+              <ShellViewRouter
+                activeView={activeView}
+                activeThreadId={activeThreadId}
+                assistantOpen={assistantOpen}
+                reviewActive={assistantOpen && drawerActiveTab === 1}
+                sideChatOpen={spaceStage.sideChatOpen}
+                onToggleSideChat={spaceStage.toggleSideChat}
+                browserOpenNonce={browserOpenNonce}
+                onBrowserOpenNonceConsumed={handleBrowserOpenNonceConsumed}
+                pendingSend={pendingSend}
+                onPendingSendConsumed={handlePendingSendConsumed}
+                onBrowserDockChange={handleBrowserDockChange}
+                onOpenActivity={openActivityDrawer}
+                onOpenApprovals={openApprovalsDrawer}
+                onOpenSpace={spaceStage.openSpace}
+                onStartCreateSpace={spaceStage.startCreateSpaceFlow}
+                onRenameSpace={spaceStage.renameSpace}
+                onChangeSpaceIcon={spaceStage.changeSpaceIcon}
+                onTogglePinSpace={spaceStage.togglePinSpace}
+                libraryFilter={libraryFilter}
+                librarySearch={librarySearch}
+                pendingArtifact={pendingArtifact}
+                onOpenArtifactHandled={handleOpenArtifactHandled}
+                onSendPrompt={(prompt, threadId) => {
+                  spaceStage.closeSpace();
+                  sendPrompt(prompt, threadId);
+                }}
+                pendingSystemFile={pendingSystemFile}
+                onOpenFileHandled={handleOpenFileHandled}
+                onSystemDocumentChange={handleSystemDocumentChange}
+                pendingGoal={pendingGoal}
+                onFocusGoalHandled={handleFocusGoalHandled}
+              />
+            </main>
+          )}
+
+          <ShellMobileBottomNav
+            activeView={activeView}
+            composerFocused={composerFocused}
+            onSelectView={navigateView}
           />
         </div>
 
-        <main
-          ref={mainScrollRef}
-          data-testid="main-scroll"
-          data-print-surface
-          className={cn(
-            "muse-scrollbar min-h-0 flex-1 overflow-y-auto",
-            activeView !== "main" && "pt-12 md:pt-0",
-          )}
-        >
-          <ShellViewRouter
-            activeView={activeView}
-            activeThreadId={activeThreadId}
-            assistantOpen={assistantOpen}
-            browserOpenNonce={browserOpenNonce}
-            onBrowserOpenNonceConsumed={handleBrowserOpenNonceConsumed}
-            pendingSend={pendingSend}
-            onPendingSendConsumed={handlePendingSendConsumed}
-            onBrowserDockChange={handleBrowserDockChange}
-            onOpenActivity={openActivityDrawer}
-            libraryFilter={libraryFilter}
-            librarySearch={librarySearch}
-            pendingArtifact={pendingArtifact}
-            onOpenArtifactHandled={handleOpenArtifactHandled}
-            onSendPrompt={sendPrompt}
-            pendingSystemFile={pendingSystemFile}
-            onOpenFileHandled={handleOpenFileHandled}
-            onSystemDocumentChange={handleSystemDocumentChange}
-            pendingGoal={pendingGoal}
-            onFocusGoalHandled={handleFocusGoalHandled}
-          />
-        </main>
+        {!assistantOpen && activeRuns.length > 0 ? (
+          <span
+            data-testid="topbar-active-runs"
+            data-print-hidden
+            title={t("{count} active Run", { count: activeRuns.length })}
+            className="pointer-events-auto fixed right-[104px] top-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent shadow-sm max-md:right-4 max-md:top-[84px]"
+          >
+            <Monitor className="size-3.5 animate-pulse-soft" />
+            {t("{count} active Run", { count: activeRuns.length })}
+          </span>
+        ) : null}
 
-        <ShellMobileBottomNav
-          activeView={activeView}
-          composerFocused={composerFocused}
-          onSelectView={selectView}
-        />
-      </div>
-
-      {!assistantOpen && activeRuns.length > 0 ? (
-        <span
-          data-testid="topbar-active-runs"
-          data-print-hidden
-          title={t("{count} active Run", { count: activeRuns.length })}
-          className="pointer-events-auto fixed right-[104px] top-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent shadow-sm max-md:right-4 max-md:top-[84px]"
-        >
-          <Monitor className="size-3.5 animate-pulse-soft" />
-          {t("{count} active Run", { count: activeRuns.length })}
-        </span>
-      ) : null}
-
-      <AssistantDrawer
-        open={assistantOpen}
-        overlay={browserDockVisible}
-        tabRequest={drawerTabRequest}
-        onClose={() => setAssistantOpen(false)}
-        onOpenThread={(threadId) => {
-          setActiveThreadId(threadId);
-          setActiveView("main");
-        }}
-        onOpenSettings={(tab) => openSettings(tab ?? "general")}
-        onStatusChange={setAssistantStatus}
-        onOpenSystemFile={navigateToSystemFile}
-        onSendPrompt={(prompt) => sendPrompt(prompt)}
-      />
-
-      {settingsOpen ? (
-        <SettingsModal
-          onClose={closeSettings}
+        <ShellOverlays
+          ownerId={session.owner.id}
+          assistantOpen={assistantOpen}
+          browserDockVisible={browserDockVisible}
+          drawerTabRequest={drawerTabRequest}
+          onDrawerActiveTabChange={setDrawerActiveTab}
+          onCloseAssistant={closeAssistant}
+          onStatusChange={setAssistantStatus}
+          onOpenThread={navigateThread}
+          onOpenSettings={(tab) => openSettings(tab ?? "general")}
+          onOpenSystemFile={(path) => {
+            spaceStage.closeSpace();
+            navigateToSystemFile(path);
+          }}
+          onSendPrompt={(prompt) => {
+            spaceStage.closeSpace();
+            sendPrompt(prompt);
+          }}
+          settingsOpen={settingsOpen}
+          settingsTab={settingsTab}
           theme={theme}
           onSetTheme={setTheme}
           accent={accent}
           onSetAccent={setAccent}
-          initialTab={settingsTab}
-          openMemoryManager={pendingMemoryOpen}
+          pendingMemoryOpen={pendingMemoryOpen}
           onOpenMemoryManagerHandled={handleOpenMemoryManagerHandled}
+          onCloseSettings={closeSettings}
           onOpenLibrary={() => {
             closeSettings();
-            selectView("library");
+            navigateView("library");
           }}
           onSignOut={handleSignOutFlow}
+          paletteOpen={paletteOpen}
+          onClosePalette={() => setPaletteOpen(false)}
+          threads={threads.threads}
+          onOpenSpace={spaceStage.openSpace}
+          onOpenArtifactFromPalette={openArtifactFromPalette}
+          onOpenGoal={(goalId) => {
+            setPendingGoal(goalId);
+            navigateView("goals");
+          }}
+          onOpenMemory={() => {
+            setPendingMemoryOpen(true);
+            openSettings("data");
+          }}
+          shortcutsOpen={shortcutsOpen}
+          onCloseShortcuts={() => setShortcutsOpen(false)}
+          diagnosticsOpen={diagnosticsOpen}
+          onCloseDiagnostics={() => setDiagnosticsOpen(false)}
+          overview={overview}
         />
-      ) : null}
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        threads={threads.threads}
-        onSelectThread={handleSelectThread}
-        onOpenSystemFile={(path) => {
-          navigateToSystemFile(path);
-        }}
-        onOpenArtifact={openArtifactFromPalette}
-        onOpenGoal={(goalId) => {
-          setPendingGoal(goalId);
-          selectView("goals");
-        }}
-        onOpenRoutine={(routineId) => {
-          queueRoutineEditDraft(routineId);
-          openSettings("notifications");
-        }}
-        onOpenMemory={() => {
-          setPendingMemoryOpen(true);
-          openSettings("data");
-        }}
-      />
-
-      {shortcutsOpen ? <ShortcutsModal onClose={() => setShortcutsOpen(false)} /> : null}
-
-      <ShellDiagnosticsModal
-        open={diagnosticsOpen}
-        onClose={() => setDiagnosticsOpen(false)}
-        version={overview?.version ?? null}
-        sandboxStatus={overview?.sandbox.status ?? null}
-        ownerId={session.owner.id}
-      />
-
-      <span data-testid="session-owner" className="sr-only">
-        Owner #{session.owner.id}
-      </span>
+        <span data-testid="session-owner" className="sr-only">
+          Owner #{session.owner.id}
+        </span>
       </div>
     </TooltipProvider>
   );

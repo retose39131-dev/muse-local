@@ -30,14 +30,8 @@ export function GeneralSettingsPanel({
   const { t, locale } = useI18n();
   const usageRef = useRef<HTMLElement | null>(null);
   const {
-    overview,
-    draft,
-    setDraft,
-    loading,
-    saving,
-    notice,
-    handleLocale,
-    handleSaveBudgets,
+    overview, draft, setDraft, loading, saving, notice,
+    handleLocale, handleSaveBudgets,
   } = useGeneralSettings();
   const search = useSearchSettings();
   const owner = useOwnerSettings();
@@ -46,62 +40,52 @@ export function GeneralSettingsPanel({
   );
 
   useEffect(() => {
-    if (!focusUsageSignal) return;
-    usageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (focusUsageSignal) usageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [focusUsageSignal]);
 
+  const usageProps = {
+    overview, draft, loading, saving, notice,
+    onDraftChange: setDraft, onSaveBudgets: handleSaveBudgets,
+  };
+
   return (
-    <div data-testid="settings-general-panel" className="flex flex-col gap-7">
-      <Card variant="grouped" className="p-2">
+    <div data-testid="settings-general-panel" className="flex flex-col gap-4">
+      <Card variant="grouped" className="p-1.5">
         <Button
           type="button"
           variant="ghost"
           data-testid="general-owner-account-jump"
-          onClick={() => {
+          onClick={() =>
             document
               .querySelector('[data-testid="passkey-settings-panel"]')
-              ?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-          className="h-auto w-full justify-start gap-3 rounded-xl px-2 py-2 text-left whitespace-normal"
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="h-auto w-full justify-start gap-3 rounded-[12px] px-2.5 py-2 text-left whitespace-normal"
         >
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-fill-primary text-text-primary shadow-sm">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-secondary text-text-primary">
             <UserRound aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-semibold text-text-primary">
+            <span className="block text-subheadline-medium text-text-primary">
               {t("Owner account")}
             </span>
-            <span className="mt-0.5 block text-[12px] text-text-secondary">
+            <span className="block text-caption-1 text-text-secondary">
               {t("Passkeys, account security and personal data")}
             </span>
           </span>
-          <ChevronRight
-            data-icon="inline-end"
-            className="text-text-tertiary"
-            aria-hidden="true"
-          />
+          <ChevronRight data-icon="inline-end" className="text-text-tertiary" aria-hidden="true" />
         </Button>
       </Card>
 
-      <UsageBudgetCard
-        overview={overview}
-        draft={draft}
-        loading={loading}
-        saving={saving}
-        notice={notice}
-        containerRef={usageRef}
-        onDraftChange={setDraft}
-        onSaveBudgets={handleSaveBudgets}
-      />
+      <UsageBudgetCard section="summary" containerRef={usageRef} {...usageProps} />
 
       <AppearanceLanguageCard
-        locale={locale}
-        onSelectLocale={handleLocale}
-        theme={theme}
-        onSetTheme={onSetTheme}
-        accent={accent}
-        onSetAccent={onSetAccent}
+        locale={locale} onSelectLocale={handleLocale}
+        theme={theme} onSetTheme={onSetTheme}
+        accent={accent} onSetAccent={onSetAccent}
       />
+
+      <UsageBudgetCard section="limits" {...usageProps} />
 
       <OwnerTimezoneCard
         timezone={owner.settings?.timezone ?? owner.timezoneDraft}

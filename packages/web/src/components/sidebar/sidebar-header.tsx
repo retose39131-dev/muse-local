@@ -20,21 +20,8 @@ export function SidebarHeader({
   onToggleOptions,
   onClose,
 }: SidebarHeaderProps) {
-  return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {showOptions ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          data-testid="side-chat-options"
-          aria-label={optionsLabel}
-          title={optionsLabel}
-          onClick={(event) => onToggleOptions(event.currentTarget)}
-        >
-          <MoreHorizontal data-icon="inline-start" />
-        </Button>
-      ) : null}
+  if (!showOptions) {
+    return (
       <Button
         type="button"
         variant="ghost"
@@ -43,6 +30,34 @@ export function SidebarHeader({
         aria-label={closeLabel}
         title={closeLabel}
         onClick={onClose}
+        className="md:hidden"
+      >
+        <ChevronLeft data-icon="inline-start" />
+      </Button>
+    );
+  }
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-testid="side-chat-options"
+        aria-label={optionsLabel}
+        title={optionsLabel}
+        onClick={(event) => onToggleOptions(event.currentTarget)}
+      >
+        <MoreHorizontal data-icon="inline-start" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-testid="sidebar-close"
+        aria-label={closeLabel}
+        title={closeLabel}
+        onClick={onClose}
+        className="md:hidden"
       >
         <ChevronLeft data-icon="inline-start" />
       </Button>

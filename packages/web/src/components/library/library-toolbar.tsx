@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { ArrowUpDown, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  AudioLines,
+  FileText,
+  Film,
+  Globe,
+  Image as ImageIcon,
+  ListFilter,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import type { LibraryFilter } from "../../hooks/use-library";
 import { useI18n } from "../../lib/i18n";
@@ -18,42 +30,86 @@ const CREATE_SPACE_LIBRARY_PROMPT =
 
 export const LIBRARY_SECTIONS: Record<
   LibraryFilter,
-  { title: string; createLabel: string; prompt: string }
+  { title: string; createLabel: string; prompt: string; emptyTitle: string }
 > = {
-  all: { title: "All artifacts", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
-  web: { title: "Spaces", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+  all: {
+    title: "All artifacts",
+    createLabel: "Create space",
+    prompt: CREATE_SPACE_LIBRARY_PROMPT,
+    emptyTitle: "No Artifacts yet.",
+  },
+  web: {
+    title: "Spaces",
+    createLabel: "Create space",
+    prompt: CREATE_SPACE_LIBRARY_PROMPT,
+    emptyTitle: "No spaces yet",
+  },
   documents: {
     title: "Documents",
     createLabel: "Create document",
     prompt:
       "Create a new Document in my Library and call create_document directly to publish a Markdown document under Documents.",
+    emptyTitle: "No documents yet",
   },
   images: {
     title: "Images",
     createLabel: "Create image",
     prompt: "Create a new image in my Library and publish it under Images.",
+    emptyTitle: "No images yet",
   },
   videos: {
     title: "Videos",
     createLabel: "Create video",
     prompt: "Create a new video in my Library and publish it under Videos.",
+    emptyTitle: "No videos yet",
   },
   podcasts: {
     title: "Podcasts",
     createLabel: "Create podcast",
     prompt: "Create a new podcast in my Library and publish it under Podcasts.",
+    emptyTitle: "No podcasts yet",
   },
-  system: { title: "System files", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+  system: {
+    title: "System files",
+    createLabel: "Create space",
+    prompt: CREATE_SPACE_LIBRARY_PROMPT,
+    emptyTitle: "This folder is empty.",
+  },
 };
 
-export type LibrarySortMode = "newest" | "oldest" | "name-asc" | "name-desc" | "size";
+export function emptyIconForFilter(filter: LibraryFilter) {
+  switch (filter) {
+    case "web":
+      return Globe;
+    case "documents":
+      return FileText;
+    case "images":
+      return ImageIcon;
+    case "videos":
+      return Film;
+    case "podcasts":
+      return AudioLines;
+    default:
+      return FileText;
+  }
+}
+
+export type LibraryViewMode = "grid" | "list";
+
+export type LibrarySortMode =
+  | "last-opened"
+  | "last-modified"
+  | "newest"
+  | "name-asc"
+  | "oldest"
+  | "name-desc"
+  | "size";
 
 export const SORT_OPTIONS: Array<{ id: LibrarySortMode; label: string }> = [
-  { id: "newest", label: "Newest first" },
-  { id: "oldest", label: "Oldest first" },
-  { id: "name-asc", label: "Name A-Z" },
-  { id: "name-desc", label: "Name Z-A" },
-  { id: "size", label: "File size" },
+  { id: "last-opened", label: "Last opened" },
+  { id: "last-modified", label: "Last modified" },
+  { id: "newest", label: "Date created" },
+  { id: "name-asc", label: "Title" },
 ];
 
 export function sortArtifacts(
@@ -63,10 +119,20 @@ export function sortArtifacts(
   const sorted = [...artifacts];
   sorted.sort((a, b) => {
     switch (mode) {
+      case "last-opened": {
+        const aTime = a.lastOpenedAt ?? a.updatedAt ?? a.createdAt;
+        const bTime = b.lastOpenedAt ?? b.updatedAt ?? b.createdAt;
+        return bTime.localeCompare(aTime) || b.id.localeCompare(a.id);
+      }
+      case "last-modified": {
+        const aTime = a.updatedAt ?? a.createdAt;
+        const bTime = b.updatedAt ?? b.createdAt;
+        return bTime.localeCompare(aTime) || b.id.localeCompare(a.id);
+      }
       case "newest":
         return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
       case "oldest":
-        return a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+        return a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(a.id);
       case "name-asc":
         return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
       case "name-desc":
@@ -83,11 +149,91 @@ export interface LibraryKindFilterChip {
   label: string;
 }
 
+export interface LibrarySelectionHeaderProps {
+  selectedCount: number;
+  allSelected: boolean;
+  busy?: boolean;
+  onSelectAll: () => void;
+  onDeselectAll: () => void;
+  onDelete: () => void;
+  onExit: () => void;
+}
+
+/**
+ * Inline selection-mode header matching live Meta Muse: replaces the page H1
+ * and normal toolbar in place ("已选 N 项" + red Delete + Select all + ×).
+ */
+export function LibrarySelectionHeader({
+  selectedCount,
+  allSelected,
+  busy = false,
+  onSelectAll,
+  onDeselectAll,
+  onDelete,
+  onExit,
+}: LibrarySelectionHeaderProps) {
+  const { t } = useI18n();
+  return (
+    <header
+      data-testid="library-batch-bar"
+      className="flex flex-wrap items-center justify-between gap-3"
+    >
+      <h1
+        data-testid="library-batch-bar-count"
+        className="text-page-title tabular-nums text-text-primary"
+      >
+        {t("{count} selected", { count: selectedCount })}
+      </h1>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="destructive"
+          size="default"
+          data-testid="library-batch-bar-delete"
+          disabled={selectedCount === 0 || busy}
+          onClick={onDelete}
+        >
+          {busy ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Trash2 data-icon="inline-start" />
+          )}
+          {t("Delete")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="default"
+          data-testid="library-batch-bar-select-all"
+          disabled={busy}
+          onClick={allSelected ? onDeselectAll : onSelectAll}
+        >
+          {allSelected ? t("Deselect all") : t("Select all")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
+          data-testid="library-batch-bar-close"
+          aria-label={t("Exit selection mode")}
+          title={t("Exit selection mode")}
+          disabled={busy}
+          onClick={onExit}
+        >
+          <X />
+        </Button>
+      </div>
+    </header>
+  );
+}
+
 export interface LibraryToolbarProps {
   selecting: boolean;
   onToggleSelect: () => void;
   sortMode: LibrarySortMode;
   onSortModeChange: (mode: LibrarySortMode) => void;
+  viewMode?: LibraryViewMode;
+  onViewModeChange?: (mode: LibraryViewMode) => void;
   createLabel: string;
   onCreate: () => void;
   searchValue?: string;
@@ -101,14 +247,16 @@ export interface LibraryToolbarProps {
 }
 
 /**
- * Presentational Library toolbar: optional search input, kind filter chips,
- * sort selector, refresh control, multi-select toggle and create action.
+ * Presentational Library toolbar matching real Meta Muse:
+ * Select pill + 3-bar descending ListFilter sort/view menu + Meta-blue Create pill.
  */
 export function LibraryToolbar({
   selecting,
   onToggleSelect,
   sortMode,
   onSortModeChange,
+  viewMode = "grid",
+  onViewModeChange,
   createLabel,
   onCreate,
   searchValue,
@@ -125,6 +273,32 @@ export function LibraryToolbar({
     x: number;
     y: number;
   } | null>(null);
+
+  const menuItems = [
+    ...SORT_OPTIONS.map((option) => ({
+      id: `sort:${option.id}`,
+      label: t(option.label),
+      checked: sortMode === option.id,
+      testId: `library-sort-${option.id}`,
+    })),
+    ...(onViewModeChange
+      ? [
+          {
+            id: "view:grid",
+            label: t("Grid view"),
+            checked: viewMode === "grid",
+            separatorBefore: true,
+            testId: "library-view-grid",
+          },
+          {
+            id: "view:list",
+            label: t("List view"),
+            checked: viewMode === "list",
+            testId: "library-view-list",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
@@ -201,34 +375,35 @@ export function LibraryToolbar({
         onClick={(event) => {
           const trigger = event.currentTarget;
           setSortMenuPosition((current) =>
-            current ? null : menuPositionFromTrigger(trigger),
+            current ? null : menuPositionFromTrigger(trigger, 232),
           );
         }}
       >
-        <ArrowUpDown data-icon="inline-start" />
+        <ListFilter strokeWidth={1.85} />
       </Button>
       <Button
         type="button"
         data-testid="library-create-button"
         onClick={onCreate}
-        className="pl-2 pr-3.5"
+        className="pl-2.5 pr-3.5"
       >
         <Plus data-icon="inline-start" />
         {createLabel}
       </Button>
       <FloatingMenu
         position={sortMenuPosition}
+        width={232}
         onClose={() => setSortMenuPosition(null)}
         testId="library-sort-menu"
-        items={SORT_OPTIONS.map((option) => ({
-          id: option.id,
-          label: t(option.label),
-          testId: `library-sort-${option.id}`,
-        }))}
+        items={menuItems}
         onSelect={(id) => {
-          const option = SORT_OPTIONS.find((item) => item.id === id);
-          if (option) onSortModeChange(option.id);
           setSortMenuPosition(null);
+          if (id === "view:grid") onViewModeChange?.("grid");
+          else if (id === "view:list") onViewModeChange?.("list");
+          else if (id.startsWith("sort:")) {
+            const next = id.slice(5) as LibrarySortMode;
+            onSortModeChange(next);
+          }
         }}
       />
     </>

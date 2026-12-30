@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
+import { isHtmlArtifact } from "../../lib/artifacts";
 import { artifactsByMessage } from "../../lib/chat-artifacts";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { useMainChatBrowserDock } from "../../hooks/use-main-chat-browser-dock";
 import { useMainChatComposer } from "../../hooks/use-main-chat-composer";
 import { useMainChatMessages } from "../../hooks/use-main-chat-messages";
+import type { PrefillDraftRequest } from "../../hooks/use-shell-space-stage";
 import { useThreadChat } from "../../hooks/use-thread-chat";
 import { useUsageDisplay } from "../../hooks/use-usage-display";
 import { ArtifactPreviewModal } from "../artifact-preview";
 import { ApprovalCard } from "../approval-card";
 import { TaskDetailModal } from "../task-detail-modal";
-import {
-  ChatBrowserPanel,
-  ChatBrowserTaskCard,
-} from "./main-chat/chat-browser-dock";
+import { ChatBrowserPanel, ChatBrowserTaskCard } from "./main-chat/chat-browser-dock";
 import { ChatComposerDock } from "./main-chat/chat-composer-dock";
 import { ChatEmptyState, ChatLoadingState } from "./main-chat/chat-empty-state";
 import { ChatMessageList } from "./main-chat/chat-message-list";
@@ -24,24 +23,36 @@ interface MainChatViewProps {
   ownerName?: string;
   threadId?: string;
   assistantOpen?: boolean;
+  sidePane?: boolean;
+  reviewActive?: boolean;
   browserOpenNonce?: number;
   onBrowserOpenNonceConsumed?: () => void;
   pendingSend?: { id: number; threadId: string; text: string } | null;
   onPendingSendConsumed?: () => void;
+  prefillDraft?: PrefillDraftRequest | null;
+  onPrefillDraftConsumed?: () => void;
   onBrowserDockChange?: (visible: boolean) => void;
   onOpenActivity?: () => void;
+  onOpenApprovals?: () => void;
+  onOpenSpace?: (artifact: ArtifactDto) => void;
 }
 
 export function MainChatView({
   ownerName,
   threadId = "main",
   assistantOpen = false,
+  sidePane = false,
+  reviewActive = false,
   browserOpenNonce = 0,
   onBrowserOpenNonceConsumed,
   pendingSend = null,
   onPendingSendConsumed,
+  prefillDraft = null,
+  onPrefillDraftConsumed,
   onBrowserDockChange,
   onOpenActivity,
+  onOpenApprovals,
+  onOpenSpace,
 }: MainChatViewProps) {
   const { t } = useI18n();
   const chat = useThreadChat(threadId);
@@ -52,6 +63,8 @@ export function MainChatView({
     threadId,
     chat,
     usageDisplay,
+    prefillDraft,
+    onPrefillDraftConsumed,
     onOpenActivity,
     onJumpToLatest: () => messageActions.scrollToBottom(),
   });
@@ -84,56 +97,33 @@ export function MainChatView({
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
 
   useEffect(() => {
-    if (!pendingSend) {
-      sentPendingRef.current = null;
-      return;
-    }
+    if (!pendingSend) { sentPendingRef.current = null; return; }
     if (sentPendingRef.current === pendingSend.id) return;
     if (chat.loading || chat.sending || chat.connection !== "online") return;
     sentPendingRef.current = pendingSend.id;
     void chat.sendMessage(pendingSend.text).then((ok) => {
-      if (ok) {
-        onPendingSendConsumed?.();
-      } else {
-        sentPendingRef.current = null;
-      }
+      if (ok) onPendingSendConsumed?.();
+      else sentPendingRef.current = null;
     });
-  }, [
-    pendingSend,
-    chat.loading,
-    chat.sending,
-    chat.connection,
-    chat.sendMessage,
-    onPendingSendConsumed,
-  ]);
+  }, [pendingSend, chat.loading, chat.sending, chat.connection, chat.sendMessage, onPendingSendConsumed]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const focusApprovalId = new URLSearchParams(window.location.search).get(
-      "approval",
-    );
+    const focusApprovalId = new URLSearchParams(window.location.search).get("approval");
     if (!focusApprovalId) return;
-    const element = document.querySelector(
-      `[data-approval-id="${focusApprovalId}"]`,
-    );
+    if (onOpenApprovals && pendingApprovals.length > 0) { onOpenApprovals(); return; }
+    const element = document.querySelector(`[data-approval-id="${focusApprovalId}"]`);
     if (element instanceof HTMLElement) {
       element.setAttribute("data-focused", "true");
       element.scrollIntoView?.({ block: "center" });
     }
-  }, [pendingApprovals.length]);
+  }, [onOpenApprovals, pendingApprovals.length]);
 
   const connectionLabel =
-    chat.connection === "online"
-      ? "Live"
-      : chat.connection === "connecting"
-        ? "Connecting…"
-        : "Reconnecting…";
+    chat.connection === "online" ? "Live" : chat.connection === "connecting" ? "Connecting…" : "Reconnecting…";
   const quote = composer.replyTarget
     ? {
-        label: `${composer.replyTarget.role === "owner" ? displayOwner : "Muse"}: ${composer.replyTarget.content
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 140)}`,
+        label: `${composer.replyTarget.role === "owner" ? displayOwner : "Muse"}: ${composer.replyTarget.content.replace(/\s+/g, " ").trim().slice(0, 140)}`,
         dismissLabel: t("Cancel reply"),
         onDismiss: composer.clearReply,
       }
@@ -143,11 +133,17 @@ export function MainChatView({
     if (composer.replyTarget?.id === messageId) composer.clearReply();
     messageActions.handleDeleteMessage(messageId);
   };
-
   return (
     <div className="relative flex min-h-full bg-bg-primary">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="mx-auto flex w-full max-w-[816px] flex-1 flex-col px-6 pb-4 pt-20 sm:pt-24">
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-1 flex-col",
+            sidePane
+              ? "px-4 pb-3 pt-20"
+              : "max-w-[816px] px-6 pb-4 pt-20 sm:pt-24",
+          )}
+        >
           <span
             data-testid="connection-status"
             data-state={chat.connection}
@@ -163,11 +159,7 @@ export function MainChatView({
           </span>
 
           {messages.length === 0 && !chat.loading ? (
-            <ChatEmptyState
-              isSideChat={isSideChat}
-              ownerName={displayOwner}
-              onSuggestion={composer.handleSuggestion}
-            />
+            <ChatEmptyState isSideChat={isSideChat} sidePane={sidePane} ownerName={displayOwner} onSuggestion={composer.handleSuggestion} />
           ) : null}
 
           {chat.loading && messages.length === 0 ? (
@@ -189,7 +181,10 @@ export function MainChatView({
             onToggleReaction={messageActions.handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
             onJumpToMessage={messageActions.handleJumpToMessage}
-            onOpenArtifact={(artifact) => setPreviewArtifact(artifact)}
+            onOpenArtifact={(artifact) => {
+              if (isHtmlArtifact(artifact) && onOpenSpace) onOpenSpace(artifact);
+              else setPreviewArtifact(artifact);
+            }}
             onDeleteArtifact={(artifact) => {
               void chat.deleteArtifact(artifact.id);
             }}
@@ -216,11 +211,8 @@ export function MainChatView({
             onOpen={browserDock.openBrowserEntry}
           />
 
-          {pendingApprovals.length > 0 ? (
-            <div
-              data-testid="approval-cards"
-              className="mt-4 flex flex-col gap-3 pb-2"
-            >
+          {!onOpenApprovals && pendingApprovals.length > 0 ? (
+            <div data-testid="approval-cards" className="mt-4 flex flex-col gap-3 pb-2">
               {pendingApprovals.map((approval) => (
                 <ApprovalCard
                   key={approval.id}
@@ -234,7 +226,7 @@ export function MainChatView({
           ) : null}
 
           <ChatComposerDock
-            inputId={`thread-composer-${threadId}`}
+            inputId={`thread-composer-${sidePane ? "side-" : ""}${threadId}`}
             value={composer.draft}
             onChange={composer.handleDraftChange}
             onSubmit={() => void composer.handleSubmit()}
@@ -243,11 +235,7 @@ export function MainChatView({
             uploading={composer.uploading}
             inputRef={composer.textareaRef}
             running={isRunning}
-            onStop={
-              activeRun
-                ? () => void chat.stopRun(activeRun.id, "cancel")
-                : undefined
-            }
+            onStop={activeRun ? () => void chat.stopRun(activeRun.id, "cancel") : undefined}
             slashMenu={composer.slashMenu}
             slashMenuEntries={composer.slashMenuEntries}
             quote={quote}
@@ -262,6 +250,15 @@ export function MainChatView({
             onScrollToBottom={() => messageActions.scrollToBottom("smooth")}
             onFocus={composer.handleComposerFocus}
             onBlur={composer.handleComposerBlur}
+            approvalTray={
+              onOpenApprovals && pendingApprovals.length > 0
+                ? {
+                    pendingCount: pendingApprovals.length,
+                    reviewActive,
+                    onReview: onOpenApprovals,
+                  }
+                : null
+            }
           />
         </div>
       </div>
@@ -287,16 +284,10 @@ export function MainChatView({
         stopDisabled={chat.actionPending !== null}
       />
       {previewArtifact ? (
-        <ArtifactPreviewModal
-          artifact={previewArtifact} onClose={() => setPreviewArtifact(null)}
-          onIterateSpace={(prompt) => void chat.sendMessage(prompt)}
-        />
+        <ArtifactPreviewModal artifact={previewArtifact} onClose={() => setPreviewArtifact(null)} />
       ) : null}
       {taskDetailRunId ? (
-        <TaskDetailModal
-          runId={taskDetailRunId}
-          onClose={() => setTaskDetailRunId(null)}
-        />
+        <TaskDetailModal runId={taskDetailRunId} onClose={() => setTaskDetailRunId(null)} />
       ) : null}
     </div>
   );

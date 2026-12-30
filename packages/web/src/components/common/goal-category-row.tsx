@@ -21,7 +21,7 @@ export function GoalCategoryRow({
       onClick={onClick}
       className="flex h-[52px] w-full items-center gap-3 rounded-12 px-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
     >
-      <Icon className="size-6 shrink-0 text-text-primary" strokeWidth={1.7} />
+      <Icon className="size-5 shrink-0 text-text-secondary" strokeWidth={1.6} />
       <span className="min-w-0 flex-1 text-body-medium-muse text-text-primary">
         {label}
       </span>

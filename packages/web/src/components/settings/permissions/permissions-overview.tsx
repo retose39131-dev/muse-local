@@ -31,10 +31,10 @@ function PermissionPresetCard({
   const { t } = useI18n();
   return (
     <section>
-      <h3 className="mb-2 px-1 text-[13px] font-medium text-text-secondary">
+      <h3 className="mb-1 px-1 text-footnote font-medium text-text-secondary">
         {title}
       </h3>
-      <div className="rounded-16 bg-fill-secondary-elevated p-1.5">
+      <div className="rounded-16 bg-fill-secondary-elevated p-1">
         <RadioCardGroup
           ariaLabel={title}
           value={value}
@@ -86,7 +86,7 @@ export function PermissionsOverview({
   const [confirmingReset, setConfirmingReset] = useState(false);
   return (
     <>
-      <div data-testid="permission-preset-settings" className="flex flex-col gap-5">
+      <div data-testid="permission-preset-settings" className="flex flex-col gap-3">
         <PermissionPresetCard
           title={t("Connector default settings")}
           partialSubtitle={t(
@@ -118,6 +118,7 @@ export function PermissionsOverview({
       <SettingsGroup
         label={t("Manage permissions")}
         testId="permissions-overview"
+        className="mt-3 gap-1"
       >
         <div className="flex flex-col divide-y divide-fill-divider">
           {rows.map((row) => (
@@ -125,6 +126,7 @@ export function PermissionsOverview({
               key={row.id}
               testId={`permissions-group-${row.id}`}
               label={row.label}
+              className="min-h-[40px] py-1.5"
               control={
                 <span className="flex items-center gap-1 text-[13px] text-text-secondary">
                   <span data-testid={`permissions-count-${row.id}`}>
@@ -158,17 +160,19 @@ export function PermissionsOverview({
               onCancel={() => setConfirmingReset(false)}
             />
           ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="permissions-reset-defaults"
-              disabled={busy}
-              onClick={() => setConfirmingReset(true)}
-              className="text-text-secondary hover:text-text-destructive"
-            >
-              {t("Reset approval grants to defaults")}
-            </Button>
+            <div className="rounded-16 bg-fill-secondary-elevated px-2 py-1">
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                size="sm"
+                data-testid="permissions-reset-defaults"
+                disabled={busy}
+                onClick={() => setConfirmingReset(true)}
+                className="w-full justify-start rounded-[10px]"
+              >
+                {t("Reset approval grants to defaults")}
+              </Button>
+            </div>
           )}
         </div>
       ) : null}

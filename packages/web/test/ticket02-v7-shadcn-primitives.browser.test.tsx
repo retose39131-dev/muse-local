@@ -425,11 +425,10 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
     );
   });
 
-  it("routes drawer Sentinel approve, deny and open actions", async () => {
+  it("routes drawer Sentinel approve, deny and detail expansion actions", async () => {
     const user = userEvent.setup();
     const pending = approvalFixture();
     const decideApproval = vi.fn();
-    const onOpenSettings = vi.fn();
     render(
       <LocaleProvider>
         <DrawerSentinelTab
@@ -444,23 +443,21 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
           policies={[
             policyFixture("allow-1", "allow"),
             policyFixture("ask-1", "ask"),
-            policyFixture("ask-2", "ask"),
-            policyFixture("deny-1", "deny"),
           ]}
           decideApproval={decideApproval}
           revokeApproval={() => undefined}
-          onOpenSettings={onOpenSettings}
         />
       </LocaleProvider>,
     );
     expect(screen.getByTestId("assistant-sentinel-panel").textContent).toContain(
-      "2",
+      "Send email with Muse",
     );
+    expect(screen.queryByTestId("drawer-open-sentinel")).toBeNull();
     await user.click(screen.getByTestId("drawer-approval-deny"));
     expect(decideApproval).toHaveBeenLastCalledWith(pending, "deny");
     await user.click(screen.getByTestId("drawer-approval-approve"));
     expect(decideApproval).toHaveBeenLastCalledWith(pending, "approve");
-    await user.click(screen.getByTestId("drawer-open-sentinel"));
-    expect(onOpenSettings).toHaveBeenCalledWith("permissions");
+    await user.click(screen.getByTestId("drawer-approval-always"));
+    expect(decideApproval).toHaveBeenLastCalledWith(pending, "always");
   });
 });

@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode, RefObject } from "react";
-import { ArrowUp, Plus, Square, X } from "lucide-react";
+import { ArrowUp, Mic, Plus, Square, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useAutogrowTextarea } from "../../hooks/use-autogrow-textarea";
 import { Spinner } from "../ui/spinner";
@@ -231,13 +231,15 @@ export function ChatComposer({
             "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed",
             hasText
               ? "bg-text-primary text-fill-primary hover:bg-fill-inverted disabled:opacity-40"
-              : "text-text-tertiary opacity-50",
+              : "text-text-secondary hover:bg-fill-secondary-elevated disabled:opacity-70",
           )}
         >
           {sending && hasText ? (
             <Spinner className="size-4" />
-          ) : (
+          ) : hasText ? (
             <ArrowUp className="size-4" strokeWidth={2.2} />
+          ) : (
+            <Mic className="size-[18px]" strokeWidth={1.7} />
           )}
         </button>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -133,31 +133,41 @@ export function StatusDrawer({
                   }}
                 />
               ) : null}
-              {tabs.map((tab) => {
+              {tabs.map((tab, index) => {
                 const Icon = tab.icon;
                 const active = tab.id === activeTab;
+                const showDivider =
+                  index > 0 && index !== activeIndex && index - 1 !== activeIndex;
                 return (
-                  <TabsPrimitive.Trigger
-                    key={tab.id}
-                    value={String(tab.id)}
-                    aria-label={tab.label}
-                    data-testid={tab.testId}
-                    data-tab-id={tab.id}
-                    className={cn(
-                      "relative z-10 inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
-                      active
-                        ? "text-text-primary"
-                        : "text-text-secondary hover:text-text-primary",
-                    )}
-                  >
-                    <Icon className="size-[15px]" strokeWidth={1.8} />
-                    {tab.badge ? (
+                  <Fragment key={tab.id}>
+                    {showDivider ? (
                       <span
-                        data-testid={tab.badgeTestId}
-                        className="absolute right-2 top-0.5 size-2 rounded-full bg-status-error ring-2 ring-fill-primary"
+                        aria-hidden="true"
+                        className="relative z-10 h-3.5 w-px shrink-0 bg-fill-divider"
                       />
                     ) : null}
-                  </TabsPrimitive.Trigger>
+                    <TabsPrimitive.Trigger
+                      value={String(tab.id)}
+                      aria-label={tab.label}
+                      data-testid={tab.testId}
+                      data-tab-id={tab.id}
+                      className={cn(
+                        "relative z-10 inline-flex h-7 min-w-0 flex-1 items-center justify-center rounded-full transition-colors duration-150",
+                        active
+                          ? "text-text-primary"
+                          : "text-text-secondary hover:text-text-primary",
+                      )}
+                    >
+                      <Icon className="size-[16px]" strokeWidth={1.7} />
+                      {tab.badge ? (
+                        <span
+                          aria-hidden="true"
+                          data-testid={tab.badgeTestId}
+                          className="sr-only"
+                        />
+                      ) : null}
+                    </TabsPrimitive.Trigger>
+                  </Fragment>
                 );
               })}
             </TabsPrimitive.List>

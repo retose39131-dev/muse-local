@@ -7,7 +7,7 @@ import {
   zhTranslations,
   type Locale,
 } from "../../lib/i18n";
-import { formatFileModifiedLabel } from "../../lib/time";
+import { formatFileModifiedLabel, formatRelativeTime } from "../../lib/time";
 
 const WORKSPACE_DIRECTORY_DESCRIPTION = "Sandbox workspace directory";
 
@@ -75,19 +75,19 @@ export function SystemFileRow({
         }
       }}
       onContextMenu={(event) => onContextMenu?.(event, entry)}
-      className="group min-h-12 cursor-pointer rounded-16 transition-colors duration-150 hover:bg-fill-secondary-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      className="group min-h-12 cursor-pointer border-b border-fill-divider transition-colors duration-150 hover:bg-fill-secondary-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
-      <td className="py-2 pl-4 pr-3">
+      <td className="py-2.5 pl-4 pr-3">
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={
               isDirectory
-                ? "flex size-8 shrink-0 items-center justify-center rounded-10 bg-accent-soft text-accent"
-                : "flex size-8 shrink-0 items-center justify-center rounded-10 bg-fill-secondary text-text-secondary"
+                ? "muse-folder-icon-tile flex size-8 shrink-0 items-center justify-center rounded-8"
+                : "flex size-8 shrink-0 items-center justify-center rounded-8 bg-fill-secondary text-text-secondary"
             }
           >
             {isDirectory ? (
-              <Folder className="size-4" aria-hidden="true" />
+              <Folder className="size-4" strokeWidth={1.8} aria-hidden="true" />
             ) : (
               <FileText className="size-4" aria-hidden="true" />
             )}
@@ -116,7 +116,12 @@ export function SystemFileRow({
       <td className="whitespace-nowrap px-3 text-footnote text-text-secondary">
         {isDirectory
           ? ""
-          : formatFileModifiedLabel(entry.updatedAt, now, locale)}
+          : locale === "zh-CN" &&
+              entry.updatedAt &&
+              (now ?? new Date()).getTime() - new Date(entry.updatedAt).getTime() <
+                86_400_000
+            ? formatRelativeTime(entry.updatedAt, now, locale)
+            : formatFileModifiedLabel(entry.updatedAt, now, locale)}
       </td>
       <td className="whitespace-nowrap pl-3 pr-4 text-right text-footnote text-text-secondary">
         {isDirectory ? "" : formatBytes(entry.size)}

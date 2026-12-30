@@ -1,31 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Download,
-  Eye,
   FileText,
   Film,
-  Globe,
+  MoreHorizontal,
   Music2,
-  Trash2,
 } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { useContextMenu } from "../../hooks/use-context-menu";
 import { artifactKindIcon } from "../../lib/artifact-icons";
 import { isHtmlArtifact } from "../../lib/artifacts";
-import { triggerDownload } from "../../lib/download";
-import { formatBytes } from "../../lib/format";
 import { localeCode, useI18n } from "../../lib/i18n";
 import { injectSpacePreviewStyles } from "../../lib/space-bridge";
+import { formatRelativeTime } from "../../lib/time";
 import { artifactContentUrl } from "../../lib/urls";
 import { cn } from "../../lib/utils";
 import { ARTIFACT_KIND_LABELS } from "../artifact-preview";
+import { SpaceIcon } from "../common/space-icon";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { FloatingMenu } from "../ui/floating-menu";
+import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
 import { Skeleton } from "../ui/skeleton";
+import {
+  buildArtifactCardMenuItems,
+  handleArtifactCardMenuSelect,
+} from "./artifact-card-menu";
 
 const SPACE_PREVIEW_WIDTH = 1200;
-const SPACE_PREVIEW_HEIGHT = 900;
+const SPACE_PREVIEW_HEIGHT = 750;
 
 export function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -68,7 +69,7 @@ function ScaledSpaceThumbnail({
     <div
       ref={boxRef}
       data-testid="library-artifact-html-card-preview"
-      className="relative aspect-[4/3] w-full overflow-hidden bg-fill-secondary"
+      className="relative aspect-[16/10] w-full overflow-hidden bg-fill-secondary"
     >
       {html === null ? (
         <Skeleton className="size-full rounded-none" />
@@ -97,7 +98,7 @@ function ScaledSpaceThumbnail({
         onClick={onOpen}
         aria-label={`${t("Open space")} ${title}`}
         title={title}
-        className="absolute inset-0 z-10 cursor-pointer bg-transparent transition-colors duration-150 hover:bg-fill-inverted/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        className="absolute inset-0 z-10 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       />
     </div>
   );
@@ -109,31 +110,50 @@ export interface ArtifactGridCardProps {
   htmlPreview?: string | null;
   onOpen: () => void;
   onDelete: () => void;
+  onRename?: () => void;
+  onChangeIcon?: () => void;
+  onTogglePin?: () => void;
   deleting: boolean;
   selecting: boolean;
   selected: boolean;
   onToggleSelect: () => void;
 }
 
+/**
+ * Pure presentational Space / Artifact grid card matching real Meta Muse:
+ * - Clean `rounded-[20px]` 1px hairline border, no heavy drop shadow, no hover
+ *   top-right download/delete pill.
+ * - `16:10` live preview thumbnail on top, 66px white footer with 44px colorful
+ *   `<SpaceIcon>` + title + `Space · relative time` + hover `...` action menu.
+ */
 export function ArtifactGridCard({
   artifact,
   snippet = null,
   htmlPreview = null,
   onOpen,
   onDelete,
+  onRename,
+  onChangeIcon,
+  onTogglePin,
   deleting,
   selecting,
   selected,
   onToggleSelect,
 }: ArtifactGridCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isHtml = isHtmlArtifact(artifact);
   const menu = useContextMenu();
-  const KindIcon = isHtml ? Globe : artifactKindIcon(artifact.kind);
+  const [morePos, setMorePos] = useState<{ x: number; y: number } | null>(null);
+  const KindIcon = artifactKindIcon(artifact.kind);
   const kindLabel = isHtml ? t("Space") : t(ARTIFACT_KIND_LABELS[artifact.kind]);
-  const metaLine = isHtml
-    ? `${kindLabel} · ${formatDate(artifact.createdAt)}`
-    : `${kindLabel} · ${formatDate(artifact.createdAt)} · ${formatBytes(artifact.size)}`;
+  const timestamp = artifact.lastOpenedAt ?? artifact.updatedAt ?? artifact.createdAt;
+  const metaLine = `${kindLabel} · ${formatRelativeTime(timestamp, new Date(), locale)}`;
+  const activeMenuPos = morePos ?? menu.menu?.position ?? null;
+
+  const closeMenu = () => {
+    setMorePos(null);
+    menu.close();
+  };
 
   return (
     <article
@@ -142,24 +162,34 @@ export function ArtifactGridCard({
       data-kind={artifact.kind}
       data-mime={artifact.mimeType}
       data-selected={selected ? "true" : "false"}
-      onContextMenu={(event) => menu.openAt(event)}
+      onContextMenu={(event) => {
+        if (selecting) return;
+        setMorePos(null);
+        menu.openAt(event);
+      }}
       onClick={selecting ? () => onToggleSelect() : undefined}
       className={cn(
-        "group relative flex min-w-0 flex-col overflow-hidden rounded-[20px] border bg-fill-primary shadow-elevation-1 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-elevation-2",
+        "group relative flex min-w-0 flex-col overflow-hidden rounded-[20px] border bg-fill-primary transition-opacity duration-150",
         selecting && "cursor-pointer",
+        selecting && !selected && "opacity-60 hover:opacity-85",
         selected
-          ? "border-text-primary ring-2 ring-text-primary/25"
+          ? "border-text-primary ring-2 ring-text-primary/20"
           : "border-fill-divider",
       )}
     >
       {selecting ? (
         <>
-          <span className="absolute left-2.5 top-2.5 z-30 inline-flex">
+          <span className="absolute left-3 top-3 z-30 inline-flex">
             <Checkbox
               checked={selected}
               onCheckedChange={() => onToggleSelect()}
               ariaLabel={`${t("Select")} ${artifact.title}`}
               testId="library-artifact-checkbox"
+              className={cn(
+                selected
+                  ? "ring-2 ring-fill-primary shadow-elevation-1"
+                  : "border-text-primary/50 bg-fill-primary/95 shadow-elevation-1",
+              )}
             />
           </span>
           <div
@@ -168,38 +198,7 @@ export function ArtifactGridCard({
             className="absolute inset-0 z-20 cursor-pointer rounded-[20px] bg-transparent"
           />
         </>
-      ) : (
-        <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full bg-fill-blur-thick p-0.5 opacity-0 shadow-elevation-1 backdrop-blur-[24px] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-          <Button asChild variant="ghost" size="icon-sm">
-            <a
-              data-testid="library-artifact-card-download"
-              href={artifactContentUrl(artifact.id, true)}
-              download={artifact.fileName}
-              aria-label={`${t("Download")} ${artifact.title}`}
-              title={t("Download")}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Download data-icon="inline-start" />
-            </a>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            data-testid="library-artifact-card-delete"
-            aria-label={`${t("Delete")} ${artifact.title}`}
-            title={t("Delete")}
-            disabled={deleting}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete();
-            }}
-            className="text-text-secondary hover:text-text-destructive"
-          >
-            <Trash2 data-icon="inline-start" />
-          </Button>
-        </div>
-      )}
+      ) : null}
 
       {isHtml ? (
         <ScaledSpaceThumbnail
@@ -219,7 +218,7 @@ export function ArtifactGridCard({
         >
           <div
             className={cn(
-              "relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden",
+              "relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden",
               artifact.kind === "code" || artifact.kind === "video"
                 ? "bg-fill-inverted"
                 : "bg-fill-secondary",
@@ -288,13 +287,17 @@ export function ArtifactGridCard({
       <div
         onClick={selecting ? undefined : onOpen}
         className={cn(
-          "flex w-full items-center gap-3 border-t border-fill-divider/60 px-3.5 py-3 text-left transition-colors duration-150",
-          !selecting && "cursor-pointer hover:bg-fill-secondary/50",
+          "flex h-[66px] w-full items-center gap-3 border-t border-fill-divider/60 bg-fill-primary px-3.5 text-left transition-colors duration-150",
+          !selecting && "cursor-pointer",
         )}
       >
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-10 bg-fill-secondary text-text-secondary">
-          <KindIcon className="size-4" aria-hidden="true" />
-        </span>
+        {isHtml ? (
+          <SpaceIcon icon={artifact.icon} title={artifact.title} size="lg" />
+        ) : (
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-12 bg-fill-secondary text-text-secondary">
+            <KindIcon className="size-5" strokeWidth={1.65} aria-hidden="true" />
+          </span>
+        )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             data-testid="library-artifact-card-title"
@@ -304,46 +307,58 @@ export function ArtifactGridCard({
           </span>
           <span
             data-testid="library-artifact-card-meta"
-            className="block truncate text-caption-1 text-text-secondary"
+            className="block truncate text-footnote text-text-secondary"
           >
             {metaLine}
           </span>
         </span>
+        {!selecting ? (
+          <button
+            type="button"
+            data-testid="library-artifact-card-more"
+            aria-label={t("More options")}
+            title={t("More options")}
+            disabled={deleting}
+            onClick={(event) => {
+              event.stopPropagation();
+              menu.close();
+              const trigger = event.currentTarget;
+              setMorePos((current) =>
+                current ? null : menuPositionFromTrigger(trigger, 232),
+              );
+            }}
+            className={cn(
+              "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-opacity duration-150 hover:bg-fill-secondary hover:text-text-primary",
+              activeMenuPos
+                ? "bg-fill-secondary text-text-primary opacity-100"
+                : "focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100",
+            )}
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
+        ) : null}
       </div>
 
       <FloatingMenu
-        position={menu.menu?.position ?? null}
-        onClose={menu.close}
-        items={[
-          {
-            id: "preview",
-            label: t("Preview"),
-            icon: Eye,
-            testId: "library-artifact-menu-preview",
-          },
-          {
-            id: "download",
-            label: t("Download"),
-            icon: Download,
-            testId: "library-artifact-menu-download",
-          },
-          {
-            id: "delete",
-            label: t("Delete"),
-            icon: Trash2,
-            danger: true,
-            testId: "library-artifact-menu-delete",
-          },
-        ]}
+        position={activeMenuPos}
+        width={232}
+        onClose={closeMenu}
+        items={buildArtifactCardMenuItems({
+          artifact,
+          isHtml,
+          t,
+          onRename,
+          onChangeIcon,
+          onTogglePin,
+        })}
         onSelect={(id) => {
-          menu.close();
-          if (id === "preview") onOpen();
-          else if (id === "download") {
-            triggerDownload(
-              artifactContentUrl(artifact.id, true),
-              artifact.fileName,
-            );
-          } else if (id === "delete") onDelete();
+          closeMenu();
+          handleArtifactCardMenuSelect(id, artifact, {
+            onTogglePin,
+            onRename,
+            onChangeIcon,
+            onDelete,
+          });
         }}
       />
     </article>

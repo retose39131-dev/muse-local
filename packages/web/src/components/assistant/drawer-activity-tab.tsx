@@ -134,7 +134,7 @@ export function DrawerActivityTab({
                     <button
                       type="button"
                       onClick={() => onOpenSettings?.("notifications")}
-                      className="w-full rounded-12 bg-fill-secondary px-3 py-4 text-left text-footnote text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated"
+                      className="w-full rounded-12 bg-fill-secondary px-3 py-4 text-center text-footnote text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated"
                     >
                       {t("No scheduled routines yet")}
                     </button>
@@ -162,7 +162,7 @@ export function DrawerActivityTab({
               type="button"
               data-testid="drawer-view-all-routines"
               onClick={onOpenScheduledTasks}
-              className="mt-1 flex h-9 w-full items-center justify-center rounded-full bg-fill-secondary text-subheadline-medium text-text-primary transition-colors duration-150 hover:bg-fill-secondary-elevated"
+              className="mt-1.5 flex h-9 w-full items-center justify-center rounded-full text-[14px] font-semibold leading-5 text-text-primary transition-colors duration-150 hover:bg-fill-secondary"
             >
               {t("View all scheduled routines")}
             </button>

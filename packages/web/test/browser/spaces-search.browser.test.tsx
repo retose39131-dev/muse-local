@@ -99,7 +99,13 @@ describe("Space iframe preview", () => {
     );
     render(
       <LocaleProvider>
-        <LibraryView filter="all" onSendPrompt={() => undefined} />
+        <LibraryView
+          filter="all"
+          onSendPrompt={() => undefined}
+          onRenameSpace={async () => null}
+          onChangeSpaceIcon={async () => null}
+          onTogglePinSpace={async () => null}
+        />
       </LocaleProvider>,
     );
     const frame = await screen.findByTestId("library-artifact-card-iframe");
@@ -111,8 +117,9 @@ describe("Space iframe preview", () => {
     expect(spaceCard).toBeTruthy();
     fireEvent.contextMenu(spaceCard!);
     const menu = await screen.findByTestId("floating-menu");
-    expect(menu.textContent).toContain("预览");
-    expect(menu.textContent).toContain("下载");
+    expect(menu.textContent).toContain("置顶");
+    expect(menu.textContent).toContain("重命名");
+    expect(menu.textContent).toContain("更改图标");
     expect(menu.textContent).toContain("删除");
   });
 });
