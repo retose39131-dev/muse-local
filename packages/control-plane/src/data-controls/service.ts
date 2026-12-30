@@ -1,11 +1,12 @@
 import { asc, eq } from "drizzle-orm";
-import type {
-  DataExportResponse,
-  DataResetResponse,
-  ExportMessageDto,
-  ExportSystemFileDto,
-  IdeaDto,
-  OwnerProfile,
+import {
+  normalizeSafeFeedUrl,
+  type DataExportResponse,
+  type DataResetResponse,
+  type ExportMessageDto,
+  type ExportSystemFileDto,
+  type IdeaDto,
+  type OwnerProfile,
 } from "@muse/shared";
 import type { ArtifactService } from "../artifacts/service.js";
 import type { AssistantService } from "../assistant/service.js";
@@ -186,7 +187,7 @@ export class DataControlsService {
         title: row.title,
         content: row.content,
         summary: row.summary,
-        url: row.url,
+        url: normalizeSafeFeedUrl(row.url),
         source: row.source,
         category: row.category,
         tags: safeTags(row.tags),
@@ -248,9 +249,7 @@ export class DataControlsService {
     let sandboxReset = false;
     if (this.sandboxClient.isConfigured()) {
       try {
-        await this.sandboxClient.resetWorkspace({
-          clearBrowserProfile: true,
-        });
+        await this.sandboxClient.resetWorkspace({ clearBrowserProfile: true });
         sandboxReset = true;
       } catch {
         sandboxReset = false;
@@ -275,6 +274,7 @@ export class DataControlsService {
       tx.delete(threads).run();
     });
 
+    this.routines.rescheduleAll();
     this.chat.ensureMainThread();
 
     for (const threadId of threadIds) {
