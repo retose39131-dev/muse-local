@@ -529,6 +529,8 @@ export function Shell({ session, onSignOut }: ShellProps) {
             setPendingGoal(goalId);
             navigateView("goals");
           }}
+          onOpenFeed={() => { spaceStage.closeSpace(); navigateView("feed"); }}
+          onOpenIdeas={() => { spaceStage.closeSpace(); navigateView("ideas"); }}
           onOpenMemory={() => {
             setPendingMemoryOpen(true);
             openSettings("data");

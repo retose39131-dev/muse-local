@@ -47,8 +47,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/shell.tsx": {
-      "maxLines": 575,
-      "targetLines": 650,
+      "maxLines": 552,
+      "targetLines": 552,
       "ownerTicket": "04"
     },
     "packages/web/src/lib/api.ts": {
@@ -92,13 +92,13 @@
       "ownerTicket": "07"
     },
     "packages/control-plane/src/sandbox/browser-tools.ts": {
-      "maxLines": 116,
-      "targetLines": 116,
+      "maxLines": 88,
+      "targetLines": 88,
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 142,
-      "targetLines": 142,
+      "maxLines": 139,
+      "targetLines": 139,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
@@ -137,13 +137,13 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sandbox/client.ts": {
-      "maxLines": 346,
-      "targetLines": 460,
+      "maxLines": 334,
+      "targetLines": 334,
       "ownerTicket": "08"
     },
     "packages/sandbox/src/browser.ts": {
-      "maxLines": 450,
-      "targetLines": 450,
+      "maxLines": 449,
+      "targetLines": 449,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sentinel/policy.ts": {
@@ -182,8 +182,8 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/artifact-preview.tsx": {
-      "maxLines": 195,
-      "targetLines": 195,
+      "maxLines": 171,
+      "targetLines": 171,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/chat/thread-store.ts": {
@@ -217,8 +217,8 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 224,
-      "targetLines": 224,
+      "maxLines": 217,
+      "targetLines": 217,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
@@ -337,8 +337,8 @@
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-assistant-drawer.ts": {
-      "maxLines": 287,
-      "targetLines": 287,
+      "maxLines": 284,
+      "targetLines": 284,
       "ownerTicket": "13"
     },
     "packages/web/src/lib/i18n.tsx": {
@@ -467,8 +467,8 @@
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sandbox/browser-tool-handlers.ts": {
-      "maxLines": 151,
-      "targetLines": 151,
+      "maxLines": 128,
+      "targetLines": 128,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/service.ts": {
@@ -512,8 +512,8 @@
       "ownerTicket": "17"
     },
     "packages/control-plane/src/sentinel/prompt-injection.ts": {
-      "maxLines": 140,
-      "targetLines": 140,
+      "maxLines": 129,
+      "targetLines": 129,
       "ownerTicket": "17"
     },
     "packages/web/src/hooks/use-website-credentials.ts": {
@@ -557,8 +557,8 @@
       "ownerTicket": "18"
     },
     "packages/control-plane/src/sandbox/browser-tool-schemas.ts": {
-      "maxLines": 147,
-      "targetLines": 147,
+      "maxLines": 143,
+      "targetLines": 143,
       "ownerTicket": "19"
     },
     "packages/control-plane/src/connectors/mcp/protocol.ts": {
@@ -577,8 +577,8 @@
       "ownerTicket": "19"
     },
     "packages/shared/src/sandbox-rpc-schemas.ts": {
-      "maxLines": 106,
-      "targetLines": 106,
+      "maxLines": 68,
+      "targetLines": 68,
       "ownerTicket": "19"
     },
     "packages/control-plane/src/web/tools.ts": {
@@ -607,8 +607,8 @@
       "ownerTicket": "20"
     },
     "packages/control-plane/src/system-files/service.ts": {
-      "maxLines": 241,
-      "targetLines": 241,
+      "maxLines": 238,
+      "targetLines": 238,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/heartbeat/service.ts": {
@@ -687,8 +687,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/hooks/use-command-palette.ts": {
-      "maxLines": 216,
-      "targetLines": 216,
+      "maxLines": 181,
+      "targetLines": 181,
       "ownerTicket": "22"
     },
     "packages/web/src/components/sentinel/sentinel-policies-panel.tsx": {
@@ -717,8 +717,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/lib/command-palette-results.ts": {
-      "maxLines": 79,
-      "targetLines": 79,
+      "maxLines": 77,
+      "targetLines": 77,
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-thread-message-actions.ts": {

@@ -654,6 +654,24 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成左侧栏空间产物发布验证。" };
           }
+        } else if (lastUserContent.includes("VERIFY_PARITY_CLOSURE_DOC")) {
+          const results = toolResultsSince("VERIFY_PARITY_CLOSURE_DOC");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_publish_parity_doc",
+                  name: "publish_artifact",
+                  input: {
+                    path: "verify-parity-doc.md",
+                    title: "Verify Parity Closure Doc",
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已完成文档编辑闭环产物发布。" };
+          }
         } else {
           reply = { text: "verify-muse fixture response" };
         }
@@ -14442,7 +14460,14 @@ async function main() {
         const cardSelector = `[data-testid="library-artifact-card"][data-artifact-id="${createdArtifactId}"]`;
         await page.waitForSelector(cardSelector, { timeout: 10_000 });
         await page
-          .locator(`${cardSelector} [data-testid="library-artifact-card-open"]`)
+          .locator(`${cardSelector} [data-testid="library-artifact-card-more"]`)
+          .click();
+        await page.waitForSelector(
+          '[data-testid="library-artifact-menu-preview"]',
+          { timeout: 5_000 },
+        );
+        await page
+          .locator('[data-testid="library-artifact-menu-preview"]')
           .click();
         await page.waitForSelector('[data-testid="artifact-preview-modal"]', {
           timeout: 8_000,
@@ -17199,6 +17224,265 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.spacesLeftRailPinned),
+      );
+    }
+
+    // 61. Parity closure live proof: Settings -> Permissions direct Sentinel
+    // entry, Library -> Documents fullscreen DocumentEditor live PUT save,
+    // Space "Edit with Muse" prefill, and ⌘K recursive System Files + Feed search.
+    {
+      const docPath = "verify-parity-doc.md";
+      const docTitle = "Verify Parity Closure Doc";
+      const nestedDir = "verify-parity-dir";
+      const nestedFilePath = `${nestedDir}/nested-plan.md`;
+      const feedToken = "VerifyParityFeedToken2026";
+      const spaceHtmlPath = "verify-space-left-rail.html";
+      const spaceTitle = "Verify Left Rail Space";
+      let tempDocThreadId = null;
+      let tempSpaceThreadId = null;
+      let createdDocId = null;
+      let createdSpaceId = null;
+      let createdFeedId = null;
+      let sentinelEntryCapture = null;
+      let docEditorCapture = null;
+      let iterateSpaceCapture = null;
+      let cmdkCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        // Part A: Settings -> Permissions -> direct Sentinel Audit & Simulator entry.
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-menu"]', { timeout: 10_000 });
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', { timeout: 5_000 });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-nav-permissions"]', { timeout: 8_000 });
+        await page.locator('[data-testid="settings-nav-permissions"]').click();
+        await page.waitForSelector('[data-testid="permissions-open-sentinel"]', { timeout: 8_000 });
+        await page.locator('[data-testid="permissions-open-sentinel"]').click();
+        await page.waitForSelector('[data-testid="permissions-sentinel-page"]', { timeout: 8_000 });
+        await page.waitForSelector('[data-testid="sentinel-simulator-panel"]', { timeout: 8_000 });
+        sentinelEntryCapture = {
+          pageVisible: await page.locator('[data-testid="permissions-sentinel-page"]').isVisible(),
+          simulatorVisible: await page.locator('[data-testid="sentinel-simulator-panel"]').isVisible(),
+        };
+        await page.locator('[data-testid="permissions-sentinel-back"]').click();
+        await page.waitForSelector('[data-testid="permissions-overview"]', { timeout: 8_000 });
+        await closeSettingsModal();
+
+        // Part B: Markdown Artifact -> fullscreen DocumentEditor -> live PUT /api/artifacts/:id/content.
+        await context.request.put(`${baseUrl}/api/sandbox/files/content`, {
+          data: { path: docPath, content: "# Parity Doc\n\nInitial draft.\n" },
+        });
+        const docThreadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: "Verify Parity Doc Thread" },
+        });
+        tempDocThreadId = (await docThreadRes.json().catch(() => null))?.thread?.id ?? null;
+        const docRunRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempDocThreadId)}/messages`,
+          { data: { content: "VERIFY_PARITY_CLOSURE_DOC 发布文档" } },
+        );
+        const docRunId = (await docRunRes.json().catch(() => null))?.run?.id ?? null;
+        const docDeadline = Date.now() + 25_000;
+        let docRun = null;
+        while (Date.now() < docDeadline) {
+          const poll = await context.request.get(`${baseUrl}/api/runs/${encodeURIComponent(docRunId)}`);
+          docRun = await poll.json().catch(() => null);
+          if (docRun?.status === "completed") break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        const artRes = await context.request.get(`${baseUrl}/api/artifacts`);
+        const artList = (await artRes.json().catch(() => null))?.artifacts ?? [];
+        createdDocId = artList.find((item) => item.title === docTitle)?.id ?? null;
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-library"]', { timeout: 10_000 });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-filter-documents"]', { timeout: 8_000 });
+        await page.locator('[data-testid="library-filter-documents"]').click();
+        const docCard = `[data-testid="library-artifact-card"][data-artifact-id="${createdDocId}"]`;
+        await page.waitForSelector(docCard, { timeout: 10_000 });
+        await page.locator(`${docCard} [data-testid="library-artifact-card-open"]`).click();
+        await page.waitForSelector('[data-testid="document-editor"]', { timeout: 8_000 });
+        await page.locator('[data-testid="document-more-menu"]').click();
+        await page.waitForSelector('[data-testid="document-menu-source"]', { timeout: 5_000 });
+        await page.locator('[data-testid="document-menu-source"]').click();
+        await page.waitForSelector('[data-testid="document-source"]', { timeout: 5_000 });
+        const updatedMarkdown = "# Parity Doc\n\nSaved directly from fullscreen DocumentEditor.\n";
+        await page.locator('[data-testid="document-source"]').fill(updatedMarkdown);
+        const [saveDocRes] = await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              createdDocId !== null &&
+              new URL(res.url()).pathname ===
+                `/api/artifacts/${encodeURIComponent(createdDocId)}/content` &&
+              res.request().method() === "PUT",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="document-save-button"]').click(),
+        ]);
+        const persistedDocRes = await context.request.get(
+          `${baseUrl}/api/artifacts/${encodeURIComponent(createdDocId)}/content`,
+        );
+        const persistedDocText = await persistedDocRes.text();
+        docEditorCapture = {
+          putStatus: saveDocRes.status(),
+          putNoStore: String(saveDocRes.headers()["cache-control"] ?? "").toLowerCase().includes("no-store"),
+          persistedMatches: persistedDocText.includes("Saved directly from fullscreen DocumentEditor."),
+        };
+        await page.locator('[data-testid="document-back"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', { timeout: 8_000 });
+
+        // Part C: Space "Edit with Muse" one-click iterate from Left Rail context menu.
+        await context.request.put(`${baseUrl}/api/sandbox/files/content`, {
+          data: {
+            path: spaceHtmlPath,
+            content: "<!doctype html><html><body><h1>Iterate Space</h1></body></html>\n",
+          },
+        });
+        const spaceThreadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: "Verify Parity Space Thread" },
+        });
+        tempSpaceThreadId = (await spaceThreadRes.json().catch(() => null))?.thread?.id ?? null;
+        const spaceRunRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempSpaceThreadId)}/messages`,
+          { data: { content: "VERIFY_SPACE_LEFT_RAIL 发布迭代空间" } },
+        );
+        const spaceRunId = (await spaceRunRes.json().catch(() => null))?.run?.id ?? null;
+        const spaceDeadline = Date.now() + 25_000;
+        while (Date.now() < spaceDeadline) {
+          const poll = await context.request.get(`${baseUrl}/api/runs/${encodeURIComponent(spaceRunId)}`);
+          if ((await poll.json().catch(() => null))?.status === "completed") break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        const artRes2 = await context.request.get(`${baseUrl}/api/artifacts`);
+        const artList2 = (await artRes2.json().catch(() => null))?.artifacts ?? [];
+        createdSpaceId = artList2.find((item) => item.title === spaceTitle)?.id ?? null;
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        const pinnedBtn = page.locator(
+          `[data-testid="rail-pinned-space"][aria-label="${spaceTitle}"]`,
+        );
+        await pinnedBtn.waitFor({ state: "visible", timeout: 10_000 });
+        await pinnedBtn.click({ button: "right" });
+        await page.waitForSelector('[data-testid="rail-space-menu-iterate"]', { timeout: 5_000 });
+        await page.locator('[data-testid="rail-space-menu-iterate"]').click();
+        await page.waitForSelector('[data-testid="space-workspace"]', { timeout: 8_000 });
+        await page.waitForSelector('[data-testid="side-by-side-chat"]', { timeout: 8_000 });
+        await page.waitForFunction(
+          (title) => {
+            const ta = document.querySelector(
+              '[data-testid="side-by-side-chat"] [data-testid="chat-composer"]',
+            );
+            return ta instanceof HTMLTextAreaElement && ta.value.includes(title);
+          },
+          spaceTitle,
+          { timeout: 8_000 },
+        );
+        const prefillValue = await page
+          .locator('[data-testid="side-by-side-chat"] [data-testid="chat-composer"]')
+          .inputValue();
+        iterateSpaceCapture = {
+          workspaceOpen: await page.locator('[data-testid="space-workspace"]').isVisible(),
+          prefillHasTitle: prefillValue.includes(spaceTitle),
+          prefillHasId: createdSpaceId !== null && prefillValue.includes(createdSpaceId),
+        };
+
+        // Part D: ⌘K recursive System Files + Feed search navigation.
+        await context.request.put(`${baseUrl}/api/sandbox/files/content`, {
+          data: { path: nestedFilePath, content: "# Nested Roadmap\n" },
+        });
+        const feedRes = await context.request.post(`${baseUrl}/api/feed`, {
+          data: {
+            title: `Parity Feed ${feedToken}`,
+            content: `Live ⌘K feed indexing check ${feedToken}`,
+          },
+        });
+        createdFeedId = (await feedRes.json().catch(() => null))?.post?.id ?? null;
+
+        await page.locator('[data-testid="rail-search"]').click();
+        await page.waitForSelector('[data-testid="command-palette-input"]', { timeout: 5_000 });
+        await page.locator('[data-testid="command-palette-input"]').fill("nested-plan.md");
+        await page.waitForFunction(
+          () =>
+            (document.querySelector('[data-testid="command-palette"], [role="dialog"]')?.textContent ?? "")
+              .includes("verify-parity-dir/nested-plan.md"),
+          null,
+          { timeout: 8_000 },
+        );
+        const nestedFound = true;
+        await page.locator('[data-testid="command-palette-input"]').fill(feedToken);
+        await page.waitForFunction(
+          (tok) =>
+            (document.querySelector('[data-testid="command-palette"], [role="dialog"]')?.textContent ?? "")
+              .includes(tok),
+          feedToken,
+          { timeout: 8_000 },
+        );
+        await page.screenshot({
+          path: path.join(screenshotsDir, "59-parity-closure-live.png"),
+        });
+        await page.locator('[data-testid="command-palette-input"]').press("Enter");
+        await page.waitForSelector('[data-testid="feed-view"]', { timeout: 8_000 });
+        cmdkCapture = {
+          nestedFound,
+          feedNavigated: await page.locator('[data-testid="feed-view"]').isVisible(),
+        };
+      } finally {
+        let docArtDel = null;
+        let spaceArtDel = null;
+        let feedDel = null;
+        if (createdDocId) {
+          docArtDel = (await context.request.delete(`${baseUrl}/api/artifacts/${encodeURIComponent(createdDocId)}`, { timeout: 5_000 }).catch(() => null))?.status() ?? null;
+        }
+        if (createdSpaceId) {
+          spaceArtDel = (await context.request.delete(`${baseUrl}/api/artifacts/${encodeURIComponent(createdSpaceId)}`, { timeout: 5_000 }).catch(() => null))?.status() ?? null;
+        }
+        if (createdFeedId) {
+          feedDel = (await context.request.delete(`${baseUrl}/api/feed/${encodeURIComponent(createdFeedId)}`, { timeout: 5_000 }).catch(() => null))?.status() ?? null;
+        }
+        for (const p of [docPath, spaceHtmlPath, nestedFilePath]) {
+          await context.request.delete(`${baseUrl}/api/sandbox/files?path=${encodeURIComponent(p)}`, { timeout: 5_000 }).catch(() => null);
+        }
+        try {
+          rmSync(path.join(disposableDataDir, "sandbox-workspace", nestedDir), { recursive: true, force: true });
+        } catch {}
+        for (const tid of [tempDocThreadId, tempSpaceThreadId]) {
+          if (tid) {
+            await context.request.delete(`${baseUrl}/api/threads/${encodeURIComponent(tid)}`, { timeout: 5_000 }).catch(() => null);
+          }
+        }
+        cleanupCapture = { docArtDel, spaceArtDel, feedDel };
+      }
+
+      evidence.parityClosureLive = {
+        sentinelEntry: sentinelEntryCapture,
+        docEditor: docEditorCapture,
+        iterateSpace: iterateSpaceCapture,
+        cmdk: cmdkCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/59-parity-closure-live.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.parity_closure_live",
+        sentinelEntryCapture?.pageVisible === true &&
+          sentinelEntryCapture?.simulatorVisible === true &&
+          docEditorCapture?.putStatus === 200 &&
+          docEditorCapture?.putNoStore === true &&
+          docEditorCapture?.persistedMatches === true &&
+          iterateSpaceCapture?.workspaceOpen === true &&
+          iterateSpaceCapture?.prefillHasTitle === true &&
+          iterateSpaceCapture?.prefillHasId === true &&
+          cmdkCapture?.nestedFound === true &&
+          cmdkCapture?.feedNavigated === true &&
+          cleanupCapture?.docArtDel === 204 &&
+          cleanupCapture?.spaceArtDel === 204 &&
+          cleanupCapture?.feedDel === 204 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.parityClosureLive),
       );
     }
 
