@@ -10,9 +10,10 @@ function unescapeHtml(text: string): string {
   return text.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 }
 
-const CODE_TOKEN_PREFIX = "\uE000CODE";
-const CODE_TOKEN_SUFFIX = "\uE001";
-const ASCII_CONTROL_RE = /[\u0000-\u001F\u007F]/;
+const HTML_TOKEN_PREFIX = "\uE000HTML";
+const HTML_TOKEN_SUFFIX = "\uE001";
+const HTML_TOKEN_RE = new RegExp(`${HTML_TOKEN_PREFIX}(\\d+)${HTML_TOKEN_SUFFIX}`, "g");
+const ASCII_CONTROL_RE = /[\u0000-\u001F\u007F\uE000\uE001]/;
 
 function sanitizeUrl(raw: string, allowLinksOnly: boolean): string | null {
   if (!raw || ASCII_CONTROL_RE.test(raw)) return null;
@@ -50,31 +51,29 @@ export function sanitizeMarkdownImageUrl(raw: string): string | null {
 }
 
 function renderInline(text: string): string {
-  const codeSpans: string[] = [];
-  let working = text.replace(/`([^`]+)`/g, (_match, code: string) => {
-    const index = codeSpans.length;
-    codeSpans.push(`<code>${escapeHtml(code)}</code>`);
-    return `${CODE_TOKEN_PREFIX}${index}${CODE_TOKEN_SUFFIX}`;
-  });
-  working = escapeHtml(working);
-  working = working
+  const tokens: string[] = [];
+  const stash = (html: string): string => `${HTML_TOKEN_PREFIX}${tokens.push(html) - 1}${HTML_TOKEN_SUFFIX}`;
+  let working = text.replace(/[\uE000\uE001]/g, "").replace(/`([^`]+)`/g, (_match, code: string) =>
+    stash(`<code>${escapeHtml(code)}</code>`),
+  );
+  working = escapeHtml(working)
     .replace(/!\[([^\]]*)\]\(([^)\r\n]+)\)/g, (_match, alt: string, url: string) => {
       const safe = sanitizeMarkdownImageUrl(unescapeHtml(url));
-      return safe ? `<img src="${escapeHtml(safe)}" alt="${alt}">` : alt;
+      return safe ? stash(`<img src="${escapeHtml(safe)}" alt="${alt}">`) : alt;
     })
     .replace(/\[([^\]]+)\]\(([^)\r\n]+)\)/g, (_match, label: string, url: string) => {
       const safe = sanitizeMarkdownUrl(unescapeHtml(url));
-      return safe ? `<a href="${escapeHtml(safe)}">${label}</a>` : label;
+      return safe ? `${stash(`<a href="${escapeHtml(safe)}">`)}${label}${stash("</a>")}` : label;
     })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(?<![\p{L}\p{N}])__([^_\n]+)__(?![\p{L}\p{N}])/gu, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu, "<em>$1</em>");
-  return working.replace(
-    new RegExp(`${CODE_TOKEN_PREFIX}(\\d+)${CODE_TOKEN_SUFFIX}`, "g"),
-    (_match, index: string) => codeSpans[Number(index)] ?? "",
-  );
+  for (let pass = 0; pass < 3 && working.includes(HTML_TOKEN_PREFIX); pass += 1) {
+    working = working.replace(HTML_TOKEN_RE, (_match, index: string) => tokens[Number(index)] ?? "");
+  }
+  return working;
 }
 
 function isHorizontalRule(line: string): boolean {

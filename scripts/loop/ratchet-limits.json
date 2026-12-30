@@ -37,7 +37,7 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 584,
+      "maxLines": 582,
       "targetLines": 800,
       "ownerTicket": "02"
     },
@@ -457,8 +457,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/lib/markdown-editor.ts": {
-      "maxLines": 191,
-      "targetLines": 191,
+      "maxLines": 190,
+      "targetLines": 190,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/policy-defaults.ts": {
@@ -642,8 +642,8 @@
       "ownerTicket": "21"
     },
     "packages/control-plane/src/http/routes/auth-routes.ts": {
-      "maxLines": 235,
-      "targetLines": 235,
+      "maxLines": 232,
+      "targetLines": 232,
       "ownerTicket": "21"
     },
     "packages/control-plane/src/assistant/service.ts": {
@@ -727,8 +727,8 @@
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-memory.ts": {
-      "maxLines": 219,
-      "targetLines": 219,
+      "maxLines": 218,
+      "targetLines": 218,
       "ownerTicket": "23"
     },
     "packages/shared/src/sentinel-types.ts": {

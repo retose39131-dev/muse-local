@@ -701,4 +701,77 @@ describe("Ticket 02 v23 Slice 3: MemoryView Skeleton loading and busy a11y", () 
     });
     clickSpy.mockRestore();
   });
+
+  it("blocks cross-regex img/link DOM attribute injection, preserves underscore URLs, and keeps fresh mutations over stale in-flight loads", async () => {
+    const breakoutHtml = markdownToHtml(
+      "![[x](https://invalid.muse.test/x.png)](/onerror=window.__flag=1;//)",
+    );
+    const host = document.createElement("div");
+    host.innerHTML = breakoutHtml;
+    expect(host.querySelector("[onerror]")).toBeNull();
+    for (const img of host.querySelectorAll("img")) {
+      expect(img.hasAttribute("onerror")).toBe(false);
+    }
+
+    const underscoreHtml = markdownToHtml(
+      "[docs](https://example.com/_test_/*star*) [![pic](https://example.com/a.png)](https://example.com/b)",
+    );
+    host.innerHTML = underscoreHtml;
+    const anchors = host.querySelectorAll("a");
+    expect(anchors).toHaveLength(2);
+    expect(anchors[0]?.getAttribute("href")).toBe(
+      "https://example.com/_test_/*star*",
+    );
+    expect(anchors[1]?.getAttribute("href")).toBe("https://example.com/b");
+    expect(anchors[1]?.querySelector("img")?.getAttribute("src")).toBe(
+      "https://example.com/a.png",
+    );
+    expect(sanitizeMarkdownUrl("https://example.com/\uE000HTML0\uE001")).toBeNull();
+    expect(sanitizeMarkdownImageUrl("https://example.com/\uE000HTML0\uE001")).toBeNull();
+
+    const staleLoadDeferred = makeDeferred<Response>();
+    const createdMemory = makeMemory({ id: 99, content: "Freshly created memory" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/memories" && method === "GET") {
+          return staleLoadDeferred.promise;
+        }
+        if (url === "/api/settings/memory") {
+          return Promise.resolve(jsonResponse(makeMemorySettings()));
+        }
+        if (url === "/api/memories" && method === "POST") {
+          return Promise.resolve(jsonResponse({ memory: createdMemory }, 201));
+        }
+        return Promise.reject(new Error(`Unexpected fetch ${method} ${url}`));
+      }),
+    );
+
+    const { result } = renderHook(() => useMemory(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <LocaleProvider>{children}</LocaleProvider>
+      ),
+    });
+    act(() => {
+      result.current.setCreateContent("Freshly created memory");
+    });
+    await act(async () => {
+      await result.current.handleCreate({
+        preventDefault: vi.fn(),
+      } as unknown as React.FormEvent<HTMLFormElement>);
+    });
+    expect(result.current.memories.map((m) => m.id)).toEqual([99]);
+
+    await act(async () => {
+      staleLoadDeferred.resolve(
+        jsonResponse({ memories: [makeMemory({ id: 1, content: "Stale list" })] }),
+      );
+    });
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.memories.map((m) => m.id)).toEqual([99]);
+  });
 });

@@ -20,7 +20,7 @@ export interface UseMemoryImportExportOptions {
   setBusy: Dispatch<SetStateAction<boolean>>;
   setNotice: Dispatch<SetStateAction<MemoryNotice | null>>;
   runBusy: (task: () => Promise<void>) => Promise<void>;
-  load: () => Promise<void>;
+  load: () => Promise<boolean>;
   formatError: (error: unknown) => string;
 }
 
@@ -70,17 +70,19 @@ export function useMemoryImportExport({
       }
       const result = await api.importMemoryMarkdown({ markdown });
       if (!mountedRef.current) return;
-      await load();
+      const refreshed = await load();
       if (!mountedRef.current) return;
       setImportText("");
       setImportOpen(false);
-      setNotice({
-        kind: "ok",
-        text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
-          imported: result.imported,
-          skipped: result.skipped,
-        }),
-      });
+      if (refreshed) {
+        setNotice({
+          kind: "ok",
+          text: t("Imported {imported} memories ({skipped} duplicates skipped).", {
+            imported: result.imported,
+            skipped: result.skipped,
+          }),
+        });
+      }
     },
     [load, mountedRef, setNotice, t],
   );

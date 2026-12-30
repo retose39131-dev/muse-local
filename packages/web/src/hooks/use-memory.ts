@@ -33,6 +33,7 @@ export function useMemory() {
   const [editPinned, setEditPinned] = useState(false);
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const mutationSeqRef = useRef(0);
   const busyRef = useRef(false);
 
   const runBusy = useCallback(async (task: () => Promise<void>) => {
@@ -54,17 +55,17 @@ export function useMemory() {
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    const mutationSeq = mutationSeqRef.current;
     try {
-      const [listResult, settingsResult] = await Promise.all([
-        api.memories(),
-        api.memorySettings(),
-      ]);
-      if (!mountedRef.current || seq !== loadSeqRef.current) return;
-      setMemories(listResult.memories);
+      const [listResult, settingsResult] = await Promise.all([api.memories(), api.memorySettings()]);
+      if (!mountedRef.current || seq !== loadSeqRef.current) return false;
+      if (mutationSeqRef.current === mutationSeq) setMemories(listResult.memories);
       setSettings(settingsResult);
+      return true;
     } catch (error) {
-      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return false;
       setNotice({ kind: "error", text: formatMemoryError(error) });
+      return false;
     } finally {
       if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
@@ -115,6 +116,7 @@ export function useMemory() {
           sourceThreadId: null,
         });
         if (!mountedRef.current) return;
+        mutationSeqRef.current += 1;
         setMemories((current) => [result.memory, ...current]);
         resetCreate();
         setNotice({ kind: "ok", text: t("Memory added.") });
@@ -151,6 +153,7 @@ export function useMemory() {
           pinned: editPinned,
         });
         if (!mountedRef.current) return;
+        mutationSeqRef.current += 1;
         setMemories((current) =>
           current.map((memory) => (memory.id === memoryId ? result.memory : memory)),
         );
@@ -166,6 +169,7 @@ export function useMemory() {
       await runBusy(async () => {
         const result = await api.updateMemory(memory.id, { pinned: !memory.pinned });
         if (!mountedRef.current) return;
+        mutationSeqRef.current += 1;
         setMemories((current) =>
           current.map((item) => (item.id === memory.id ? result.memory : item)),
         );
@@ -187,6 +191,7 @@ export function useMemory() {
       await runBusy(async () => {
         await api.deleteMemory(memory.id);
         if (!mountedRef.current) return;
+        mutationSeqRef.current += 1;
         setMemories((current) => current.filter((item) => item.id !== memory.id));
         if (editingId === memory.id) cancelEdit();
         setNotice({ kind: "ok", text: t("Memory permanently forgotten.") });
@@ -196,13 +201,7 @@ export function useMemory() {
   );
 
   const importExport = useMemoryImportExport({
-    mountedRef,
-    busyRef,
-    setBusy,
-    setNotice,
-    runBusy,
-    load,
-    formatError: formatMemoryError,
+    mountedRef, busyRef, setBusy, setNotice, runBusy, load, formatError: formatMemoryError,
   });
 
   return {

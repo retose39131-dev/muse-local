@@ -480,10 +480,7 @@ export function createControlPlane(
     chat,
     credentials,
   });
-  registerConnectorRoutes(app, {
-    connectors,
-    mcp, clock,
-  });
+  registerConnectorRoutes(app, { connectors, mcp, clock });
   registerSettingsRoutes(app, {
     version,
     models,
@@ -502,9 +499,10 @@ export function createControlPlane(
     sandboxClient,
   });
 
-  app.all("/api/*", (c) =>
-    apiError(c, 404, "NOT_FOUND", "API route not found"),
-  );
+  app.all("/api/*", (c) => {
+    c.header("Cache-Control", "no-store");
+    return apiError(c, 404, "NOT_FOUND", "API route not found");
+  });
 
   app.notFound(async (c) => {
     if (c.req.method === "GET" || c.req.method === "HEAD") {

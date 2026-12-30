@@ -137,11 +137,7 @@ export function registerPublicAuthRoutes(
     return c.json(body, 200);
   });
 
-  registerPublicPasskeyRoutes(app, {
-    auth,
-    cookieSecure,
-    sessionMaxAgeSeconds,
-  });
+  registerPublicPasskeyRoutes(app, { auth, cookieSecure, sessionMaxAgeSeconds });
 }
 
 export interface AuthenticatedAuthRouteDeps {
@@ -154,6 +150,7 @@ export function registerAuthenticatedAuthRoutes(
   deps: AuthenticatedAuthRouteDeps,
 ): void {
   const { auth, cookieSecure } = deps;
+  registerNoStorePaths(app, ["/api/auth/*"]);
   app.post("/api/auth/logout", (c) => {
     const token = getCookie(c, SESSION_COOKIE_NAME);
     if (token) auth.revokeSession(token);

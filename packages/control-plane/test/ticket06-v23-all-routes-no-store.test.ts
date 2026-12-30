@@ -281,5 +281,9 @@ describe("Slice 2: sentinel-security-routes.ts Cache-Control: no-store coverage 
         "status" in healthJson &&
         healthJson.status === "ok",
     ).toBe(true);
+
+    const unknownApi = await harness.request("/api/nonexistent-v23-fallback");
+    expect(unknownApi.status).toBe(404);
+    expectNoStore(unknownApi, "GET /api/nonexistent-v23-fallback (404)");
   });
 });

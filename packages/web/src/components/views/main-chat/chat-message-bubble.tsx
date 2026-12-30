@@ -45,7 +45,7 @@ export function ChatMessageBubble({
   onJumpToMessage,
   showUsage,
 }: ChatMessageBubbleProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isOwner = message.role === "owner";
   if (!isOwner && message.status === "failed" && message.content.length === 0) {
     return null;
@@ -102,7 +102,7 @@ export function ChatMessageBubble({
               >
                 <span className="min-w-0 truncate">
                   <span className="font-medium">
-                    {replyTo.role === "owner" ? t("You") : "Muse"}：
+                    {replyTo.role === "owner" ? t("You") : "Muse"}{locale === "zh-CN" ? "：" : ": "}
                   </span>
                   {replyTo.content}
                 </span>
@@ -152,7 +152,7 @@ export function ChatMessageBubble({
                 data-emoji={reaction.emoji}
                 aria-label={t("Remove reaction {emoji}", { emoji: reaction.emoji })}
                 onClick={() => onToggleReaction(message.id, reaction.emoji)}
-                className="inline-flex h-6 items-center gap-1 rounded-full border border-fill-divider bg-fill-secondary px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated"
+                className="inline-flex h-6 items-center gap-1 rounded-full border border-fill-divider bg-fill-secondary px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 <span>{reaction.emoji}</span>
               </button>

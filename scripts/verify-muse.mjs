@@ -15236,9 +15236,11 @@ async function main() {
         try {
           const delRes = await context.request.delete(
             `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(editorFileName)}`,
+            { timeout: 5_000 },
           );
           const verifyRes = await context.request.get(
             `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(editorFileName)}`,
+            { timeout: 5_000 },
           );
           sandboxFileCleanup = {
             deleteStatus: delRes.status(),
@@ -15256,7 +15258,9 @@ async function main() {
 
         let memoryCleanup = null;
         try {
-          const listRes = await context.request.get(`${baseUrl}/api/memories`);
+          const listRes = await context.request.get(`${baseUrl}/api/memories`, {
+            timeout: 5_000,
+          });
           const listBody = await listRes.json().catch(() => null);
           const items = Array.isArray(listBody?.memories)
             ? listBody.memories
@@ -15269,10 +15273,13 @@ async function main() {
             ) {
               await context.request.delete(
                 `${baseUrl}/api/memories/${encodeURIComponent(String(item.id))}`,
+                { timeout: 5_000 },
               );
             }
           }
-          const afterRes = await context.request.get(`${baseUrl}/api/memories`);
+          const afterRes = await context.request.get(`${baseUrl}/api/memories`, {
+            timeout: 5_000,
+          });
           const afterBody = await afterRes.json().catch(() => null);
           const afterItems = Array.isArray(afterBody?.memories)
             ? afterBody.memories
@@ -15335,6 +15342,7 @@ async function main() {
           memoryLifecycleCapture?.editPinned === "true" &&
           memoryLifecycleCapture?.deleteNotice === "该记忆已永久遗忘。" &&
           cleanupCapture?.sandboxFile?.error === undefined &&
+          cleanupCapture?.sandboxFile?.deleteStatus === 204 &&
           cleanupCapture?.sandboxFile?.getAfterStatus === 404 &&
           cleanupCapture?.sandboxFile?.verified404 === true &&
           cleanupCapture?.memory?.error === undefined &&
