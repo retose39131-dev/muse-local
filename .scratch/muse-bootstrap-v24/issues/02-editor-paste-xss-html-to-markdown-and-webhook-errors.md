@@ -1,6 +1,6 @@
 # Ticket #02: DocumentEditor Paste XSS Defense, Inert `DOMParser` & URL/Element Sanitization in `htmlToMarkdown`, and `useNotificationWebhooks` Localized Errors
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v24/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -32,9 +32,12 @@
 
 ## Acceptance Criteria
 
-- [ ] `markdown-url.ts` + `markdown-editor.ts` (`<= 190` lines) share zero-cycle strict URL/image sanitization with zero removed public exports.
-- [ ] `html-to-markdown.ts` uses inert `DOMParser`, strips active elements (`script`/`style`/`iframe`/`object`/`embed`/`svg`/`template`), and sanitizes `<img>`/`<a>` URLs.
-- [ ] `DocumentEditableSurface` intercepts `onPaste`, blocks malicious HTML/XSS injection, and emits sanitized Markdown.
-- [ ] `use-notification-webhooks.ts` (`<= 308` lines) translates mutation errors via `translateError()`.
-- [ ] `[html-to-markdown-and-paste-security]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `markdown-url.ts` + `markdown-editor.ts` (`<= 190` lines) share zero-cycle strict URL/image sanitization with zero removed public exports.
+- [x] `html-to-markdown.ts` uses inert `DOMParser`, strips active elements (`script`/`style`/`iframe`/`object`/`embed`/`svg`/`template`), and sanitizes `<img>`/`<a>` URLs.
+- [x] `DocumentEditableSurface` intercepts `onPaste`, blocks malicious HTML/XSS injection, and emits sanitized Markdown.
+- [x] `use-notification-webhooks.ts` (`<= 308` lines) translates mutation errors via `translateError()`.
+- [x] `[html-to-markdown-and-paste-security]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T02:36:54.144Z] Integrated at 53671c7 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
