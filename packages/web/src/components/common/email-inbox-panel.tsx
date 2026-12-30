@@ -1,21 +1,18 @@
 import { useState } from "react";
-import {
-  ArrowLeft,
-  Mail,
-  MessageSquare,
-  PenLine,
-  RefreshCw,
-  Settings,
-} from "lucide-react";
+import { Mail, RefreshCw, Settings } from "lucide-react";
 import type { EmailInboxItem } from "../../lib/email-inbox";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { IconButton } from "../ui/icon-button";
 import { Skeleton } from "../ui/skeleton";
-import { Spinner } from "../ui/spinner";
+import {
+  EmailInboxDetail,
+  type EmailInboxDetailProps,
+} from "./email-inbox-detail";
 
 export type { EmailInboxItem };
+export { EmailInboxDetail, type EmailInboxDetailProps };
 
 export interface EmailInboxPanelProps {
   title: string;
@@ -109,6 +106,7 @@ export function EmailInboxPanel({
               icon={RefreshCw}
               label={refreshLabel ?? title}
               size={32}
+              aria-busy={refreshing}
               disabled={refreshing || loading}
               testId="drawer-email-refresh"
               onClick={onRefresh}
@@ -131,7 +129,12 @@ export function EmailInboxPanel({
       ) : null}
 
       {loading ? (
-        <div className="mt-3 flex flex-col gap-4">
+        <div
+          role="status"
+          aria-busy="true"
+          data-testid="email-inbox-loading"
+          className="mt-3 flex flex-col gap-4"
+        >
           {[0, 1, 2].map((row) => (
             <div key={row} className="flex flex-col gap-1.5">
               <Skeleton className="h-3.5 w-24" />
@@ -161,107 +164,22 @@ export function EmailInboxPanel({
           }
         />
       ) : selectedItem ? (
-        <div
-          data-testid="email-inbox-detail"
-          className="mt-3 flex flex-col gap-3"
-        >
-          <div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="email-detail-back"
-              className="-ml-2"
-              onClick={handleBack}
-            >
-              <ArrowLeft data-icon="inline-start" />
-              {backLabel}
-            </Button>
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-start justify-between gap-2">
-              <span
-                data-testid="email-detail-sender"
-                className="min-w-0 flex-1 truncate text-footnote-medium text-text-primary"
-              >
-                {selectedItem.sender}
-              </span>
-              <span
-                data-testid="email-detail-time"
-                className="shrink-0 text-caption-1 text-text-secondary"
-              >
-                {selectedItem.time}
-              </span>
-            </div>
-            <h4
-              data-testid="email-detail-subject"
-              className="text-subheadline-medium text-text-primary"
-            >
-              {selectedItem.subject}
-            </h4>
-            {selectedItem.to || selectedItem.cc ? (
-              <p
-                data-testid="email-detail-to"
-                className="break-words text-caption-1 text-text-secondary"
-              >
-                {selectedItem.to
-                  ? `${recipientsLabel}: ${selectedItem.to}`
-                  : null}
-                {selectedItem.to && selectedItem.cc ? " · " : null}
-                {selectedItem.cc ? `${ccLabel}: ${selectedItem.cc}` : null}
-              </p>
-            ) : null}
-          </div>
-          {selectedItem.redacted ? (
-            <AlertBanner tone="info" testId="email-detail-redacted-notice">
-              {selectedItem.redactionNotice || redactedNoticeFallbackLabel}
-            </AlertBanner>
-          ) : null}
-          {detailError ? (
-            <AlertBanner tone="error" testId="email-detail-error">
-              <span>{detailErrorLabel}</span>
-              <span className="mt-1 block text-caption-1 opacity-80">
-                {detailError}
-              </span>
-            </AlertBanner>
-          ) : null}
-          {detailLoading ? (
-            <div
-              data-testid="email-detail-loading"
-              className="flex items-center gap-2 text-caption-1 text-text-secondary"
-            >
-              <Spinner size="sm" />
-              <span>{detailLoadingLabel}</span>
-            </div>
-          ) : null}
-          <p
-            data-testid="email-detail-body"
-            className="whitespace-pre-wrap break-words text-footnote leading-5 text-text-secondary"
-          >
-            {selectedItem.body || selectedItem.preview}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              data-testid="email-detail-discuss"
-              onClick={() => onDiscuss?.(selectedItem)}
-            >
-              <MessageSquare data-icon="inline-start" />
-              {discussLabel}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              data-testid="email-detail-draft-reply"
-              onClick={() => onDraftReply?.(selectedItem)}
-            >
-              <PenLine data-icon="inline-start" />
-              {draftReplyLabel}
-            </Button>
-          </div>
-        </div>
+        <EmailInboxDetail
+          item={selectedItem}
+          detailLoading={detailLoading}
+          detailError={detailError}
+          detailLoadingLabel={detailLoadingLabel}
+          detailErrorLabel={detailErrorLabel}
+          redactedNoticeFallbackLabel={redactedNoticeFallbackLabel}
+          recipientsLabel={recipientsLabel}
+          ccLabel={ccLabel}
+          backLabel={backLabel}
+          discussLabel={discussLabel}
+          draftReplyLabel={draftReplyLabel}
+          onBack={handleBack}
+          onDiscuss={onDiscuss}
+          onDraftReply={onDraftReply}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           testId="email-inbox-empty"
@@ -277,7 +195,7 @@ export function EmailInboxPanel({
                 type="button"
                 data-testid="email-inbox-item"
                 onClick={() => handleSelectItem(item)}
-                className="flex w-full flex-col gap-0.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary"
+                className="flex w-full flex-col gap-0.5 rounded-10 p-2 text-left transition-colors duration-150 hover:bg-fill-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent)_55%,transparent)]"
               >
                 <span className="flex items-center gap-2 text-footnote-medium text-text-primary">
                   <span className="min-w-0 flex-1 truncate">{item.sender}</span>

@@ -8,43 +8,22 @@ import {
 } from "react";
 import {
   GOAL_DEFAULT_CHECK_IN_CRON,
-  type GoalCategory,
   type GoalDto,
-  type GoalKind,
   type GoalStatus,
   type RoutineDto,
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
+import {
+  buildGoalMutationBody,
+  emptyGoalForm,
+  partitionActiveGoals,
+  type GoalFormState,
+} from "../lib/goal-form-utils";
 import { translateError, useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 
-export interface GoalFormState {
-  id: string | null;
-  title: string;
-  description: string;
-  kind: GoalKind;
-  category: GoalCategory;
-  checkInCron: string;
-  routineId: string;
-  createRoutine: boolean;
-}
-
-export function emptyGoalForm(
-  kind: GoalKind = "goal",
-  category: GoalCategory = "other",
-): GoalFormState {
-  return {
-    id: null,
-    title: "",
-    description: "",
-    kind,
-    category,
-    checkInCron: "",
-    routineId: "",
-    createRoutine: false,
-  };
-}
+export { emptyGoalForm, type GoalFormState };
 
 export function useGoals() {
   const { t } = useI18n();
@@ -101,23 +80,16 @@ export function useGoals() {
     },
   );
 
-  const tracking = useMemo(
-    () =>
-      goals.filter(
-        (goal) => goal.kind === "tracking" && goal.status !== "archived",
-      ),
-    [goals],
-  );
-  const longGoals = useMemo(
-    () => goals.filter((goal) => goal.kind === "goal" && goal.status !== "archived"),
+  const { tracking, longGoals } = useMemo(
+    () => partitionActiveGoals(goals),
     [goals],
   );
 
   const submitGoal = useCallback(
     async (formState: GoalFormState): Promise<GoalDto | null> => {
       if (busyRef.current) return null;
-      const title = formState.title.trim();
-      if (!title) {
+      const body = buildGoalMutationBody(formState);
+      if (!body) {
         setNotice({ kind: "error", text: t("Goal title is required") });
         return null;
       }
@@ -125,19 +97,6 @@ export function useGoals() {
       setBusyId("form");
       setNotice(null);
       try {
-        const checkInCron =
-          formState.checkInCron.trim() ||
-          (formState.createRoutine && !formState.routineId
-            ? GOAL_DEFAULT_CHECK_IN_CRON
-            : null);
-        const body = {
-          title,
-          description: formState.description.trim() || null,
-          kind: formState.kind,
-          category: formState.category,
-          checkInCron,
-          routineId: formState.routineId || null,
-        };
         const result = formState.id
           ? await api.updateGoal(formState.id, body)
           : await api.createGoal(body);
