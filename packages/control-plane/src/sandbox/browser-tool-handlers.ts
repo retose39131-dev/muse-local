@@ -1,12 +1,8 @@
 import { SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS } from "@muse/shared";
 import { ToolExecutionError } from "../agent/tools.js";
 import {
-  backArgsSchema,
-  BROWSER_TOOL_NAMES,
-  navigateArgsSchema,
-  screenshotArgsSchema,
-  snapshotArgsSchema,
-  tabsArgsSchema,
+  backArgsSchema, BROWSER_TOOL_NAMES, navigateArgsSchema,
+  screenshotArgsSchema, snapshotArgsSchema, tabsArgsSchema,
   type BrowserToolName,
 } from "./browser-tool-schemas.js";
 import { describeError } from "./browser-snapshot-format.js";
@@ -19,6 +15,10 @@ import {
   executeBrowserInteraction,
   isBrowserInteractionTool,
 } from "./browser-interaction-handlers.js";
+import {
+  executeBrowserTransfer,
+  isBrowserTransferTool,
+} from "./browser-transfer-handlers.js";
 
 export { browserAction } from "./browser-tool-actions.js";
 export type { BrowserToolExecutionDeps } from "./browser-tool-actions.js";
@@ -32,14 +32,15 @@ export async function executeBrowserTool(
   if (isBrowserInteractionTool(toolName)) {
     return executeBrowserInteraction(toolName, params, context, deps);
   }
+  if (isBrowserTransferTool(toolName)) {
+    return executeBrowserTransfer(toolName, params, context, deps);
+  }
   const { sandbox, notifyState } = deps;
   switch (toolName) {
     case BROWSER_TOOL_NAMES.navigate: {
       const parsed = navigateArgsSchema.parse(params);
       if (typeof sandbox.browserNavigate !== "function") {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser control",
-        );
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser control");
       }
       return executeBrowserSnapshot(
         () =>
@@ -53,9 +54,7 @@ export async function executeBrowserTool(
     }
     case BROWSER_TOOL_NAMES.read: {
       if (typeof sandbox.browserRead !== "function") {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser control",
-        );
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser control");
       }
       return executeBrowserSnapshot(
         () => sandbox.browserRead!(context.runId, { signal: context.signal }),
@@ -64,38 +63,24 @@ export async function executeBrowserTool(
     }
     case BROWSER_TOOL_NAMES.snapshot: {
       snapshotArgsSchema.parse(params);
-      const snapshotOperation =
-        typeof sandbox.browserSnapshot === "function"
-          ? () =>
-              sandbox.browserSnapshot!(context.runId, {
-                signal: context.signal,
-              })
-          : typeof sandbox.browserRead === "function"
-            ? () =>
-                sandbox.browserRead!(context.runId, {
-                  signal: context.signal,
-                })
-            : null;
-      if (!snapshotOperation) {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser control",
-        );
+      const snapshotFn = sandbox.browserSnapshot ?? sandbox.browserRead;
+      if (typeof snapshotFn !== "function") {
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser control");
       }
-      return executeBrowserSnapshot(snapshotOperation, notifyState);
+      return executeBrowserSnapshot(
+        () => snapshotFn.call(sandbox, context.runId, { signal: context.signal }),
+        notifyState,
+      );
     }
     case BROWSER_TOOL_NAMES.back: {
       const parsed = backArgsSchema.parse(params);
       if (typeof sandbox.browserBack !== "function") {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser back",
-        );
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser back");
       }
       return executeBrowserSnapshot(
         () =>
           sandbox.browserBack!(context.runId, {
-            ...(parsed.timeoutMs !== undefined
-              ? { timeoutMs: parsed.timeoutMs }
-              : {}),
+            ...(parsed.timeoutMs !== undefined ? { timeoutMs: parsed.timeoutMs } : {}),
             signal: context.signal,
           }),
         notifyState,
@@ -104,18 +89,14 @@ export async function executeBrowserTool(
     case BROWSER_TOOL_NAMES.tabs: {
       const parsed = tabsArgsSchema.parse(params);
       if (typeof sandbox.browserTabs !== "function") {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser tabs",
-        );
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser tabs");
       }
       try {
         const result = await sandbox.browserTabs!(
           context.runId,
           {
             action: parsed.action,
-            ...(parsed.targetRunId !== undefined
-              ? { targetRunId: parsed.targetRunId }
-              : {}),
+            ...(parsed.targetRunId !== undefined ? { targetRunId: parsed.targetRunId } : {}),
           },
           { signal: context.signal },
         );
@@ -128,9 +109,7 @@ export async function executeBrowserTool(
     case BROWSER_TOOL_NAMES.screenshot: {
       const parsed = screenshotArgsSchema.parse(params);
       if (typeof sandbox.browserScreenshot !== "function") {
-        throw new ToolExecutionError(
-          "BROWSER_UNAVAILABLE: Sandbox does not expose browser control",
-        );
+        throw new ToolExecutionError("BROWSER_UNAVAILABLE: Sandbox does not expose browser control");
       }
       try {
         const result = await sandbox.browserScreenshot!(context.runId, {
@@ -144,7 +123,5 @@ export async function executeBrowserTool(
       }
     }
   }
-  throw new ToolExecutionError(
-    `BROWSER_UNAVAILABLE: Unknown browser tool ${String(toolName)}`,
-  );
+  throw new ToolExecutionError(`BROWSER_UNAVAILABLE: Unknown browser tool ${String(toolName)}`);
 }

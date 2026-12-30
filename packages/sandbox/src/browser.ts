@@ -5,6 +5,7 @@ import {
   SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
   type SandboxBrowserClearCookiesResult,
   type SandboxBrowserCloseTabResult,
+  type SandboxBrowserDownloadResult,
   type SandboxBrowserScreenshotResult,
   type SandboxBrowserSnapshotResult,
   type SandboxBrowserStateResult,
@@ -13,36 +14,23 @@ import {
   type SandboxBrowserTakeoverLockResult,
   type SandboxBrowserTakeoverReleaseResult,
   type SandboxBrowserThumbnailResult,
+  type SandboxBrowserUploadResult,
 } from "@muse/shared";
 import {
-  backBrowser,
-  captureBrowserSnapshot,
-  clickBrowser,
-  fillBrowser,
-  keyboardBrowser,
-  navigateBrowser,
-  readBrowser,
-  screenshotBrowser,
-  scrollBrowser,
-  snapshotBrowser, tabsBrowser,
-  thumbnailBrowser,
-  waitBrowser,
-  type BackBrowserInput,
-  type BrowserActionsHost,
-  type ClickBrowserInput,
-  type FillBrowserInput,
-  type KeyboardBrowserInput,
-  type NavigateBrowserInput,
-  type ScreenshotBrowserInput,
-  type ScrollBrowserInput,
-  type TabsBrowserInput,
+  backBrowser, captureBrowserSnapshot, clickBrowser, fillBrowser,
+  keyboardBrowser, navigateBrowser, readBrowser, screenshotBrowser,
+  scrollBrowser, snapshotBrowser, tabsBrowser, thumbnailBrowser, waitBrowser,
+  type BackBrowserInput, type BrowserActionsHost, type ClickBrowserInput,
+  type FillBrowserInput, type KeyboardBrowserInput, type NavigateBrowserInput,
+  type ScreenshotBrowserInput, type ScrollBrowserInput, type TabsBrowserInput,
   type WaitBrowserInput,
 } from "./browser-actions.js";
-import { SandboxBrowserError, type SandboxBrowserOptions } from "./browser-config.js";
 import {
-  clearBrowserProfileDirectory,
-  launchSandboxBrowserContext,
-} from "./browser-context.js";
+  downloadFile, uploadFiles,
+  type DownloadBrowserInput, type UploadBrowserInput,
+} from "./browser-transfer-actions.js";
+import { SandboxBrowserError, type SandboxBrowserOptions } from "./browser-config.js";
+import { clearBrowserProfileDirectory, launchSandboxBrowserContext } from "./browser-context.js";
 
 export {
   clampTimeout,
@@ -77,6 +65,9 @@ export class SandboxBrowser {
     this.actionsHost = {
       workspaceRoot: path.resolve(options.workspaceRoot),
       maxTextChars: options.maxTextChars ?? 20_000,
+      ...(options.maxDownloadBytes !== undefined
+        ? { maxDownloadBytes: options.maxDownloadBytes }
+        : {}),
       defaultTimeoutMs:
         options.defaultTimeoutMs ?? SANDBOX_DEFAULT_BROWSER_TIMEOUT_MS,
       ensurePage: (runId) => this.ensurePage(runId),
@@ -298,6 +289,14 @@ export class SandboxBrowser {
 
   async keyboard(input: KeyboardBrowserInput): Promise<SandboxBrowserSnapshotResult> {
     return this.runAgentActivity(() => keyboardBrowser(this.actionsHost, input));
+  }
+
+  async download(input: DownloadBrowserInput): Promise<SandboxBrowserDownloadResult> {
+    return this.runAgentActivity(() => downloadFile(this.actionsHost, input));
+  }
+
+  async upload(input: UploadBrowserInput): Promise<SandboxBrowserUploadResult> {
+    return this.runAgentActivity(() => uploadFiles(this.actionsHost, input));
   }
 
   async thumbnail(input: { runId?: string } = {}): Promise<SandboxBrowserThumbnailResult> {

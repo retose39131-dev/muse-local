@@ -94,6 +94,102 @@ function pickActionVerb(params: Record<string, unknown>): string | null {
   return null;
 }
 
+function readStringParam(
+  params: Record<string, unknown>,
+  key: string,
+): string | null {
+  const value = params[key];
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : null;
+}
+
+function pickUploadPaths(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): string[] {
+  if (Array.isArray(params.paths)) {
+    const items = params.paths
+      .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+      .map((entry) => entry.trim());
+    if (items.length > 0) return items;
+  }
+  const stored = row.path?.trim();
+  if (stored) {
+    return stored
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function browserTransferTitle(
+  method: string,
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): string | null {
+  if (method === "browser_download") {
+    const savePath = readStringParam(params, "savePath");
+    const url = readStringParam(params, "url") ?? (row.path?.trim() || null);
+    if (savePath) {
+      return `浏览器下载文件：${truncateText(savePath, 64)} (Download)`;
+    }
+    if (url) {
+      return `浏览器下载文件：${truncateText(url, 64)} (Download)`;
+    }
+    return "通过浏览器下载文件 (Browser Download)";
+  }
+  if (method === "browser_upload") {
+    const paths = pickUploadPaths(row, params);
+    if (paths.length === 1) {
+      return `浏览器上传工作区文件：${truncateText(paths[0]!, 64)} (Upload)`;
+    }
+    if (paths.length > 1) {
+      return `浏览器上传工作区文件：${truncateText(paths[0]!, 40)} 等 ${paths.length} 个文件 (Upload)`;
+    }
+    return "通过浏览器上传工作区文件 (Browser Upload)";
+  }
+  return null;
+}
+
+function browserTransferDescription(
+  method: string,
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+): string | null {
+  if (method === "browser_download") {
+    const url = readStringParam(params, "url");
+    const ref = readStringParam(params, "ref");
+    const selector = readStringParam(params, "selector");
+    const savePath = readStringParam(params, "savePath");
+    const source = url
+      ? `来源 ${truncateText(url, 140)}`
+      : ref
+        ? `触发元素 ${ref}`
+        : selector
+          ? `触发选择器 ${truncateText(selector, 80)}`
+          : null;
+    const destination = savePath
+      ? `保存到沙箱工作区 ${truncateText(savePath, 120)}`
+      : "保存到沙箱工作区 downloads/ 目录";
+    return `Muse 想要通过浏览器下载文件（Download）${source ? `，${source}` : ""}，${destination}。`;
+  }
+  if (method === "browser_upload") {
+    const paths = pickUploadPaths(row, params);
+    const ref = readStringParam(params, "ref");
+    const selector = readStringParam(params, "selector");
+    const target = ref
+      ? `到页面元素 ${ref}`
+      : selector
+        ? `到页面选择器 ${truncateText(selector, 80)}`
+        : "到当前网页";
+    const fileList = paths.map((item) => truncateText(item, 80)).join("、");
+    return `Muse 想要将沙箱工作区文件（Upload）${fileList ? `「${fileList}」` : ""}上传${target}。请确认不包含敏感信息后再授权。`;
+  }
+  return null;
+}
+
 export function approvalHumanTitle(
   row: ApprovalRow,
   iconKind: ApprovalIconKind,
@@ -107,6 +203,10 @@ export function approvalHumanTitle(
   }
   if (row.actionKind === "tool" && method === "browser_fill_credential") {
     return "使用安全凭证填写登录表单";
+  }
+  if (row.actionKind === "tool") {
+    const transferTitle = browserTransferTitle(method, row, params);
+    if (transferTitle) return transferTitle;
   }
   if (row.actionKind === "connector") {
     if (iconKind === "gmail") {
@@ -150,10 +250,7 @@ export function approvalHumanDescription(
   params: Record<string, unknown>,
   iconKind: ApprovalIconKind,
 ): string {
-  const stringParam = (key: string): string | null =>
-    typeof params[key] === "string" && params[key].trim().length > 0
-      ? params[key].trim()
-      : null;
+  const stringParam = (key: string): string | null => readStringParam(params, key);
   if (row.actionKind === "http") {
     return `Muse 想要向 ${row.target}${row.path ?? ""} 发送 ${row.method} 请求。`;
   }
@@ -185,6 +282,12 @@ export function approvalHumanDescription(
     return `Muse 想要使用连接器 ${row.target} 执行 ${row.method}。`;
   }
   if (row.actionKind === "tool") {
+    const transferDesc = browserTransferDescription(
+      row.method.toLowerCase(),
+      row,
+      params,
+    );
+    if (transferDesc) return transferDesc;
     if (row.method.toLowerCase() === "browser_fill_credential") {
       const credentialName = stringParam("credentialName");
       const credentialHost = stringParam("credentialHost");

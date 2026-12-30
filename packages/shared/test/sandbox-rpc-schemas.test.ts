@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   browserRefSchema,
   SANDBOX_RPC_METHODS,
+  sandboxBrowserDownloadRequestSchema,
+  sandboxBrowserDownloadResultSchema,
+  sandboxBrowserUploadRequestSchema,
+  sandboxBrowserUploadResultSchema,
   sandboxFileWriteRequestSchema,
   sandboxResetRequestSchema,
   sandboxRpcFailureSchema,
@@ -9,8 +13,8 @@ import {
 } from "../src/sandbox-rpc.js";
 
 describe("sandbox RPC schemas facade", () => {
-  it("covers all 29 SANDBOX_RPC_METHODS inside the discriminated union", () => {
-    expect(SANDBOX_RPC_METHODS).toHaveLength(29);
+  it("covers all 31 SANDBOX_RPC_METHODS inside the discriminated union", () => {
+    expect(SANDBOX_RPC_METHODS).toHaveLength(31);
     const unionOptions = sandboxRpcRequestSchema.options.map((schema) =>
       schema.shape.method.value,
     );
@@ -157,6 +161,119 @@ describe("sandbox RPC schemas facade", () => {
     expect(
       sandboxRpcRequestSchema.safeParse({
         method: "browser.takeover.release",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates browser.download and browser.upload request and result schemas", () => {
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        runId: "run-1",
+        ref: "e5",
+        savePath: "downloads/report.txt",
+        timeoutMs: 15_000,
+      }).success,
+    ).toBe(true);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        url: "https://example.com/report.txt",
+      }).success,
+    ).toBe(true);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        runId: "run-1",
+      }).success,
+    ).toBe(false);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        url: "https://example.com/report.txt",
+        timeoutMs: 500,
+      }).success,
+    ).toBe(false);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        url: "https://example.com/report.txt",
+        timeoutMs: 60_001,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      sandboxBrowserDownloadResultSchema.safeParse({
+        workspacePath: "downloads/report.txt",
+        suggestedFilename: "report.txt",
+        url: "https://example.com/report.txt",
+        size: 128,
+        mimeType: "text/plain",
+        pageUrl: "https://example.com/",
+        title: "Downloads",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      sandboxBrowserUploadRequestSchema.safeParse({
+        method: "browser.upload",
+        runId: "run-1",
+        selector: "#upload-input",
+        paths: ["docs/report.txt"],
+      }).success,
+    ).toBe(true);
+    expect(
+      sandboxBrowserUploadRequestSchema.safeParse({
+        method: "browser.upload",
+        ref: "e3",
+        paths: ["a.txt", "b.txt"],
+      }).success,
+    ).toBe(true);
+    expect(
+      sandboxBrowserUploadRequestSchema.safeParse({
+        method: "browser.upload",
+        paths: ["docs/report.txt"],
+      }).success,
+    ).toBe(false);
+    expect(
+      sandboxBrowserUploadRequestSchema.safeParse({
+        method: "browser.upload",
+        selector: "#upload-input",
+        paths: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      sandboxBrowserUploadRequestSchema.safeParse({
+        method: "browser.upload",
+        selector: "#upload-input",
+        paths: Array.from({ length: 11 }, (_, i) => `f${i}.txt`),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      sandboxBrowserUploadResultSchema.safeParse({
+        uploadedFiles: ["docs/report.txt"],
+        snapshot: {
+          runId: "run-1",
+          url: "https://example.com/upload",
+          title: "Upload",
+          text: "Selected report.txt",
+          status: 200,
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      sandboxRpcRequestSchema.safeParse({
+        method: "browser.download",
+        selector: "#download-link",
+      }).success,
+    ).toBe(true);
+    expect(
+      sandboxRpcRequestSchema.safeParse({
+        method: "browser.upload",
+        ref: "e4",
+        paths: ["notes/a.txt"],
       }).success,
     ).toBe(true);
   });

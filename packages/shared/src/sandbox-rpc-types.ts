@@ -9,6 +9,10 @@ import type {
   SandboxBrowserTakeoverReleaseResult,
   SandboxBrowserThumbnailResult,
 } from "./sandbox-browser-types.js";
+import type {
+  SandboxBrowserDownloadResult,
+  SandboxBrowserUploadResult,
+} from "./sandbox-transfer-schemas.js";
 
 export interface SandboxReadFileResult {
   path: string;
@@ -110,6 +114,8 @@ export type SandboxRpcResult =
   | SandboxBrowserClearCookiesResult
   | SandboxBrowserTakeoverLockResult
   | SandboxBrowserTakeoverReleaseResult
+  | SandboxBrowserDownloadResult
+  | SandboxBrowserUploadResult
   | SandboxArtifactPublishResult
   | SandboxArtifactReadResult
   | SandboxArtifactDeleteResult

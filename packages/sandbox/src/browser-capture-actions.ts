@@ -20,6 +20,7 @@ import {
 export interface BrowserActionsHost {
   readonly workspaceRoot: string;
   readonly maxTextChars: number;
+  readonly maxDownloadBytes?: number;
   readonly defaultTimeoutMs: number;
   ensurePage(runId: string): Promise<Page>;
   rememberTitle(runId: string, title: string): void;

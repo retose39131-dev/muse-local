@@ -17,6 +17,30 @@ export type BrowserToolExecutionContext = Pick<
   "runId" | "signal"
 >;
 
+function browserActionPath(
+  toolName: BrowserToolName,
+  params: Record<string, unknown>,
+): string | null {
+  if (typeof params.url === "string" && params.url.trim().length > 0) {
+    return params.url.trim();
+  }
+  if (
+    toolName === BROWSER_TOOL_NAMES.download &&
+    typeof params.savePath === "string" &&
+    params.savePath.trim().length > 0
+  ) {
+    return params.savePath.trim();
+  }
+  if (toolName === BROWSER_TOOL_NAMES.upload && Array.isArray(params.paths)) {
+    const joined = params.paths
+      .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+      .map((entry) => entry.trim())
+      .join(", ");
+    if (joined) return joined;
+  }
+  return null;
+}
+
 export function browserAction(
   toolName: BrowserToolName,
   params: Record<string, unknown>,
@@ -26,7 +50,7 @@ export function browserAction(
     kind: "tool",
     target: "browser",
     method: toolName,
-    path: typeof params.url === "string" ? params.url : null,
+    path: browserActionPath(toolName, params),
     params,
     access:
       toolName === BROWSER_TOOL_NAMES.read ||

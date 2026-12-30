@@ -6,13 +6,13 @@ import {
   SANDBOX_MAX_BROWSER_VALUE_LENGTH,
 } from "./sandbox-browser-types.js";
 
-const browserRunIdSchema = z
+export const browserRunIdSchema = z
   .string()
   .trim()
   .min(1, "runId is required")
   .max(120, "runId is too long");
 
-const browserUrlSchema = z
+export const browserUrlSchema = z
   .string()
   .trim()
   .min(1, "URL is required")
@@ -29,7 +29,7 @@ const browserTimeoutSchema = z
   .max(SANDBOX_MAX_BROWSER_TIMEOUT_MS)
   .optional();
 
-const browserSelectorSchema = z
+export const browserSelectorSchema = z
   .string()
   .trim()
   .min(1, "selector is required")
@@ -150,3 +150,43 @@ export const sandboxBrowserTakeoverLockRequestSchema = z.object({
 export const sandboxBrowserTakeoverReleaseRequestSchema = z.object({
   method: z.literal("browser.takeover.release"),
 });
+
+export const SANDBOX_BROWSER_CORE_RPC_METHODS = [
+  "browser.navigate",
+  "browser.read",
+  "browser.snapshot",
+  "browser.click",
+  "browser.fill",
+  "browser.scroll",
+  "browser.back",
+  "browser.tabs",
+  "browser.wait",
+  "browser.keyboard",
+  "browser.screenshot",
+  "browser.thumbnail",
+  "browser.clearCookies",
+  "browser.state",
+  "browser.closeTab",
+  "browser.takeover.lock",
+  "browser.takeover.release",
+] as const;
+
+export const SANDBOX_BROWSER_CORE_RPC_REQUEST_SCHEMAS = [
+  sandboxBrowserNavigateRequestSchema,
+  sandboxBrowserReadRequestSchema,
+  sandboxBrowserSnapshotRequestSchema,
+  sandboxBrowserClickRequestSchema,
+  sandboxBrowserFillRequestSchema,
+  sandboxBrowserScrollRequestSchema,
+  sandboxBrowserBackRequestSchema,
+  sandboxBrowserTabsRequestSchema,
+  sandboxBrowserWaitRequestSchema,
+  sandboxBrowserKeyboardRequestSchema,
+  sandboxBrowserThumbnailRequestSchema,
+  sandboxBrowserClearCookiesRequestSchema,
+  sandboxBrowserScreenshotRequestSchema,
+  sandboxBrowserStateRequestSchema,
+  sandboxBrowserCloseTabRequestSchema,
+  sandboxBrowserTakeoverLockRequestSchema,
+  sandboxBrowserTakeoverReleaseRequestSchema,
+] as const;

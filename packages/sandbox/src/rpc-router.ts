@@ -156,6 +156,33 @@ export async function dispatchSandboxRpc(
       return browser.lockTakeover();
     case "browser.takeover.release":
       return browser.releaseTakeover();
+    case "browser.download":
+      return browser.download({
+        ...(request.runId !== undefined ? { runId: request.runId } : {}),
+        ...(request.ref !== undefined ? { ref: request.ref } : {}),
+        ...(request.selector !== undefined
+          ? { selector: request.selector }
+          : {}),
+        ...(request.url !== undefined ? { url: request.url } : {}),
+        ...(request.savePath !== undefined
+          ? { savePath: request.savePath }
+          : {}),
+        ...(request.timeoutMs !== undefined
+          ? { timeoutMs: request.timeoutMs }
+          : {}),
+      });
+    case "browser.upload":
+      return browser.upload({
+        ...(request.runId !== undefined ? { runId: request.runId } : {}),
+        ...(request.ref !== undefined ? { ref: request.ref } : {}),
+        ...(request.selector !== undefined
+          ? { selector: request.selector }
+          : {}),
+        paths: request.paths,
+        ...(request.timeoutMs !== undefined
+          ? { timeoutMs: request.timeoutMs }
+          : {}),
+      });
     case "artifact.publish":
       return workspace.publishArtifact(request.artifactId, request.path);
     case "artifact.read":

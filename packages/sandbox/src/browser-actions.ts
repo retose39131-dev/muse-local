@@ -75,7 +75,7 @@ export interface TabsBrowserInput {
   targetRunId?: string;
 }
 
-function resolveTarget(
+export function resolveTarget(
   page: Page,
   input: { selector?: string; ref?: string },
 ) {

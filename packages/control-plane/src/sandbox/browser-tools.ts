@@ -6,22 +6,10 @@ import {
   executeBrowserTool,
 } from "./browser-tool-handlers.js";
 import {
-  backArgsSchema,
   BROWSER_TOOL_DEFINITIONS,
   BROWSER_TOOL_NAMES,
   BROWSER_TOOL_NAMES_LIST,
-  clickArgsSchema,
-  fillArgsSchema,
-  fillCredentialArgsSchema,
-  keyboardArgsSchema,
-  listCredentialsArgsSchema,
-  navigateArgsSchema,
-  readArgsSchema,
-  scrollArgsSchema,
-  screenshotArgsSchema,
-  snapshotArgsSchema,
-  tabsArgsSchema,
-  waitArgsSchema,
+  BROWSER_TOOL_SCHEMAS,
   type BrowserToolName,
 } from "./browser-tool-schemas.js";
 import type { SandboxClientLike } from "./client.js";
@@ -83,23 +71,7 @@ export function createBrowserAgentTools(
   const descriptionFor = (name: BrowserToolName): string =>
     definitions.get(name)?.description ?? name;
 
-  const specs: Array<[BrowserToolName, AgentTool["paramsSchema"]]> = [
-    [BROWSER_TOOL_NAMES.navigate, navigateArgsSchema],
-    [BROWSER_TOOL_NAMES.read, readArgsSchema],
-    [BROWSER_TOOL_NAMES.snapshot, snapshotArgsSchema],
-    [BROWSER_TOOL_NAMES.click, clickArgsSchema],
-    [BROWSER_TOOL_NAMES.fill, fillArgsSchema],
-    [BROWSER_TOOL_NAMES.scroll, scrollArgsSchema],
-    [BROWSER_TOOL_NAMES.back, backArgsSchema],
-    [BROWSER_TOOL_NAMES.tabs, tabsArgsSchema],
-    [BROWSER_TOOL_NAMES.wait, waitArgsSchema],
-    [BROWSER_TOOL_NAMES.keyboard, keyboardArgsSchema],
-    [BROWSER_TOOL_NAMES.listCredentials, listCredentialsArgsSchema],
-    [BROWSER_TOOL_NAMES.fillCredential, fillCredentialArgsSchema],
-    [BROWSER_TOOL_NAMES.screenshot, screenshotArgsSchema],
-  ];
-
-  return specs.map(([name, schema]) =>
+  return BROWSER_TOOL_SCHEMAS.map(([name, schema]) =>
     wrap(name, descriptionFor(name), schema),
   );
 }

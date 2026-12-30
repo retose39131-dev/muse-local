@@ -23,6 +23,8 @@ export function toolStatusPhrase(toolName: string): string {
   }
   if (name === "browser_navigate") return "正在打开网页…";
   if (name === "browser_screenshot") return "正在截取页面…";
+  if (name === "browser_download") return "正在下载文件…";
+  if (name === "browser_upload") return "正在上传文件…";
   if (
     name === "browser_read" ||
     name === "browser_snapshot" ||

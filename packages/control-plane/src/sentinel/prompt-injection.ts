@@ -34,23 +34,12 @@ export interface WrapUntrustedToolOutputInput {
 }
 
 const UNTRUSTED_OUTPUT_TOOLS = new Set([
-  "browser_snapshot",
-  "browser_read",
-  "browser_navigate",
-  "browser_click",
-  "browser_fill",
-  "browser_scroll",
-  "browser_back",
-  "browser_wait",
-  "browser_keyboard",
-  "browser_fill_credential",
-  "browser_tabs",
-  "browser_takeover_sync",
-  "web_fetch",
-  "web_search",
-  "gmail_list_messages",
-  "gmail_search_messages",
-  "gmail_get_message",
+  "browser_snapshot", "browser_read", "browser_navigate", "browser_click",
+  "browser_fill", "browser_scroll", "browser_back", "browser_wait",
+  "browser_keyboard", "browser_fill_credential", "browser_tabs",
+  "browser_download", "browser_upload", "browser_takeover_sync",
+  "web_fetch", "web_search",
+  "gmail_list_messages", "gmail_search_messages", "gmail_get_message",
   "calendar_list_events",
 ]);
 

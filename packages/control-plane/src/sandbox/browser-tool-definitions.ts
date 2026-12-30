@@ -14,6 +14,8 @@ export const BROWSER_TOOL_NAMES = {
   fillCredential: "browser_fill_credential",
   listCredentials: "browser_list_credentials",
   screenshot: "browser_screenshot",
+  download: "browser_download",
+  upload: "browser_upload",
 } as const;
 
 export type BrowserToolName =
@@ -224,6 +226,69 @@ export const BROWSER_TOOL_DEFINITIONS: LlmToolDefinition[] = [
             "Optional workspace-relative .png path (default screenshots/browser-<run>.png)",
         },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.download,
+    description:
+      "Download a file from this Run's Sandbox Chromium tab into the Sandbox workspace by clicking a download element (ref or selector) or fetching from an http/https url. Saved under downloads/ by default or at a workspace-relative savePath.",
+    parameters: {
+      type: "object",
+      properties: {
+        ref: {
+          type: "string",
+          description: "Stable element handle from browser_snapshot to click for download",
+        },
+        selector: {
+          type: "string",
+          description: "CSS selector fallback for the download link or button",
+        },
+        url: {
+          type: "string",
+          description: "Direct http/https download URL",
+        },
+        savePath: {
+          type: "string",
+          description:
+            "Optional workspace-relative destination path (default downloads/<suggestedFilename>)",
+        },
+        timeoutMs: {
+          type: "number",
+          description: "Optional download timeout in milliseconds (1000..60000)",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: BROWSER_TOOL_NAMES.upload,
+    description:
+      "Upload one or more files from the Sandbox workspace into a file input or file chooser trigger in this Run's Sandbox Chromium tab by stable ref from browser_snapshot (preferred) or CSS selector, returning uploaded paths and the updated page snapshot.",
+    parameters: {
+      type: "object",
+      properties: {
+        ref: {
+          type: "string",
+          description: "Stable element handle from browser_snapshot for the file input or upload button",
+        },
+        selector: {
+          type: "string",
+          description: "CSS selector fallback for the file input or upload button",
+        },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          maxItems: 10,
+          description: "Workspace-relative paths of files to upload (1 to 10 files)",
+        },
+        timeoutMs: {
+          type: "number",
+          description: "Optional upload timeout in milliseconds (1000..60000)",
+        },
+      },
+      required: ["paths"],
       additionalProperties: false,
     },
   },

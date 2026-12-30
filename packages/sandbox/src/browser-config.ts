@@ -26,6 +26,7 @@ export interface SandboxBrowserOptions {
   proxyBypassList?: string;
   ignoreHttpsErrors?: boolean;
   maxTextChars?: number;
+  maxDownloadBytes?: number;
   defaultTimeoutMs?: number;
   viewportWidth?: number;
   viewportHeight?: number;
@@ -118,6 +119,9 @@ export function defaultBrowserOptions(
       process.env.MUSE_BROWSER_PROXY_BYPASS?.trim() || "<-loopback>",
     ignoreHttpsErrors: ignoreHttpsFlag ?? false,
     maxTextChars: parsePositiveInt(process.env.MUSE_BROWSER_MAX_TEXT_CHARS),
+    maxDownloadBytes: parsePositiveInt(
+      process.env.MUSE_BROWSER_MAX_DOWNLOAD_BYTES,
+    ),
     defaultTimeoutMs: parsePositiveInt(
       process.env.MUSE_BROWSER_DEFAULT_TIMEOUT_MS,
     ),

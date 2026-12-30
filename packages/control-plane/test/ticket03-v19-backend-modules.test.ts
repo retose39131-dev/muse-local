@@ -80,6 +80,8 @@ describe("Ticket 03 v19 browser-tool-schemas facade", () => {
       "browser_list_credentials",
       "browser_fill_credential",
       "browser_screenshot",
+      "browser_download",
+      "browser_upload",
     ];
     expect(Object.values(BROWSER_TOOL_NAMES).sort()).toEqual(
       [...expectedNames].sort(),
@@ -88,8 +90,8 @@ describe("Ticket 03 v19 browser-tool-schemas facade", () => {
       [...expectedNames].sort(),
     );
     const definitionNames = BROWSER_TOOL_DEFINITIONS.map((item) => item.name);
-    expect(definitionNames).toHaveLength(13);
-    expect(new Set(definitionNames).size).toBe(13);
+    expect(definitionNames).toHaveLength(15);
+    expect(new Set(definitionNames).size).toBe(15);
     expect([...definitionNames].sort()).toEqual([...expectedNames].sort());
   });
 
@@ -664,8 +666,8 @@ describe("Ticket 03 v19 sandbox-routes facade", () => {
 });
 
 describe("Ticket 03 v19 @muse/shared sandbox-rpc facade", () => {
-  it("keeps all 29 RPC methods and key schema exports accessible through sandbox-rpc.js", () => {
-    expect(SANDBOX_RPC_METHODS).toHaveLength(29);
+  it("keeps all 31 RPC methods and key schema exports accessible through sandbox-rpc.js", () => {
+    expect(SANDBOX_RPC_METHODS).toHaveLength(31);
     expect(
       sandboxRpcRequestSchema.safeParse({
         method: "fs.write",

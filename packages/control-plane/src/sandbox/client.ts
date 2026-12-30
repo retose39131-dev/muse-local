@@ -1,52 +1,26 @@
 import type {
-  SandboxArtifactDeleteResult,
-  SandboxArtifactPublishResult,
-  SandboxArtifactReadResult,
-  SandboxBrowserClearCookiesResult,
-  SandboxBrowserCloseTabResult,
-  SandboxBrowserScreenshotResult,
-  SandboxBrowserSnapshotResult,
-  SandboxBrowserStateResult,
-  SandboxBrowserTabsResult,
-  SandboxBrowserTakeoverLockResult,
-  SandboxBrowserTakeoverReleaseResult,
-  SandboxBrowserThumbnailResult,
-  SandboxDeleteFileResult,
-  SandboxGlobResult,
-  SandboxListDirectoryResult,
-  SandboxMoveFileResult,
-  SandboxReadFileRawResult,
-  SandboxReadFileResult,
-  SandboxRpcRequest,
-  SandboxShellExecResult,
-  SandboxWorkspaceResetResult,
-  SandboxWriteFileResult,
+  SandboxArtifactDeleteResult, SandboxArtifactPublishResult, SandboxArtifactReadResult,
+  SandboxBrowserClearCookiesResult, SandboxBrowserCloseTabResult, SandboxBrowserDownloadResult,
+  SandboxBrowserScreenshotResult, SandboxBrowserSnapshotResult, SandboxBrowserStateResult,
+  SandboxBrowserTabsResult, SandboxBrowserTakeoverLockResult, SandboxBrowserTakeoverReleaseResult,
+  SandboxBrowserThumbnailResult, SandboxBrowserUploadResult, SandboxDeleteFileResult,
+  SandboxGlobResult, SandboxListDirectoryResult, SandboxMoveFileResult,
+  SandboxReadFileRawResult, SandboxReadFileResult, SandboxRpcRequest,
+  SandboxShellExecResult, SandboxWorkspaceResetResult, SandboxWriteFileResult,
 } from "@muse/shared";
 import {
-  type SandboxClientLike,
-  type SandboxClientOptions,
-  type SandboxHealthOutcome,
-  type SandboxOperationOptions,
-  type SandboxResetClientOptions,
-  type SandboxShellOptions,
+  type SandboxClientLike, type SandboxClientOptions, type SandboxHealthOutcome,
+  type SandboxOperationOptions, type SandboxResetClientOptions, type SandboxShellOptions,
 } from "./sandbox-client-types.js";
 import {
-  callSandboxRpc,
-  checkSandboxHealth,
-  createSandboxTransportConfig,
-  resolveSandboxVncUrl,
-  type SandboxTransportConfig,
+  callSandboxRpc, checkSandboxHealth, createSandboxTransportConfig,
+  resolveSandboxVncUrl, type SandboxTransportConfig,
 } from "./sandbox-rpc-transport.js";
 
 export { SandboxRpcError } from "./sandbox-client-types.js";
 export type {
-  SandboxClientLike,
-  SandboxClientOptions,
-  SandboxHealthOutcome,
-  SandboxOperationOptions,
-  SandboxResetClientOptions,
-  SandboxShellOptions,
-  SandboxWriteOptions,
+  SandboxClientLike, SandboxClientOptions, SandboxHealthOutcome,
+  SandboxOperationOptions, SandboxResetClientOptions, SandboxShellOptions, SandboxWriteOptions,
 } from "./sandbox-client-types.js";
 
 export class SandboxClient implements SandboxClientLike {
@@ -209,14 +183,7 @@ export class SandboxClient implements SandboxClientLike {
     options: SandboxOperationOptions = {},
   ): Promise<SandboxBrowserSnapshotResult> {
     return this.rpcWithTimeout<SandboxBrowserSnapshotResult>(
-      {
-        method: "browser.scroll",
-        runId,
-        ...(input.deltaX !== undefined ? { deltaX: input.deltaX } : {}),
-        ...(input.deltaY !== undefined ? { deltaY: input.deltaY } : {}),
-        ...(input.selector !== undefined ? { selector: input.selector } : {}),
-        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
-      },
+      { method: "browser.scroll", runId, ...input },
       options.signal,
       65_000,
     );
@@ -236,12 +203,7 @@ export class SandboxClient implements SandboxClientLike {
     options: SandboxOperationOptions = {},
   ): Promise<SandboxBrowserTabsResult> {
     return this.rpcWithTimeout<SandboxBrowserTabsResult>(
-      {
-        method: "browser.tabs",
-        runId,
-        action: input.action,
-        ...(input.targetRunId !== undefined ? { targetRunId: input.targetRunId } : {}),
-      },
+      { method: "browser.tabs", runId, ...input },
       options.signal,
       65_000,
     );
@@ -253,13 +215,7 @@ export class SandboxClient implements SandboxClientLike {
     options: SandboxOperationOptions = {},
   ): Promise<SandboxBrowserSnapshotResult> {
     return this.rpcWithTimeout<SandboxBrowserSnapshotResult>(
-      {
-        method: "browser.wait",
-        runId,
-        ...(input.ms !== undefined ? { ms: input.ms } : {}),
-        ...(input.selector !== undefined ? { selector: input.selector } : {}),
-        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
-      },
+      { method: "browser.wait", runId, ...input },
       options.signal,
       65_000,
     );
@@ -271,14 +227,7 @@ export class SandboxClient implements SandboxClientLike {
     options: SandboxOperationOptions = {},
   ): Promise<SandboxBrowserSnapshotResult> {
     return this.rpcWithTimeout<SandboxBrowserSnapshotResult>(
-      {
-        method: "browser.keyboard",
-        runId,
-        ...(input.key !== undefined ? { key: input.key } : {}),
-        ...(input.text !== undefined ? { text: input.text } : {}),
-        ...(input.selector !== undefined ? { selector: input.selector } : {}),
-        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
-      },
+      { method: "browser.keyboard", runId, ...input },
       options.signal,
       65_000,
     );
@@ -318,6 +267,45 @@ export class SandboxClient implements SandboxClientLike {
 
   browserTakeoverRelease(options: SandboxOperationOptions = {}): Promise<SandboxBrowserTakeoverReleaseResult> {
     return this.rpcWithTimeout<SandboxBrowserTakeoverReleaseResult>({ method: "browser.takeover.release" }, options.signal, 10_000);
+  }
+
+  browserDownload(
+    runId: string,
+    input: { ref?: string; selector?: string; url?: string; savePath?: string; timeoutMs?: number },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserDownloadResult> {
+    return this.rpcWithTimeout<SandboxBrowserDownloadResult>(
+      {
+        method: "browser.download",
+        runId,
+        ...(input.ref !== undefined ? { ref: input.ref } : {}),
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        ...(input.url !== undefined ? { url: input.url } : {}),
+        ...(input.savePath !== undefined ? { savePath: input.savePath } : {}),
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      },
+      options.signal,
+      65_000,
+    );
+  }
+
+  browserUpload(
+    runId: string,
+    input: { ref?: string; selector?: string; paths: string[]; timeoutMs?: number },
+    options: SandboxOperationOptions = {},
+  ): Promise<SandboxBrowserUploadResult> {
+    return this.rpcWithTimeout<SandboxBrowserUploadResult>(
+      {
+        method: "browser.upload",
+        runId,
+        ...(input.ref !== undefined ? { ref: input.ref } : {}),
+        ...(input.selector !== undefined ? { selector: input.selector } : {}),
+        paths: input.paths,
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      },
+      options.signal,
+      65_000,
+    );
   }
 
   vncUrl(vncPort = this.vncPort): string | null {

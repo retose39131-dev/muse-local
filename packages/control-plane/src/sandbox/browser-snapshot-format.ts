@@ -58,25 +58,27 @@ export function truncateSnapshotElements<T>(
   return elements.slice(0, maxElements);
 }
 
-export function formatSnapshot(result: SandboxBrowserSnapshotResult): string {
+export function buildSnapshotPayload(
+  result: SandboxBrowserSnapshotResult,
+): Record<string, unknown> {
   const accessibility = result.accessibility;
-  return JSON.stringify(
-    {
-      runId: result.runId,
-      url: result.url,
-      title: result.title,
-      status: result.status,
-      text: truncateSnapshotText(result.text),
-      ...(accessibility
-        ? {
-            snapshot: truncateSnapshotText(accessibility.text),
-            elements: truncateSnapshotElements(
-              flattenAccessibilityElements(accessibility.nodes),
-            ),
-          }
-        : {}),
-    },
-    null,
-    2,
-  );
+  return {
+    runId: result.runId,
+    url: result.url,
+    title: result.title,
+    status: result.status,
+    text: truncateSnapshotText(result.text),
+    ...(accessibility
+      ? {
+          snapshot: truncateSnapshotText(accessibility.text),
+          elements: truncateSnapshotElements(
+            flattenAccessibilityElements(accessibility.nodes),
+          ),
+        }
+      : {}),
+  };
+}
+
+export function formatSnapshot(result: SandboxBrowserSnapshotResult): string {
+  return JSON.stringify(buildSnapshotPayload(result), null, 2);
 }

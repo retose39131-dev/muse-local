@@ -155,14 +155,19 @@ export function taintedEgressReasonCode(
 
 export function taintedEgressHostFor(action: NormalizedAction): string | null {
   if (action.kind === "http") return action.host ?? action.target;
-  if (
-    action.kind === "tool" &&
-    action.target.toLowerCase() === "browser" &&
-    action.action === "browser_navigate"
-  ) {
-    const host = action.host;
-    if (!host || isTrustedLoopbackHost(host)) return null;
-    return host;
+  if (action.kind === "tool" && action.target.toLowerCase() === "browser") {
+    if (
+      action.action === "browser_navigate" ||
+      action.action === "browser_download"
+    ) {
+      const host = action.host;
+      if (!host || isTrustedLoopbackHost(host)) return null;
+      return host;
+    }
+    if (action.action === "browser_upload") {
+      if (action.host && isTrustedLoopbackHost(action.host)) return null;
+      return action.host ?? "browser";
+    }
   }
   return null;
 }

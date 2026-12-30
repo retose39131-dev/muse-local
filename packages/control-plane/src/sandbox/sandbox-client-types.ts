@@ -4,6 +4,7 @@ import type {
   SandboxArtifactReadResult,
   SandboxBrowserClearCookiesResult,
   SandboxBrowserCloseTabResult,
+  SandboxBrowserDownloadResult,
   SandboxBrowserScreenshotResult,
   SandboxBrowserSnapshotResult,
   SandboxBrowserStateResult,
@@ -11,6 +12,7 @@ import type {
   SandboxBrowserTakeoverLockResult,
   SandboxBrowserTakeoverReleaseResult,
   SandboxBrowserThumbnailResult,
+  SandboxBrowserUploadResult,
   SandboxDeleteFileResult,
   SandboxGlobResult,
   SandboxHealthResponse,
@@ -202,6 +204,27 @@ export interface SandboxClientLike {
   browserTakeoverRelease?(
     options?: SandboxOperationOptions,
   ): Promise<SandboxBrowserTakeoverReleaseResult>;
+  browserDownload?(
+    runId: string,
+    input: {
+      ref?: string;
+      selector?: string;
+      url?: string;
+      savePath?: string;
+      timeoutMs?: number;
+    },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserDownloadResult>;
+  browserUpload?(
+    runId: string,
+    input: {
+      ref?: string;
+      selector?: string;
+      paths: string[];
+      timeoutMs?: number;
+    },
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxBrowserUploadResult>;
   /** Resolves the authenticated noVNC/websockify upstream URL when available. */
   vncUrl?(vncPort?: number): string | null;
   publishArtifact(
