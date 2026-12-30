@@ -108,7 +108,7 @@ export function useNotificationWebhooks({
         await task();
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = null;

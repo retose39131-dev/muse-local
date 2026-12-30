@@ -5117,6 +5117,56 @@ function checkSharedNoStoreRegistration(
 // useMemory concurrency & localized single-translated errors, and MemoryView
 // <Skeleton /> / busy a11y (principle-encode-lessons-in-structure).
 {
+  const markdownUrlPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/lib/markdown-url.ts",
+  );
+  if (!existsSync(markdownUrlPath)) {
+    violations.push(
+      "[editor-markdown-and-memory-hygiene] Missing packages/web/src/lib/markdown-url.ts.",
+    );
+  } else {
+    const urlSource = stripSourceComments(readFileSync(markdownUrlPath, "utf8"));
+    const hasUrlExports =
+      /export\s+function\s+sanitizeMarkdownUrl\s*\(/.test(urlSource) &&
+      /export\s+function\s+sanitizeMarkdownImageUrl\s*\(/.test(urlSource);
+    const hasControlCharCheck =
+      /\\u0000-\\u001[fF]/.test(urlSource) &&
+      /\\u007[fF]/.test(urlSource) &&
+      /\\uE000/i.test(urlSource) &&
+      /\\uE001/i.test(urlSource);
+    const hasWhitespaceReject = /\/\\s\/\.test\(/.test(urlSource);
+    const hasProtoRelReject =
+      urlSource.includes('startsWith("//")') &&
+      (urlSource.includes('startsWith("/\\\\")') ||
+        urlSource.includes("(?![/\\\\])"));
+    const hasUrlConstructor = urlSource.includes("new URL(");
+    const hasRuntimeImport =
+      /\bimport\s+(?!type\b)[\s\S]*?\bfrom\s*["']/.test(urlSource) ||
+      /\bimport\s*["']/.test(urlSource) ||
+      /\bexport\s+(?!type\b)[\s\S]*?\bfrom\s*["']/.test(urlSource);
+    if (!hasUrlExports) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] markdown-url.ts must export sanitizeMarkdownUrl() and sanitizeMarkdownImageUrl().",
+      );
+    }
+    if (
+      !hasControlCharCheck ||
+      !hasWhitespaceReject ||
+      !hasProtoRelReject ||
+      !hasUrlConstructor
+    ) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] markdown-url.ts must reject ASCII control characters (\\u0000-\\u001F/\\u007F/\\uE000/\\uE001) and internal whitespace, block protocol-relative // and /\\ paths, and validate absolute URLs via new URL().",
+      );
+    }
+    if (hasRuntimeImport) {
+      violations.push(
+        "[editor-markdown-and-memory-hygiene] markdown-url.ts must remain zero-dependency with no imports.",
+      );
+    }
+  }
+
   const editorPath = path.join(
     REPO_ROOT,
     "packages/web/src/lib/markdown-editor.ts",
@@ -5127,14 +5177,17 @@ function checkSharedNoStoreRegistration(
     );
   } else {
     const source = stripSourceComments(readFileSync(editorPath, "utf8"));
-    const hasExports =
-      /export\s+function\s+sanitizeMarkdownUrl\s*\(/.test(source) &&
-      /export\s+function\s+sanitizeMarkdownImageUrl\s*\(/.test(source);
-    const hasControlCharCheck =
-      /\\u0000-\\u001[fF]/.test(source) && /\\u007[fF]/.test(source);
-    const hasProtoRelReject =
-      source.includes('startsWith("//")') || source.includes("(?![/\\\\])");
-    const hasUrlConstructor = source.includes("new URL(");
+    const hasReexports =
+      /\bexport\s*\{[^}]*\bsanitizeMarkdownUrl\b[^}]*\}\s*from\s*["']\.\/markdown-url["']/.test(
+        source,
+      ) &&
+      /\bexport\s*\{[^}]*\bsanitizeMarkdownImageUrl\b[^}]*\}\s*from\s*["']\.\/markdown-url["']/.test(
+        source,
+      ) &&
+      !/\bexport\s+type\s*\{[^}]*\bsanitizeMarkdown(?:Image)?Url\b/.test(
+        source,
+      ) &&
+      !/\btype\s+sanitizeMarkdown(?:Image)?Url\b/.test(source);
     const inlineBody = extractMethodBody(
       source,
       /function\s+renderInline\s*\([^)]*\)\s*:\s*string\s*\{/,
@@ -5147,14 +5200,9 @@ function checkSharedNoStoreRegistration(
     const hasLinkWire =
       inlineBody !== null &&
       /sanitizeMarkdownUrl\([\s\S]*?escapeHtml\(safe\)/.test(inlineBody);
-    if (!hasExports) {
+    if (!hasReexports) {
       violations.push(
-        "[editor-markdown-and-memory-hygiene] markdown-editor.ts must export sanitizeMarkdownUrl() and sanitizeMarkdownImageUrl().",
-      );
-    }
-    if (!hasControlCharCheck || !hasProtoRelReject || !hasUrlConstructor) {
-      violations.push(
-        "[editor-markdown-and-memory-hygiene] markdown-editor.ts must reject ASCII control characters (\\u0000-\\u001F/\\u007F), block protocol-relative // paths, and validate absolute URLs via new URL().",
+        '[editor-markdown-and-memory-hygiene] markdown-editor.ts must re-export sanitizeMarkdownUrl and sanitizeMarkdownImageUrl from "./markdown-url".',
       );
     }
     if (!hasImageWire || !hasLinkWire) {
@@ -5428,6 +5476,171 @@ function checkSharedNoStoreRegistration(
     ) {
       violations.push(
         "[data-controls-export-and-reset] DataControlsService.resetAll() in packages/control-plane/src/data-controls/service.ts must invoke this.routines.rescheduleAll() after deleting routines inside this.db.transaction(...).",
+      );
+    }
+  }
+}
+
+// 4a-ter-undevicies. htmlToMarkdown inert DOMParser & sanitization,
+// DocumentEditableSurface onPaste XSS defense, and useNotificationWebhooks
+// localized mutation errors (principle-encode-lessons-in-structure).
+{
+  const htmlToMdPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/lib/html-to-markdown.ts",
+  );
+  if (!existsSync(htmlToMdPath)) {
+    violations.push(
+      "[html-to-markdown-and-paste-security] Missing packages/web/src/lib/html-to-markdown.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(htmlToMdPath, "utf8"));
+    const usesDomParser =
+      /\bnew\s+DOMParser\s*\(\s*\)/.test(source) &&
+      /\.parseFromString\([\s\S]*?["']text\/html["']\)/.test(source);
+    if (!usesDomParser) {
+      violations.push(
+        '[html-to-markdown-and-paste-security] html-to-markdown.ts must parse HTML inertly via new DOMParser().parseFromString(..., "text/html").',
+      );
+    }
+    if (
+      /document\.createElement\(\s*["']div["']\s*\)/.test(source) ||
+      /\bcontainer\.innerHTML\s*=/.test(source)
+    ) {
+      violations.push(
+        "[html-to-markdown-and-paste-security] html-to-markdown.ts must not attach untrusted HTML to a live document.createElement('div') container via innerHTML.",
+      );
+    }
+    const droppedTagsMatch = source.match(
+      /const\s+DROPPED_TAGS\s*=\s*new\s+Set\(\s*\[([\s\S]*?)\]\s*\)/,
+    );
+    const requiredDroppedTags = [
+      "script",
+      "style",
+      "noscript",
+      "iframe",
+      "object",
+      "embed",
+      "svg",
+      "template",
+    ];
+    const droppedSetBody = droppedTagsMatch?.[1] ?? "";
+    const missingDropped = requiredDroppedTags.filter(
+      (tag) => !new RegExp(`["']${tag}["']`).test(droppedSetBody),
+    );
+    const inlineBody = extractMethodBody(
+      source,
+      /function\s+inlineMarkdown\s*\([^)]*\)\s*:\s*string\s*\{/,
+    );
+    const blockBody = extractMethodBody(
+      source,
+      /function\s+blockMarkdown\s*\([^)]*\)\s*:\s*string\s*\{/,
+    );
+    if (
+      missingDropped.length > 0 ||
+      !inlineBody?.includes("DROPPED_TAGS.has(") ||
+      !blockBody?.includes("DROPPED_TAGS.has(")
+    ) {
+      violations.push(
+        `[html-to-markdown-and-paste-security] html-to-markdown.ts must drop ${requiredDroppedTags.join("/")} elements in both inlineMarkdown and blockMarkdown (missing: ${missingDropped.join(", ") || "guard check"}).`,
+      );
+    }
+    const importsUrlSanitizers =
+      /\bimport\s*\{[^}]*\bsanitizeMarkdownImageUrl\b[^}]*\}\s*from\s*["']\.\/markdown-url["']/.test(
+        source,
+      ) &&
+      /\bimport\s*\{[^}]*\bsanitizeMarkdownUrl\b[^}]*\}\s*from\s*["']\.\/markdown-url["']/.test(
+        source,
+      ) &&
+      !/\bimport\s+type\s*\{[^}]*\bsanitizeMarkdown(?:Image)?Url\b/.test(
+        source,
+      ) &&
+      !/\btype\s+sanitizeMarkdown(?:Image)?Url\b/.test(source);
+    if (
+      !importsUrlSanitizers ||
+      !inlineBody?.includes("sanitizeMarkdownImageUrl(") ||
+      !inlineBody?.includes("sanitizeMarkdownUrl(")
+    ) {
+      violations.push(
+        '[html-to-markdown-and-paste-security] html-to-markdown.ts must import and invoke sanitizeMarkdownImageUrl() and sanitizeMarkdownUrl() from "./markdown-url" inside inlineMarkdown().',
+      );
+    }
+  }
+
+  const surfacePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/common/document-editable-surface.tsx",
+  );
+  if (!existsSync(surfacePath)) {
+    violations.push(
+      "[html-to-markdown-and-paste-security] Missing packages/web/src/components/common/document-editable-surface.tsx.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(surfacePath, "utf8"));
+    const pasteBody = extractMethodBody(
+      source,
+      /const\s+handlePaste\s*=\s*\([^)]*\)\s*=>\s*\{/,
+    );
+    const importsSanitizers =
+      /\bimport\s*\{[^}]*\bhtmlToMarkdown\b[^}]*\}\s*from\s*["']\.\.\/\.\.\/lib\/markdown-editor["']/.test(
+        source,
+      ) &&
+      /\bimport\s*\{[^}]*\bmarkdownToHtml\b[^}]*\}\s*from\s*["']\.\.\/\.\.\/lib\/markdown-editor["']/.test(
+        source,
+      ) &&
+      !/\bimport\s+type\s*\{[^}]*\b(?:htmlToMarkdown|markdownToHtml)\b/.test(
+        source,
+      );
+    if (
+      !source.includes("onPaste={handlePaste}") ||
+      !pasteBody ||
+      !pasteBody.includes("event.preventDefault()") ||
+      !importsSanitizers ||
+      !pasteBody.includes("htmlToMarkdown(") ||
+      !pasteBody.includes("markdownToHtml(")
+    ) {
+      violations.push(
+        "[html-to-markdown-and-paste-security] document-editable-surface.tsx must bind onPaste with event.preventDefault() and sanitize pasted HTML through htmlToMarkdown() and markdownToHtml().",
+      );
+    }
+    if (
+      /\bdocument\.execCommand\s*\(/.test(source) ||
+      /\.innerHTML\s*=/.test(source) ||
+      /\binsertAdjacentHTML\b/.test(source)
+    ) {
+      violations.push(
+        "[html-to-markdown-and-paste-security] document-editable-surface.tsx must not use document.execCommand, .innerHTML =, or insertAdjacentHTML.",
+      );
+    }
+  }
+
+  const webhooksHookPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-notification-webhooks.ts",
+  );
+  if (!existsSync(webhooksHookPath)) {
+    violations.push(
+      "[html-to-markdown-and-paste-security] Missing packages/web/src/hooks/use-notification-webhooks.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(webhooksHookPath, "utf8"));
+    const importsTranslateError =
+      /\bimport\s*\{[^}]*\btranslateError\b[^}]*\}\s*from\s*["']\.\.\/lib\/i18n["']/.test(
+        source,
+      ) &&
+      !/\bimport\s+type\s*\{[^}]*\btranslateError\b/.test(source);
+    const runMutationBody = extractMethodBody(
+      source,
+      /const\s+runMutation\s*=\s*useCallback\(\s*async\s*\((?:[^()]|\([^)]*\))*\)\s*=>\s*\{/,
+    );
+    if (
+      !importsTranslateError ||
+      !runMutationBody ||
+      !runMutationBody.includes("translateError(errorMessage(") ||
+      /\btext\s*:\s*errorMessage\s*\(/.test(source)
+    ) {
+      violations.push(
+        "[html-to-markdown-and-paste-security] use-notification-webhooks.ts must wrap errorMessage() in translateError() inside runMutation().",
       );
     }
   }
