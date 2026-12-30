@@ -42,7 +42,7 @@ export function ColorSwatchPicker({
             data-testid={swatch.testId}
             onClick={() => onValueChange(swatch.value)}
             style={{ backgroundColor: swatch.color }}
-            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-fill-divider transition-transform duration-150 hover:scale-105"
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-text-quaternary transition-transform duration-150 hover:scale-105"
           >
             {selected ? (
               <span

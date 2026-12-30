@@ -77,13 +77,13 @@ function PolicyEffectSelect({
     <Select
       data-testid={testId}
       aria-label={ariaLabel}
+      variant="inline"
       value={value}
       disabled={disabled}
       onChange={(event) => {
         const next = parsePermissionEffect(event.target.value);
         if (next) onChange(next);
       }}
-      className="h-8 w-24"
     >
       <option value="allow">{t("Allow")}</option>
       <option value="ask">{t("Ask")}</option>

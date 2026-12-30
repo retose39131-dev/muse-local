@@ -6,7 +6,6 @@ import { SettingRow, SettingsGroup } from "../common/setting-row";
 import { Button } from "../ui/button";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
-import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
 
 export interface DataResetCardProps {
@@ -34,12 +33,12 @@ export function DataResetCard({
   return (
     <SettingsGroup
       testId="data-reset-card"
+      divided
       footer={t(
         "Permanently wipe Owner Threads, messages, Memory, Goals, ideas, Feed, routines, Artifacts and System Files, then reset the Sandbox workspace. Owner login, the Vault master key, provider keys, Connector/MCP config, policies and notification settings are preserved.",
       )}
     >
       <SettingRow label={t("Reset Muse")} danger />
-      <Separator className="mx-3 w-auto" />
       <FieldGroup className="gap-3 p-3">
         <Field disabled={busy !== null}>
           <FieldLabel htmlFor="data-reset-confirmation" className="sr-only">

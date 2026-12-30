@@ -129,14 +129,15 @@ export function MemoryView({ embedded = false }: { embedded?: boolean } = {}) {
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
-          <InputGroup>
-            <InputGroupAddon align="start" className="pl-2">
+          <InputGroup variant="search">
+            <InputGroupAddon align="start">
               <Search className="size-4 text-text-tertiary" aria-hidden="true" />
             </InputGroupAddon>
             <InputGroupInput
               data-testid="memory-search" aria-label={t("Search memories")} value={search}
               onChange={(event) => setSearch(event.target.value)} placeholder={t("Search memories…")}
-              className="h-10 rounded-12 pl-9 pr-3"
+              inputSize="lg"
+              className="pl-2 pr-3"
             />
           </InputGroup>
           <Select

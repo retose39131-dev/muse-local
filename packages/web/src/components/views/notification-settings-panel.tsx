@@ -95,6 +95,7 @@ export function NotificationSettingsPanel({
       <DeliveryPreferencesCard
         settings={currentSettings}
         busy={busy}
+        hideDescription={embedded}
         onUpdate={(patch, successText) => void updateSettings(patch, successText)}
       />
 

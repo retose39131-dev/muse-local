@@ -6,7 +6,6 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
-import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
 
 export type { AntiNoiseDraft };
@@ -31,7 +30,7 @@ export function AntiNoiseSettingsCard({
 }: AntiNoiseSettingsCardProps) {
   const { t } = useI18n();
   return (
-    <SettingsGroup testId="anti-noise-settings-card">
+    <SettingsGroup testId="anti-noise-settings-card" divided>
       <SettingsToggleRow
         id="anti-noise-enabled-switch"
         testId="anti-noise-enabled"
@@ -46,7 +45,6 @@ export function AntiNoiseSettingsCard({
         }
         disabled={saving}
       />
-      <Separator className="mx-3 w-auto" />
       <form
         className="p-3"
         onSubmit={(event) => {

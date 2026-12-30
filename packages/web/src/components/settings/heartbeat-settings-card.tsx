@@ -7,7 +7,6 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
-import { Separator } from "../ui/separator";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 
@@ -39,7 +38,7 @@ export function HeartbeatSettingsCard({
 }: HeartbeatSettingsCardProps) {
   const { t, locale } = useI18n();
   return (
-    <SettingsGroup testId="heartbeat-settings-card">
+    <SettingsGroup testId="heartbeat-settings-card" divided>
       <SettingsToggleRow
         id="heartbeat-enabled-switch"
         testId="heartbeat-enabled-toggle"
@@ -52,7 +51,6 @@ export function HeartbeatSettingsCard({
         onCheckedChange={onEnabledChange}
         disabled={loading || saving}
       />
-      <Separator className="mx-3 w-auto" />
       <form
         className="p-3"
         onSubmit={(event) => {

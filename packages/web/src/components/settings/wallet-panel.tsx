@@ -132,7 +132,6 @@ export function WalletPanel({ onOpenUsage }: WalletPanelProps) {
               {t("None")}
             </span>
           }
-          disclosure="chevron"
         />
         <SettingRow
           label={t("Purchase history")}

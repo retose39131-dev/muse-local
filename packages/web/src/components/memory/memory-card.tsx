@@ -97,7 +97,7 @@ export function MemoryCard({
                 onChange={(event) =>
                   onEditCategoryChange(event.target.value as MemoryCategory)
                 }
-                className="h-8 rounded-8 text-footnote"
+                className="h-8 w-auto min-w-[120px] rounded-8 text-footnote"
               >
                 {MEMORY_CATEGORIES.map((category) => (
                   <option key={category} value={category}>

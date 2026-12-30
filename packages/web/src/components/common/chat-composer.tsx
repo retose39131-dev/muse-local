@@ -207,7 +207,7 @@ export function ChatComposer({
             }
           }}
           placeholder={placeholder}
-          className="muse-scrollbar block max-h-32 min-h-[34px] w-full flex-1 resize-none bg-transparent px-1 py-[5px] text-[15px] leading-6 text-text-primary outline-none placeholder:text-text-tertiary disabled:opacity-70"
+          className="muse-scrollbar block max-h-32 min-h-[34px] w-full flex-1 resize-none bg-transparent px-1 py-[5px] text-subheadline-large leading-6! text-text-primary outline-none placeholder:text-text-tertiary disabled:opacity-70"
         />
         {running && onStop ? (
           <button

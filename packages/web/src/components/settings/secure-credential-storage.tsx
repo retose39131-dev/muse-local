@@ -74,7 +74,7 @@ export function SecureCredentialStorage({
         </p>
         <Button
           type="button"
-          variant="primary"
+          variant="secondary"
           size="sm"
           data-testid="secure-credential-add"
           disabled={busy}

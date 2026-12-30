@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { BrowserAvailability } from "@muse/shared";
 import { browserAvailabilityReason } from "../../lib/browser-activity";
-import { useI18n } from "../../lib/i18n";
+import { translateText, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 
 interface BrowserAvailabilityNoticeProps {
@@ -25,17 +25,26 @@ export function BrowserAvailabilityNotice({
   className,
   children,
 }: BrowserAvailabilityNoticeProps) {
-  const { t } = useI18n();
-  const reason = t(browserAvailabilityReason(availability));
+  const { t, locale } = useI18n();
+  const englishReason = browserAvailabilityReason(availability);
+  const reason = t(englishReason);
+  const trimmedDetail = detail?.trim();
+  let displayDetail: string | null = null;
+  if (trimmedDetail && trimmedDetail !== englishReason) {
+    const translated = translateText(locale, trimmedDetail);
+    if (translated && translated !== reason) {
+      displayDetail = translated;
+    }
+  }
   if (compact) {
     return (
       <p
         data-testid={testId}
         data-availability={availability ?? "unknown"}
-        className={cn("text-[11px] text-text-tertiary", className)}
+        className={cn("text-caption-1 text-text-tertiary", className)}
       >
         {reason}
-        {detail ? ` · ${detail}` : ""}
+        {displayDetail ? ` · ${displayDetail}` : ""}
       </p>
     );
   }
@@ -44,23 +53,23 @@ export function BrowserAvailabilityNotice({
       data-testid={testId}
       data-availability={availability ?? "unknown"}
       className={cn(
-        "flex flex-col items-center justify-center gap-2 text-center text-[11.5px] text-text-secondary",
+        "flex flex-col items-center justify-center gap-2 text-center text-caption-1 text-text-secondary",
         className,
       )}
     >
       {Icon ? <Icon className="size-5 text-text-secondary" /> : null}
       {title ? (
-        <p className="text-[12.5px] font-medium text-text-primary">{title}</p>
+        <p className="text-footnote-medium text-text-primary">{title}</p>
       ) : null}
       <p data-testid={testId ? `${testId}-reason` : undefined} className="max-w-xs">
         {reason}
       </p>
-      {detail ? (
+      {displayDetail ? (
         <p
           data-testid={testId ? `${testId}-detail` : undefined}
-          className="max-w-full break-all font-mono text-[10px] text-text-tertiary"
+          className="max-w-full break-all font-mono text-caption-2 text-text-tertiary"
         >
-          {detail}
+          {displayDetail}
         </p>
       ) : null}
       {children}

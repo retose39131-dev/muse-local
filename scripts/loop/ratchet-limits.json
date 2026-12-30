@@ -62,8 +62,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/settings-view.tsx": {
-      "maxLines": 203,
-      "targetLines": 203,
+      "maxLines": 180,
+      "targetLines": 180,
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {
@@ -107,13 +107,13 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/views/connectors-view.tsx": {
-      "maxLines": 179,
-      "targetLines": 179,
+      "maxLines": 169,
+      "targetLines": 169,
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/sentinel-view.tsx": {
-      "maxLines": 162,
-      "targetLines": 162,
+      "maxLines": 149,
+      "targetLines": 149,
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
@@ -167,13 +167,13 @@
       "ownerTicket": "09"
     },
     "packages/web/src/components/connectors/mcp-connector-panel.tsx": {
-      "maxLines": 123,
-      "targetLines": 123,
+      "maxLines": 105,
+      "targetLines": 105,
       "ownerTicket": "09"
     },
     "packages/web/src/components/views/routines-view.tsx": {
-      "maxLines": 211,
-      "targetLines": 211,
+      "maxLines": 203,
+      "targetLines": 203,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/sentinel/approval-service.ts": {
@@ -242,13 +242,13 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 136,
-      "targetLines": 136,
+      "maxLines": 135,
+      "targetLines": 135,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
-      "maxLines": 211,
-      "targetLines": 211,
+      "maxLines": 206,
+      "targetLines": 206,
       "ownerTicket": "11"
     },
     "packages/control-plane/src/notifications/store.ts": {
@@ -402,8 +402,8 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
-      "maxLines": 143,
-      "targetLines": 143,
+      "maxLines": 139,
+      "targetLines": 139,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/sentinel/email-filter.ts": {
@@ -442,8 +442,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
-      "maxLines": 124,
-      "targetLines": 124,
+      "maxLines": 111,
+      "targetLines": 111,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
@@ -622,8 +622,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/connectors/google-oauth-card.tsx": {
-      "maxLines": 180,
-      "targetLines": 180,
+      "maxLines": 158,
+      "targetLines": 158,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/chat/tool-call-resolution.ts": {
@@ -632,8 +632,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/settings/data-controls-panel.tsx": {
-      "maxLines": 171,
-      "targetLines": 171,
+      "maxLines": 149,
+      "targetLines": 149,
       "ownerTicket": "20"
     },
     "packages/web/src/components/common/calendar-agenda-panel.tsx": {
@@ -677,8 +677,8 @@
       "ownerTicket": "21"
     },
     "packages/web/src/components/routines/routine-form-card.tsx": {
-      "maxLines": 121,
-      "targetLines": 121,
+      "maxLines": 120,
+      "targetLines": 120,
       "ownerTicket": "22"
     },
     "packages/web/src/components/ui/markdown/inline.tsx": {
@@ -697,8 +697,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/components/settings/secure-credential-storage.tsx": {
-      "maxLines": 145,
-      "targetLines": 145,
+      "maxLines": 138,
+      "targetLines": 138,
       "ownerTicket": "22"
     },
     "packages/control-plane/src/connectors/mcp/mcp-transport.ts": {
@@ -767,8 +767,8 @@
       "ownerTicket": "24"
     },
     "packages/web/src/components/views/passkey-settings-panel.tsx": {
-      "maxLines": 163,
-      "targetLines": 163,
+      "maxLines": 162,
+      "targetLines": 162,
       "ownerTicket": "24"
     },
     "packages/web/src/hooks/use-notification-webhooks.ts": {
@@ -807,8 +807,8 @@
       "ownerTicket": "25"
     },
     "packages/web/src/components/connectors/mcp-server-form.tsx": {
-      "maxLines": 132,
-      "targetLines": 132,
+      "maxLines": 131,
+      "targetLines": 131,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/chat/attachment-service.ts": {
@@ -817,8 +817,8 @@
       "ownerTicket": "25"
     },
     "packages/web/src/components/settings/usage-budget-card.tsx": {
-      "maxLines": 121,
-      "targetLines": 121,
+      "maxLines": 113,
+      "targetLines": 113,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/feed/service.ts": {

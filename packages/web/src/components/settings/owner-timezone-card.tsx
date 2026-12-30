@@ -2,6 +2,7 @@ import { Save } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { SettingsGroup, SettingsSelectRow } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
@@ -35,12 +36,13 @@ export function OwnerTimezoneCard({
       testId="owner-timezone-card"
       label={t("Owner timezone")}
       action={
-        <span
+        <Badge
           data-testid="owner-timezone-current"
-          className="rounded-full bg-fill-secondary-elevated px-2.5 py-0.5 font-mono text-caption-1 text-text-secondary"
+          tone="neutral"
+          className="font-mono"
         >
           {timezone}
-        </span>
+        </Badge>
       }
       footer={t(
         "Routine schedules and quiet hours are evaluated in your local IANA timezone instead of UTC.",

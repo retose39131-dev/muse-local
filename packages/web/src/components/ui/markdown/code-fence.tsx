@@ -10,11 +10,13 @@ export interface CodeFenceProps {
   copiedLabel?: string;
 }
 
-function defaultCodeFenceLabels(): { copy: string; copied: string } {
-  const lang =
-    typeof document !== "undefined"
-      ? document.documentElement.lang.trim().toLowerCase()
-      : "";
+function readDocumentLang(): string {
+  return typeof document !== "undefined"
+    ? document.documentElement.lang.trim().toLowerCase()
+    : "";
+}
+
+function defaultCodeFenceLabels(lang: string): { copy: string; copied: string } {
   if (lang.startsWith("en")) {
     return { copy: "Copy", copied: "Copied" };
   }
@@ -28,10 +30,27 @@ export function CodeFence({
   copiedLabel,
 }: CodeFenceProps) {
   const [copied, setCopied] = useState(false);
+  const [docLang, setDocLang] = useState(readDocumentLang);
   const timerRef = useRef<number | null>(null);
-  const defaults = defaultCodeFenceLabels();
+  const defaults = defaultCodeFenceLabels(docLang);
   const resolvedCopyLabel = copyLabel ?? defaults.copy;
   const resolvedCopiedLabel = copiedLabel ?? defaults.copied;
+
+  useEffect(() => {
+    if (copyLabel !== undefined && copiedLabel !== undefined) return;
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+      return;
+    }
+    setDocLang(readDocumentLang());
+    const observer = new MutationObserver(() => {
+      setDocLang(readDocumentLang());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"],
+    });
+    return () => observer.disconnect();
+  }, [copyLabel, copiedLabel]);
 
   useEffect(() => {
     return () => {

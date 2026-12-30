@@ -303,22 +303,18 @@ export function LibraryToolbar({
   return (
     <>
       {onSearchChange ? (
-        <InputGroup className="w-44">
-          <InputGroupAddon
-            align="start"
-            className="pointer-events-none pl-2 text-text-secondary"
-          >
+        <InputGroup variant="search" className="h-9 w-44">
+          <InputGroupAddon align="start">
             <Search className="size-4" aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupInput
             data-testid="library-search"
-            variant="search"
             inputSize="md"
             value={searchValue ?? ""}
             aria-label={searchPlaceholder ?? t("Search")}
             placeholder={searchPlaceholder ?? t("Search")}
             onChange={(event) => onSearchChange(event.target.value)}
-            className="pl-8 pr-3"
+            className="pl-2 pr-3"
           />
         </InputGroup>
       ) : null}

@@ -97,7 +97,7 @@ export function CommandPaletteDialog({
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
-          className="min-w-0 flex-1 bg-transparent px-1 text-[17px] leading-[22px] text-text-primary outline-none placeholder:text-text-tertiary"
+          className="min-w-0 flex-1 bg-transparent px-1 text-body-status text-text-primary outline-none placeholder:text-text-tertiary"
         />
         {query ? (
           <IconButton

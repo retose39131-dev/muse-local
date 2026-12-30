@@ -1,9 +1,7 @@
-import { useRef, useState } from "react";
-import {
-  BROWSER_PERMISSION_DEFAULTS,
-  BROWSER_PERMISSION_KEYS,
-  type BrowserPermissionEffect,
-  type BrowserPermissionKey,
+import { useState } from "react";
+import type {
+  BrowserPermissionEffect,
+  BrowserPermissionKey,
 } from "@muse/shared";
 import { useBrowserSettings } from "../../hooks/use-settings-panels";
 import { browserIsAvailable } from "../../lib/browser-activity";
@@ -85,12 +83,12 @@ export function BrowserSettingsPanel() {
     loading,
     browser,
     clearing,
+    resetting,
     notice,
     clearCookies,
+    resetDefaults,
   } = useBrowserSettings();
   const [confirmClearCookies, setConfirmClearCookies] = useState(false);
-  const [resetting, setResetting] = useState(false);
-  const resettingRef = useRef(false);
 
   const effectOptions: readonly SettingsSelectOption[] = [
     {
@@ -106,22 +104,6 @@ export function BrowserSettingsPanel() {
       label: locale === "zh-CN" ? t("Browser deny") : t("Deny"),
     },
   ];
-
-  const handleResetDefaults = async () => {
-    if (resettingRef.current) return;
-    resettingRef.current = true;
-    setResetting(true);
-    try {
-      await Promise.all(
-        BROWSER_PERMISSION_KEYS.map((key) =>
-          setPermission(key, BROWSER_PERMISSION_DEFAULTS[key]),
-        ),
-      );
-    } finally {
-      resettingRef.current = false;
-      setResetting(false);
-    }
-  };
 
   return (
     <div data-testid="settings-browser-panel" className="flex flex-col gap-5">
@@ -204,7 +186,7 @@ export function BrowserSettingsPanel() {
               data-testid="browser-reset-defaults"
               aria-busy={resetting}
               disabled={loading || resetting}
-              onClick={() => void handleResetDefaults()}
+              onClick={() => void resetDefaults()}
             >
               {resetting ? <Spinner data-icon="inline-start" /> : null}
               {resetting ? t("Resetting…") : t("Reset")}

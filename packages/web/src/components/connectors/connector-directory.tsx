@@ -42,10 +42,8 @@ export function ConnectorDirectory({
 }) {
   const { t } = useI18n();
   const { featured, visibleRows, groupedVisible, nonFeaturedCount } = directory;
-  const categoryLabel =
-    groupedVisible.size === 1
-      ? ([...groupedVisible.keys()][0] ?? t("Productivity"))
-      : t("Productivity");
+  const groupedEntries = [...groupedVisible.entries()];
+  const emptyCategoryLabel = groupedEntries[0]?.[0] ?? t("Productivity");
 
   const renderRowAction = (item: IntegrationRow) => (
     <Button
@@ -174,7 +172,7 @@ export function ConnectorDirectory({
       </div>
 
       {visibleRows.length === 0 ? (
-        <SettingsGroup label={categoryLabel} action={viewAllAction}>
+        <SettingsGroup label={emptyCategoryLabel} action={viewAllAction}>
           <EmptyState
             icon={Plug}
             title={t("No integrations in this filter.")}
@@ -182,33 +180,40 @@ export function ConnectorDirectory({
           />
         </SettingsGroup>
       ) : (
-        <SettingsGroup label={categoryLabel} action={viewAllAction} divided>
-          {visibleRows.map((row) => {
-            const Icon = row.icon;
-            return (
-              <div
-                key={row.id}
-                data-testid="connector-catalog-row"
-                data-connected={row.connected ? "true" : "false"}
-              >
-                <SettingRow
-                  icon={
-                    <span
-                      className={cn(
-                        "inline-flex size-8 items-center justify-center rounded-10",
-                        row.iconTone,
-                      )}
-                    >
-                      <Icon aria-hidden="true" className="size-4" />
-                    </span>
-                  }
-                  label={row.name}
-                  control={renderRowAction(row)}
-                />
-              </div>
-            );
-          })}
-        </SettingsGroup>
+        groupedEntries.map(([groupLabel, rows], index) => (
+          <SettingsGroup
+            key={groupLabel}
+            label={groupLabel}
+            action={index === 0 ? viewAllAction : undefined}
+            divided
+          >
+            {rows.map((row) => {
+              const Icon = row.icon;
+              return (
+                <div
+                  key={row.id}
+                  data-testid="connector-catalog-row"
+                  data-connected={row.connected ? "true" : "false"}
+                >
+                  <SettingRow
+                    icon={
+                      <span
+                        className={cn(
+                          "inline-flex size-8 items-center justify-center rounded-10",
+                          row.iconTone,
+                        )}
+                      >
+                        <Icon aria-hidden="true" className="size-4" />
+                      </span>
+                    }
+                    label={row.name}
+                    control={renderRowAction(row)}
+                  />
+                </div>
+              );
+            })}
+          </SettingsGroup>
+        ))
       )}
     </section>
   );

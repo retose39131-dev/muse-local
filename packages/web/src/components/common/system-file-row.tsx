@@ -77,7 +77,7 @@ export function SystemFileRow({
       onContextMenu={(event) => onContextMenu?.(event, entry)}
       className="group min-h-12 cursor-pointer rounded-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
-      <td className="rounded-l-16 border-b border-fill-divider py-2.5 pl-4 pr-3 transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
+      <td className="rounded-l-16 py-2.5 pl-4 pr-3 transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={
@@ -109,11 +109,11 @@ export function SystemFileRow({
       </td>
       <td
         data-testid="system-file-type"
-        className="border-b border-fill-divider px-3 text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated"
+        className="px-3 text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated"
       >
         {isDirectory ? t("Folder") : t(fileTypeLabel(entry.name))}
       </td>
-      <td className="whitespace-nowrap border-b border-fill-divider px-3 text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
+      <td className="whitespace-nowrap px-3 text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
         {isDirectory
           ? ""
           : locale === "zh-CN" &&
@@ -123,7 +123,7 @@ export function SystemFileRow({
             ? formatRelativeTime(entry.updatedAt, now, locale)
             : formatFileModifiedLabel(entry.updatedAt, now, locale)}
       </td>
-      <td className="whitespace-nowrap rounded-r-16 border-b border-fill-divider pl-3 pr-4 text-right text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
+      <td className="whitespace-nowrap rounded-r-16 pl-3 pr-4 text-right text-footnote text-text-secondary transition-colors duration-150 group-hover:bg-fill-secondary-elevated">
         {isDirectory ? "" : formatBytes(entry.size)}
       </td>
     </tr>

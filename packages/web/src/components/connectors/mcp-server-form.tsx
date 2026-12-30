@@ -91,7 +91,7 @@ export function McpServerForm({
               onChange={(event) =>
                 onTransportChange(event.target.value as McpTransportKind)
               }
-              className="w-full"
+              className="w-full pr-8"
             >
               <option value="http">{t("Remote HTTP (Streamable HTTP)")}</option>
               <option value="sse">{t("Remote HTTP/SSE (legacy SSE)")}</option>

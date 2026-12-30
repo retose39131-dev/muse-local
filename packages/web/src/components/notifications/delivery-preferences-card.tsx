@@ -44,6 +44,7 @@ const EVENT_LABELS: Array<{
 export interface DeliveryPreferencesCardProps {
   settings: NotificationSettingsDto;
   busy: string | null;
+  hideDescription?: boolean;
   onUpdate: (
     patch: NotificationSettingsUpdateRequest,
     successText: string,
@@ -54,6 +55,7 @@ export interface DeliveryPreferencesCardProps {
 export function DeliveryPreferencesCard({
   settings,
   busy,
+  hideDescription = false,
   onUpdate,
 }: DeliveryPreferencesCardProps) {
   const { t } = useI18n();
@@ -69,11 +71,13 @@ export function DeliveryPreferencesCard({
         <h3 className="text-body-emphasized text-text-primary">
           {t("Delivery preferences")}
         </h3>
-        <p className="mt-0.5 text-footnote text-text-secondary">
-          {t(
-            "Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.",
-          )}
-        </p>
+        {!hideDescription ? (
+          <p className="mt-0.5 text-footnote text-text-secondary">
+            {t(
+              "Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.",
+            )}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-col rounded-12 bg-fill-primary px-1 py-0.5">

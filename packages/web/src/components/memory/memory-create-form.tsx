@@ -74,7 +74,7 @@ export function MemoryCreateForm({
               onChange={(event) =>
                 onCategoryChange(event.target.value as MemoryCategory)
               }
-              className="h-9 rounded-12 text-footnote"
+              className="h-9 w-auto min-w-[132px] rounded-12 text-footnote"
             >
               {MEMORY_CATEGORIES.map((item) => (
                 <option key={item} value={item}>

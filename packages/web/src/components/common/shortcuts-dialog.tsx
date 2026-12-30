@@ -55,7 +55,7 @@ export function ShortcutsDialog({
             <Fragment key={group.id}>
               {index > 0 ? <Separator className="my-4" /> : null}
               <section>
-                <h3 className="mb-2 text-subheadline font-semibold! text-text-secondary">
+                <h3 className="mb-2 text-subheadline-emphasized text-text-secondary">
                   {group.label}
                 </h3>
                 <div className="flex flex-col">

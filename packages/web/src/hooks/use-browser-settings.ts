@@ -30,6 +30,7 @@ export function useBrowserSettings() {
   const [loading, setLoading] = useState(true);
   const [browser, setBrowser] = useState<BrowserStateDto | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -49,6 +50,7 @@ export function useBrowserSettings() {
     ...BROWSER_PERMISSION_DEFAULTS,
   });
   const clearingRef = useRef(false);
+  const resettingRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -154,13 +156,70 @@ export function useBrowserSettings() {
     }
   }, [t]);
 
+  const resetDefaults = useCallback(async () => {
+    if (resettingRef.current) return;
+    resettingRef.current = true;
+    setResetting(true);
+    setNotice(null);
+    const seqs: Record<BrowserPermissionKey, number> = createZeroPermSeq();
+    for (const key of BROWSER_PERMISSION_KEYS) {
+      seqs[key] = ++permSeqRef.current[key];
+      rolledBackSeqRef.current[key] = 0;
+    }
+    setValues({ ...BROWSER_PERMISSION_DEFAULTS });
+    try {
+      const result = await api.updateBrowserPermissions({
+        ...BROWSER_PERMISSION_DEFAULTS,
+      });
+      if (!mountedRef.current) return;
+      for (const key of BROWSER_PERMISSION_KEYS) {
+        const confirmed = result.permissions[key];
+        if (seqs[key] > committedSeqRef.current[key]) {
+          committedSeqRef.current[key] = seqs[key];
+          committedRef.current[key] = confirmed;
+        }
+      }
+      setValues((current) => {
+        const next: BrowserPermissionMatrix = { ...current };
+        for (const key of BROWSER_PERMISSION_KEYS) {
+          if (seqs[key] === permSeqRef.current[key]) {
+            next[key] = result.permissions[key];
+          }
+        }
+        return next;
+      });
+      setNotice({
+        kind: "ok",
+        text: t("Approval defaults restored."),
+      });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setValues((current) => {
+        const next: BrowserPermissionMatrix = { ...current };
+        for (const key of BROWSER_PERMISSION_KEYS) {
+          if (seqs[key] === permSeqRef.current[key]) {
+            rolledBackSeqRef.current[key] = seqs[key];
+            next[key] = committedRef.current[key];
+          }
+        }
+        return next;
+      });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+    } finally {
+      resettingRef.current = false;
+      if (mountedRef.current) setResetting(false);
+    }
+  }, [t]);
+
   return {
     values,
     setPermission,
     loading,
     browser,
     clearing,
+    resetting,
     notice,
     clearCookies,
+    resetDefaults,
   };
 }
