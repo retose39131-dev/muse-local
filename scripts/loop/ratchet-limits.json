@@ -797,8 +797,8 @@
       "ownerTicket": "24"
     },
     "packages/control-plane/src/sentinel/proxy-headers.ts": {
-      "maxLines": 304,
-      "targetLines": 260,
+      "maxLines": 143,
+      "targetLines": 143,
       "ownerTicket": "25"
     },
     "packages/web/src/components/common/email-inbox-panel.tsx": {
@@ -812,8 +812,8 @@
       "ownerTicket": "25"
     },
     "packages/control-plane/src/chat/attachment-service.ts": {
-      "maxLines": 296,
-      "targetLines": 260,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "25"
     },
     "packages/web/src/components/settings/usage-budget-card.tsx": {
@@ -822,13 +822,13 @@
       "ownerTicket": "25"
     },
     "packages/control-plane/src/feed/service.ts": {
-      "maxLines": 294,
-      "targetLines": 260,
+      "maxLines": 214,
+      "targetLines": 214,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/chat/activity-projector.ts": {
-      "maxLines": 292,
-      "targetLines": 260,
+      "maxLines": 240,
+      "targetLines": 240,
       "ownerTicket": "25"
     },
     "packages/web/src/hooks/use-goals.ts": {

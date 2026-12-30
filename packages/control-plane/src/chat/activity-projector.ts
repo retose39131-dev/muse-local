@@ -5,8 +5,6 @@ import {
   MAIN_THREAD_ID,
   type ActiveRunSummary,
   type ActivitiesResponse,
-  type ActivityDto,
-  type ActivityGroupDto,
   type AttachmentDto,
   type MainChatStateResponse,
   type RunDto,
@@ -14,68 +12,24 @@ import {
 } from "@muse/shared";
 import type { ArtifactService } from "../artifacts/service.js";
 import type { MuseDatabase } from "../db/client.js";
-import { runs, threads } from "../db/schema.js";
+import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
+import {
+  groupActivitiesByDay,
+  toActiveRunSummary,
+} from "./activity-grouping.js";
 import type { AttachmentService } from "./attachment-service.js";
 import type { ActivitySummarizer } from "./activity-summarizer.js";
 import { resolveRunKind, toStepDto, type RunRow } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
 import type { ThreadStore } from "./thread-store.js";
 
-export interface ActivityGroupingInput {
-  db: MuseDatabase;
-  activityDto: (row: RunRow, threadTitle: string | null) => ActivityDto;
-  filter?: { threadId?: string; limit?: number };
-}
-
-/**
- * Groups Run activity rows into descending day buckets. Kept in one place so
- * both the orchestrator activity feed and Run detail projector share the same
- * ordering, filtering and limit semantics.
- */
-export function groupActivitiesByDay(
-  input: ActivityGroupingInput,
-): ActivitiesResponse {
-  const limit = Math.min(200, Math.max(1, input.filter?.limit ?? 100));
-  const rows = input.filter?.threadId
-    ? input.db
-        .select()
-        .from(runs)
-        .where(eq(runs.threadId, input.filter.threadId))
-        .orderBy(desc(runs.createdAt), desc(sql`runs.rowid`))
-        .limit(limit)
-        .all()
-    : input.db
-        .select()
-        .from(runs)
-        .orderBy(desc(runs.createdAt), desc(sql`runs.rowid`))
-        .limit(limit)
-        .all();
-  const threadTitles = new Map(
-    input.db
-      .select({ id: threads.id, title: threads.title })
-      .from(threads)
-      .all()
-      .map((row) => [row.id, row.title]),
-  );
-  const groups = new Map<string, ActivityDto[]>();
-  for (const row of rows) {
-    const date = new Date(row.createdAt).toISOString().slice(0, 10);
-    const activity = input.activityDto(
-      row,
-      threadTitles.get(row.threadId) ?? null,
-    );
-    const bucket = groups.get(date);
-    if (bucket) bucket.push(activity);
-    else groups.set(date, [activity]);
-  }
-  const ordered: ActivityGroupDto[] = [...groups.entries()]
-    .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
-    .map(([date, activities]) => ({ date, activities }));
-  return { groups: ordered };
-}
+export {
+  groupActivitiesByDay,
+  type ActivityGroupingInput,
+} from "./activity-grouping.js";
 
 type ActivitySummarizerPort = Pick<
   ActivitySummarizer,
@@ -211,13 +165,7 @@ export class ActivityProjector {
       .where(inArray(runs.status, [...ACTIVITY_RUN_STATUSES]))
       .orderBy(desc(runs.createdAt))
       .all()
-      .map((row) => ({
-        threadId: row.threadId,
-        runId: row.runId,
-        status: row.status as RunStatus,
-        statusPhrase: row.statusPhrase ?? null,
-        createdAt: new Date(row.createdAt).toISOString(),
-      }));
+      .map(toActiveRunSummary);
   }
 
   getMainChatState(): MainChatStateResponse {
