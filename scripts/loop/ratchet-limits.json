@@ -757,13 +757,13 @@
       "ownerTicket": "23"
     },
     "packages/control-plane/src/data-controls/service.ts": {
-      "maxLines": 309,
-      "targetLines": 260,
+      "maxLines": 203,
+      "targetLines": 203,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/routines/cron.ts": {
-      "maxLines": 308,
-      "targetLines": 260,
+      "maxLines": 133,
+      "targetLines": 133,
       "ownerTicket": "24"
     },
     "packages/web/src/components/views/passkey-settings-panel.tsx": {
@@ -787,13 +787,13 @@
       "ownerTicket": "24"
     },
     "packages/control-plane/src/chat/context-compactor.ts": {
-      "maxLines": 304,
-      "targetLines": 260,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/connectors/mcp/mcp-tool-bridge.ts": {
-      "maxLines": 304,
-      "targetLines": 260,
+      "maxLines": 225,
+      "targetLines": 225,
       "ownerTicket": "24"
     }
   },

@@ -1,12 +1,8 @@
-import { asc, eq } from "drizzle-orm";
-import {
-  normalizeSafeFeedUrl,
-  type DataExportResponse,
-  type DataResetResponse,
-  type ExportMessageDto,
-  type ExportSystemFileDto,
-  type IdeaDto,
-  type OwnerProfile,
+import { eq } from "drizzle-orm";
+import type {
+  DataExportResponse,
+  DataResetResponse,
+  OwnerProfile,
 } from "@muse/shared";
 import type { ArtifactService } from "../artifacts/service.js";
 import type { AssistantService } from "../assistant/service.js";
@@ -18,7 +14,6 @@ import {
   goals,
   ideas,
   memories,
-  messages,
   routines,
   runTaints,
   systemFiles,
@@ -34,6 +29,12 @@ import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SearchSettingsService } from "../web/search-settings.js";
 import type { OwnerSettingsService } from "../settings/owner-settings.js";
 import type { SentinelService } from "../sentinel/service.js";
+import {
+  exportFeed,
+  exportIdeas,
+  exportMessages,
+  exportSystemFiles,
+} from "./export-builders.js";
 
 export interface DataControlsServiceOptions {
   db: MuseDatabase;
@@ -53,14 +54,6 @@ export interface DataControlsServiceOptions {
   sentinel: SentinelService;
   sandboxClient: SandboxClientLike;
   realtime?: RealtimeHub;
-}
-
-function iso(value: number): string {
-  return new Date(value).toISOString();
-}
-
-function baseName(filePath: string): string {
-  return filePath.replace(/\\/g, "/").split("/").pop() || filePath;
 }
 
 /**
@@ -110,94 +103,6 @@ export class DataControlsService {
     return this.clock().getTime();
   }
 
-  private exportMessages(): ExportMessageDto[] {
-    return this.db
-      .select()
-      .from(messages)
-      .orderBy(asc(messages.id))
-      .all()
-      .map((row) => ({
-        id: row.id,
-        threadId: row.threadId,
-        role: row.role,
-        content: row.content,
-        status: row.status,
-        runId: row.runId,
-        toolCallId: row.toolCallId,
-        toolName: row.toolName,
-        toolCalls: row.toolCalls,
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        options: row.options,
-        selectedOption: row.selectedOption,
-        replyToMessageId: row.replyToMessageId,
-        createdAt: iso(row.createdAt),
-        updatedAt: iso(row.updatedAt),
-      }));
-  }
-
-  private exportSystemFiles(): ExportSystemFileDto[] {
-    return this.db
-      .select()
-      .from(systemFiles)
-      .orderBy(asc(systemFiles.path))
-      .all()
-      .map((row) => ({
-        path: row.path,
-        name: baseName(row.path),
-        content: row.content,
-        createdAt: iso(row.createdAt),
-        updatedAt: iso(row.updatedAt),
-      }));
-  }
-
-  /** Pure read of persisted ideas without triggering starter-idea seeding. */
-  private exportIdeas(): IdeaDto[] {
-    return this.db
-      .select()
-      .from(ideas)
-      .orderBy(asc(ideas.id))
-      .all()
-      .map((row) => {
-        const status: IdeaDto["status"] =
-          row.status === "dismissed" || row.status === "started" ? row.status : "active";
-        return {
-          id: row.id,
-          category: row.category,
-          title: row.title,
-          description: row.description,
-          prompt: row.prompt,
-          status,
-          source: row.source === "agent" ? "agent" : "default",
-          createdAt: iso(row.createdAt),
-          updatedAt: iso(row.updatedAt),
-        };
-      });
-  }
-
-  /** Pure read of persisted feed posts without truncation. */
-  private exportFeed() {
-    return this.db
-      .select()
-      .from(feedPosts)
-      .orderBy(asc(feedPosts.createdAt), asc(feedPosts.id))
-      .all()
-      .map((row) => ({
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        summary: row.summary,
-        url: normalizeSafeFeedUrl(row.url),
-        source: row.source,
-        category: row.category,
-        tags: safeTags(row.tags),
-        threadId: row.threadId,
-        runId: row.runId,
-        liked: row.liked,
-        createdAt: iso(row.createdAt),
-      }));
-  }
-
   async buildExport(owner: OwnerProfile): Promise<DataExportResponse> {
     return {
       schemaVersion: 1,
@@ -206,14 +111,14 @@ export class DataControlsService {
       version: this.version,
       owner,
       threads: this.chat.listThreads({ archived: "all" }),
-      messages: this.exportMessages(),
+      messages: exportMessages(this.db),
       memories: this.memory.list(),
       goals: this.goals.list(),
-      ideas: this.exportIdeas(),
-      feed: this.exportFeed(),
+      ideas: exportIdeas(this.db),
+      feed: exportFeed(this.db),
       routines: this.routines.list(),
       artifacts: this.artifacts.list(),
-      systemFiles: this.exportSystemFiles(),
+      systemFiles: exportSystemFiles(this.db),
       settings: {
         assistant: this.assistant.getProfile(),
         models: this.models.getSettings(),
@@ -293,16 +198,5 @@ export class DataControlsService {
       sandboxReset,
       preserved: { owner: true, masterKey: true },
     };
-  }
-}
-
-function safeTags(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string");
-  } catch {
-    return [];
   }
 }
