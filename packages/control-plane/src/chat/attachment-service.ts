@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_NAME_LENGTH,
@@ -45,11 +45,7 @@ function sanitizeDisplayName(raw: string): string {
   const base = path.basename(raw.replace(/\\/g, "/")).trim();
   const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, "");
   if (!cleaned || cleaned === "." || cleaned === "..") {
-    throw new AppError(
-      400,
-      "INVALID_ATTACHMENT_NAME",
-      "Attachment file name is invalid",
-    );
+    throw new AppError(400, "INVALID_ATTACHMENT_NAME", "Attachment file name is invalid");
   }
   return cleaned.slice(0, MAX_ATTACHMENT_NAME_LENGTH);
 }
@@ -106,11 +102,7 @@ export class AttachmentService {
       .where(eq(attachments.id, attachmentId))
       .get();
     if (!row) {
-      throw new AppError(
-        404,
-        "ATTACHMENT_NOT_FOUND",
-        `Attachment ${attachmentId} was not found`,
-      );
+      throw new AppError(404, "ATTACHMENT_NOT_FOUND", `Attachment ${attachmentId} was not found`);
     }
     return row;
   }
@@ -148,11 +140,7 @@ export class AttachmentService {
       .where(eq(threads.id, threadId))
       .get();
     if (!thread) {
-      throw new AppError(
-        404,
-        "THREAD_NOT_FOUND",
-        `Thread ${threadId} was not found`,
-      );
+      throw new AppError(404, "THREAD_NOT_FOUND", `Thread ${threadId} was not found`);
     }
   }
 
@@ -164,11 +152,7 @@ export class AttachmentService {
     const name = sanitizeDisplayName(input.name);
     const bytes = input.bytes;
     if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
-      throw new AppError(
-        413,
-        "ATTACHMENT_TOO_LARGE",
-        `Attachment exceeds the ${MAX_ATTACHMENT_BYTES}-byte limit`,
-      );
+      throw new AppError(413, "ATTACHMENT_TOO_LARGE", `Attachment exceeds the ${MAX_ATTACHMENT_BYTES}-byte limit`);
     }
     const mimeTypeRaw = input.mimeType?.trim();
     const normalizedMime = normalizeMimeType(mimeTypeRaw);
@@ -187,31 +171,36 @@ export class AttachmentService {
     } else {
       const text = decodeUtf8OrNull(bytes);
       if (text === null) {
-        throw new AppError(
-          400,
-          "ATTACHMENT_BINARY_UNSUPPORTED",
-          "This Sandbox connection does not support binary attachments",
-        );
+        throw new AppError(400, "ATTACHMENT_BINARY_UNSUPPORTED", "This Sandbox connection does not support binary attachments");
       }
       await this.sandbox.writeFile(workspacePath, text);
     }
 
     const now = this.clock().getTime();
-    const row = this.db
-      .insert(attachments)
-      .values({
-        id,
-        threadId,
-        messageId: null,
-        name,
-        workspacePath,
-        mimeType,
-        size: bytes.byteLength,
-        createdAt: now,
-      })
-      .returning()
-      .get();
-    return toDto(row);
+    try {
+      const row = this.db
+        .insert(attachments)
+        .values({
+          id,
+          threadId,
+          messageId: null,
+          name,
+          workspacePath,
+          mimeType,
+          size: bytes.byteLength,
+          createdAt: now,
+        })
+        .returning()
+        .get();
+      return toDto(row);
+    } catch (error) {
+      try {
+        await this.sandbox.deleteFile?.(workspacePath).catch(() => {});
+      } catch {
+        // Best-effort cleanup must not mask the original DB persistence error.
+      }
+      throw error;
+    }
   }
 
   listForThread(threadId: string): AttachmentDto[] {
@@ -256,26 +245,14 @@ export class AttachmentService {
       .where(inArray(attachments.id, uniqueIds))
       .all();
     if (rows.length !== uniqueIds.length) {
-      throw new AppError(
-        400,
-        "INVALID_ATTACHMENTS",
-        "One or more attachments do not exist",
-      );
+      throw new AppError(400, "INVALID_ATTACHMENTS", "One or more attachments do not exist");
     }
     for (const row of rows) {
       if (row.threadId !== threadId) {
-        throw new AppError(
-          400,
-          "INVALID_ATTACHMENTS",
-          "Attachments must belong to the same Thread",
-        );
+        throw new AppError(400, "INVALID_ATTACHMENTS", "Attachments must belong to the same Thread");
       }
       if (row.messageId !== null) {
-        throw new AppError(
-          400,
-          "ATTACHMENTS_ALREADY_LINKED",
-          "Attachment has already been linked to another message",
-        );
+        throw new AppError(400, "ATTACHMENTS_ALREADY_LINKED", "Attachment has already been linked to another message");
       }
     }
     const byId = new Map(rows.map((row) => [row.id, toDto(row)]));
@@ -285,11 +262,14 @@ export class AttachmentService {
   }
 
   linkToMessage(attachmentIds: string[], messageId: number): void {
-    if (attachmentIds.length === 0) return;
+    const uniqueIds = [...new Set(attachmentIds)];
+    if (uniqueIds.length === 0) return;
     this.db
       .update(attachments)
       .set({ messageId })
-      .where(inArray(attachments.id, attachmentIds))
+      .where(
+        and(inArray(attachments.id, uniqueIds), isNull(attachments.messageId)),
+      )
       .run();
   }
 }
