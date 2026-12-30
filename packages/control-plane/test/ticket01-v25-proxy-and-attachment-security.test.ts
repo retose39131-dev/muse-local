@@ -21,6 +21,13 @@ import {
   sendJsonResponse,
   sendRawSocketResponse,
 } from "../src/sentinel/proxy-headers.js";
+import {
+  ProxyApprovalGate,
+  buildProxyApprovalParams,
+  resolveEditedProxyRequest,
+} from "../src/sentinel/proxy-approval.js";
+import type { SentinelAction } from "../src/sentinel/policy.js";
+import { SentinelService } from "../src/sentinel/service.js";
 import { createTempDir, type TempDir } from "./helpers.js";
 
 class TrackableIncomingMessage extends IncomingMessage {
@@ -135,6 +142,24 @@ describe("Ticket 01 v25 Sentinel proxy audit header redaction", () => {
     expect(sanitized["proxy-authorization"]).toBe("Basic [stand-in-token]");
     expect(sanitized["x-custom"]).toBe("hello [stand-in-token] world");
   });
+
+  it("redacts stand-in token patterns in headers even when explicit tokens list is empty", () => {
+    const token = `muse_st_${"f".repeat(24)}`;
+    const sanitized = sanitizeHeadersForAudit(
+      {
+        Authorization: `Bearer ${token}`,
+        Cookie: `sid=REAL_COOKIE; tok=${token}`,
+        "X-Custom": `prefix ${token} suffix`,
+      },
+      [],
+    );
+
+    expect(sanitized.authorization).toBe("Bearer [stand-in-token]");
+    expect(sanitized.cookie).toBe("[stand-in-token] [redacted]");
+    expect(sanitized["x-custom"]).toBe("prefix [stand-in-token] suffix");
+    expect(JSON.stringify(sanitized)).not.toContain(token);
+    expect(JSON.stringify(sanitized)).not.toContain("REAL_COOKIE");
+  });
 });
 
 describe("Ticket 01 v25 Sentinel proxy URL and body audit sanitization", () => {
@@ -171,6 +196,18 @@ describe("Ticket 01 v25 Sentinel proxy URL and body audit sanitization", () => {
       sanitizeUrlForAudit("https://alice:top-secret@bad host/v1", []),
     ).toBe("[redacted]");
     expect(sanitizeUrlForAudit("user:pass@not-a-url", [])).toBe("[redacted]");
+
+    const unreservedPercentToken = `muse%5Fst%5F${"e".repeat(24)}`;
+    const mixedCaseEncoded = "tok%2bslash%2Feq%3dsecret1234";
+    const decodedSanitized = sanitizeUrlForAudit(
+      `https://api.example.com/v1?p=${unreservedPercentToken}&m=${mixedCaseEncoded}&keep=hello%20world`,
+      [specialToken],
+    );
+    expect(decodedSanitized).toBe(
+      "https://api.example.com/v1?p=[stand-in-token]&m=[stand-in-token]&keep=hello%20world",
+    );
+    expect(decodedSanitized).not.toContain("muse%5Fst%5F");
+    expect(decodedSanitized).not.toContain("secret1234");
   });
 
   it("sanitizes url, mixed headers, and body stand-in tokens before 512-char truncation in buildAuditParams", () => {
@@ -236,7 +273,7 @@ describe("Ticket 01 v25 Sentinel proxy body limit cleanup and no-store responses
     }
   });
 
-  it("detaches listeners, resumes stream, and rejects with BodyTooLargeError on overshoot", async () => {
+  it("detaches listeners, resumes stream, swallows drain errors, and rejects with BodyTooLargeError on overshoot", async () => {
     const socket = new Socket();
     const req = new TrackableIncomingMessage(socket);
     try {
@@ -248,16 +285,130 @@ describe("Ticket 01 v25 Sentinel proxy body limit cleanup and no-store responses
       expect(failure).toBeInstanceOf(BodyTooLargeError);
       expect(isPayloadTooLarge(failure)).toBe(true);
       expect(req.listenerCount("data")).toBe(0);
-      expect(req.listenerCount("end")).toBe(0);
-      expect(req.listenerCount("error")).toBe(0);
+      expect(req.listenerCount("error")).toBe(1);
       expect(req.resumed).toBe(true);
 
       expect(() => {
         req.emit("data", Buffer.alloc(100));
+        req.emit("error", new Error("ECONNRESET during drain"));
         req.emit("end");
       }).not.toThrow();
+      expect(req.listenerCount("end")).toBe(0);
+      expect(req.listenerCount("error")).toBe(0);
+      expect(req.listenerCount("close")).toBe(0);
     } finally {
       socket.destroy();
+    }
+  });
+
+  it("persists sanitized approval params and restores redacted placeholders on edited proxy requests", async () => {
+    const handle = openDatabase({ dbPath: ":memory:" });
+    try {
+      const sentinel = new SentinelService(handle.db);
+      const token = `muse_st_${"9".repeat(24)}`;
+      const rawUrl = new URL(
+        `https://alice:url-secret@api.example.com/v1/submit?tok=${token}`,
+      );
+      const rawHeaders = {
+        authorization: `Bearer ${token}`,
+        cookie: `session=REAL_COOKIE_SECRET; tok=${token}`,
+        "x-api-key": "sk-raw-secret",
+        "content-type": "application/json",
+      };
+      const rawBody = Buffer.from(`{"tok":"${token}","note":"orig"}`, "utf8");
+      const approvalParams = buildProxyApprovalParams({
+        url: rawUrl,
+        method: "POST",
+        headers: rawHeaders,
+        body: rawBody,
+        client: "unknown",
+      });
+      const rawAction: SentinelAction = {
+        kind: "http",
+        target: "api.example.com",
+        method: "POST",
+        path: "/v1/submit",
+        params: approvalParams,
+        client: "unknown",
+      };
+      const auditAction: SentinelAction = {
+        ...rawAction,
+        params: buildAuditParams(approvalParams, [token]),
+      };
+      const gate = new ProxyApprovalGate({
+        sentinel,
+        clock: () => new Date("2026-12-30T00:00:00.000Z"),
+        approvalTimeoutMs: 60_000,
+        appendAudit: () => {},
+      });
+      const abort = new AbortController();
+      const pendingDecision = gate.createAndWaitForApproval({
+        action: rawAction,
+        auditAction,
+        decision: sentinel.evaluate(rawAction),
+        signal: abort.signal,
+        runId: null,
+      });
+
+      const created = sentinel.approvals.list({ status: "pending" })[0];
+      if (!created) throw new Error("Expected pending proxy approval");
+
+      const serializedParams = JSON.stringify(created.params);
+      expect(serializedParams).not.toContain("url-secret");
+      expect(serializedParams).not.toContain("REAL_COOKIE_SECRET");
+      expect(serializedParams).not.toContain("sk-raw-secret");
+      expect(serializedParams).not.toContain(token);
+      expect(created.params.client).toBeUndefined();
+      expect(created.params.headers).toEqual({
+        authorization: "Bearer [stand-in-token]",
+        cookie: "[stand-in-token] [redacted]",
+        "x-api-key": "[redacted]",
+        "content-type": "application/json",
+      });
+
+      const decided = sentinel.approvals.decide(created.id, {
+        status: "edited",
+        editedParams: {
+          ...created.params,
+          headers: {
+            authorization: "Bearer [stand-in-token]",
+            cookie: "[stand-in-token] [redacted]",
+            "x-api-key": "sk-owner-replacement",
+            "content-type": "application/json",
+            "x-extra": "owner-added",
+          },
+          body: '{"note":"owner-edited"}',
+        },
+        decidedAt: Date.parse("2026-12-30T00:00:05.000Z"),
+      });
+      const awaited = await pendingDecision;
+      expect(awaited?.id).toBe(decided.id);
+
+      const resolved = resolveEditedProxyRequest(
+        {
+          url: rawUrl,
+          method: "POST",
+          headers: rawHeaders,
+          body: rawBody,
+          client: "unknown",
+        },
+        approvalParams,
+        decided,
+      );
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) return;
+      expect(resolved.request.url.toString()).toBe(rawUrl.toString());
+      expect(resolved.request.headers.authorization).toBe(`Bearer ${token}`);
+      expect(resolved.request.headers.cookie).toBe(
+        `session=REAL_COOKIE_SECRET; tok=${token}`,
+      );
+      expect(resolved.request.headers["x-api-key"]).toBe("sk-owner-replacement");
+      expect(resolved.request.headers["x-extra"]).toBe("owner-added");
+      expect(resolved.request.body.toString("utf8")).toBe(
+        '{"note":"owner-edited"}',
+      );
+    } finally {
+      handle.close();
     }
   });
 

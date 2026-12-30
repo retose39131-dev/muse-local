@@ -479,6 +479,7 @@ describe("Ticket 02 v25 Slice 1: useUsage concurrency, sequence, and unmount gua
         const loaded = await result.current.load();
         expect(loaded).toBe(true);
       });
+      expect(result.current.notice).toBeNull();
 
       act(() => {
         if (!result.current.draft) throw new Error("Draft should exist");

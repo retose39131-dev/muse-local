@@ -1,11 +1,21 @@
 import type { ProxyApprovalParams } from "./proxy-params.js";
 import { STANDIN_TOKEN_PATTERN } from "./standin-service.js";
 
-const STANDIN_TOKEN_PLACEHOLDER = "[stand-in-token]";
-const REDACTED_PLACEHOLDER = "[redacted]";
-const MIXED_SENSITIVE_PLACEHOLDER = "[stand-in-token] [redacted]";
+export const STANDIN_TOKEN_PLACEHOLDER = "[stand-in-token]";
+export const REDACTED_PLACEHOLDER = "[redacted]";
+export const MIXED_SENSITIVE_PLACEHOLDER = "[stand-in-token] [redacted]";
 const MAX_AUDIT_VALUE_LENGTH = 512;
 const PURE_AUTH_STANDIN_RE = /^(Bearer|Basic)\s+\[stand-in-token\]$/i;
+
+export function isRedactedAuditPlaceholder(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    trimmed === REDACTED_PLACEHOLDER ||
+    trimmed === STANDIN_TOKEN_PLACEHOLDER ||
+    trimmed === MIXED_SENSITIVE_PLACEHOLDER ||
+    PURE_AUTH_STANDIN_RE.test(trimmed)
+  );
+}
 
 export const SENSITIVE_HEADERS = new Set([
   "authorization",
@@ -92,7 +102,7 @@ export function sanitizeHeadersForAudit(
     const replaced = replaceStandInSubstrings(
       originalValue,
       sortedTokens,
-      false,
+      true,
     );
     let value = replaced.value;
     if (isSensitiveHeaderName(normalizedKey)) {
@@ -115,6 +125,15 @@ export function sanitizeHeadersForAudit(
   return result;
 }
 
+function safeDecodeUrlSegment(segment: string): string | null {
+  if (!segment.includes("%")) return null;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 export function sanitizeUrlForAudit(
   url: string,
   tokens: readonly string[],
@@ -131,11 +150,25 @@ export function sanitizeUrlForAudit(
   } catch {
     return REDACTED_PLACEHOLDER;
   }
-  return replaceStandInSubstrings(
+  const rawTokens = sortUniqueTokens(tokens);
+  let value = replaceStandInSubstrings(
     sanitized,
-    collectUrlTokenCandidates(tokens),
+    collectUrlTokenCandidates(rawTokens),
     true,
   ).value;
+  if (value.includes("%")) {
+    value = value
+      .split(/([/?&#=]+)/)
+      .map((part, index) => {
+        if (index % 2 === 1) return part;
+        const decoded = safeDecodeUrlSegment(part);
+        if (decoded === null) return part;
+        const replaced = replaceStandInSubstrings(decoded, rawTokens, true);
+        return replaced.hadToken ? replaced.value : part;
+      })
+      .join("");
+  }
+  return value;
 }
 
 export function sanitizeBodyForAudit(

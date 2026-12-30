@@ -1,9 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  EmailInboxDetail as DirectEmailInboxDetail,
-  type EmailInboxDetailProps,
-} from "../src/components/common/email-inbox-detail";
+import { EmailInboxDetail as DirectEmailInboxDetail } from "../src/components/common/email-inbox-detail";
 import {
   EmailInboxDetail,
   EmailInboxPanel,
@@ -14,10 +11,7 @@ import {
   McpTransportFields,
   type McpServerFormModel,
 } from "../src/components/connectors/mcp-server-form";
-import {
-  McpTransportFields as DirectMcpTransportFields,
-  type McpTransportFieldsProps,
-} from "../src/components/connectors/mcp-transport-fields";
+import { McpTransportFields as DirectMcpTransportFields } from "../src/components/connectors/mcp-transport-fields";
 import {
   GOAL_CATEGORIES,
   GOAL_DEFAULT_CHECK_IN_CRON,
@@ -35,14 +29,10 @@ import {
   type GoalFormState,
 } from "../src/hooks/use-goals";
 import { LocaleProvider, setCurrentLocale } from "../src/lib/i18n";
-import {
-  UsageBreakdownList as DirectUsageBreakdownList,
-  type UsageBreakdownListProps,
-} from "../src/components/settings/usage-breakdown-list";
+import { UsageBreakdownList as DirectUsageBreakdownList } from "../src/components/settings/usage-breakdown-list";
 import {
   UsageBudgetForm as DirectUsageBudgetForm,
   BUDGET_FIELDS,
-  type UsageBudgetFormProps,
 } from "../src/components/settings/usage-budget-form";
 import {
   UsageBreakdownList,
@@ -75,8 +65,6 @@ afterEach(() => {
 describe("Ticket 04 v25 Slice 1: EmailInboxPanel & EmailInboxDetail", () => {
   it("re-exports EmailInboxDetail identically from email-inbox-panel.tsx", () => {
     expect(EmailInboxDetail).toBe(DirectEmailInboxDetail);
-    const propsCheck: EmailInboxDetailProps | null = null;
-    expect(propsCheck).toBeNull();
   });
 
   it("renders accessible loading skeleton, refresh aria-busy, and focus-visible item styles", () => {
@@ -95,6 +83,7 @@ describe("Ticket 04 v25 Slice 1: EmailInboxPanel & EmailInboxDetail", () => {
     const loading = screen.getByTestId("email-inbox-loading");
     expect(loading.getAttribute("role")).toBe("status");
     expect(loading.getAttribute("aria-busy")).toBe("true");
+    expect(loading.getAttribute("aria-label")).toBe("Inbox");
     expect(loading.querySelectorAll(".animate-pulse-soft").length).toBeGreaterThanOrEqual(4);
 
     const refreshBtn = screen.getByTestId("drawer-email-refresh");
@@ -294,8 +283,6 @@ function makeMcpFormModel(
 describe("Ticket 04 v25 Slice 2: McpServerForm & McpTransportFields", () => {
   it("re-exports McpTransportFields identically from mcp-server-form.tsx", () => {
     expect(McpTransportFields).toBe(DirectMcpTransportFields);
-    const propsCheck: McpTransportFieldsProps | null = null;
-    expect(propsCheck).toBeNull();
   });
 
   it("renders HTTP vs stdio fields and saved Vault secret clear checkboxes cleanly", () => {
@@ -495,10 +482,6 @@ describe("Ticket 04 v25 Slice 3: UsageBudgetCard, UsageBreakdownList & UsageBudg
   it("re-exports UsageBreakdownList and UsageBudgetForm identically from usage-budget-card.tsx", () => {
     expect(UsageBreakdownList).toBe(DirectUsageBreakdownList);
     expect(UsageBudgetForm).toBe(DirectUsageBudgetForm);
-    const breakdownPropsCheck: UsageBreakdownListProps | null = null;
-    const formPropsCheck: UsageBudgetFormProps | null = null;
-    expect(breakdownPropsCheck).toBeNull();
-    expect(formPropsCheck).toBeNull();
     expect(BUDGET_FIELDS).toHaveLength(4);
   });
 

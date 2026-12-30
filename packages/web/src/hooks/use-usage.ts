@@ -45,6 +45,7 @@ export function useUsage() {
       }
       setOverview(next);
       setDraft(draftFromOverview(next));
+      setNotice((current) => (current?.kind === "error" ? null : current));
       return true;
     } catch (error) {
       if (mountedRef.current && requestId === loadSeqRef.current) {

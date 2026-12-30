@@ -174,6 +174,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
       try {
         await api.deleteArtifact(artifact.id);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         forgetArtifacts(new Set([artifact.id]));
         setNotice({
           kind: "ok",
@@ -208,6 +209,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
         }
       }
       if (!mountedRef.current) return;
+      if (deletedIds.size > 0) loadSeqRef.current += 1;
       forgetArtifacts(deletedIds);
       if (firstError) {
         setNotice({ kind: "error", text: firstError });

@@ -131,7 +131,7 @@ export function EmailInboxPanel({
       {loading ? (
         <div
           role="status"
-          aria-busy="true"
+          aria-busy="true" aria-label={title}
           data-testid="email-inbox-loading"
           className="mt-3 flex flex-col gap-4"
         >

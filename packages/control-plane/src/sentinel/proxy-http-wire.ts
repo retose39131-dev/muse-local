@@ -72,6 +72,15 @@ export function readRequestBody(
         settled = true;
         cleanup();
         chunks.length = 0;
+        const swallowDrainError = () => {};
+        const detachDrainError = () => {
+          req.off("error", swallowDrainError);
+          req.off("end", detachDrainError);
+          req.off("close", detachDrainError);
+        };
+        req.on("error", swallowDrainError);
+        req.once("end", detachDrainError);
+        req.once("close", detachDrainError);
         if (typeof req.resume === "function") req.resume();
         reject(new BodyTooLargeError(limit));
         return;

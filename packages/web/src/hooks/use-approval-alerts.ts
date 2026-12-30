@@ -140,7 +140,10 @@ export function useApprovalAlerts(): {
       mountedRef.current = false;
       refreshSeqRef.current += 1;
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+      if (refreshTimer.current !== null) {
+        window.clearTimeout(refreshTimer.current);
+        refreshTimer.current = null;
+      }
       socket?.close();
     };
   }, [refresh]);

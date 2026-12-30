@@ -9,6 +9,11 @@ import {
   type ProxyApprovalParams,
 } from "./proxy-params.js";
 import { toHeaderMapRecord, type HeaderMap } from "./proxy-headers.js";
+import {
+  REDACTED_PLACEHOLDER,
+  STANDIN_TOKEN_PLACEHOLDER,
+  isRedactedAuditPlaceholder,
+} from "./proxy-audit-sanitize.js";
 import type { SentinelService } from "./service.js";
 import type { EffectiveProxyRequest } from "./proxy-forwarder.js";
 
@@ -45,6 +50,78 @@ export function buildProxyApprovalParams(input: {
   };
 }
 
+function toLowerHeaderLookup(raw: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return map;
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") {
+      map.set(key.toLowerCase(), value);
+    }
+  }
+  return map;
+}
+
+function restoreRedactedEditedParams(
+  approvalParams: ProxyApprovalParams,
+  decided: ApprovalDto,
+): Record<string, unknown> {
+  const edited: Record<string, unknown> = { ...(decided.editedParams ?? {}) };
+  const stored = decided.params ?? {};
+
+  if (
+    typeof edited.url === "string" &&
+    typeof stored.url === "string" &&
+    edited.url === stored.url
+  ) {
+    edited.url = approvalParams.url;
+  }
+  if (
+    typeof edited.body === "string" &&
+    typeof stored.body === "string" &&
+    edited.body === stored.body &&
+    approvalParams.body !== undefined
+  ) {
+    edited.body = approvalParams.body;
+  }
+  if (
+    edited.headers &&
+    typeof edited.headers === "object" &&
+    !Array.isArray(edited.headers)
+  ) {
+    const origHeaders = toLowerHeaderLookup(approvalParams.headers);
+    const storedHeaders = toLowerHeaderLookup(stored.headers);
+    const restoredHeaders: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(edited.headers)) {
+      if (typeof value !== "string") {
+        restoredHeaders[key] = value;
+        continue;
+      }
+      const lower = key.toLowerCase();
+      const origValue = origHeaders.get(lower);
+      const storedValue = storedHeaders.get(lower);
+      const unchangedSanitized =
+        storedValue !== undefined &&
+        value === storedValue &&
+        (value.includes(STANDIN_TOKEN_PLACEHOLDER) ||
+          value.includes(REDACTED_PLACEHOLDER) ||
+          value.endsWith("…"));
+      if (
+        origValue !== undefined &&
+        (isRedactedAuditPlaceholder(value) || unchangedSanitized)
+      ) {
+        restoredHeaders[key] = origValue;
+      } else {
+        restoredHeaders[key] = value;
+      }
+    }
+    edited.headers = restoredHeaders;
+  }
+  if (edited.client === "unknown") {
+    delete edited.client;
+  }
+  return edited;
+}
+
 export function resolveEditedProxyRequest(
   original: EffectiveProxyRequest,
   approvalParams: ProxyApprovalParams,
@@ -55,7 +132,7 @@ export function resolveEditedProxyRequest(
   }
   const merged: Record<string, unknown> = {
     ...approvalParams,
-    ...decided.editedParams,
+    ...restoreRedactedEditedParams(approvalParams, decided),
   };
   const parsed = proxyApprovalParamsSchema.safeParse(merged);
   if (!parsed.success) {
@@ -120,12 +197,25 @@ export class ProxyApprovalGate {
     const createdAt = this.nowMs();
     const approvalRunId =
       input.runId && this.sentinel.runExists(input.runId) ? input.runId : null;
+    const approvalParams: Record<string, unknown> = {
+      ...(input.auditAction.params ?? {}),
+    };
+    if (
+      approvalParams.client !== "browser" &&
+      approvalParams.client !== "script"
+    ) {
+      delete approvalParams.client;
+    }
+    const approvalAction: SentinelAction = {
+      ...input.auditAction,
+      params: approvalParams,
+    };
     const approval = this.sentinel.approvals.create({
       runId: approvalRunId,
       threadId: null,
       toolCallId: null,
       toolName: SENTINEL_PROXY_TOOL_NAME,
-      action: input.action,
+      action: approvalAction,
       createdAt,
       expiresAt: createdAt + this.approvalTimeoutMs,
     });

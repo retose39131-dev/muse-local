@@ -109,6 +109,7 @@ export function useConnectors() {
           redirectUri: redirectUri.trim(),
         });
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setData({
           connectors: [result.connector],
           permissions: result.permissions,
@@ -137,6 +138,7 @@ export function useConnectors() {
     try {
       const result = await api.disconnectGoogle();
       if (!mountedRef.current) return;
+      loadSeqRef.current += 1;
       setData({
         connectors: [result.connector],
         permissions: result.permissions,
@@ -168,6 +170,7 @@ export function useConnectors() {
         };
         const result = await api.updateConnectorPermissions(patch);
         if (!mountedRef.current) return;
+        loadSeqRef.current += 1;
         setData((current) =>
           current ? { ...current, permissions: result.permissions } : current,
         );

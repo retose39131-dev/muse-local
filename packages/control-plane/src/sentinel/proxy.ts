@@ -350,7 +350,6 @@ export class SentinelProxy {
         sendJsonResponse(res, 413, {
           error: { code: "SENTINEL_BODY_TOO_LARGE", message: (error as Error).message },
         });
-        req.resume();
         return;
       }
       sendJsonResponse(res, 400, {

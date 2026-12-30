@@ -12959,11 +12959,17 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
     return found;
   };
 
-  const containsReturnOrThrow = (stmt) => {
+  const alwaysExits = (stmt) => {
+    if (!stmt) return false;
     if (ts.isReturnStatement(stmt) || ts.isThrowStatement(stmt)) return true;
     if (ts.isBlock(stmt)) {
-      return stmt.statements.some(
-        (s) => ts.isReturnStatement(s) || ts.isThrowStatement(s),
+      return stmt.statements.some((s) => alwaysExits(s));
+    }
+    if (ts.isIfStatement(stmt)) {
+      return (
+        Boolean(stmt.elseStatement) &&
+        alwaysExits(stmt.thenStatement) &&
+        alwaysExits(stmt.elseStatement)
       );
     }
     return false;
@@ -13101,7 +13107,8 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
       const cb = unwrapTsExpression(eff.arguments[0]);
       if (!ts.isArrowFunction(cb) && !ts.isFunctionExpression(cb)) continue;
       const cleanup = extractCleanupFn(cb);
-      const localBoolGuards = new Set();
+      const localMountedBools = new Set();
+      const localUnmountedBools = new Set();
       const localAbortGuards = new Set();
       const localAbortSignals = new Set();
 
@@ -13112,18 +13119,17 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
           for (const d of st.declarationList.declarations) {
             if (!d.initializer) continue;
             const init = unwrapTsExpression(d.initializer);
-            if (
-              ts.isIdentifier(d.name) &&
-              (init.kind === ts.SyntaxKind.FalseKeyword ||
-                init.kind === ts.SyntaxKind.TrueKeyword)
-            ) {
+            if (ts.isIdentifier(d.name)) {
               if (
-                (init.kind === ts.SyntaxKind.FalseKeyword &&
-                  mut.assignedTrue.has(d.name.text)) ||
-                (init.kind === ts.SyntaxKind.TrueKeyword &&
-                  mut.assignedFalse.has(d.name.text))
+                init.kind === ts.SyntaxKind.FalseKeyword &&
+                mut.assignedTrue.has(d.name.text)
               ) {
-                localBoolGuards.add(d.name.text);
+                localUnmountedBools.add(d.name.text);
+              } else if (
+                init.kind === ts.SyntaxKind.TrueKeyword &&
+                mut.assignedFalse.has(d.name.text)
+              ) {
+                localMountedBools.add(d.name.text);
               }
             }
             if (
@@ -13181,27 +13187,190 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
         fnNode,
         targetLabel,
         validRefs,
-        validBools,
+        validMountedBools,
+        validUnmountedBools,
         validAborts,
         validSignals,
         validSeqRefs,
         visitedFns,
         skipNode = null,
       ) => {
-        const isGuardExpression = (expr) =>
-          exprChecksIdentifier(expr, validRefs, true) ||
-          exprChecksIdentifier(expr, validBools, false) ||
-          exprChecksAbort(expr, validAborts, validSignals) ||
-          exprChecksIdentifier(expr, validSeqRefs, true);
+        const isRefCurrent = (node, refSet) =>
+          ts.isPropertyAccessExpression(node) &&
+          node.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(node.expression)) &&
+          refSet.has(unwrapTsExpression(node.expression).text);
+
+        const isAbortLeaf = (node) => {
+          if (!ts.isPropertyAccessExpression(node) || node.name.text !== "aborted") {
+            return false;
+          }
+          const owner = unwrapTsExpression(node.expression);
+          if (
+            ts.isPropertyAccessExpression(owner) &&
+            owner.name.text === "signal" &&
+            ts.isIdentifier(unwrapTsExpression(owner.expression)) &&
+            validAborts.has(unwrapTsExpression(owner.expression).text)
+          ) {
+            return true;
+          }
+          return ts.isIdentifier(owner) && validSignals.has(owner.text);
+        };
+
+        const flipPolarity = (p) =>
+          p === "mounted" ? "unmounted" : p === "unmounted" ? "mounted" : "none";
+
+        const classifyGuardPolarity = (expr) => {
+          const e = unwrapTsExpression(expr);
+          if (
+            ts.isPrefixUnaryExpression(e) &&
+            e.operator === ts.SyntaxKind.ExclamationToken
+          ) {
+            return flipPolarity(classifyGuardPolarity(e.operand));
+          }
+          if (ts.isBinaryExpression(e)) {
+            const op = e.operatorToken.kind;
+            if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+              const l = classifyGuardPolarity(e.left);
+              const r = classifyGuardPolarity(e.right);
+              if (l === "mounted" || r === "mounted") return "mounted";
+              if (l === "unmounted" && r === "unmounted") return "unmounted";
+              return "none";
+            }
+            if (op === ts.SyntaxKind.BarBarToken) {
+              const l = classifyGuardPolarity(e.left);
+              const r = classifyGuardPolarity(e.right);
+              if (l === "unmounted" || r === "unmounted") return "unmounted";
+              if (l === "mounted" && r === "mounted") return "mounted";
+              return "none";
+            }
+            if (
+              op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+              op === ts.SyntaxKind.EqualsEqualsToken ||
+              op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+              op === ts.SyntaxKind.ExclamationEqualsToken
+            ) {
+              const isEq =
+                op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+                op === ts.SyntaxKind.EqualsEqualsToken;
+              const left = unwrapTsExpression(e.left);
+              const right = unwrapTsExpression(e.right);
+              if (
+                isRefCurrent(left, validSeqRefs) ||
+                isRefCurrent(right, validSeqRefs)
+              ) {
+                return isEq ? "mounted" : "unmounted";
+              }
+              const leftBool =
+                left.kind === ts.SyntaxKind.TrueKeyword
+                  ? true
+                  : left.kind === ts.SyntaxKind.FalseKeyword
+                    ? false
+                    : null;
+              const rightBool =
+                right.kind === ts.SyntaxKind.TrueKeyword
+                  ? true
+                  : right.kind === ts.SyntaxKind.FalseKeyword
+                    ? false
+                    : null;
+              if (leftBool !== null) {
+                const inner = classifyGuardPolarity(right);
+                return inner === "none"
+                  ? "none"
+                  : leftBool === isEq
+                    ? inner
+                    : flipPolarity(inner);
+              }
+              if (rightBool !== null) {
+                const inner = classifyGuardPolarity(left);
+                return inner === "none"
+                  ? "none"
+                  : rightBool === isEq
+                    ? inner
+                    : flipPolarity(inner);
+              }
+              return "none";
+            }
+            return "none";
+          }
+          if (isRefCurrent(e, validRefs)) return "mounted";
+          if (ts.isIdentifier(e) && validMountedBools.has(e.text)) return "mounted";
+          if (ts.isIdentifier(e) && validUnmountedBools.has(e.text)) return "unmounted";
+          if (isAbortLeaf(e)) return "unmounted";
+          return "none";
+        };
 
         const isNonStrictRefExpr = (expr) =>
           nonStrictMountedRefs.size > 0 &&
           exprChecksIdentifier(expr, nonStrictMountedRefs, true);
 
+        const apiPromiseVars = new Set();
+        const containsApiOrPromiseVar = (root) => {
+          if (containsApiCall(root)) return true;
+          if (apiPromiseVars.size === 0) return false;
+          let found = false;
+          const visit = (n) => {
+            if (found) return;
+            if (
+              ts.isIdentifier(n) &&
+              apiPromiseVars.has(n.text) &&
+              !(
+                n.parent &&
+                ((ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) ||
+                  (ts.isPropertyAssignment(n.parent) && n.parent.name === n))
+              )
+            ) {
+              found = true;
+              return;
+            }
+            if (n === root || !ts.isFunctionLike(n)) {
+              ts.forEachChild(n, visit);
+            }
+          };
+          visit(root);
+          return found;
+        };
+
+        const trackApiPromiseAssignments = (st) => {
+          if (ts.isVariableStatement(st)) {
+            for (const d of st.declarationList.declarations) {
+              if (
+                ts.isIdentifier(d.name) &&
+                d.initializer &&
+                !containsAwait(d.initializer) &&
+                containsApiOrPromiseVar(d.initializer)
+              ) {
+                apiPromiseVars.add(d.name.text);
+              }
+            }
+          } else if (
+            ts.isExpressionStatement(st) &&
+            ts.isBinaryExpression(st.expression) &&
+            st.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isIdentifier(unwrapTsExpression(st.expression.left)) &&
+            !containsAwait(st.expression.right) &&
+            containsApiOrPromiseVar(st.expression.right)
+          ) {
+            apiPromiseVars.add(unwrapTsExpression(st.expression.left).text);
+          }
+        };
+
+        const mergeBranches = (branches) => {
+          const asyncBranches = branches.filter((b) => b.afterAsyncApi);
+          if (asyncBranches.length === 0) {
+            return { afterAsyncApi: false, guarded: false };
+          }
+          return {
+            afterAsyncApi: true,
+            guarded: asyncBranches.every((b) => b.guarded),
+          };
+        };
+
         let sawNonStrictGuard = false;
         const hasLocalGuards =
           validRefs.size > 0 ||
-          validBools.size > 0 ||
+          validMountedBools.size > 0 ||
+          validUnmountedBools.size > 0 ||
           validAborts.size > 0 ||
           validSeqRefs.size > 0;
 
@@ -13211,23 +13380,37 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
             if (st === skipNode) continue;
             if (ts.isIfStatement(st)) {
               if (isNonStrictRefExpr(st.expression)) sawNonStrictGuard = true;
-              const condGuard = isGuardExpression(st.expression);
-              if (
-                condGuard &&
-                containsReturnOrThrow(st.thenStatement) &&
-                !st.elseStatement
-              ) {
-                guarded = true;
-                continue;
-              }
-              const innerGuarded = guarded || condGuard;
-              walkNode(st.thenStatement, { afterAsyncApi, guarded: innerGuarded });
-              if (st.elseStatement) {
-                walkNode(st.elseStatement, { afterAsyncApi, guarded: innerGuarded });
-              }
-              if (containsApiCall(st.expression) && containsAwait(st.expression)) {
-                afterAsyncApi = true;
+              walkNode(st.expression, { afterAsyncApi, guarded });
+              if (containsAwait(st.expression)) {
+                if (containsApiOrPromiseVar(st.expression)) afterAsyncApi = true;
                 guarded = false;
+              }
+              const polarity = classifyGuardPolarity(st.expression);
+              const thenInit = {
+                afterAsyncApi,
+                guarded: guarded || polarity === "mounted",
+              };
+              const elseInit = {
+                afterAsyncApi,
+                guarded: guarded || polarity === "unmounted",
+              };
+              const thenRes = walkNode(st.thenStatement, thenInit);
+              const thenExits = alwaysExits(st.thenStatement);
+              if (st.elseStatement) {
+                const elseRes = walkNode(st.elseStatement, elseInit);
+                const elseExits = alwaysExits(st.elseStatement);
+                if (thenExits && elseExits) {
+                  return { afterAsyncApi, guarded: true };
+                }
+                const survivors = [];
+                if (!thenExits) survivors.push(thenRes);
+                if (!elseExits) survivors.push(elseRes);
+                ({ afterAsyncApi, guarded } = mergeBranches(survivors));
+              } else if (thenExits) {
+                afterAsyncApi = elseInit.afterAsyncApi;
+                guarded = elseInit.guarded;
+              } else {
+                ({ afterAsyncApi, guarded } = mergeBranches([thenRes, elseInit]));
               }
               continue;
             }
@@ -13237,25 +13420,37 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
                 afterAsyncApi,
                 guarded,
               });
+              const tryExits = alwaysExits(st.tryBlock);
               const asyncInTry = tryRes.afterAsyncApi;
+              const survivors = [];
+              if (!tryExits) survivors.push(tryRes);
               if (st.catchClause) {
-                walkBlock(st.catchClause.block.statements, {
+                const catchRes = walkBlock(st.catchClause.block.statements, {
                   afterAsyncApi: beforeTry || asyncInTry,
                   guarded: false,
                 });
+                if (!alwaysExits(st.catchClause.block)) {
+                  survivors.push(catchRes);
+                }
               }
               if (st.finallyBlock) {
                 walkBlock(st.finallyBlock.statements, {
                   afterAsyncApi: beforeTry || asyncInTry,
                   guarded: false,
                 });
+                if (alwaysExits(st.finallyBlock)) {
+                  return { afterAsyncApi: beforeTry || asyncInTry, guarded: true };
+                }
               }
-              afterAsyncApi = asyncInTry;
-              guarded = tryRes.guarded;
+              if (survivors.length === 0) {
+                return { afterAsyncApi: beforeTry || asyncInTry, guarded: true };
+              }
+              ({ afterAsyncApi, guarded } = mergeBranches(survivors));
               continue;
             }
+            trackApiPromiseAssignments(st);
             const stmtHasAwait = containsAwait(st);
-            const stmtHasApi = containsApiCall(st);
+            const stmtHasApi = containsApiOrPromiseVar(st);
             walkNode(st, { afterAsyncApi, guarded });
             if (stmtHasAwait) {
               if (stmtHasApi) afterAsyncApi = true;
@@ -13266,10 +13461,12 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
         };
 
         const walkNode = (n, state) => {
-          if (!n || n === skipNode) return;
+          if (!n || n === skipNode) return state;
           if (ts.isBlock(n)) {
-            walkBlock(n.statements, state);
-            return;
+            return walkBlock(n.statements, state);
+          }
+          if (ts.isIfStatement(n) || ts.isTryStatement(n)) {
+            return walkBlock([n], state);
           }
           if (
             ts.isCallExpression(n) &&
@@ -13278,13 +13475,14 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
               n.expression.name.text === "catch" ||
               n.expression.name.text === "finally")
           ) {
-            const chainHasApi = containsApiCall(n.expression.expression);
+            const chainHasApi = containsApiOrPromiseVar(n.expression.expression);
             walkNode(n.expression.expression, state);
+            const cbAfterAsync = state.afterAsyncApi || chainHasApi;
             for (const arg of n.arguments) {
               const a = unwrapTsExpression(arg);
               if (ts.isArrowFunction(a) || ts.isFunctionExpression(a)) {
                 const nextState = {
-                  afterAsyncApi: state.afterAsyncApi || chainHasApi,
+                  afterAsyncApi: cbAfterAsync,
                   guarded: false,
                 };
                 if (ts.isBlock(a.body)) {
@@ -13292,27 +13490,53 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
                 } else {
                   walkNode(a.body, nextState);
                 }
+              } else if (
+                cbAfterAsync &&
+                ts.isIdentifier(a) &&
+                /^set[A-Z]/.test(a.text)
+              ) {
+                issues.push({
+                  line: lineOf(a),
+                  reason: describeMissingGuard(
+                    a.text,
+                    targetLabel,
+                    hasLocalGuards,
+                    sawNonStrictGuard ||
+                      (nonStrictMountedRefs.size > 0 && validRefs.size === 0),
+                  ),
+                });
               }
             }
-            return;
+            return state;
           }
           if (
             ts.isBinaryExpression(n) &&
-            n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+            (n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+              n.operatorToken.kind === ts.SyntaxKind.BarBarToken)
           ) {
             if (isNonStrictRefExpr(n.left)) sawNonStrictGuard = true;
-            if (isGuardExpression(n.left)) {
-              walkNode(n.right, { ...state, guarded: true });
-              return;
-            }
+            walkNode(n.left, state);
+            const leftPolarity = classifyGuardPolarity(n.left);
+            const rightGuarded =
+              n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+                ? state.guarded || leftPolarity === "mounted"
+                : state.guarded || leftPolarity === "unmounted";
+            walkNode(n.right, { ...state, guarded: rightGuarded });
+            return state;
           }
           if (ts.isConditionalExpression(n)) {
             if (isNonStrictRefExpr(n.condition)) sawNonStrictGuard = true;
-            if (isGuardExpression(n.condition)) {
-              walkNode(n.whenTrue, { ...state, guarded: true });
-              walkNode(n.whenFalse, { ...state, guarded: true });
-              return;
-            }
+            walkNode(n.condition, state);
+            const condPolarity = classifyGuardPolarity(n.condition);
+            walkNode(n.whenTrue, {
+              ...state,
+              guarded: state.guarded || condPolarity === "mounted",
+            });
+            walkNode(n.whenFalse, {
+              ...state,
+              guarded: state.guarded || condPolarity === "unmounted",
+            });
+            return state;
           }
           if (ts.isFunctionLike(n) && n !== fnNode) {
             if (n.body) {
@@ -13322,7 +13546,7 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
                 walkNode(n.body, { afterAsyncApi: false, guarded: false });
               }
             }
-            return;
+            return state;
           }
           if (isSetStateCall(n) && state.afterAsyncApi && !state.guarded) {
             const setterName = unwrapTsExpression(n.expression).text;
@@ -13353,12 +13577,16 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
               new Set(),
               new Set(),
               new Set(),
+              new Set(),
               validSeqRefs,
               visitedFns,
               null,
             );
           }
-          ts.forEachChild(n, (child) => walkNode(child, state));
+          ts.forEachChild(n, (child) => {
+            walkNode(child, state);
+          });
+          return state;
         };
 
         if (fnNode.body) {
@@ -13374,7 +13602,8 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
         cb,
         "useEffect",
         strictMountedRefs,
-        localBoolGuards,
+        localMountedBools,
+        localUnmountedBools,
         localAbortGuards,
         localAbortSignals,
         seqCleanupRefs,
@@ -13465,6 +13694,20 @@ function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
         'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [ready, setReady] = useState(false); const [loading, setLoading] = useState(false); useEffect(() => { const timer = setTimeout(() => setReady(true), 100); return () => clearTimeout(timer); }, []); useEffect(() => { let cancelled = false; setLoading(true); void (async () => { const res = await api.list(); if (!cancelled) setReady(Boolean(res)); })(); return () => { cancelled = true; }; }, []); return { ready, loading }; }',
       expectCount: 0,
       expectSubstrings: [],
+    },
+    {
+      name: "catches inverted guard polarity on early return, if-branch, else-branch, and ternary",
+      source:
+        'import { useEffect, useRef, useState } from "react"; import { api } from "../lib/api"; export function useX(flag) { const [data, setData] = useState(null); const mountedRef = useRef(true); useEffect(() => { mountedRef.current = true; let cancelled = false; void (async () => { const res = await api.list(); if (mountedRef.current) return; setData(res); })(); void (async () => { const res = await api.list(); if (!mountedRef.current && flag) return; setData(res); })(); void (async () => { const res = await api.list(); if (cancelled) setData(res); })(); void (async () => { const res = await api.list(); if (mountedRef.current) {} else { setData(res); } })(); void (async () => { const res = await api.list(); mountedRef.current ? null : setData(res); })(); return () => { cancelled = true; mountedRef.current = false; }; }, [flag]); return data; }',
+      expectCount: 5,
+      expectSubstrings: ["setData"],
+    },
+    {
+      name: "catches point-free .then(setData), conditional await fall-through, try/catch fall-through, and split promise variable",
+      source:
+        'import { useEffect, useRef, useState } from "react"; import { api } from "../lib/api"; export function useX(enabled) { const [data, setData] = useState(null); const [err, setErr] = useState(null); const mountedRef = useRef(true); useEffect(() => { mountedRef.current = true; api.list().then(setData).catch(setErr); void (async () => { let res = null; if (enabled) { res = await api.list(); } setData(res); })(); void (async () => { try { await api.list(); if (!mountedRef.current) return; } catch (e) { void e; } setData(1); })(); void (async () => { const pending = api.list(); const res = await pending; setData(res); })(); return () => { mountedRef.current = false; }; }, [enabled]); return { data, err }; }',
+      expectCount: 5,
+      expectSubstrings: ["setData", "setErr"],
     },
     {
       name: "ignores comments, strings, and template literals",

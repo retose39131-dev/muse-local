@@ -243,6 +243,28 @@ describe("Ticket 06 v25: hook async-effect unmount cleanup and StrictMode sequen
     });
     expect(strict.result.current.pendingCount).toBe(3);
     expect(strict.result.current.activeRuns.map((item) => item.runId)).toEqual(["run-strict"]);
+
+    vi.useFakeTimers();
+    const wsRefreshSpy = vi
+      .spyOn(api, "systemActivity")
+      .mockResolvedValue(makeActivity(7, "run-ws"));
+    wsRefreshSpy.mockClear();
+    const activeSocket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+    if (!activeSocket) throw new Error("Expected active WebSocket instance");
+    act(() => {
+      activeSocket.onmessage?.(
+        new MessageEvent<string>("message", {
+          data: JSON.stringify({ type: "approval.created" }),
+        }),
+      );
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(80);
+      await flushMicrotasks();
+    });
+    expect(wsRefreshSpy).toHaveBeenCalledTimes(1);
+    expect(strict.result.current.pendingCount).toBe(7);
+    vi.useRealTimers();
     strict.unmount();
   });
 
@@ -445,5 +467,105 @@ describe("Ticket 06 v25: hook async-effect unmount cleanup and StrictMode sequen
     expect(strict.result.current.loading).toBe(false);
     expect(strict.result.current.artifacts.map((item) => item.id)).toEqual(["art-strict"]);
     strict.unmount();
+  });
+
+  it("mutations invalidate in-flight stale loads in useApprovalHistory, useConnectors, and useLibrary", async () => {
+    const staleApprovals = createDeferred<ApprovalListResponse>();
+    vi.spyOn(api, "approvals").mockReturnValueOnce(staleApprovals.promise);
+    const decidedApproval: ApprovalDto = {
+      ...makeApproval("app-1", "Approve write"),
+      status: "approved",
+      decisionKind: "approved_once",
+      decision: "approved_once",
+      decidedAt: "2026-12-30T00:01:00.000Z",
+    };
+    vi.spyOn(api, "decideApproval").mockResolvedValueOnce({
+      approval: decidedApproval,
+    });
+
+    const history = renderHook(() => useApprovalHistory(), {
+      wrapper: makeWrapper(false),
+    });
+    await act(async () => {
+      await history.result.current.decide("app-1", {
+        action: "approve",
+        scope: "once",
+      });
+    });
+    expect(history.result.current.approvals.map((a) => a.status)).toEqual([
+      "approved",
+    ]);
+    await act(async () => {
+      staleApprovals.resolve({
+        approvals: [makeApproval("app-1", "Approve write")],
+      });
+      await flushMicrotasks();
+    });
+    expect(history.result.current.approvals.map((a) => a.status)).toEqual([
+      "approved",
+    ]);
+    history.unmount();
+
+    const staleConnectors = createDeferred<ConnectorListResponse>();
+    vi.spyOn(api, "connectors").mockReturnValueOnce(staleConnectors.promise);
+    const disconnectedList = makeConnectorList("http://localhost/after-disconnect");
+    vi.spyOn(api, "disconnectGoogle").mockResolvedValueOnce({
+      connector: disconnectedList.connectors[0]!,
+      permissions: disconnectedList.permissions,
+    });
+    const connectors = renderHook(() => useConnectors(), {
+      wrapper: makeWrapper(false),
+    });
+    await act(async () => {
+      await connectors.result.current.handleDisconnect();
+    });
+    expect(connectors.result.current.data?.connectors[0]?.redirectUri).toBe(
+      "http://localhost/after-disconnect",
+    );
+    await act(async () => {
+      staleConnectors.resolve(makeConnectorList("http://localhost/stale-list"));
+      await flushMicrotasks();
+    });
+    expect(connectors.result.current.data?.connectors[0]?.redirectUri).toBe(
+      "http://localhost/after-disconnect",
+    );
+    connectors.unmount();
+
+    const staleArtifacts = createDeferred<ArtifactListResponse>();
+    const initialArtifacts = [makeArtifact("art-1", "Keep"), makeArtifact("art-2", "Drop")];
+    vi.spyOn(api, "artifacts")
+      .mockResolvedValueOnce({ artifacts: initialArtifacts })
+      .mockReturnValueOnce(staleArtifacts.promise);
+    vi.spyOn(api, "deleteArtifact").mockResolvedValueOnce(undefined);
+    const library = renderHook(({ q }: { q: string }) => useLibrary("all", q), {
+      initialProps: { q: "" },
+      wrapper: makeWrapper(false),
+    });
+    await act(async () => {
+      await flushMicrotasks();
+    });
+    expect(library.result.current.artifacts.map((a) => a.id)).toEqual([
+      "art-1",
+      "art-2",
+    ]);
+
+    vi.useFakeTimers();
+    library.rerender({ q: "k" });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      await flushMicrotasks();
+    });
+    vi.useRealTimers();
+
+    await act(async () => {
+      await library.result.current.handleDelete(initialArtifacts[1]!);
+    });
+    expect(library.result.current.artifacts.map((a) => a.id)).toEqual(["art-1"]);
+    await act(async () => {
+      staleArtifacts.resolve({ artifacts: initialArtifacts });
+      await flushMicrotasks();
+    });
+    expect(library.result.current.artifacts.map((a) => a.id)).toEqual(["art-1"]);
+    library.unmount();
   });
 });

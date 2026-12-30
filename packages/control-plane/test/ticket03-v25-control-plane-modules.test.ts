@@ -198,8 +198,14 @@ describe("Ticket 03 v25 Sentinel proxy-http-wire and proxy-headers seams", () =>
       expect(isPayloadTooLarge(new Error("other"))).toBe(false);
       expect(largeReq.resumed).toBe(true);
       expect(largeReq.listenerCount("data")).toBe(0);
+      expect(largeReq.listenerCount("error")).toBe(1);
+      expect(() => {
+        largeReq.emit("error", new Error("drain reset"));
+        largeReq.emit("end");
+      }).not.toThrow();
       expect(largeReq.listenerCount("end")).toBe(0);
       expect(largeReq.listenerCount("error")).toBe(0);
+      expect(largeReq.listenerCount("close")).toBe(0);
     } finally {
       largeSocket.destroy();
     }

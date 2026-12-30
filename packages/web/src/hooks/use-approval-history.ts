@@ -74,6 +74,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
     try {
       const result = await api.decideApproval(approvalId, request);
       if (!mountedRef.current) return true;
+      refreshSeqRef.current += 1;
       setApprovals((current) =>
         sortPendingFirst(
           current.some((item) => item.id === approvalId)
@@ -93,6 +94,7 @@ export function useApprovalHistory(): ApprovalHistoryController {
     try {
       const result = await api.revokeApproval(approvalId);
       if (!mountedRef.current) return true;
+      refreshSeqRef.current += 1;
       setApprovals((current) =>
         current.map((item) =>
           item.id === approvalId ? result.approval : item,

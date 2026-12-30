@@ -972,7 +972,10 @@ describe("Sentinel internal CA, HTTPS intercept proxy, passthrough and Stand-in 
       const pending = await listApprovals(harness!, "?status=pending");
       return pending.approvals.find((approval) => approval.path === "/api/post");
     });
-    expect(JSON.stringify(postApproval.params)).toContain(standinToken);
+    expect(JSON.stringify(postApproval.params)).toContain(
+      "Bearer [stand-in-token]",
+    );
+    expect(JSON.stringify(postApproval.params)).not.toContain(standinToken);
     expect(JSON.stringify(postApproval.params)).not.toContain(realSecret);
     expect(target.requests).toHaveLength(1);
     await decideApproval(harness, postApproval.id, {

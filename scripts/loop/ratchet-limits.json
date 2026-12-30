@@ -82,8 +82,8 @@
       "ownerTicket": "04"
     },
     "packages/control-plane/src/sentinel/proxy.ts": {
-      "maxLines": 696,
-      "targetLines": 696,
+      "maxLines": 695,
+      "targetLines": 695,
       "ownerTicket": "07"
     },
     "packages/control-plane/src/notifications/service.ts": {
