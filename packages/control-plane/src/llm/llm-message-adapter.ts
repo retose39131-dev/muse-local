@@ -4,27 +4,23 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai";
+import {
+  normalizeConversationToolSequence,
+  SYNTHETIC_SYNC_TOOL_NAMES,
+  type LlmConversationMessage,
+  type LlmMessageContent,
+  type LlmTextContentPart,
+} from "./tool-sequence.js";
 
-export interface LlmToolCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-}
-
-export interface LlmTextContentPart {
-  type: "text";
-  text: string;
-}
-
-export interface LlmImageContentPart {
-  type: "image";
-  /** Base64 bytes or a full data URL accepted by the provider adapter. */
-  image: string;
-  mimeType: string;
-}
-
-export type LlmContentPart = LlmTextContentPart | LlmImageContentPart;
-export type LlmMessageContent = string | LlmContentPart[];
+export {
+  normalizeConversationToolSequence,
+  type LlmContentPart,
+  type LlmConversationMessage,
+  type LlmImageContentPart,
+  type LlmMessageContent,
+  type LlmTextContentPart,
+  type LlmToolCall,
+} from "./tool-sequence.js";
 
 export function llmContentText(content: LlmMessageContent): string {
   if (typeof content === "string") return content;
@@ -32,14 +28,6 @@ export function llmContentText(content: LlmMessageContent): string {
     .filter((part): part is LlmTextContentPart => part.type === "text")
     .map((part) => part.text)
     .join("\n");
-}
-
-export interface LlmConversationMessage {
-  role: "system" | "user" | "assistant" | "tool";
-  content: LlmMessageContent;
-  toolCalls?: LlmToolCall[];
-  toolCallId?: string;
-  toolName?: string;
 }
 
 /**
@@ -65,23 +53,43 @@ export function normalizeArguments(value: unknown): Record<string, unknown> {
 export function toModelMessages(
   messages: LlmConversationMessage[],
 ): ModelMessage[] {
-  return messages.map((message) => {
+  const normalized = normalizeConversationToolSequence(messages);
+  const activeCallIds = new Set<string>();
+  return normalized.map((message) => {
     if (message.role === "tool") {
+      const toolCallId = message.toolCallId ?? "unknown";
+      const toolName = message.toolName ?? "unknown";
+      // OpenAI, DeepSeek, Anthropic, and Gemini reject orphan role="tool"
+      // messages that have no preceding assistant tool_call. Convert synthetic
+      // Control Plane sync events (e.g. browser_takeover_sync) to user context
+      // at the provider wire boundary while preserving their safety fencing.
+      if (
+        !activeCallIds.has(toolCallId) &&
+        SYNTHETIC_SYNC_TOOL_NAMES.has(toolName)
+      ) {
+        return {
+          role: "user",
+          content: `[${toolName}]\n${llmContentText(message.content)}`,
+        } satisfies ModelMessage;
+      }
+      activeCallIds.delete(toolCallId);
       return {
         role: "tool",
         content: [
           {
             type: "tool-result",
-            toolCallId: message.toolCallId ?? "unknown",
-            toolName: message.toolName ?? "unknown",
+            toolCallId,
+            toolName,
             output: { type: "text", value: llmContentText(message.content) },
           },
         ],
       } satisfies ModelMessage;
     }
     if (message.role === "assistant") {
+      activeCallIds.clear();
       const text = llmContentText(message.content);
       if (message.toolCalls && message.toolCalls.length > 0) {
+        for (const call of message.toolCalls) activeCallIds.add(call.id);
         return {
           role: "assistant",
           content: [
@@ -100,6 +108,7 @@ export function toModelMessages(
         content: text,
       } satisfies ModelMessage;
     }
+    activeCallIds.clear();
     if (message.role === "system") {
       return {
         role: "system",

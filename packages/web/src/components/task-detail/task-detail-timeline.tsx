@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, FileText } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Circle, FileText } from "lucide-react";
 import type { RunDetailResponse, RunStepDetailDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { stepDisplayTitle } from "../../lib/activity-status";
@@ -22,6 +22,7 @@ export function TaskDetailTimeline({
   onShowModelTurnsChange: (value: boolean) => void;
 }) {
   const { t } = useI18n();
+  const terminalPill = statusPill(detail.status);
   return (
             <aside
               data-testid="task-timeline"
@@ -63,13 +64,36 @@ export function TaskDetailTimeline({
                         onClick={() => onSelectId(`main-${step.id}`)}
                       />
                     ))}
-                    <li className="flex items-center gap-2.5 px-2.5 py-2 text-[12px] text-text-secondary">
-                      <span className="z-10 inline-flex size-6 items-center justify-center rounded-full bg-fill-primary text-text-success ring-1 ring-[var(--fill-divider)]">
-                        <Check className="size-3.5" />
+                    <li
+                      data-testid="task-timeline-terminal"
+                      data-status={detail.status}
+                      data-tone={terminalPill.tone}
+                      className="flex items-center gap-2.5 px-2.5 py-2 text-[12px] text-text-secondary"
+                    >
+                      <span
+                        className={cn(
+                          "z-10 inline-flex size-6 items-center justify-center rounded-full bg-fill-primary ring-1",
+                          terminalPill.tone === "success"
+                            ? "text-text-success ring-fill-divider"
+                            : terminalPill.tone === "danger"
+                              ? "text-text-destructive ring-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)]"
+                              : terminalPill.tone === "warning"
+                                ? "text-text-warning ring-fill-divider"
+                                : terminalPill.tone === "accent"
+                                  ? "text-accent ring-fill-divider"
+                                  : "text-text-secondary ring-fill-divider",
+                        )}
+                      >
+                        {terminalPill.tone === "success" ? (
+                          <Check className="size-3.5" />
+                        ) : terminalPill.tone === "danger" ||
+                          terminalPill.tone === "warning" ? (
+                          <AlertCircle className="size-3.5" />
+                        ) : (
+                          <Circle className="size-3" />
+                        )}
                       </span>
-                      {detail.status === "completed"
-                        ? t("Completed")
-                        : t(statusPill(detail.status).label)}
+                      {t(terminalPill.label)}
                     </li>
                   </ul>
                 )}

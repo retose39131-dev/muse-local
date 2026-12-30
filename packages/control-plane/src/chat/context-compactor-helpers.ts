@@ -1,5 +1,6 @@
 import type { AttachmentDto } from "@muse/shared";
 import type { LlmConversationMessage } from "../llm/gateway.js";
+import { normalizeConversationToolSequence } from "../llm/llm-message-adapter.js";
 import { formatAttachmentManifest } from "./attachment-service.js";
 import { parseToolCalls, type MessageRow } from "./run-model.js";
 import { prepareVisionAttachments } from "./vision.js";
@@ -117,5 +118,5 @@ export async function buildConversationMessages(
       });
     }
   }
-  return result;
+  return normalizeConversationToolSequence(result);
 }

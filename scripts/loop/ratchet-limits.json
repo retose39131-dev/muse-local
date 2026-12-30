@@ -77,8 +77,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/task-detail-modal.tsx": {
-      "maxLines": 164,
-      "targetLines": 164,
+      "maxLines": 163,
+      "targetLines": 163,
       "ownerTicket": "04"
     },
     "packages/control-plane/src/sentinel/proxy.ts": {

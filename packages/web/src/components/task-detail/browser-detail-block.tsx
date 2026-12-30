@@ -23,6 +23,8 @@ export function BrowserDetailBlock({
   t: (text: string, vars?: Record<string, string | number>) => string;
 }) {
   const browser = detail.browser;
+  const browserAvailable = Boolean(browser?.available);
+  const takeoverActive = browserAvailable && Boolean(browser?.takeoverLocked);
   const snapshot = detailStep?.browserSnapshot ?? null;
   if (!browser && !snapshot) {
     return (
@@ -31,6 +33,26 @@ export function BrowserDetailBlock({
       </p>
     );
   }
+  const mode = !browserAvailable
+    ? {
+        tone: "neutral" as const,
+        dot: "bg-text-tertiary",
+        label: t("Unavailable"),
+      }
+    : takeoverActive
+      ? {
+          tone: "warning" as const,
+          dot: "bg-text-warning",
+          label: t("Takeover active"),
+        }
+      : {
+          tone: "success" as const,
+          dot: "bg-text-success",
+          label: t("View only"),
+        };
+  const pageTitle =
+    snapshot?.title?.trim() || browser?.title?.trim() || t("No active page");
+  const pageUrl = snapshot?.url?.trim() || browser?.url?.trim() || "about:blank";
   return (
     <div data-testid="task-browser-block">
       <div className="flex flex-wrap items-center gap-2">
@@ -39,21 +61,16 @@ export function BrowserDetailBlock({
         </h4>
         <Badge
           data-testid="task-browser-mode"
-          tone={browser?.takeoverLocked ? "warning" : "success"}
+          tone={mode.tone}
           framed
           className="gap-1 px-2 py-0.5 text-[10.5px]"
         >
-          <span
-            className={cn(
-              "size-1.5 rounded-full",
-              browser?.takeoverLocked ? "bg-text-warning" : "bg-text-success",
-            )}
-          />
-          {browser?.takeoverLocked ? t("Takeover active") : t("View only")}
+          <span className={cn("size-1.5 rounded-full", mode.dot)} />
+          {mode.label}
         </Badge>
         {browser ? (
           <div className="ml-auto flex items-center gap-2">
-            {browser.takeoverLocked ? (
+            {takeoverActive ? (
               <Button
                 type="button"
                 size="sm"
@@ -69,7 +86,7 @@ export function BrowserDetailBlock({
                 type="button"
                 size="sm"
                 data-testid="task-browser-takeover"
-                disabled={browserBusy || !browser.available}
+                disabled={browserBusy || !browserAvailable}
                 onClick={onTakeover}
                 className="h-8 rounded-xl px-3 text-[11.5px]"
               >
@@ -79,7 +96,7 @@ export function BrowserDetailBlock({
           </div>
         ) : null}
       </div>
-      {browser?.available ? (
+      {browserAvailable && browser ? (
         <div className="mt-3 overflow-hidden rounded-2xl border border-fill-divider bg-bg-secondary">
           <LiveBrowserPanel
             browser={browser}
@@ -103,21 +120,19 @@ export function BrowserDetailBlock({
         <div className="mt-3 rounded-2xl border border-fill-divider bg-bg-secondary p-4">
           <div className="flex items-center gap-2 text-[12.5px] font-medium text-text-primary">
             <Globe className="size-4 text-text-tertiary" />
-            {snapshot?.title ?? browser?.title ?? t("No active page")}
+            {pageTitle}
           </div>
           <p className="mt-1 break-all font-mono text-[11px] text-text-tertiary">
-            {snapshot?.url ?? browser?.url ?? "about:blank"}
+            {pageUrl}
           </p>
           {snapshot?.text ? (
             <pre className="muse-scrollbar mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-xl border border-fill-divider bg-fill-primary px-3 py-2.5 font-sans text-[12px] leading-5 text-text-secondary">
               {snapshot.text}
             </pre>
           ) : null}
-          {!browser?.available ? (
-            <p className="mt-2 text-[11.5px] text-text-tertiary">
-              {t("Live Browser unavailable")}
-            </p>
-          ) : null}
+          <p className="mt-2 text-[11.5px] text-text-tertiary">
+            {t("Live Browser unavailable")}
+          </p>
         </div>
       )}
       {browserError ? (

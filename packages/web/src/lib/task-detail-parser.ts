@@ -137,12 +137,10 @@ export function enrichStep(step: RunStepDto): RunStepDetailDto {
     toolCalls,
     hasVisibleContent,
     isEmptyModelTurn:
-      incoming.isEmptyModelTurn ??
-      (step.kind === "model" &&
-        step.status === "completed" &&
-        !reasoning &&
-        !hasVisibleContent &&
-        !summaryText),
+      step.kind === "model" && step.status === "completed" && !step.error
+        ? (incoming.isEmptyModelTurn ??
+          (!reasoning && !hasVisibleContent && !summaryText))
+        : false,
   };
 }
 
@@ -175,6 +173,7 @@ export function mergeStepDetail(
     isEmptyModelTurn:
       incoming.kind === "model" &&
       incoming.status === "completed" &&
+      !incoming.error &&
       !reasoning &&
       !hasVisibleContent &&
       !summaryText,

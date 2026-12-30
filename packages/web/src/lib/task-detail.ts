@@ -1,4 +1,5 @@
 import type {
+  RunDetailResponse,
   RunStatus,
   RunStepDetailDto,
   StepIconKind,
@@ -83,4 +84,77 @@ export function stepStatusLabel(status: RunStepDetailDto["status"]): string {
     case "cancelled":
       return "Cancelled";
   }
+}
+
+export function fallbackRunSummaryKey(status: RunStatus): string {
+  switch (status) {
+    case "completed":
+      return "This Run finished successfully.";
+    case "failed":
+      return "This Run failed before completing.";
+    case "cancelled":
+      return "This Run was cancelled.";
+    case "paused":
+      return "This Run is paused.";
+    case "budget_exceeded":
+      return "This Run paused because a budget limit was reached.";
+    case "waiting_approval":
+      return "This Run is waiting for your approval.";
+    case "waiting_takeover":
+      return "This Run is waiting for manual browser takeover.";
+    case "queued":
+    case "running":
+      return "This Run is still in progress.";
+  }
+}
+
+export function hasBrowserStep(detail: RunDetailResponse): boolean {
+  if (
+    detail.mainSteps.some(
+      (step) => step.iconKind === "browser" || step.browserSnapshot !== null,
+    )
+  ) {
+    return true;
+  }
+  return detail.subagents.some((agent) =>
+    agent.steps.some(
+      (step) => step.iconKind === "browser" || step.browserSnapshot !== null,
+    ),
+  );
+}
+
+/**
+ * Decides whether TaskDetailSummary should render the Live Browser block.
+ * Prevents unrelated completed/failed non-browser Runs from displaying an
+ * empty "Live Browser unavailable" card or leaking another Run's active session.
+ */
+export function shouldShowSummaryBrowser(detail: RunDetailResponse): boolean {
+  const browser = detail.browser;
+  if (!browser) return false;
+  const runTabsMatch = Boolean(
+    browser.tabs?.some((tab) => tab.runId === detail.runId),
+  );
+  if (
+    browser.activeRunId === detail.runId ||
+    browser.takeoverRunId === detail.runId ||
+    runTabsMatch ||
+    hasBrowserStep(detail)
+  ) {
+    return true;
+  }
+  const isActiveRun =
+    detail.status === "running" || detail.status === "waiting_takeover";
+  if (!isActiveRun) return false;
+  const ownedByOtherRun =
+    (browser.activeRunId !== null && browser.activeRunId !== detail.runId) ||
+    (browser.takeoverRunId !== null && browser.takeoverRunId !== detail.runId);
+  if (ownedByOtherRun) return false;
+  const sameThread =
+    browser.activeThreadId === detail.threadId ||
+    browser.takeoverThreadId === detail.threadId;
+  if (!sameThread) return false;
+  return (
+    browser.available ||
+    Boolean(browser.url?.trim() || browser.title?.trim())
+  );
 }

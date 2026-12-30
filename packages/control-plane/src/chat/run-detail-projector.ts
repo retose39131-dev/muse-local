@@ -112,7 +112,12 @@ export class RunDetailProjector {
           : null;
       const hasVisibleContent = modelDetail?.hasVisibleContent ?? false;
       const isEmptyModelTurn =
-        isModelStep && !reasoning && !hasVisibleContent;
+        isModelStep &&
+        base.status === "completed" &&
+        !reasoning &&
+        !hasVisibleContent &&
+        !summaryText &&
+        !base.error;
       return {
         ...base,
         artifacts: matchedArtifacts,

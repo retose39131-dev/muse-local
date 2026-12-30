@@ -23,7 +23,6 @@ interface TaskDetailModalProps {
   onOpenThread?: (threadId: string) => void;
 }
 
-
 export function TaskDetailModal({
   runId,
   onClose,
@@ -137,7 +136,7 @@ export function TaskDetailModal({
               {selectedStep === null ? (
                 <TaskDetailSummary
                   detail={detail}
-                  browser={browser}
+                  stepCount={visibleMainSteps.length}
                   browserBusy={browserBusy}
                   browserError={browserError}
                   onTakeover={() => void handleTakeover()}

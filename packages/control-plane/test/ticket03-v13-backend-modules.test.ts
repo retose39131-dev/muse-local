@@ -1048,7 +1048,6 @@ describe("Ticket 03 v13 LLM message adapter decomposition", () => {
             },
           ],
         },
-        { role: "assistant", content: "done" },
         {
           role: "tool",
           toolCallId: "call-1",
@@ -1058,6 +1057,7 @@ describe("Ticket 03 v13 LLM message adapter decomposition", () => {
             { type: "text", text: "line 2" },
           ],
         },
+        { role: "assistant", content: "done" },
       ]),
     ).toEqual([
       { role: "system", content: "system prompt" },
@@ -1094,7 +1094,6 @@ describe("Ticket 03 v13 LLM message adapter decomposition", () => {
           },
         ],
       },
-      { role: "assistant", content: "done" },
       {
         role: "tool",
         content: [
@@ -1106,6 +1105,7 @@ describe("Ticket 03 v13 LLM message adapter decomposition", () => {
           },
         ],
       },
+      { role: "assistant", content: "done" },
     ]);
 
     const tools = toToolSet([
