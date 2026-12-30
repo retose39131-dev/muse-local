@@ -33,6 +33,9 @@ describe("Library create prompts", () => {
     );
     await waitFor(() => expect(screen.getByTestId("library-empty")).toBeTruthy());
     fireEvent.click(screen.getByTestId("library-create-button"));
+    await waitFor(() => expect(screen.getByTestId("create-space-dialog")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("create-space-template-checklist"));
+    fireEvent.click(screen.getByTestId("create-space-submit"));
     expect(onSendPrompt).toHaveBeenCalledTimes(1);
     const prompt = String(onSendPrompt.mock.calls[0]?.[0] ?? "");
     expect(prompt).toContain("create_space");

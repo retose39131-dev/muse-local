@@ -27,6 +27,16 @@ export function DrawerIdentityTab({
   const { t, locale } = useI18n();
   return (
           <div data-testid="assistant-identity-panel" className="flex flex-col gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="identity-edit-identity"
+              onClick={() => onOpenSystemFile?.("IDENTITY.md")}
+              className="h-10 w-full"
+            >
+              <Pencil data-icon="inline-start" />
+              {t("Edit identity")}
+            </Button>
             <div
               data-testid="identity-gradient-grid"
               className="grid w-full min-w-0 grid-cols-2 gap-3"
@@ -48,16 +58,6 @@ export function DrawerIdentityTab({
                 onClick={() => onOpenSystemFile?.("MEMORY.md")}
               />
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              data-testid="identity-edit-identity"
-              onClick={() => onOpenSystemFile?.("IDENTITY.md")}
-              className="h-10 w-full"
-            >
-              <Pencil data-icon="inline-start" />
-              {t("Edit identity")}
-            </Button>
           </div>
   );
 }

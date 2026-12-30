@@ -40,6 +40,17 @@ export function describeMcpError(error: unknown): string {
   return String(error);
 }
 
+const READ_ONLY_MCP_NAME_RE =
+  /^(get|list|ls|search|read|query|find|fetch|show|describe|inspect|lookup|stat|count|check|ping|status|info|export_md)(_|-|$)/i;
+const MUTATING_MCP_NAME_RE =
+  /(^|[_-])(create|write|update|delete|remove|destroy|trash|purge|set|put|post|send|exec|run|modify|append|prepend|insert|drop|move|rename|clear|reset|publish|submit|pay|transfer|upload)(_|-|$)/i;
+
+export function inferReadOnlyMcpToolName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  return READ_ONLY_MCP_NAME_RE.test(trimmed) && !MUTATING_MCP_NAME_RE.test(trimmed);
+}
+
 export function normalizeDiscoveredMcpTool(
   tool: McpToolDefinition,
 ): NormalizedMcpTool | null {
@@ -48,9 +59,17 @@ export function normalizeDiscoveredMcpTool(
   const annotations = isRecord(tool.annotations)
     ? (tool.annotations as McpToolAnnotations)
     : null;
+  const explicitReadOnly =
+    typeof annotations?.readOnlyHint === "boolean"
+      ? annotations.readOnlyHint
+      : typeof (tool as Record<string, unknown>).readOnlyHint === "boolean"
+        ? ((tool as Record<string, unknown>).readOnlyHint as boolean)
+        : undefined;
+  const destructive = annotations?.destructiveHint === true;
   const readOnly =
-    annotations?.readOnlyHint === true ||
-    (tool as Record<string, unknown>).readOnlyHint === true;
+    explicitReadOnly !== undefined
+      ? explicitReadOnly
+      : !destructive && inferReadOnlyMcpToolName(name);
   const defaultEffect: PolicyEffect = readOnly ? "allow" : "ask";
   const inputSchema = isRecord(tool.inputSchema)
     ? tool.inputSchema

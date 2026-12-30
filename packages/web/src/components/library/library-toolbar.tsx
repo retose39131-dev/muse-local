@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowUpDown, Plus, RefreshCw, Search } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
+import type { LibraryFilter } from "../../hooks/use-library";
 import { useI18n } from "../../lib/i18n";
 import { Button } from "../ui/button";
 import { FloatingMenu, menuPositionFromTrigger } from "../ui/floating-menu";
@@ -11,6 +12,39 @@ import {
 } from "../ui/input-group";
 import { SegmentedControl } from "../ui/segmented-control";
 import { Spinner } from "../ui/spinner";
+
+const CREATE_SPACE_LIBRARY_PROMPT =
+  "Create a new Space in my Library and call create_space directly to publish it under Spaces.";
+
+export const LIBRARY_SECTIONS: Record<
+  LibraryFilter,
+  { title: string; createLabel: string; prompt: string }
+> = {
+  all: { title: "All artifacts", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+  web: { title: "Spaces", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+  documents: {
+    title: "Documents",
+    createLabel: "Create document",
+    prompt:
+      "Create a new Document in my Library and call create_document directly to publish a Markdown document under Documents.",
+  },
+  images: {
+    title: "Images",
+    createLabel: "Create image",
+    prompt: "Create a new image in my Library and publish it under Images.",
+  },
+  videos: {
+    title: "Videos",
+    createLabel: "Create video",
+    prompt: "Create a new video in my Library and publish it under Videos.",
+  },
+  podcasts: {
+    title: "Podcasts",
+    createLabel: "Create podcast",
+    prompt: "Create a new podcast in my Library and publish it under Podcasts.",
+  },
+  system: { title: "System files", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
+};
 
 export type LibrarySortMode = "newest" | "oldest" | "name-asc" | "name-desc" | "size";
 

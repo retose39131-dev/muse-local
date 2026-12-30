@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
 import type { SessionResponse } from "@muse/shared";
 import { useActiveThreadRead } from "../hooks/use-active-thread-read";
+import { formatAssistantStatusLabel } from "../hooks/drawer-status-model";
 import { useApprovalAlerts } from "../hooks/use-approval-alerts";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { useShellNavigation } from "../hooks/use-shell-navigation";
@@ -353,10 +354,10 @@ export function Shell({ session, onSignOut }: ShellProps) {
           setActiveThreadId("main");
         }}
         onSelectView={selectView}
+        onCreateSpace={sendPrompt}
         onOpenSearch={() => setPaletteOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
-        onOpenSettings={() => openSettings("general")}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)} onOpenSettings={() => openSettings("general")}
       />
 
       <Sidebar
@@ -437,14 +438,11 @@ export function Shell({ session, onSignOut }: ShellProps) {
         >
           <FloatingAssistantAvatar
             name={profile?.name ?? "Phoenix"}
-            statusLabel={
-              liveStatusPhrase ??
-              (assistantStatus?.status === "connected"
-                ? t("Connected")
-                : assistantStatus?.status === "warming"
-                  ? t("Warming up")
-                  : t("Working"))
-            }
+            statusLabel={formatAssistantStatusLabel(
+              t,
+              assistantStatus,
+              liveStatusPhrase,
+            )}
             avatarSlot={
               <AssistantAvatar avatar={profile?.avatar} className="size-full" />
             }

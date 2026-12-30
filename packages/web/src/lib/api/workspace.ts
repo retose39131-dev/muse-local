@@ -7,6 +7,7 @@ import type {
   SandboxResetResponse,
   SandboxListDirectoryResult,
   SandboxReadFileResult,
+  SpaceStateResponse,
   SystemActivityResponse,
   SystemFileContentResponse,
   SystemFilesListResponse,
@@ -70,6 +71,18 @@ export const workspaceApi = {
     requestText(
       `/api/artifacts/${encodeURIComponent(artifactId)}/content`,
       "text/plain, text/markdown, text/csv, */*",
+    ),
+  artifactState: (artifactId: string) =>
+    request<SpaceStateResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/state`,
+    ),
+  saveArtifactState: (artifactId: string, state: Record<string, unknown>) =>
+    request<SpaceStateResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/state`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ state }),
+      },
     ),
   resetSandbox: (body: SandboxResetRequest = {}) =>
     request<SandboxResetResponse>("/api/sandbox/reset", {

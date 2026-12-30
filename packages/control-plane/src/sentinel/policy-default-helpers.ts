@@ -75,6 +75,27 @@ function requestHeaderValue(
   return direct?.[headerName] ?? null;
 }
 
+const CHROMIUM_INTERNAL_TELEMETRY_HOSTS = new Set([
+  "update.googleapis.com",
+  "clients2.google.com",
+  "safebrowsing.googleapis.com",
+  "optimizationguide-pa.googleapis.com",
+  "clientservices.googleapis.com",
+]);
+
+function isKnownBrowserServiceTelemetry(
+  host: string | null,
+  path: string | null,
+): boolean {
+  if (!host) return false;
+  const h = host.toLowerCase();
+  if (CHROMIUM_INTERNAL_TELEMETRY_HOSTS.has(h)) return true;
+  const p = (path ?? "").toLowerCase();
+  if (h === "accounts.google.com" && p.startsWith("/listaccounts")) return true;
+  if (h === "play.google.com" && p.startsWith("/log")) return true;
+  return false;
+}
+
 export function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean {
   if (action.kind !== "http" || action.client !== "browser") return false;
   const method = action.httpMethod;
@@ -84,6 +105,14 @@ export function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean 
   const mode = requestHeaderValue(action.params, "sec-fetch-mode");
   const dest = requestHeaderValue(action.params, "sec-fetch-dest");
   const site = requestHeaderValue(action.params, "sec-fetch-site");
+  if (
+    site !== "cross-site" &&
+    mode !== "navigate" &&
+    dest !== "document" &&
+    isKnownBrowserServiceTelemetry(action.host, action.path)
+  ) {
+    return true;
+  }
   return (
     mode === "no-cors" &&
     dest === "empty" &&

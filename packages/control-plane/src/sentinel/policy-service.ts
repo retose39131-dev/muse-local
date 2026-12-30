@@ -12,6 +12,7 @@ import {
   assertPolicyHasConstraint,
   buildRememberedPolicySpec,
   buildRememberedSitePolicyRequest,
+  findUpgradeableManagedMcpAskPolicy,
   matchesAllowPolicyConstraints,
   matchesSiteAllowPolicy,
   mergePolicyConstraints,
@@ -189,12 +190,11 @@ export class PolicyService {
       );
     }
     const { constraints, request } = buildRememberedPolicySpec(spec);
-    const existing = this.db
-      .select()
-      .from(sentinelPolicies)
-      .all()
-      .find((row) => matchesAllowPolicyConstraints(row, constraints));
+    const allRows = this.db.select().from(sentinelPolicies).all();
+    const existing = allRows.find((row) => matchesAllowPolicyConstraints(row, constraints));
     if (existing) return toPolicyDto(existing);
+    const upgradeable = findUpgradeableManagedMcpAskPolicy(allRows, constraints);
+    if (upgradeable) return this.update(upgradeable.id, { effect: "allow", enabled: true });
     return this.create(request);
   }
 }

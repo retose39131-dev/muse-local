@@ -1,14 +1,13 @@
-import { useState } from "react";
-import { Download, Maximize2, Minimize2, Music2, X } from "lucide-react";
+import { Download, Music2, X } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { useArtifactPreview } from "../hooks/use-artifact-preview";
 import { isHtmlArtifact } from "../lib/artifacts";
 import { formatBytes } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { artifactContentUrl } from "../lib/urls";
-import { cn } from "../lib/utils";
 import { CsvPreview } from "./artifact/csv-preview";
 import { ARTIFACT_KIND_LABELS, ArtifactCard } from "./artifact/artifact-card";
+import { SpaceWorkspaceModal } from "./library/space-workspace-modal";
 import { AlertBanner } from "./ui/alert-banner";
 import { Button } from "./ui/button";
 import { MarkdownContent } from "./ui/markdown-content";
@@ -22,13 +21,11 @@ function PreviewBody({
   text,
   loading,
   error,
-  fullscreen = false,
 }: {
   artifact: ArtifactDto;
   text: string | null;
   loading: boolean;
   error: string | null;
-  fullscreen?: boolean;
 }) {
   const { t } = useI18n();
   if (artifact.kind === "image") {
@@ -89,21 +86,6 @@ function PreviewBody({
   if (error) {
     return <AlertBanner tone="error">{error}</AlertBanner>;
   }
-  if (isHtmlArtifact(artifact)) {
-    return (
-      <iframe
-        data-testid="artifact-preview-html"
-        sandbox="allow-scripts"
-        srcDoc={text ?? ""}
-        title={`${artifact.title} ${t("preview")}`}
-        referrerPolicy="no-referrer"
-        className={cn(
-          "w-full rounded-xl border border-fill-divider bg-fill-primary",
-          fullscreen ? "min-h-0 flex-1" : "h-[65vh]",
-        )}
-      />
-    );
-  }
   if (artifact.kind === "markdown") {
     return (
       <div
@@ -137,15 +119,27 @@ function PreviewBody({
 export function ArtifactPreviewModal({
   artifact,
   onClose,
+  onIterateSpace,
 }: {
   artifact: ArtifactDto;
   onClose: () => void;
+  onIterateSpace?: (prompt: string) => void;
 }) {
   const { t } = useI18n();
   const { text, loading, error } = useArtifactPreview(artifact);
-  const [fullscreen, setFullscreen] = useState(false);
-  const isHtml = isHtmlArtifact(artifact);
-  const fullscreenLabel = fullscreen ? t("Exit fullscreen") : t("Fullscreen");
+
+  if (isHtmlArtifact(artifact)) {
+    return (
+      <SpaceWorkspaceModal
+        artifact={artifact}
+        html={text}
+        loading={loading}
+        error={error}
+        onClose={onClose}
+        onIterateSpace={onIterateSpace}
+      />
+    );
+  }
 
   return (
     <ModalDialog
@@ -153,13 +147,8 @@ export function ArtifactPreviewModal({
       onClose={onClose}
       testId="artifact-preview-modal"
       overlayClassName="bg-fill-inverted backdrop-blur-sm"
-      className={fullscreen ? "p-1 sm:p-2" : "p-4 sm:p-4"}
-      panelClassName={cn(
-        "flex flex-col overflow-hidden rounded-3xl border border-fill-divider shadow-2xl",
-        fullscreen
-          ? "h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none"
-          : "max-h-[88vh] max-w-3xl",
-      )}
+      className="p-4 sm:p-4"
+      panelClassName="flex max-h-[88vh] max-w-3xl flex-col overflow-hidden rounded-3xl border border-fill-divider shadow-2xl"
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-fill-divider px-5 py-3.5">
         <span className="min-w-0 flex-1">
@@ -174,26 +163,6 @@ export function ArtifactPreviewModal({
             {artifact.fileName}
           </span>
         </span>
-        {isHtml ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="artifact-preview-fullscreen"
-            aria-pressed={fullscreen}
-            aria-label={fullscreenLabel}
-            title={fullscreenLabel}
-            onClick={() => setFullscreen((value) => !value)}
-            className="shrink-0"
-          >
-            {fullscreen ? (
-              <Minimize2 data-icon="inline-start" />
-            ) : (
-              <Maximize2 data-icon="inline-start" />
-            )}
-            {fullscreenLabel}
-          </Button>
-        ) : null}
         <Button variant="outline" size="sm" asChild className="shrink-0">
           <a
             data-testid="artifact-preview-download"
@@ -215,18 +184,12 @@ export function ArtifactPreviewModal({
           <X />
         </Button>
       </header>
-      <div
-        className={cn(
-          "muse-scrollbar min-h-0 flex-1",
-          fullscreen && isHtml ? "flex flex-col overflow-hidden p-3" : "overflow-auto p-5",
-        )}
-      >
+      <div className="muse-scrollbar min-h-0 flex-1 overflow-auto p-5">
         <PreviewBody
           artifact={artifact}
           text={text}
           loading={loading}
           error={error}
-          fullscreen={fullscreen}
         />
       </div>
     </ModalDialog>

@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, type ComponentType } from "react";
+import { createPortal } from "react-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,12 @@ export function menuPositionFromTrigger(
   width = FLOATING_MENU_WIDTH,
 ): { x: number; y: number } {
   const rect = trigger.getBoundingClientRect();
-  return { x: rect.right - width, y: rect.bottom + 4 };
+  const maxX =
+    typeof window !== "undefined"
+      ? Math.max(8, window.innerWidth - width - 8)
+      : rect.right - width;
+  const x = Math.min(Math.max(8, rect.right - width), maxX);
+  return { x, y: rect.bottom + 4 };
 }
 
 export function FloatingMenu({
@@ -54,6 +60,23 @@ export function FloatingMenu({
 
   if (!position) return null;
 
+  const triggerAnchor = (
+    <DropdownMenu.Trigger asChild>
+      <span
+        aria-hidden="true"
+        tabIndex={-1}
+        style={{
+          position: "fixed",
+          left: position.x,
+          top: position.y,
+          width: 0,
+          height: 0,
+          pointerEvents: "none",
+        }}
+      />
+    </DropdownMenu.Trigger>
+  );
+
   return (
     <DropdownMenu.Root
       open={open}
@@ -62,20 +85,9 @@ export function FloatingMenu({
       }}
       modal={false}
     >
-      <DropdownMenu.Trigger asChild>
-        <span
-          aria-hidden="true"
-          tabIndex={-1}
-          style={{
-            position: "fixed",
-            left: position.x,
-            top: position.y,
-            width: 0,
-            height: 0,
-            pointerEvents: "none",
-          }}
-        />
-      </DropdownMenu.Trigger>
+      {typeof document !== "undefined"
+        ? createPortal(triggerAnchor, document.body)
+        : triggerAnchor}
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           data-testid={testId}

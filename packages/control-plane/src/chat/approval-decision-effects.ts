@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import {
+  MCP_MANAGED_POLICY_DESCRIPTION,
   formatSentinelReason,
   SENTINEL_PROXY_TOOL_NAME,
   type ApprovalDecisionRequest,
@@ -191,8 +192,15 @@ export function revokeApprovalPolicyEffects(input: {
   const policy = sentinel.policies.get(policyId);
   let revoked = false;
   if (policy) {
-    sentinel.policies.delete(policyId);
-    revoked = true;
+    if (policy.description === MCP_MANAGED_POLICY_DESCRIPTION) {
+      if (policy.effect === "allow") {
+        sentinel.policies.update(policyId, { effect: "ask", enabled: true });
+        revoked = true;
+      }
+    } else {
+      sentinel.policies.delete(policyId);
+      revoked = true;
+    }
   }
   sentinel.audit.append(
     approvalToAction(approval),

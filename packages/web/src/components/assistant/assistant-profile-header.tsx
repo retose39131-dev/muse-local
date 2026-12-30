@@ -109,6 +109,8 @@ export function AssistantProfileHeader({
           >
             {statusKind === "connected" ? (
               <Zap className="size-4 fill-current" aria-hidden />
+            ) : statusKind === "working" ? (
+              <span className="size-2 animate-pulse-soft rounded-full bg-accent" />
             ) : (
               <span className="size-2 rounded-full bg-text-warning" />
             )}

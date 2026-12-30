@@ -34,6 +34,66 @@ function isSystemFileApproval(row: ApprovalRow): boolean {
   );
 }
 
+function slugToken(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function parseMcpToolLabel(toolName: string, method: string): {
+  server: string | null;
+  tool: string;
+} {
+  const cleanTool = toolName.trim();
+  const cleanMethod = method.trim();
+  if (cleanTool.startsWith("mcp_") && cleanMethod) {
+    const sluggedMethod = slugToken(cleanMethod);
+    const suffix = `_${sluggedMethod}`;
+    const lowerTool = cleanTool.toLowerCase();
+    if (sluggedMethod && lowerTool.endsWith(suffix) && cleanTool.length > 4 + suffix.length) {
+      return {
+        server: cleanTool.slice(4, cleanTool.length - suffix.length),
+        tool: cleanMethod,
+      };
+    }
+  }
+  return { server: null, tool: cleanMethod || cleanTool };
+}
+
+function summarizeMcpParams(params: Record<string, unknown>): string | null {
+  const keys = [
+    "action",
+    "op",
+    "operation",
+    "title",
+    "path",
+    "hpath",
+    "query",
+    "stmt",
+    "sql",
+    "id",
+    "notebook",
+    "name",
+  ];
+  const parts: string[] = [];
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "string" && value.trim()) {
+      parts.push(`${key}: ${truncateText(value, 48)}`);
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      parts.push(`${key}: ${String(value)}`);
+    }
+    if (parts.length >= 3) break;
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function pickActionVerb(params: Record<string, unknown>): string | null {
+  for (const key of ["action", "op", "operation"]) {
+    const value = params[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
 export function approvalHumanTitle(
   row: ApprovalRow,
   iconKind: ApprovalIconKind,
@@ -66,7 +126,11 @@ export function approvalHumanTitle(
       return "读取日历";
     }
     if (iconKind === "mcp") {
-      return `调用 MCP 工具 ${row.toolName}`;
+      const { server, tool } = parseMcpToolLabel(row.toolName, row.method);
+      const actionParam = pickActionVerb(params);
+      if (!server && !actionParam) return `调用 MCP 工具 ${row.toolName}`;
+      const base = server ? `${server} · ${tool}` : row.toolName;
+      return actionParam ? `使用 ${base}（${actionParam}）` : `使用 ${base}`;
     }
     return `允许 Muse 使用 ${lowerTarget}`;
   }
@@ -110,7 +174,13 @@ export function approvalHumanDescription(
         : `Muse 想要使用日历 ${row.method}。`;
     }
     if (iconKind === "mcp") {
-      return `Muse 想要调用 MCP 工具 ${row.toolName}。`;
+      const { server, tool } = parseMcpToolLabel(row.toolName, row.method);
+      const detail = summarizeMcpParams(params);
+      if (!server && !detail) return `Muse 想要调用 MCP 工具 ${row.toolName}。`;
+      const label = server ? `${server} 的 ${tool}` : row.toolName;
+      return detail
+        ? `Muse 想要调用 ${label}（${detail}）。`
+        : `Muse 想要调用 ${label}。`;
     }
     return `Muse 想要使用连接器 ${row.target} 执行 ${row.method}。`;
   }

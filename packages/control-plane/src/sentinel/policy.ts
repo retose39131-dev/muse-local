@@ -16,11 +16,8 @@ import {
   systemFileNameFromParams,
 } from "./policy-risk.js";
 import {
-  defaultDecision,
-  taintedEgressHostFor,
-  taintedEgressReasonCode,
-  type EvaluatePolicyOptions,
-  type PolicyDecision,
+  defaultDecision, taintedEgressHostFor, taintedEgressReasonCode,
+  type EvaluatePolicyOptions, type PolicyDecision,
 } from "./policy-defaults.js";
 
 export {

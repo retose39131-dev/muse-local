@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isActiveRunStatus } from "@muse/shared";
 import type {
   ActivityDto,
@@ -9,6 +9,7 @@ import type {
   SystemOverviewResponse,
 } from "@muse/shared";
 import { api } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import {
   statusPhraseForStep,
   statusPhraseForSubagent,
@@ -16,10 +17,34 @@ import {
 import { useRealtimeEvents } from "./use-realtime-events";
 
 export function useShellStatus(locale: string) {
+  const { t } = useI18n();
   const [assistantStatus, setAssistantStatus] =
     useState<AssistantStatusResponse | null>(null);
   const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
   const [liveStatusPhrase, setLiveStatusPhrase] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const statusSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refreshAssistantStatus = useCallback(async () => {
+    const seq = ++statusSeqRef.current;
+    try {
+      const next = await api.assistantStatus();
+      if (!mountedRef.current || seq !== statusSeqRef.current) return;
+      setAssistantStatus(next);
+      if (next.status !== "working") {
+        setLiveStatusPhrase(null);
+      }
+    } catch {
+      // keep last known status on transient network failure
+    }
+  }, []);
 
   useRealtimeEvents(
     ["run.updated", "run.subagent", "run.step", "activity.updated"],
@@ -27,12 +52,27 @@ export function useShellStatus(locale: string) {
       if (event.type === "run.updated" && event.run) {
         const run = event.run as RunDto;
         if (isActiveRunStatus(run.status)) {
+          statusSeqRef.current += 1;
           setLiveStatusPhrase(
             run.statusPhrase ??
-              (run.status === "queued" ? "排队中…" : run.title),
+              (run.status === "queued" ? t("Queued…") : run.title),
+          );
+          setAssistantStatus((current) =>
+            current
+              ? {
+                  ...current,
+                  status: run.status === "queued" ? "warming" : "working",
+                }
+              : current,
           );
         } else {
           setLiveStatusPhrase(null);
+          setAssistantStatus((current) =>
+            current && current.activeRunCount <= 1
+              ? { ...current, status: "connected", activeRunCount: 0 }
+              : current,
+          );
+          void refreshAssistantStatus();
         }
         return;
       }
@@ -58,6 +98,12 @@ export function useShellStatus(locale: string) {
           }
         } else {
           setLiveStatusPhrase(null);
+          setAssistantStatus((current) =>
+            current && current.activeRunCount <= 1
+              ? { ...current, status: "connected", activeRunCount: 0 }
+              : current,
+          );
+          void refreshAssistantStatus();
         }
       }
     },
@@ -78,23 +124,33 @@ export function useShellStatus(locale: string) {
 
   useEffect(() => {
     let cancelled = false;
+    const seq = ++statusSeqRef.current;
     api
-      .assistantProfile()
+      .assistantStatus()
       .then((result) => {
-        if (cancelled) return;
-        setAssistantStatus((current) =>
-          current
-            ? { ...current, profile: result.profile }
-            : {
-                status: "connected",
-                profile: result.profile,
-                activeRunCount: 0,
-                pendingApprovalCount: 0,
-                updatedAt: result.profile.updatedAt,
-              },
-        );
+        if (!cancelled && seq === statusSeqRef.current) {
+          setAssistantStatus(result);
+        }
       })
-      .catch(() => undefined);
+      .catch(() =>
+        api
+          .assistantProfile()
+          .then((result) => {
+            if (cancelled || seq !== statusSeqRef.current) return;
+            setAssistantStatus((current) =>
+              current
+                ? { ...current, profile: result.profile }
+                : {
+                    status: "connected",
+                    profile: result.profile,
+                    activeRunCount: 0,
+                    pendingApprovalCount: 0,
+                    updatedAt: result.profile.updatedAt,
+                  },
+            );
+          })
+          .catch(() => undefined),
+      );
     return () => {
       cancelled = true;
     };

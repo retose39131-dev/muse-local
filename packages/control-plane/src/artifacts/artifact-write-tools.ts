@@ -62,7 +62,7 @@ export function createCreateSpaceTool(
   return {
     name: ARTIFACT_TOOL_NAMES.createSpace,
     description:
-      "Create an interactive Space: write complete standalone HTML to the Sandbox workspace and publish it as a text/html Artifact in Library → Spaces so the Owner can preview and interact with it immediately.",
+      "Create an interactive Space: write complete standalone HTML to the Sandbox workspace and publish it as a text/html Artifact in Library → Spaces. Interactive checkboxes/inputs/selects are automatically persisted across sessions, and Spaces can also read/write structured state via window.museSpace.getState(), window.museSpace.setState(obj), and window.museSpace.patchState(partial).",
     paramsSchema: z.object({
       title: z.string().trim().min(1).max(200),
       html: z.string().min(1).max(2_000_000),
@@ -159,7 +159,7 @@ export function createUpdateArtifactTool(artifacts: ArtifactService): AgentTool 
   return {
     name: ARTIFACT_TOOL_NAMES.update,
     description:
-      "Update an existing Document (Markdown/text) or interactive Space (HTML) Artifact in Library in place, updating its title and/or content, stored size and broadcasting an artifact.updated event.",
+      "Update an existing Document (Markdown/text) or interactive Space (HTML) Artifact in Library in place, updating its title and/or content, stored size and broadcasting an artifact.updated event. For HTML Spaces, preserve form control ids/names or window.museSpace state keys when editing so saved Owner progress stays intact.",
     paramsSchema: z.object({
       artifactId: z.string().trim().min(1).max(200).optional(),
       id: z.string().trim().min(1).max(200).optional(),

@@ -1,44 +1,20 @@
 import type { Context, Hono } from "hono";
 import {
-  ARTIFACT_KINDS,
-  artifactListQuerySchema,
-  feedPostCreateRequestSchema,
-  feedPostLikeRequestSchema,
-  feedPostUpdateRequestSchema,
-  feedSettingsUpdateRequestSchema,
-  goalCreateRequestSchema,
-  goalUpdateRequestSchema,
-  ideaCreateRequestSchema,
-  ideaGenerateRequestSchema,
-  ideaStatusFilterSchema,
-  ideaUpdateRequestSchema,
-  memoryCreateRequestSchema,
-  memoryImportRequestSchema,
-  memorySettingsUpdateRequestSchema,
-  memoryUpdateRequestSchema,
-  routineCreateRequestSchema,
-  routineUpdateRequestSchema,
-  type ArtifactKind,
-  type ArtifactListResponse,
-  type ArtifactResponse,
-  type FeedPostListResponse,
-  type FeedPostProvenanceResponse,
-  type FeedPostResponse,
-  type FeedSettingsResponse,
-  type GoalListResponse,
-  type GoalResponse,
-  type IdeaGenerateResponse,
-  type IdeaListResponse,
-  type IdeaResponse,
-  type MemoryImportResponse,
-  type MemoryListResponse,
-  type MemoryResponse,
-  type MemorySettingsResponse,
-  type RoutineListResponse,
-  type RoutineResponse,
-  type RoutineRunResponse,
+  ARTIFACT_KINDS, artifactListQuerySchema,
+  feedPostCreateRequestSchema, feedPostLikeRequestSchema, feedPostUpdateRequestSchema, feedSettingsUpdateRequestSchema,
+  goalCreateRequestSchema, goalUpdateRequestSchema,
+  ideaCreateRequestSchema, ideaGenerateRequestSchema, ideaStatusFilterSchema, ideaUpdateRequestSchema,
+  memoryCreateRequestSchema, memoryImportRequestSchema, memorySettingsUpdateRequestSchema, memoryUpdateRequestSchema,
+  routineCreateRequestSchema, routineUpdateRequestSchema,
+  type ArtifactKind, type ArtifactListResponse, type ArtifactResponse,
+  type FeedPostListResponse, type FeedPostProvenanceResponse, type FeedPostResponse, type FeedSettingsResponse,
+  type GoalListResponse, type GoalResponse,
+  type IdeaGenerateResponse, type IdeaListResponse, type IdeaResponse,
+  type MemoryImportResponse, type MemoryListResponse, type MemoryResponse, type MemorySettingsResponse,
+  type RoutineListResponse, type RoutineResponse, type RoutineRunResponse,
 } from "@muse/shared";
 import type { ArtifactService } from "../../artifacts/service.js";
+import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
 import type { FeedService } from "../../feed/service.js";
 import type { GoalService } from "../../goals/service.js";
 import type { IdeasService } from "../../ideas/service.js";
@@ -47,6 +23,7 @@ import type { RoutineService } from "../../routines/service.js";
 import { buildSafeDownloadHeaders } from "../content-headers.js";
 import { apiError, readOptionalValidatedBody, readValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
+import { registerSpaceStateRoutes } from "./space-state-routes.js";
 
 export interface WorkspaceRouteDeps {
   goals: GoalService;
@@ -55,14 +32,16 @@ export interface WorkspaceRouteDeps {
   artifacts: ArtifactService;
   memory: MemoryService;
   routines: RoutineService;
+  spaceStates?: SpaceStateStore;
 }
 
 export function registerWorkspaceRoutes(
   app: Hono<MuseAppEnv>,
   deps: WorkspaceRouteDeps,
 ): void {
-  const { goals, feed, ideas, artifacts, memory, routines } = deps;
+  const { goals, feed, ideas, artifacts, memory, routines, spaceStates } = deps;
   registerNoStorePaths(app, ["/api/goals", "/api/goals/*", "/api/feed", "/api/feed/*", "/api/ideas", "/api/ideas/*", "/api/artifacts", "/api/artifacts/*", "/api/memories", "/api/memories/*", "/api/settings/memory", "/api/routines", "/api/routines/*"]);
+  if (spaceStates) registerSpaceStateRoutes(app, { artifacts, spaceStates });
   app.get("/api/goals", (c) => {
     const body: GoalListResponse = { goals: goals.list() };
     return c.json(body, 200);
@@ -209,48 +188,28 @@ export function registerWorkspaceRoutes(
     let kind: ArtifactKind | undefined;
     if (kindRaw) {
       if (!(ARTIFACT_KINDS as readonly string[]).includes(kindRaw)) {
-        return apiError(
-          c,
-          400,
-          "VALIDATION_ERROR",
-          `Unsupported Artifact kind: ${kindRaw}`,
-        );
+        return apiError(c, 400, "VALIDATION_ERROR", `Unsupported Artifact kind: ${kindRaw}`);
       }
       kind = kindRaw as ArtifactKind;
     }
-    const queryParsed = artifactListQuerySchema.safeParse({
-      kind: kindRaw,
-      q: c.req.query("q"),
-    });
+    const queryParsed = artifactListQuerySchema.safeParse({ kind: kindRaw, q: c.req.query("q") });
     if (!queryParsed.success) {
-      return apiError(
-        c,
-        400,
-        "VALIDATION_ERROR",
-        queryParsed.error.issues[0]?.message ?? "Invalid Artifact query",
-      );
+      return apiError(c, 400, "VALIDATION_ERROR", queryParsed.error.issues[0]?.message ?? "Invalid Artifact query");
     }
     const body: ArtifactListResponse = {
-      artifacts: artifacts.list({
-        ...(kind ? { kind } : {}),
-        ...(queryParsed.data.q ? { q: queryParsed.data.q } : {}),
-      }),
+      artifacts: artifacts.list({ ...(kind ? { kind } : {}), ...(queryParsed.data.q ? { q: queryParsed.data.q } : {}) }),
     };
     return c.json(body, 200);
   });
 
   app.get("/api/artifacts/:artifactId", (c) => {
-    const body: ArtifactResponse = {
-      artifact: artifacts.get(c.req.param("artifactId")),
-    };
+    const body: ArtifactResponse = { artifact: artifacts.get(c.req.param("artifactId")) };
     return c.json(body, 200);
   });
 
   app.get("/api/artifacts/:artifactId/content", async (c) => {
     const content = await artifacts.readContent(c.req.param("artifactId"));
-    const download = ["1", "true"].includes(
-      (c.req.query("download") ?? "").toLowerCase(),
-    );
+    const download = ["1", "true"].includes((c.req.query("download") ?? "").toLowerCase());
     return c.body(
       new Uint8Array(content.bytes),
       200,

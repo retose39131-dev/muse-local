@@ -458,7 +458,7 @@ html.dark .muse-scrollbar::-webkit-scrollbar-thumb {
 }
 
 .animate-fade-up {
-  animation: muse-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: muse-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes muse-dialog-in {

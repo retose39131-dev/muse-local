@@ -11,6 +11,7 @@ import {
 import { AgentToolRegistry, type AgentTool } from "./agent/tools.js";
 import { AuthService, DEFAULT_SESSION_TTL_MS } from "./auth/service.js";
 import { ArtifactService } from "./artifacts/service.js";
+import { SpaceStateStore } from "./artifacts/space-state-store.js";
 import { AssistantService } from "./assistant/service.js";
 import { BrowserSessionService } from "./browser/service.js";
 import { VncWebSocketProxy } from "./browser/vnc-proxy.js";
@@ -247,11 +248,10 @@ export function createControlPlane(
     auth,
     resolveUpstream: () => browserSession.vncUpstreamUrl(),
   });
+  const spaceStates = new SpaceStateStore(options.dataDir);
   const artifacts = new ArtifactService({
-    db: handle.db,
-    sandboxClient,
-    realtime,
-    clock,
+    db: handle.db, sandboxClient, realtime, clock,
+    onDeleted: (id) => spaceStates.remove(id),
   });
   const feed = new FeedService({ db: handle.db, realtime, clock });
   const searchSettings = new SearchSettingsService({
@@ -468,12 +468,7 @@ export function createControlPlane(
     sqlite: handle.sqlite,
   });
   registerWorkspaceRoutes(app, {
-    goals,
-    feed,
-    ideas,
-    artifacts,
-    memory,
-    routines,
+    goals, feed, ideas, artifacts, memory, routines, spaceStates,
   });
   registerSentinelRoutes(app, {
     sentinel,

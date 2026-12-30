@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lte, ne, type SQL } from "drizzle-orm";
-import type {
-  ApprovalDecisionScope,
-  ApprovalDto,
-  ApprovalHistoryFilter,
-  ApprovalStatus,
+import {
+  MCP_MANAGED_POLICY_DESCRIPTION,
+  type ApprovalDecisionScope,
+  type ApprovalDto,
+  type ApprovalHistoryFilter,
+  type ApprovalStatus,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { sentinelApprovals, sentinelPolicies } from "../db/schema.js";
@@ -41,6 +42,12 @@ export interface ApprovalWaitOptions {
   signal?: AbortSignal;
 }
 
+function isPolicyActiveForApproval(
+  policy: { effect: string; description: string | null } | undefined,
+): boolean {
+  return Boolean(policy && (policy.description !== MCP_MANAGED_POLICY_DESCRIPTION || policy.effect === "allow"));
+}
+
 export class ApprovalService {
   private readonly db: MuseDatabase;
   private readonly listeners = new Set<(approval: ApprovalDto) => void>();
@@ -52,12 +59,9 @@ export class ApprovalService {
 
   private toDto(row: ApprovalRow, policyRevoked?: boolean): ApprovalDto {
     if (policyRevoked === undefined && row.policyId) {
-      const policy = this.db
-        .select({ id: sentinelPolicies.id })
-        .from(sentinelPolicies)
-        .where(eq(sentinelPolicies.id, row.policyId))
-        .get();
-      policyRevoked = policy === undefined;
+      const policy = this.db.select({ effect: sentinelPolicies.effect, description: sentinelPolicies.description })
+        .from(sentinelPolicies).where(eq(sentinelPolicies.id, row.policyId)).get();
+      policyRevoked = !isPolicyActiveForApproval(policy);
     }
     return projectApprovalDto(row, { policyRevoked: policyRevoked ?? false });
   }
@@ -157,12 +161,8 @@ export class ApprovalService {
         conditions.push(eq(sentinelApprovals.status, status));
       }
     }
-    if (filter.threadId) {
-      conditions.push(eq(sentinelApprovals.threadId, filter.threadId));
-    }
-    if (filter.runId) {
-      conditions.push(eq(sentinelApprovals.runId, filter.runId));
-    }
+    if (filter.threadId) conditions.push(eq(sentinelApprovals.threadId, filter.threadId));
+    if (filter.runId) conditions.push(eq(sentinelApprovals.runId, filter.runId));
     const rows = this.db
       .select()
       .from(sentinelApprovals)
@@ -172,18 +172,14 @@ export class ApprovalService {
     const policyIds = new Set(
       rows.flatMap((row) => (row.policyId ? [row.policyId] : [])),
     );
-    const existingPolicyIds = new Set<string>(
-      policyIds.size === 0
-        ? []
-        : this.db
-            .select({ id: sentinelPolicies.id })
-            .from(sentinelPolicies)
-            .where(inArray(sentinelPolicies.id, [...policyIds]))
-            .all()
-            .map((policy) => policy.id),
+    const activePolicyIds = new Set<string>(
+      policyIds.size === 0 ? [] : this.db
+        .select({ id: sentinelPolicies.id, effect: sentinelPolicies.effect, description: sentinelPolicies.description })
+        .from(sentinelPolicies).where(inArray(sentinelPolicies.id, [...policyIds])).all()
+        .filter((policy) => isPolicyActiveForApproval(policy)).map((policy) => policy.id),
     );
     let approvals = rows.map((row) =>
-      this.toDto(row, row.policyId !== null && !existingPolicyIds.has(row.policyId)),
+      this.toDto(row, row.policyId !== null && !activePolicyIds.has(row.policyId)),
     );
     if (status && historyFilters.has(status)) {
       approvals = approvals.filter(

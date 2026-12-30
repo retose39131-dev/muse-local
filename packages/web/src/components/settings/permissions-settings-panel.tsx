@@ -28,10 +28,9 @@ export function PermissionsSettingsPanel({
 } = {}) {
   const { t } = useI18n();
   const permissions = usePermissionsSettings();
-  const { connectorDefault, networkDefault, groups, loading, notice, setConnector, setNetwork, refreshOverview } = permissions;
+  const { connectorDefault, networkDefault, groups, loading, notice, setConnector, setNetwork, refreshOverview, resetDefaults, busy } = permissions;
   const [detail, setDetail] = useState<PermissionDetailId | null>(null);
-  const [selectedConnector, setSelectedConnector] =
-    useState<ConnectorPermissionTarget | null>(null);
+  const [selectedConnector, setSelectedConnector] = useState<ConnectorPermissionTarget | null>(null);
   const [editor, setEditor] = useState<PolicyEditorState | null>(null);
   const prefillNonceRef = useRef(0);
   const domainInputRef = useRef<HTMLInputElement | null>(null);
@@ -131,14 +130,11 @@ export function PermissionsSettingsPanel({
   return (
     <PermissionsPanelFrame>
       <PermissionsOverview
-        connectorDefault={connectorDefault}
-        networkDefault={networkDefault}
+        connectorDefault={connectorDefault} networkDefault={networkDefault}
         onConnectorDefaultChange={(value) => void setConnector(value)}
         onNetworkDefaultChange={(value) => void setNetwork(value)}
-        notice={notice}
-        loading={loading}
-        rows={managementRows}
-        onOpenDetail={openDetail}
+        notice={notice} loading={loading} rows={managementRows}
+        onOpenDetail={openDetail} onResetDefaults={() => void resetDefaults()} busy={busy}
       />
     </PermissionsPanelFrame>
   );

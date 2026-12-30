@@ -17,7 +17,7 @@ export interface DrawerSentinelTabProps {
   policies: PolicyDto[];
   decideApproval: (
     approval: ApprovalDto,
-    action: "approve" | "deny",
+    action: "approve" | "always" | "deny",
   ) => void | Promise<void>;
   revokeApproval: (approvalId: string) => void | Promise<void>;
   onOpenSettings?: (tab?: "permissions") => void;
@@ -62,7 +62,7 @@ export function DrawerSentinelTab({
                     {approval.humanDescription}
                   </span>
                 </button>
-                <div className="mt-2 flex gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   <Button
                     type="button"
                     variant="outline"
@@ -82,8 +82,23 @@ export function DrawerSentinelTab({
                     onClick={() => void decideApproval(approval, "approve")}
                     className="h-7 flex-1 px-2 text-caption-1 font-semibold"
                   >
-                    {t("Allow")}
+                    {t("Allow once")}
                   </Button>
+                  {approval.canAlwaysAllow ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      data-testid="drawer-approval-always"
+                      disabled={approvalBusyId === approval.id}
+                      onClick={() => void decideApproval(approval, "always")}
+                      className="h-7 w-full px-2 text-caption-1 font-medium"
+                    >
+                      {approval.actionKind === "http" && approval.site
+                        ? t("Allow for this site")
+                        : t("Always allow")}
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             ))}

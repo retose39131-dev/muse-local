@@ -1,8 +1,9 @@
-import type {
-  PolicyCreateRequest,
-  PolicyDto,
-  PolicyEffect,
-  PolicyUpdateRequest,
+import {
+  MCP_MANAGED_POLICY_DESCRIPTION,
+  type PolicyCreateRequest,
+  type PolicyDto,
+  type PolicyEffect,
+  type PolicyUpdateRequest,
 } from "@muse/shared";
 import { sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
@@ -125,19 +126,39 @@ export function matchesSiteAllowPolicy(
   );
 }
 
-export function matchesAllowPolicyConstraints(
+export function matchesPolicyConstraints(
   row: PolicyRow,
   constraints: PolicyConstraintFields,
 ): boolean {
   return (
-    row.effect === "allow" &&
-    row.enabled &&
     row.target === constraints.target &&
     row.connector === constraints.connector &&
     row.action === constraints.action &&
     row.host === constraints.host &&
     row.method === constraints.method &&
     row.path === constraints.path
+  );
+}
+
+export function matchesAllowPolicyConstraints(
+  row: PolicyRow,
+  constraints: PolicyConstraintFields,
+): boolean {
+  return row.effect === "allow" && row.enabled && matchesPolicyConstraints(row, constraints);
+}
+
+export function findUpgradeableManagedMcpAskPolicy(
+  rows: readonly PolicyRow[],
+  constraints: PolicyConstraintFields,
+): PolicyRow | null {
+  return (
+    rows.find(
+      (row) =>
+        row.description === MCP_MANAGED_POLICY_DESCRIPTION &&
+        row.effect === "ask" &&
+        row.enabled &&
+        matchesPolicyConstraints(row, constraints),
+    ) ?? null
   );
 }
 

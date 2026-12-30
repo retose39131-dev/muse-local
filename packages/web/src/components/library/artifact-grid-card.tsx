@@ -1,4 +1,13 @@
-import { Download, Eye, FileText, Film, Music2, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Download,
+  Eye,
+  FileText,
+  Film,
+  Globe,
+  Music2,
+  Trash2,
+} from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { useContextMenu } from "../../hooks/use-context-menu";
 import { artifactKindIcon } from "../../lib/artifact-icons";
@@ -6,18 +15,92 @@ import { isHtmlArtifact } from "../../lib/artifacts";
 import { triggerDownload } from "../../lib/download";
 import { formatBytes } from "../../lib/format";
 import { localeCode, useI18n } from "../../lib/i18n";
+import { injectSpacePreviewStyles } from "../../lib/space-bridge";
 import { artifactContentUrl } from "../../lib/urls";
 import { cn } from "../../lib/utils";
 import { ARTIFACT_KIND_LABELS } from "../artifact-preview";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { FloatingMenu } from "../ui/floating-menu";
+import { Skeleton } from "../ui/skeleton";
+
+const SPACE_PREVIEW_WIDTH = 1200;
+const SPACE_PREVIEW_HEIGHT = 900;
 
 export function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString(localeCode(), { month: "short", day: "numeric" });
+}
+
+function ScaledSpaceThumbnail({
+  title,
+  html,
+  selecting,
+  onOpen,
+}: {
+  title: string;
+  html: string | null;
+  selecting: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useI18n();
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.28);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.clientWidth;
+      if (width > 0) setScale(width / SPACE_PREVIEW_WIDTH);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const previewDoc = useMemo(() => injectSpacePreviewStyles(html), [html]);
+
+  return (
+    <div
+      ref={boxRef}
+      data-testid="library-artifact-html-card-preview"
+      className="relative aspect-[4/3] w-full overflow-hidden bg-fill-secondary"
+    >
+      {html === null ? (
+        <Skeleton className="size-full rounded-none" />
+      ) : (
+        <iframe
+          data-testid="library-artifact-card-iframe"
+          sandbox="allow-scripts"
+          srcDoc={previewDoc}
+          title={title}
+          scrolling="no"
+          tabIndex={-1}
+          referrerPolicy="no-referrer"
+          style={{
+            width: `${SPACE_PREVIEW_WIDTH}px`,
+            height: `${SPACE_PREVIEW_HEIGHT}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+          className="pointer-events-none block border-0"
+        />
+      )}
+      <button
+        type="button"
+        data-testid="library-artifact-card-open"
+        disabled={selecting}
+        onClick={onOpen}
+        aria-label={`${t("Open space")} ${title}`}
+        title={title}
+        className="absolute inset-0 z-10 cursor-pointer bg-transparent transition-colors duration-150 hover:bg-fill-inverted/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      />
+    </div>
+  );
 }
 
 export interface ArtifactGridCardProps {
@@ -46,7 +129,11 @@ export function ArtifactGridCard({
   const { t } = useI18n();
   const isHtml = isHtmlArtifact(artifact);
   const menu = useContextMenu();
-  const KindIcon = artifactKindIcon(artifact.kind);
+  const KindIcon = isHtml ? Globe : artifactKindIcon(artifact.kind);
+  const kindLabel = isHtml ? t("Space") : t(ARTIFACT_KIND_LABELS[artifact.kind]);
+  const metaLine = isHtml
+    ? `${kindLabel} · ${formatDate(artifact.createdAt)}`
+    : `${kindLabel} · ${formatDate(artifact.createdAt)} · ${formatBytes(artifact.size)}`;
 
   return (
     <article
@@ -67,7 +154,7 @@ export function ArtifactGridCard({
     >
       {selecting ? (
         <>
-          <span className="absolute left-2 top-2 z-30 inline-flex">
+          <span className="absolute left-2.5 top-2.5 z-30 inline-flex">
             <Checkbox
               checked={selected}
               onCheckedChange={() => onToggleSelect()}
@@ -81,36 +168,46 @@ export function ArtifactGridCard({
             className="absolute inset-0 z-20 cursor-pointer rounded-[20px] bg-transparent"
           />
         </>
-      ) : null}
-      {isHtml ? (
-        <div className="relative block w-full">
-          <div
-            data-testid="library-artifact-html-card-preview"
-            className="relative aspect-[4/3] w-full overflow-hidden bg-fill-primary"
-          >
-            <iframe
-              data-testid="library-artifact-card-iframe"
-              sandbox="allow-scripts"
-              srcDoc={htmlPreview ?? ""}
-              title={artifact.title}
-              referrerPolicy="no-referrer"
-              className="size-full border-0"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-sm"
-              data-testid="library-artifact-card-open"
-              disabled={selecting}
-              onClick={onOpen}
-              aria-label={`${t("Preview")} ${artifact.title}`}
-              title={`${t("Preview")} ${artifact.title}`}
-              className="absolute right-2 top-2 z-10 shadow-elevation-1 backdrop-blur-[36px]"
+      ) : (
+        <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full bg-fill-blur-thick p-0.5 opacity-0 shadow-elevation-1 backdrop-blur-[24px] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+          <Button asChild variant="ghost" size="icon-sm">
+            <a
+              data-testid="library-artifact-card-download"
+              href={artifactContentUrl(artifact.id, true)}
+              download={artifact.fileName}
+              aria-label={`${t("Download")} ${artifact.title}`}
+              title={t("Download")}
+              onClick={(event) => event.stopPropagation()}
             >
-              <Eye data-icon="inline-start" />
-            </Button>
-          </div>
+              <Download data-icon="inline-start" />
+            </a>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-testid="library-artifact-card-delete"
+            aria-label={`${t("Delete")} ${artifact.title}`}
+            title={t("Delete")}
+            disabled={deleting}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete();
+            }}
+            className="text-text-secondary hover:text-text-destructive"
+          >
+            <Trash2 data-icon="inline-start" />
+          </Button>
         </div>
+      )}
+
+      {isHtml ? (
+        <ScaledSpaceThumbnail
+          title={artifact.title}
+          html={htmlPreview}
+          selecting={selecting}
+          onOpen={onOpen}
+        />
       ) : (
         <Button
           type="button"
@@ -187,54 +284,33 @@ export function ArtifactGridCard({
           </div>
         </Button>
       )}
-      <div className="flex items-center gap-2.5 p-3">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-12 bg-fill-secondary text-text-secondary">
-          <KindIcon className="size-4" />
+
+      <div
+        onClick={selecting ? undefined : onOpen}
+        className={cn(
+          "flex w-full items-center gap-3 border-t border-fill-divider/60 px-3.5 py-3 text-left transition-colors duration-150",
+          !selecting && "cursor-pointer hover:bg-fill-secondary/50",
+        )}
+      >
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-10 bg-fill-secondary text-text-secondary">
+          <KindIcon className="size-4" aria-hidden="true" />
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={selecting}
-          onClick={onOpen}
-          className="h-auto min-w-0 flex-1 flex-col items-start gap-0 rounded-none p-0 text-left"
-        >
-          <span className="block max-w-full truncate text-footnote-medium text-text-primary">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span
+            data-testid="library-artifact-card-title"
+            className="block truncate text-subheadline-medium text-text-primary"
+          >
             {artifact.title}
           </span>
-          <span className="mt-0.5 flex max-w-full items-center gap-1.5 truncate text-caption-1 text-text-secondary">
-            <Badge tone="neutral" size="sm">
-              {t(ARTIFACT_KIND_LABELS[artifact.kind])}
-            </Badge>
-            <span className="truncate">
-              {formatDate(artifact.createdAt)} · {formatBytes(artifact.size)}
-            </span>
-          </span>
-        </Button>
-        <Button asChild variant="ghost" size="icon-sm">
-          <a
-            data-testid="library-artifact-card-download"
-            href={artifactContentUrl(artifact.id, true)}
-            download={artifact.fileName}
-            aria-label={`${t("Download")} ${artifact.title}`}
-            title={t("Download")}
+          <span
+            data-testid="library-artifact-card-meta"
+            className="block truncate text-caption-1 text-text-secondary"
           >
-            <Download data-icon="inline-start" />
-          </a>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          data-testid="library-artifact-card-delete"
-          aria-label={`${t("Delete")} ${artifact.title}`}
-          title={t("Delete")}
-          disabled={deleting}
-          onClick={onDelete}
-          className="text-text-secondary hover:text-text-destructive"
-        >
-          <Trash2 data-icon="inline-start" />
-        </Button>
+            {metaLine}
+          </span>
+        </span>
       </div>
+
       <FloatingMenu
         position={menu.menu?.position ?? null}
         onClose={menu.close}

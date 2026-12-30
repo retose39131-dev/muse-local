@@ -77,20 +77,51 @@ export function riskDetailRows(
   return rows;
 }
 
+export function resolveApprovalTitle(
+  approval: ApprovalDto,
+  isCompact: boolean,
+  t: Translate,
+): string {
+  const actionTitle =
+    approval.toolName === "browser_fill_credential"
+      ? t("Fill login with saved credential")
+      : approval.target === "gmail"
+        ? t("Send email with Muse")
+        : approval.actionKind === "connector"
+          ? t("Allow Muse to use {target}", { target: approval.target })
+          : approval.actionKind === "http"
+            ? t("Allow access to {target}", { target: approval.target })
+            : t("Allow Muse to run this action");
+  return isCompact ? approval.humanTitle || actionTitle : actionTitle;
+}
+
 export function compactApprovalSummary(approval: ApprovalDto): string {
   const params = approval.editedParams ?? approval.params;
   const read = (key: string): string | null => {
     const value = params[key];
-    return typeof value === "string" && value.trim() ? value.trim() : null;
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    return null;
   };
   const recipient = read("to") ?? read("recipient");
   const subject = read("subject");
   const parts = [recipient, subject].filter((part): part is string => Boolean(part));
   if (parts.length > 0) return parts.join(" · ");
+  if (approval.iconKind === "mcp") {
+    const mcpParts: string[] = [];
+    for (const key of ["action", "op", "operation", "title", "path", "hpath", "query", "stmt", "sql", "id", "notebook", "name"]) {
+      const val = read(key);
+      if (val) {
+        mcpParts.push(`${key}: ${val.length > 48 ? `${val.slice(0, 47)}…` : val}`);
+        if (mcpParts.length >= 3) break;
+      }
+    }
+    if (mcpParts.length > 0) return mcpParts.join(" · ");
+  }
   const resource =
-    read("path") ?? read("name") ?? read("file") ?? read("fileName");
+    read("path") ?? read("name") ?? read("file") ?? read("fileName") ?? read("command");
   const site = approval.site ?? approval.target;
-  if (resource) return site ? `${site} · ${resource}` : resource;
+  if (resource) return site && !site.startsWith("mcp:") ? `${site} · ${resource}` : resource;
   if (approval.humanDescription) return approval.humanDescription;
   return site ?? approval.humanTitle;
 }

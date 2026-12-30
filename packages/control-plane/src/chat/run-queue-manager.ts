@@ -188,9 +188,9 @@ export class RunQueueManager {
   }
 
   close(): void {
-    for (const [runId, controller] of this.activeControllers) {
+    this.lifecycle.closeActiveRuns([...this.activeControllers.keys()]);
+    for (const controller of this.activeControllers.values()) {
       controller.abort();
-      this.sentinel.revokeRunProxyToken(runId);
     }
     this.activeControllers.clear();
   }

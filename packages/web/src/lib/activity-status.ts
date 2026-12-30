@@ -49,8 +49,8 @@ export function stepDisplayTitle(
 }
 
 export function statusPhraseForSubagent(subagent: SubagentDto): string | null {
-  if (subagent.statusPhrase?.trim()) return subagent.statusPhrase.trim();
   if (subagent.status !== "running") return null;
+  if (subagent.statusPhrase?.trim()) return subagent.statusPhrase.trim();
   return `${subagent.label}：正在处理…`;
 }
 

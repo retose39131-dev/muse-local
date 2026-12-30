@@ -174,21 +174,6 @@ export function MainChatView({
             <ChatLoadingState isSideChat={isSideChat} />
           ) : null}
 
-          {displayRun &&
-          (activeRun !== null ||
-            displayRun.status === "failed" ||
-            displayRun.status === "paused" ||
-            displayRun.status === "budget_exceeded" ||
-            displayRun.status === "waiting_approval" ||
-            displayRun.status === "waiting_takeover") ? (
-            <RunIndicator
-              run={displayRun}
-              onOpenDetail={() => setTaskDetailRunId(displayRun.id)}
-              onRelax={() => void chat.relaxRunBudget(displayRun.id)}
-              actionPending={chat.actionPending !== null}
-            />
-          ) : null}
-
           <ChatMessageList
             messages={messages}
             sending={chat.sending}
@@ -209,6 +194,21 @@ export function MainChatView({
               void chat.deleteArtifact(artifact.id);
             }}
           />
+
+          {displayRun &&
+          (activeRun !== null ||
+            displayRun.status === "failed" ||
+            displayRun.status === "paused" ||
+            displayRun.status === "budget_exceeded" ||
+            displayRun.status === "waiting_approval" ||
+            displayRun.status === "waiting_takeover") ? (
+            <RunIndicator
+              run={displayRun}
+              onOpenDetail={() => setTaskDetailRunId(displayRun.id)}
+              onRelax={() => void chat.relaxRunBudget(displayRun.id)}
+              actionPending={chat.actionPending !== null}
+            />
+          ) : null}
 
           <ChatBrowserTaskCard
             task={browserDock.browserTask}
@@ -288,8 +288,8 @@ export function MainChatView({
       />
       {previewArtifact ? (
         <ArtifactPreviewModal
-          artifact={previewArtifact}
-          onClose={() => setPreviewArtifact(null)}
+          artifact={previewArtifact} onClose={() => setPreviewArtifact(null)}
+          onIterateSpace={(prompt) => void chat.sendMessage(prompt)}
         />
       ) : null}
       {taskDetailRunId ? (

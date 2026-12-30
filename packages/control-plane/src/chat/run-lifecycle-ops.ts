@@ -12,6 +12,10 @@ import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type { BudgetExceededKind } from "../usage/service.js";
 import type { ApprovalCoordinator } from "./approval-coordinator.js";
+import {
+  cancelActiveRunsOnShutdown,
+  recoverInterruptedRuns,
+} from "./run-recovery.js";
 import type { RunRow, RunTerminalStatus } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
 import type { TakeoverController } from "./takeover-controller.js";
@@ -71,6 +75,7 @@ export interface RunLifecycleOps {
     budgetKind?: BudgetExceededKind | null,
   ): void;
   failRun(runId: string, message: string): void;
+  closeActiveRuns(runIds: readonly string[]): void;
 }
 
 export function createRunLifecycleOps(
@@ -78,6 +83,7 @@ export function createRunLifecycleOps(
   callbacks: RunLifecycleCallbacks,
 ): RunLifecycleOps {
   const nowMs = (): number => options.clock().getTime();
+  recoverInterruptedRuns(options.db, nowMs());
 
   return {
     stopRun(runId, target) {
@@ -234,6 +240,16 @@ export function createRunLifecycleOps(
       if (result.changes > 0) {
         options.runSteps.clear(runId);
         callbacks.emitRunTerminal(runId, { status: "failed" });
+      }
+    },
+
+    closeActiveRuns(runIds) {
+      const now = nowMs();
+      const cancelledIds = cancelActiveRunsOnShutdown(options.db, now);
+      const uniqueIds = new Set([...runIds, ...cancelledIds]);
+      for (const runId of uniqueIds) {
+        options.approvals.cancelPendingForRun(runId, now);
+        options.sentinel.revokeRunProxyToken(runId);
       }
     },
   };

@@ -33,6 +33,7 @@ export interface ArtifactServiceOptions {
   sandboxClient: SandboxClientLike;
   realtime?: RealtimeHub;
   clock?: () => Date;
+  onDeleted?: (artifactId: string) => Promise<void> | void;
 }
 
 export interface PublishArtifactInput {
@@ -65,12 +66,14 @@ export class ArtifactService {
   private readonly sandbox: SandboxClientLike;
   private readonly realtime?: RealtimeHub;
   private readonly clock: () => Date;
+  private readonly onDeleted?: (artifactId: string) => Promise<void> | void;
 
   constructor(options: ArtifactServiceOptions) {
     this.db = options.db;
     this.sandbox = options.sandboxClient;
     this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
+    this.onDeleted = options.onDeleted;
   }
 
   private nowMs(): number {
@@ -284,16 +287,10 @@ export class ArtifactService {
 
   async delete(artifactId: string): Promise<void> {
     const row = this.getRow(artifactId);
-    try {
-      await this.sandbox.deleteArtifact(row.storagePath);
-    } catch (error) {
-      throw mapSandboxError(error);
-    }
+    try { await this.sandbox.deleteArtifact(row.storagePath); }
+    catch (error) { throw mapSandboxError(error); }
     this.db.delete(artifacts).where(eq(artifacts.id, artifactId)).run();
-    this.realtime?.broadcast({
-      type: "artifact.deleted",
-      threadId: row.threadId,
-      artifactId,
-    });
+    await this.onDeleted?.(artifactId);
+    this.realtime?.broadcast({ type: "artifact.deleted", threadId: row.threadId, artifactId });
   }
 }

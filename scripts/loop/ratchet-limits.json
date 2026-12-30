@@ -27,8 +27,8 @@
       "ownerTicket": "03"
     },
     "packages/control-plane/src/http/routes/workspace-routes.ts": {
-      "maxLines": 433,
-      "targetLines": 400,
+      "maxLines": 392,
+      "targetLines": 392,
       "ownerTicket": "02"
     },
     "packages/control-plane/src/http/routes/chat-routes.ts": {
@@ -37,7 +37,7 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 582,
+      "maxLines": 577,
       "targetLines": 800,
       "ownerTicket": "02"
     },
@@ -47,7 +47,7 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/shell.tsx": {
-      "maxLines": 581,
+      "maxLines": 579,
       "targetLines": 650,
       "ownerTicket": "04"
     },
@@ -67,8 +67,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {
-      "maxLines": 380,
-      "targetLines": 380,
+      "maxLines": 366,
+      "targetLines": 366,
       "ownerTicket": "04"
     },
     "packages/web/src/components/assistant-drawer.tsx": {
@@ -97,8 +97,8 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 146,
-      "targetLines": 146,
+      "maxLines": 142,
+      "targetLines": 142,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
@@ -147,8 +147,8 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sentinel/policy.ts": {
-      "maxLines": 264,
-      "targetLines": 264,
+      "maxLines": 261,
+      "targetLines": 261,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/usage/service.ts": {
@@ -177,13 +177,13 @@
       "ownerTicket": "09"
     },
     "packages/control-plane/src/sentinel/approval-service.ts": {
-      "maxLines": 336,
-      "targetLines": 336,
+      "maxLines": 332,
+      "targetLines": 332,
       "ownerTicket": "09"
     },
     "packages/web/src/components/artifact-preview.tsx": {
-      "maxLines": 235,
-      "targetLines": 235,
+      "maxLines": 198,
+      "targetLines": 198,
       "ownerTicket": "09"
     },
     "packages/control-plane/src/chat/thread-store.ts": {
@@ -217,8 +217,8 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 240,
-      "targetLines": 240,
+      "maxLines": 229,
+      "targetLines": 229,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
@@ -337,8 +337,8 @@
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-assistant-drawer.ts": {
-      "maxLines": 292,
-      "targetLines": 292,
+      "maxLines": 287,
+      "targetLines": 287,
       "ownerTicket": "13"
     },
     "packages/web/src/lib/i18n.tsx": {
@@ -377,8 +377,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {
-      "maxLines": 300,
-      "targetLines": 300,
+      "maxLines": 297,
+      "targetLines": 297,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/builtin-tools.ts": {
@@ -472,8 +472,8 @@
       "ownerTicket": "16"
     },
     "packages/control-plane/src/sentinel/service.ts": {
-      "maxLines": 225,
-      "targetLines": 225,
+      "maxLines": 221,
+      "targetLines": 221,
       "ownerTicket": "16"
     },
     "packages/control-plane/src/memory/memory-embedding.ts": {

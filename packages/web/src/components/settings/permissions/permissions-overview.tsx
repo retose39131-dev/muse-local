@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { PermissionPresetValue } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
 import { AlertBanner } from "../../ui/alert-banner";
+import { Button } from "../../ui/button";
+import { ConfirmBar } from "../../ui/confirm-bar";
 import { RadioCardGroup } from "../../ui/radio-card-group";
 import { SettingRow, SettingsGroup } from "../../common/setting-row";
 import type {
@@ -65,6 +68,8 @@ export function PermissionsOverview({
   loading,
   rows,
   onOpenDetail,
+  onResetDefaults,
+  busy = false,
 }: {
   connectorDefault: PermissionPresetValue;
   networkDefault: PermissionPresetValue;
@@ -74,8 +79,11 @@ export function PermissionsOverview({
   loading: boolean;
   rows: PermissionManagementRow[];
   onOpenDetail: (id: PermissionDetailId) => void;
+  onResetDefaults?: () => void;
+  busy?: boolean;
 }) {
   const { t } = useI18n();
+  const [confirmingReset, setConfirmingReset] = useState(false);
   return (
     <>
       <div data-testid="permission-preset-settings" className="flex flex-col gap-5">
@@ -130,6 +138,40 @@ export function PermissionsOverview({
           ))}
         </div>
       </SettingsGroup>
+
+      {onResetDefaults ? (
+        <div className="pt-1">
+          {confirmingReset ? (
+            <ConfirmBar
+              testId="permissions-reset-confirm"
+              message={t(
+                "Reset all approval policies, connector overrides, and presets to defaults?",
+              )}
+              confirmLabel={t("Reset to defaults")}
+              cancelLabel={t("Cancel")}
+              busy={busy}
+              tone="danger"
+              onConfirm={() => {
+                setConfirmingReset(false);
+                onResetDefaults();
+              }}
+              onCancel={() => setConfirmingReset(false)}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="permissions-reset-defaults"
+              disabled={busy}
+              onClick={() => setConfirmingReset(true)}
+              className="text-text-secondary hover:text-text-destructive"
+            >
+              {t("Reset approval grants to defaults")}
+            </Button>
+          )}
+        </div>
+      ) : null}
     </>
   );
 }

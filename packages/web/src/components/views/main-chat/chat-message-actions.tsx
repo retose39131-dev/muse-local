@@ -43,7 +43,7 @@ export function ChatMessageActions({
   const openEmojiPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setEmojiPosition({
-      x: rect.left - 190,
+      x: Math.max(8, rect.left - 190),
       y: rect.bottom + 6,
     });
   };

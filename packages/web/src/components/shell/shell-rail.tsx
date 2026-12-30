@@ -15,6 +15,7 @@ import {
 import { useI18n } from "../../lib/i18n";
 import type { ViewId } from "../../lib/navigation";
 import { AppRail } from "../common/app-rail";
+import { CreateSpaceDialog } from "../library/create-space-dialog";
 import { Toast } from "../ui/toast";
 
 export interface ShellRailProps {
@@ -29,6 +30,7 @@ export interface ShellRailProps {
   onMenuOpenChange: (open: boolean) => void;
   onSelectMain: () => void;
   onSelectView: (view: ViewId) => void;
+  onCreateSpace?: (prompt: string) => void;
   onOpenSearch: () => void;
   onOpenShortcuts: () => void;
   onOpenDiagnostics: () => void;
@@ -47,6 +49,7 @@ export function ShellRail({
   onMenuOpenChange,
   onSelectMain,
   onSelectView,
+  onCreateSpace,
   onOpenSearch,
   onOpenShortcuts,
   onOpenDiagnostics,
@@ -54,6 +57,7 @@ export function ShellRail({
 }: ShellRailProps) {
   const { t } = useI18n();
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
+  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -148,7 +152,10 @@ export function ShellRail({
             onClick: () => onSelectView("library"),
           },
         ]}
-        onCreate={() => onSelectView("library")}
+        onCreate={() => {
+          if (onCreateSpace) setCreateSpaceOpen(true);
+          else onSelectView("library");
+        }}
         createLabel={t("Create space")}
         createTestId="rail-create-space"
         footerSlot={
@@ -201,6 +208,12 @@ export function ShellRail({
         }}
         preferencesLabel={t("Settings")}
         preferencesShortcut="⌘,"
+      />
+
+      <CreateSpaceDialog
+        open={createSpaceOpen}
+        onClose={() => setCreateSpaceOpen(false)}
+        onSubmit={(prompt) => onCreateSpace?.(prompt)}
       />
 
       <Toast message={menuNotice} testId="shell-rail-toast" />

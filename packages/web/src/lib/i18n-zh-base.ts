@@ -341,6 +341,39 @@ export const zhBaseTranslations: Record<string, string> = {
   "Connector not found": "未找到该连接器",
   "Unable to load connector permissions": "无法加载连接器权限",
   "Custom tool policies": "自定义工具策略",
+  "Reset approval grants to defaults": "将审批授权重置为默认设置",
+  "Reset all approval policies, connector overrides, and presets to defaults?":
+    "确认将所有审批策略、连接器权限与预设重置为默认设置？",
+  "Reset to defaults": "恢复默认设置",
+  "Queued…": "排队中…",
+  "Save failed": "保存失败",
+  "Space": "空间",
+  "Open space": "打开空间",
+  "Edit with Muse": "与 Muse 迭代",
+  "Update space": "更新空间",
+  "Describe changes to layout, data, or features and Muse will update this Space.":
+    "描述你希望调整的布局、数据或功能，Muse 会立即更新这个空间。",
+  "e.g., Add a rollback checklist and export button…":
+    "例如：增加回滚检查步骤和导出报告按钮…",
+  "Build an interactive dashboard, checklist, or mini-app that saves your progress.":
+    "构建可持久保存操作进度的交互式看板、检查表或个人迷你应用。",
+  "Interactive checklist": "交互式检查表",
+  "Project tracker": "项目进度看板",
+  "Trip & schedule planner": "行程与日程工作台",
+  "Personal dashboard": "个人数据仪表盘",
+  "An interactive runbook or checklist Space with progress summary, status filters, and checkable items":
+    "包含进度汇总、状态筛选和可勾选检查项的交互式演练手册/检查表空间",
+  "A project tracker Space with grouped tasks, status switching, and editable notes":
+    "包含分组任务、状态切换和可编辑备注的项目进度看板空间",
+  "A trip and schedule planner Space with timeline, checklist, and budget summary":
+    "包含时间轴、行前清单和预算汇总的行程与日程工作台空间",
+  "A personal goal and budget dashboard Space with metric cards and editable entries":
+    "包含核心指标卡片和可编辑条目的个人目标与预算仪表盘空间",
+  "Call create_space to build an interactive Space in Library → Spaces: {idea}. Use a clean responsive layout with persistent interactive controls.":
+    "请调用 create_space 在资料库 → 空间中构建一个交互式空间：{idea}。请使用清晰美观的响应式布局，并提供可持久保存状态的交互控件。",
+  "Update the Space \"{title}\" (ID: {id}) in my Library with these changes: {changes}":
+    "请更新资料库中的空间「{title}」（ID: {id}），按以下要求调整：{changes}",
+  "Describe the Space you want Muse to build…": "描述你想让 Muse 构建的空间…",
   "Disconnected": "未连接",
   "Connecting": "连接中",
   "Connection error": "连接异常",

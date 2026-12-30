@@ -16,6 +16,7 @@ import { useApprovalCard } from "../hooks/use-approval-card";
 import { formatApprovalParams } from "../lib/approval-form";
 import {
   compactApprovalSummary,
+  resolveApprovalTitle,
   riskDetailRows,
   statusStyle,
 } from "../lib/approval-display";
@@ -50,44 +51,16 @@ export function ApprovalCard({
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const {
-    mode,
-    setMode,
-    editText,
-    setEditText,
-    feedback,
-    setFeedback,
-    localError,
-    setLocalError,
-    handleApprove,
-    handleApproveTask,
-    handleApproveSite,
-    handleApproveAlways,
-    handleEditSubmit,
-    handleDenySubmit,
-    effectiveParams,
-    editParams,
-    editString,
-    updateEditParam,
-    isEmailEdit,
-    isCalendarEdit,
-    isPending,
-    canAlwaysAllow,
+    mode, setMode, editText, setEditText, feedback, setFeedback,
+    localError, setLocalError, handleApprove, handleApproveTask,
+    handleApproveSite, handleApproveAlways, handleEditSubmit, handleDenySubmit,
+    effectiveParams, editParams, editString, updateEditParam,
+    isEmailEdit, isCalendarEdit, isPending, canAlwaysAllow,
   } = useApprovalCard(approval, onDecide);
   const isCompact = density === "compact";
+  const isSiteScoped = approval.actionKind === "http" && Boolean(approval.site);
   const style = statusStyle(approval.status);
-  const actionTitle =
-    approval.toolName === "browser_fill_credential"
-      ? t("Fill login with saved credential")
-      : approval.target === "gmail"
-        ? t("Send email with Muse")
-        : approval.actionKind === "connector"
-          ? t("Allow Muse to use {target}", { target: approval.target })
-          : approval.actionKind === "http"
-            ? t("Allow access to {target}", { target: approval.target })
-            : t("Allow Muse to run this action");
-  const displayTitle = isCompact
-    ? approval.humanTitle || actionTitle
-    : actionTitle;
+  const displayTitle = resolveApprovalTitle(approval, isCompact, t);
   const isSensitiveWrite = approval.riskLevel === "sensitive_write";
   const riskRows = isSensitiveWrite ? riskDetailRows(approval, t) : [];
   const showDetails = !isCompact || expanded;
@@ -260,6 +233,19 @@ export function ApprovalCard({
                 <Check data-icon="inline-start" />
                 {t("Allow once")}
               </Button>
+              {!expanded && canAlwaysAllow ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="approval-quick-always"
+                  disabled={pending}
+                  onClick={isSiteScoped ? handleApproveSite : handleApproveAlways}
+                  className="h-8 rounded-full px-3 text-[12px] font-medium text-text-secondary"
+                >
+                  {isSiteScoped ? t("Allow for this site") : t("Always allow")}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"

@@ -195,8 +195,12 @@ export class ProxyApprovalGate {
   }): Promise<ApprovalDto | null> {
     if (input.signal.aborted) return null;
     const createdAt = this.nowMs();
+    const resolvedThreadId = input.runId
+      ? this.sentinel.runThreadId(input.runId)
+      : undefined;
     const approvalRunId =
-      input.runId && this.sentinel.runExists(input.runId) ? input.runId : null;
+      input.runId && resolvedThreadId !== undefined ? input.runId : null;
+    const approvalThreadId = resolvedThreadId ?? null;
     const approvalParams: Record<string, unknown> = {
       ...(input.auditAction.params ?? {}),
     };
@@ -212,7 +216,7 @@ export class ProxyApprovalGate {
     };
     const approval = this.sentinel.approvals.create({
       runId: approvalRunId,
-      threadId: null,
+      threadId: approvalThreadId,
       toolCallId: null,
       toolName: SENTINEL_PROXY_TOOL_NAME,
       action: approvalAction,
@@ -225,7 +229,7 @@ export class ProxyApprovalGate {
     });
     this.realtime?.broadcast({
       type: "approval.created",
-      threadId: null,
+      threadId: approvalThreadId,
       runId: approvalRunId,
       approval,
     });

@@ -185,3 +185,19 @@ export const artifactListQuerySchema = z.object({
   kind: z.string().trim().optional(),
   q: z.string().trim().max(200).optional(),
 });
+
+export const MAX_SPACE_STATE_BYTES = 512 * 1024;
+
+export const spaceStateUpdateRequestSchema = z.object({
+  state: z.record(z.string(), z.unknown()),
+});
+
+export type SpaceStateUpdateRequest = z.infer<
+  typeof spaceStateUpdateRequestSchema
+>;
+
+export interface SpaceStateResponse {
+  artifactId: string;
+  state: Record<string, unknown>;
+  updatedAt: string | null;
+}

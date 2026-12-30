@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_OWNER_TIMEZONE,
+  isActiveRunStatus,
   type ActivityDto,
   type ApprovalDto,
   type AssistantStatusResponse,
@@ -13,6 +14,14 @@ import { errorMessage } from "../lib/errors";
 import { useI18n } from "../lib/i18n";
 import { queueRoutineEditDraft } from "../lib/routine-edit-draft";
 import { useApprovalHistory } from "./use-approval-history";
+import {
+  assistantStatusDotClass,
+  deriveSandboxOnlineStatus,
+  formatAssistantStatusLabel,
+  prependUniqueRoutine,
+  resolveAssistantStatusKind,
+  upsertRoutineItem,
+} from "./drawer-status-model";
 import { useDrawerActivity } from "./use-drawer-activity";
 import { useDrawerEmail } from "./use-drawer-email";
 import { useDrawerProfile } from "./use-drawer-profile";
@@ -21,14 +30,8 @@ import { useDrawerRealtime } from "./use-drawer-realtime";
 export type DrawerTab = 0 | 1 | 2 | 3;
 
 type DrawerSettingsTab =
-  | "general"
-  | "models"
-  | "browser"
-  | "connectors"
-  | "vault"
-  | "permissions"
-  | "notifications"
-  | "data";
+  | "general" | "models" | "browser" | "connectors"
+  | "vault" | "permissions" | "notifications" | "data";
 
 interface AssistantDrawerOptions {
   open: boolean;
@@ -64,6 +67,7 @@ export function useAssistantDrawer({
   const mountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
   const coreSeqRef = useRef(0);
+  const statusSeqRef = useRef(0);
   const sentinelSeqRef = useRef(0);
   const systemSeqRef = useRef(0);
 
@@ -105,6 +109,7 @@ export function useAssistantDrawer({
 
   const loadCore = useCallback(async () => {
     const seq = ++coreSeqRef.current;
+    const statusSeq = ++statusSeqRef.current;
     try {
       const [statusResult, routineResult, activityResult, systemFilesResult, ownerResult] =
         await Promise.all([
@@ -115,8 +120,10 @@ export function useAssistantDrawer({
           api.ownerSettings().catch(() => null),
         ]);
       if (!mountedRef.current || seq !== coreSeqRef.current) return;
-      setStatus(statusResult);
-      onStatusChange?.(statusResult);
+      if (statusSeq === statusSeqRef.current) {
+        setStatus(statusResult);
+        onStatusChange?.(statusResult);
+      }
       setRoutines(routineResult.routines);
       if (ownerResult?.timezone) setOwnerTimezone(ownerResult.timezone);
       setActivities(activityResult);
@@ -134,6 +141,18 @@ export function useAssistantDrawer({
       setDrawerError(errorMessage(error));
     }
   }, [onStatusChange, setActivities, syncNameDraft]);
+
+  const refreshStatus = useCallback(async () => {
+    const seq = ++statusSeqRef.current;
+    try {
+      const next = await api.assistantStatus();
+      if (!mountedRef.current || seq !== statusSeqRef.current) return;
+      setStatus(next);
+      onStatusChange?.(next);
+    } catch {
+      // ignore transient realtime status sync errors
+    }
+  }, [onStatusChange]);
 
   const loadSentinel = useCallback(async () => {
     const seq = ++sentinelSeqRef.current;
@@ -168,58 +187,34 @@ export function useAssistantDrawer({
   useDrawerRealtime({
     onApprovalChanged: () => {
       void approvalHistory.refresh();
+      void refreshStatus();
     },
     onSystemFileUpdated: (path) => {
-      if (path === "SOUL.md" || path === "MEMORY.md" || path === "IDENTITY.md") {
-        void loadCore();
+      if (path === "SOUL.md" || path === "MEMORY.md" || path === "IDENTITY.md") void loadCore();
+    },
+    onRoutineCreated: (routine) => setRoutines((cur) => prependUniqueRoutine(cur, routine)),
+    onRoutineUpdated: (routine) => setRoutines((cur) => upsertRoutineItem(cur, routine)),
+    onRoutineDeleted: (id) => setRoutines((cur) => cur.filter((item) => item.id !== id)),
+    onActivityUpdated: (activity) => {
+      upsertActivity(activity);
+      void refreshStatus();
+    },
+    onRunUpdated: (run) => {
+      applyRunUpdate(run);
+      if (!isActiveRunStatus(run.status)) {
+        setStatus((cur) => (cur && cur.activeRunCount <= 1 ? { ...cur, status: "connected", activeRunCount: 0 } : cur));
       }
+      void refreshStatus();
     },
-    onRoutineCreated: (routine) => {
-      setRoutines((current) => [
-        routine,
-        ...current.filter((item) => item.id !== routine.id),
-      ]);
-    },
-    onRoutineUpdated: (routine) => {
-      setRoutines((current) =>
-        current.some((item) => item.id === routine.id)
-          ? current.map((item) => (item.id === routine.id ? routine : item))
-          : [routine, ...current],
-      );
-    },
-    onRoutineDeleted: (routineId) => {
-      setRoutines((current) => current.filter((item) => item.id !== routineId));
-    },
-    onActivityUpdated: upsertActivity,
-    onRunUpdated: applyRunUpdate,
     onStatusPhrase: (runId, phrase) => {
       if (runId && phrase) patchActivityPhrase(runId, phrase);
     },
   });
 
-  const statusKind = status?.status ?? "connected";
-  const statusLabel =
-    statusKind === "connected"
-      ? t("Connected")
-      : statusKind === "warming"
-        ? t("Warming up")
-        : t("Working");
-  const statusDot =
-    statusKind === "connected"
-      ? "bg-text-success"
-      : statusKind === "warming"
-        ? "bg-text-warning"
-        : "bg-accent";
-
-  const sandboxOnline =
-    overview?.sandbox.status === "online"
-      ? { label: t("Sandbox online"), dot: "bg-text-success" }
-      : overview?.sandbox.status === "unreachable"
-        ? {
-            label: t("Sandbox unreachable"),
-            dot: "bg-text-warning",
-          }
-        : { label: t("Sandbox not connected"), dot: "bg-text-tertiary" };
+  const statusKind = resolveAssistantStatusKind(status);
+  const statusLabel = formatAssistantStatusLabel(t, status);
+  const statusDot = assistantStatusDotClass(statusKind);
+  const sandboxOnline = deriveSandboxOnlineStatus(t, overview);
 
   const handleStopActivity = async (activity: ActivityDto) => {
     if (stopBusyRunId) return;
@@ -234,16 +229,16 @@ export function useAssistantDrawer({
     }
   };
 
-  const decideApproval = async (approval: ApprovalDto, action: "approve" | "deny") => {
+  const decideApproval = async (approval: ApprovalDto, action: "approve" | "always" | "deny") => {
     if (approvalBusyId) return;
     setApprovalBusyId(approval.id);
     try {
-      const ok = await approvalHistory.decide(
-        approval.id,
-        action === "approve"
-          ? { action: "approve", remember: false }
-          : { action: "deny", feedback: t("Denied by Owner") },
-      );
+      const payload = action === "deny"
+        ? { action: "deny" as const, feedback: t("Denied by Owner") }
+        : action === "always"
+          ? { action: "approve" as const, scope: approval.actionKind === "http" && approval.site ? ("site" as const) : ("always" as const), remember: true }
+          : { action: "approve" as const, remember: false };
+      const ok = await approvalHistory.decide(approval.id, payload);
       if (!mountedRef.current) return;
       if (!ok) setDrawerError(t("Unable to record approval decision"));
       await Promise.all([loadCore(), loadSentinel()]);

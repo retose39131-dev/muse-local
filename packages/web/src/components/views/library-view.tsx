@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { Globe } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { AlertBanner } from "../ui/alert-banner";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { EmptyState } from "../ui/empty-state";
 import { SelectionToolbar } from "../ui/selection-toolbar";
-import { Skeleton } from "../ui/skeleton";
 import { useArtifactHtml, useArtifactSnippet } from "../../hooks/use-artifact-preview";
 import { useLibrary, type LibraryFilter } from "../../hooks/use-library";
 import { useI18n } from "../../lib/i18n";
@@ -12,42 +12,16 @@ import { ArtifactPreviewModal } from "../artifact-preview";
 import { SystemFilesWorkspace, type SystemFilesWorkspaceProps } from "./system-files-workspace";
 import { WorkspaceHeader } from "../common/workspace-header";
 import { ArtifactGridCard, type ArtifactGridCardProps } from "../library/artifact-grid-card";
-import { LibraryToolbar, sortArtifacts, type LibrarySortMode } from "../library/library-toolbar";
+import { CreateSpaceDialog } from "../library/create-space-dialog";
+import { LibrarySkeletonGrid } from "../library/library-skeleton-grid";
+import {
+  LIBRARY_SECTIONS,
+  LibraryToolbar,
+  sortArtifacts,
+  type LibrarySortMode,
+} from "../library/library-toolbar";
 
 export type { LibraryFilter };
-
-const CREATE_SPACE_LIBRARY_PROMPT =
-  "Create a new Space in my Library and call create_space directly to publish it under Spaces.";
-
-const LIBRARY_SECTIONS: Record<
-  LibraryFilter,
-  { title: string; createLabel: string; prompt: string }
-> = {
-  all: { title: "All artifacts", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
-  web: { title: "Spaces", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
-  documents: {
-    title: "Documents",
-    createLabel: "Create document",
-    prompt:
-      "Create a new Document in my Library and call create_document directly to publish a Markdown document under Documents.",
-  },
-  images: {
-    title: "Images",
-    createLabel: "Create image",
-    prompt: "Create a new image in my Library and publish it under Images.",
-  },
-  videos: {
-    title: "Videos",
-    createLabel: "Create video",
-    prompt: "Create a new video in my Library and publish it under Videos.",
-  },
-  podcasts: {
-    title: "Podcasts",
-    createLabel: "Create podcast",
-    prompt: "Create a new podcast in my Library and publish it under Podcasts.",
-  },
-  system: { title: "System files", createLabel: "Create space", prompt: CREATE_SPACE_LIBRARY_PROMPT },
-};
 
 function LibraryArtifactItem(props: Omit<ArtifactGridCardProps, "snippet" | "htmlPreview">) {
   const snippet = useArtifactSnippet(props.artifact);
@@ -74,6 +48,7 @@ export function LibraryView({
   const [selecting, setSelecting] = useState(false);
   const [sortMode, setSortMode] = useState<LibrarySortMode>("newest");
   const [deleteTargets, setDeleteTargets] = useState<ArtifactDto[] | null>(null);
+  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const {
     loading,
     busyId,
@@ -135,7 +110,10 @@ export function LibraryView({
               sortMode={sortMode}
               onSortModeChange={setSortMode}
               createLabel={t(section.createLabel)}
-              onCreate={() => onSendPrompt?.(t(section.prompt))}
+              onCreate={() => {
+                if (filter === "web" || filter === "all") setCreateSpaceOpen(true);
+                else onSendPrompt?.(t(section.prompt));
+              }}
             />
           }
         />
@@ -167,11 +145,12 @@ export function LibraryView({
 
         <section aria-label={t("Artifacts")} data-testid="library-artifact-list" className="mt-5">
           {loading ? (
-            <Skeleton className="h-4 w-40" />
+            <LibrarySkeletonGrid />
           ) : visible.length === 0 ? (
             <EmptyState
               testId="library-empty"
               className="py-16"
+              icon={filter === "web" ? Globe : undefined}
               title={
                 search?.trim()
                   ? t("No Artifacts match this filter.")
@@ -207,8 +186,18 @@ export function LibraryView({
       </div>
 
       {preview ? (
-        <ArtifactPreviewModal artifact={preview} onClose={() => setPreview(null)} />
+        <ArtifactPreviewModal
+          artifact={preview}
+          onClose={() => setPreview(null)}
+          onIterateSpace={onSendPrompt}
+        />
       ) : null}
+
+      <CreateSpaceDialog
+        open={createSpaceOpen}
+        onClose={() => setCreateSpaceOpen(false)}
+        onSubmit={(prompt) => onSendPrompt?.(prompt)}
+      />
 
       <ConfirmDialog
         open={deleteTargets !== null}

@@ -179,7 +179,6 @@ export const ACTIVITY_RUN_STATUSES: readonly RunStatus[] = [
   "running",
   "waiting_approval",
   "waiting_takeover",
-  "budget_exceeded",
 ];
 
 export function isActiveRunStatus(status: RunStatus | string): boolean {

@@ -93,26 +93,22 @@ export class SentinelService {
   }
 
   runExists(runId: string): boolean {
+    return this.runThreadId(runId) !== undefined;
+  }
+
+  /** Returns the owning threadId when the Run exists, or undefined if missing. */
+  runThreadId(runId: string): string | undefined {
     const key = runId.trim();
-    if (!key) return false;
-    return Boolean(
-      this.db.select({ id: runs.id }).from(runs).where(eq(runs.id, key)).get(),
-    );
+    if (!key) return undefined;
+    const row = this.db.select({ threadId: runs.threadId }).from(runs).where(eq(runs.id, key)).get();
+    return row?.threadId;
   }
 
   isRunActive(runId: string): boolean {
     const key = runId.trim();
     if (!key) return false;
-    const row = this.db
-      .select({ status: runs.status })
-      .from(runs)
-      .where(eq(runs.id, key))
-      .get();
-    if (!row) return false;
-    return (
-      row.status !== "budget_exceeded" &&
-      (ACTIVITY_RUN_STATUSES as readonly string[]).includes(row.status)
-    );
+    const row = this.db.select({ status: runs.status }).from(runs).where(eq(runs.id, key)).get();
+    return Boolean(row && (ACTIVITY_RUN_STATUSES as readonly string[]).includes(row.status));
   }
 
   nowMs(): number {
