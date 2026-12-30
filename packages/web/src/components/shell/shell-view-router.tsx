@@ -23,6 +23,7 @@ export interface ShellViewRouterProps {
   onOpenApprovals?: () => void;
   onOpenSpace?: (artifact: ArtifactDto) => void;
   onStartCreateSpace?: () => void;
+  onIterateSpace?: (artifact: ArtifactDto) => void;
   onRenameSpace?: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
   onChangeSpaceIcon?: (artifactId: string, icon: SpaceIconId) => Promise<ArtifactDto | null>;
   onTogglePinSpace?: (artifact: ArtifactDto) => Promise<ArtifactDto | null>;
@@ -34,6 +35,7 @@ export interface ShellViewRouterProps {
   pendingSystemFile: string | null;
   onOpenFileHandled: () => void;
   onSystemDocumentChange: (path: string | null) => void;
+  onArtifactDocumentOpenChange?: (open: boolean) => void;
   pendingGoal: string | null;
   onFocusGoalHandled: () => void;
 }
@@ -54,6 +56,7 @@ export function ShellViewRouter({
   onOpenApprovals,
   onOpenSpace,
   onStartCreateSpace,
+  onIterateSpace,
   onRenameSpace,
   onChangeSpaceIcon,
   onTogglePinSpace,
@@ -65,6 +68,7 @@ export function ShellViewRouter({
   pendingSystemFile,
   onOpenFileHandled,
   onSystemDocumentChange,
+  onArtifactDocumentOpenChange,
   pendingGoal,
   onFocusGoalHandled,
 }: ShellViewRouterProps) {
@@ -105,9 +109,11 @@ export function ShellViewRouter({
         onOpenArtifactHandled={onOpenArtifactHandled}
         onOpenSpace={onOpenSpace}
         onStartCreateSpace={onStartCreateSpace}
+        onIterateSpace={onIterateSpace}
         onRenameSpace={onRenameSpace}
         onChangeSpaceIcon={onChangeSpaceIcon}
         onTogglePinSpace={onTogglePinSpace}
+        onDocumentOpenChange={onArtifactDocumentOpenChange}
         onSendPrompt={(prompt) => onSendPrompt(prompt)}
         systemFiles={{
           openFilePath: pendingSystemFile,

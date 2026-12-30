@@ -175,7 +175,8 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     const docCard = screen
       .getAllByTestId("library-artifact-card")
       .find((card) => card.getAttribute("data-artifact-id") === DOC.id)!;
-    fireEvent.click(within(docCard).getByTestId("library-artifact-card-open"));
+    fireEvent.click(within(docCard).getByTestId("library-artifact-card-more"));
+    fireEvent.click(await screen.findByTestId("library-artifact-menu-preview"));
     const modal = await screen.findByTestId("artifact-preview-modal");
     expect(modal.textContent).toContain("Weekly Report");
     await waitFor(() =>
@@ -186,6 +187,19 @@ describe("Ticket 04 v10 LibraryView extracted toolbar and cards", () => {
     fireEvent.click(screen.getByTestId("artifact-preview-close"));
     await waitFor(() =>
       expect(screen.queryByTestId("artifact-preview-modal")).toBeNull(),
+    );
+
+    const docCardAgain = screen
+      .getAllByTestId("library-artifact-card")
+      .find((card) => card.getAttribute("data-artifact-id") === DOC.id)!;
+    fireEvent.click(within(docCardAgain).getByTestId("library-artifact-card-open"));
+    await screen.findByTestId("document-editor");
+    expect(screen.getByTestId("document-editor-content").textContent).toContain(
+      "Progress",
+    );
+    fireEvent.click(screen.getByTestId("document-back"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("document-editor")).toBeNull(),
     );
   });
 

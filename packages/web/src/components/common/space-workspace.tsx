@@ -9,6 +9,7 @@ import {
   PanelLeft,
   Pencil,
   Pin,
+  Sparkles,
   Sticker,
   Trash2,
   X,
@@ -35,6 +36,7 @@ export interface SpaceWorkspaceProps {
   sideChatOpen: boolean;
   onToggleSideChat: () => void;
   onClose: () => void;
+  onIterate?: () => void;
   onRename?: () => void;
   onChangeIcon?: () => void;
   onTogglePin?: () => void;
@@ -58,6 +60,7 @@ export function SpaceWorkspace({
   sideChatOpen,
   onToggleSideChat,
   onClose,
+  onIterate,
   onRename,
   onChangeIcon,
   onTogglePin,
@@ -208,6 +211,16 @@ export function SpaceWorkspace({
         testId="space-workspace-menu"
         onClose={() => setMenuPos(null)}
         items={[
+          ...(onIterate
+            ? [
+                {
+                  id: "iterate",
+                  label: t("Edit with Muse"),
+                  icon: Sparkles,
+                  testId: "space-menu-iterate",
+                },
+              ]
+            : []),
           {
             id: "share",
             label: t("Share link"),
@@ -268,7 +281,8 @@ export function SpaceWorkspace({
         ]}
         onSelect={(id) => {
           setMenuPos(null);
-          if (id === "share") handleCopyLink();
+          if (id === "iterate") onIterate?.();
+          else if (id === "share") handleCopyLink();
           else if (id === "rename") onRename?.();
           else if (id === "icon") onChangeIcon?.();
           else if (id === "pin") onTogglePin?.();

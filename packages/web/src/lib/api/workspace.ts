@@ -78,6 +78,17 @@ export const workspaceApi = {
         body: JSON.stringify(body),
       },
     ),
+  saveArtifactContent: (
+    artifactId: string,
+    body: { content: string; title?: string },
+  ) =>
+    request<ArtifactResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/content`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
   recordArtifactOpen: (artifactId: string) =>
     request<ArtifactResponse>(
       `/api/artifacts/${encodeURIComponent(artifactId)}/open`,

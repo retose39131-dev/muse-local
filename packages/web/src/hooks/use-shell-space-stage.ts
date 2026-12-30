@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
 import { useI18n } from "../lib/i18n";
 import type { ViewId } from "../lib/navigation";
+import { buildIterateSpacePrompt } from "../lib/space-prompts";
 import type { LibraryFilter } from "./use-library";
 import { usePinnedSpaces } from "./use-pinned-spaces";
 import { useRealtimeEvents } from "./use-realtime-events";
@@ -152,6 +153,29 @@ export function useShellSpaceStage({
     t,
   ]);
 
+  const iterateSpace = useCallback(
+    (artifact: ArtifactDto) => {
+      setFallbackSpace(artifact);
+      setActiveSpaceId(artifact.id);
+      setActiveView("library");
+      setLibraryFilter("web");
+      onCloseMobileSidebar();
+      onCloseMenu();
+      syncWindowSpaceQuery(artifact.id);
+      void pinned.recordSpaceOpen(artifact.id);
+      openSideChatWithPrefill(buildIterateSpacePrompt(t, artifact, ""));
+    },
+    [
+      onCloseMenu,
+      onCloseMobileSidebar,
+      openSideChatWithPrefill,
+      pinned.recordSpaceOpen,
+      setActiveView,
+      setLibraryFilter,
+      t,
+    ],
+  );
+
   const consumePrefillDraft = useCallback(() => {
     setPrefillDraft(null);
   }, []);
@@ -217,6 +241,7 @@ export function useShellSpaceStage({
     toggleSideChat,
     openSideChatWithPrefill,
     startCreateSpaceFlow,
+    iterateSpace,
     renameSpace,
     changeSpaceIcon,
     togglePinSpace,

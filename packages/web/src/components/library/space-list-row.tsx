@@ -24,6 +24,8 @@ export interface SpaceListRowProps {
   selected: boolean;
   deleting: boolean;
   onOpen: () => void;
+  onPreview?: () => void;
+  onIterate?: () => void;
   onToggleSelect: () => void;
   onDelete: () => void;
   onRename?: () => void;
@@ -43,6 +45,8 @@ export function SpaceListRow({
   selected,
   deleting,
   onOpen,
+  onPreview,
+  onIterate,
   onToggleSelect,
   onDelete,
   onRename,
@@ -66,10 +70,11 @@ export function SpaceListRow({
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      data-testid="library-artifact-list-row"
+    <>
+      <div
+        role="button"
+        tabIndex={0}
+        data-testid="library-artifact-list-row"
       data-artifact-id={artifact.id}
       data-selected={selected ? "true" : "false"}
       onClick={activate}
@@ -168,6 +173,7 @@ export function SpaceListRow({
           <MoreHorizontal className="size-4" />
         </button>
       ) : null}
+      </div>
 
       <FloatingMenu
         position={menuPos}
@@ -177,6 +183,8 @@ export function SpaceListRow({
           artifact,
           isHtml,
           t,
+          onPreview,
+          onIterate,
           onRename,
           onChangeIcon,
           onTogglePin,
@@ -184,6 +192,8 @@ export function SpaceListRow({
         onSelect={(id) => {
           setMenuPos(null);
           handleArtifactCardMenuSelect(id, artifact, {
+            onPreview,
+            onIterate,
             onTogglePin,
             onRename,
             onChangeIcon,
@@ -191,6 +201,6 @@ export function SpaceListRow({
           });
         }}
       />
-    </div>
+    </>
   );
 }

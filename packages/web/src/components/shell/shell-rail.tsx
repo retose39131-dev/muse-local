@@ -11,6 +11,7 @@ import {
   Newspaper,
   Pencil,
   Search,
+  Sparkles,
   Sticker,
   Trash2,
 } from "lucide-react";
@@ -43,6 +44,7 @@ export interface ShellRailProps {
   onSelectView: (view: ViewId) => void;
   onSelectSpace: (space: ArtifactDto) => void;
   onCreateSpace: () => void;
+  onIterateSpace?: (space: ArtifactDto) => void;
   onRenameSpace?: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
   onChangeSpaceIcon?: (artifactId: string, icon: SpaceIconId) => Promise<ArtifactDto | null>;
   onTogglePinSpace?: (artifact: ArtifactDto) => Promise<ArtifactDto | null>;
@@ -69,6 +71,7 @@ export function ShellRail({
   onSelectView,
   onSelectSpace,
   onCreateSpace,
+  onIterateSpace,
   onRenameSpace,
   onChangeSpaceIcon,
   onTogglePinSpace,
@@ -123,6 +126,16 @@ export function ShellRail({
       icon: ExternalLink,
       testId: "rail-space-menu-open",
     },
+    ...(onIterateSpace
+      ? [
+          {
+            id: "iterate",
+            label: t("Edit with Muse"),
+            icon: Sparkles,
+            testId: "rail-space-menu-iterate",
+          },
+        ]
+      : []),
     ...(onRenameSpace
       ? [
           {
@@ -301,6 +314,7 @@ export function ShellRail({
           setSpaceMenu(null);
           if (!target) return;
           if (id === "open") onSelectSpace(target);
+          else if (id === "iterate") onIterateSpace?.(target);
           else if (id === "rename") setRenameTarget(target);
           else if (id === "icon") setIconTarget(target);
           else if (id === "pin") void onTogglePinSpace?.(target);

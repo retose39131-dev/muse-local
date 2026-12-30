@@ -1707,4 +1707,11 @@ export const zhExtra: Record<string, string> = {
   "Import & manage memory": "导入和管理记忆",
   "Permanently delete your Muse data, including chats, files, and ongoing tasks.":
     "永久删除你的 Muse 数据，包括对话、文件和正在进行的任务。",
+  "Safe preview": "安全预览",
+  "Document content cannot be empty.": "文档内容不能为空。",
+  "Loading Document…": "正在加载文档…",
+  "This permanently deletes this Document. This action cannot be undone.":
+    "这将永久删除此文档，且无法撤销。",
+  "Update the Space \"{title}\" (ID: {id}) in my Library: ":
+    "请更新资源库中的空间「{title}」（ID: {id}）：",
 };

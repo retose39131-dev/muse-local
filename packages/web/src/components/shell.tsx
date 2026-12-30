@@ -68,6 +68,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const [browserOpenNonce, setBrowserOpenNonce] = useState(0);
   const [browserDockVisible, setBrowserDockVisible] = useState(false);
   const [composerFocused, setComposerFocused] = useState(false);
+  const [artifactDocOpen, setArtifactDocOpen] = useState(false);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const threads = useThreads();
   const closeAssistant = useCallback(() => setAssistantOpen(false), []);
@@ -78,46 +79,17 @@ export function Shell({ session, onSignOut }: ShellProps) {
     onCloseMobileSidebar: closeMobileSidebar,
   });
   const {
-    activeView,
-    setActiveView,
-    activeThreadId,
-    setActiveThreadId,
-    settingsOpen,
-    setSettingsOpen,
-    settingsTab,
-    paletteOpen,
-    setPaletteOpen,
-    shortcutsOpen,
-    setShortcutsOpen,
-    diagnosticsOpen,
-    setDiagnosticsOpen,
-    menuOpen,
-    setMenuOpen,
-    libraryFilter,
-    setLibraryFilter,
-    librarySearch,
-    setLibrarySearch,
-    pendingSystemFile,
-    systemFileOpen,
-    pendingSend,
-    pendingArtifact,
-    pendingGoal,
-    setPendingGoal,
-    pendingMemoryOpen,
-    setPendingMemoryOpen,
-    navigateToSystemFile,
-    handleSystemDocumentChange,
-    handleOpenFileHandled,
-    openArtifactFromPalette,
-    handleOpenArtifactHandled,
-    handleFocusGoalHandled,
-    handleOpenMemoryManagerHandled,
-    openSettings,
-    closeSettings,
-    selectView,
-    handleSelectThread,
-    sendPrompt,
-    handlePendingSendConsumed,
+    activeView, setActiveView, activeThreadId, setActiveThreadId,
+    settingsOpen, setSettingsOpen, settingsTab, paletteOpen, setPaletteOpen,
+    shortcutsOpen, setShortcutsOpen, diagnosticsOpen, setDiagnosticsOpen,
+    menuOpen, setMenuOpen, libraryFilter, setLibraryFilter,
+    librarySearch, setLibrarySearch, pendingSystemFile, systemFileOpen,
+    pendingSend, pendingArtifact, pendingGoal, setPendingGoal,
+    pendingMemoryOpen, setPendingMemoryOpen, navigateToSystemFile,
+    handleSystemDocumentChange, handleOpenFileHandled, openArtifactFromPalette,
+    handleOpenArtifactHandled, handleFocusGoalHandled, handleOpenMemoryManagerHandled,
+    openSettings, closeSettings, selectView, handleSelectThread,
+    sendPrompt, handlePendingSendConsumed,
   } = navigation;
 
   const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
@@ -244,18 +216,17 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const profile = assistantStatus?.profile ?? null;
   const profileName = profile?.name ?? "Phoenix";
   const statusLabel = formatAssistantStatusLabel(t, assistantStatus, liveStatusPhrase);
+  const fullDocOpen = systemFileOpen || (activeView === "library" && artifactDocOpen);
   const showSideChat =
-    spaceStage.sideChatOpen && (activeView !== "main" || Boolean(spaceStage.activeSpace));
+    !fullDocOpen && spaceStage.sideChatOpen && (activeView !== "main" || Boolean(spaceStage.activeSpace));
   const showContextSidebar = spaceStage.activeSpace
     ? false
     : showSideChat && activeView !== "library"
       ? false
       : isMobile
-        ? mobileSidebarOpen && !systemFileOpen
-        : !systemFileOpen &&
-          (sidebarPrefs.keepPanelOpen ||
-            (!sidebarCollapsed &&
-              (activeView === "main" || activeView === "library")));
+        ? mobileSidebarOpen && !fullDocOpen
+        : !fullDocOpen &&
+          (sidebarPrefs.keepPanelOpen || (!sidebarCollapsed && (activeView === "main" || activeView === "library")));
   const sidebarCollapsedForAttr = !showContextSidebar;
 
   // Mutually-exclusive avatar state machine: avatar appears in at most ONE place.
@@ -306,6 +277,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           onSelectView={navigateView}
           onSelectSpace={spaceStage.openSpace}
           onCreateSpace={spaceStage.startCreateSpaceFlow}
+          onIterateSpace={spaceStage.iterateSpace}
           onRenameSpace={spaceStage.renameSpace}
           onChangeSpaceIcon={spaceStage.changeSpaceIcon}
           onTogglePinSpace={spaceStage.togglePinSpace}
@@ -443,6 +415,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
               sideChatOpen={spaceStage.sideChatOpen}
               onToggleSideChat={spaceStage.toggleSideChat}
               onClose={spaceStage.closeSpace}
+              onIterateSpace={spaceStage.iterateSpace}
               onRenameSpace={spaceStage.renameSpace}
               onChangeSpaceIcon={spaceStage.changeSpaceIcon}
               onTogglePinSpace={spaceStage.togglePinSpace}
@@ -474,6 +447,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
                 onOpenApprovals={openApprovalsDrawer}
                 onOpenSpace={spaceStage.openSpace}
                 onStartCreateSpace={spaceStage.startCreateSpaceFlow}
+                onIterateSpace={spaceStage.iterateSpace}
                 onRenameSpace={spaceStage.renameSpace}
                 onChangeSpaceIcon={spaceStage.changeSpaceIcon}
                 onTogglePinSpace={spaceStage.togglePinSpace}
@@ -488,6 +462,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
                 pendingSystemFile={pendingSystemFile}
                 onOpenFileHandled={handleOpenFileHandled}
                 onSystemDocumentChange={handleSystemDocumentChange}
+                onArtifactDocumentOpenChange={setArtifactDocOpen}
                 pendingGoal={pendingGoal}
                 onFocusGoalHandled={handleFocusGoalHandled}
               />

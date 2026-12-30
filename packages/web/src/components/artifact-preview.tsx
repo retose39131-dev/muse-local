@@ -1,4 +1,4 @@
-import { Download, Music2, X } from "lucide-react";
+import { Download, Music2, Pencil, X } from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { useArtifactPreview } from "../hooks/use-artifact-preview";
 import { isHtmlArtifact } from "../lib/artifacts";
@@ -16,62 +16,32 @@ import { Spinner } from "./ui/spinner";
 export { ARTIFACT_KIND_LABELS, ArtifactCard };
 
 function PreviewBody({
-  artifact,
-  text,
-  loading,
-  error,
+  artifact, text, loading, error,
 }: {
-  artifact: ArtifactDto;
-  text: string | null;
-  loading: boolean;
-  error: string | null;
+  artifact: ArtifactDto; text: string | null; loading: boolean; error: string | null;
 }) {
   const { t } = useI18n();
   if (artifact.kind === "image") {
     return (
-      <img
-        data-testid="artifact-preview-image"
-        src={artifactContentUrl(artifact.id)}
-        alt={artifact.title}
-        className="mx-auto max-h-[65vh] max-w-full rounded-xl object-contain"
-      />
+      <img data-testid="artifact-preview-image" src={artifactContentUrl(artifact.id)} alt={artifact.title} className="mx-auto max-h-[65vh] max-w-full rounded-xl object-contain" />
     );
   }
   if (artifact.kind === "audio") {
     return (
-      <div
-        data-testid="artifact-preview-audio"
-        className="flex flex-col items-center gap-4 rounded-2xl border border-fill-divider bg-fill-secondary p-6"
-      >
+      <div data-testid="artifact-preview-audio" className="flex flex-col items-center gap-4 rounded-2xl border border-fill-divider bg-fill-secondary p-6">
         <Music2 className="size-10 text-text-secondary" strokeWidth={1.5} />
-        <audio
-          controls
-          preload="metadata"
-          src={artifactContentUrl(artifact.id)}
-          className="w-full max-w-xl"
-        />
+        <audio controls preload="metadata" src={artifactContentUrl(artifact.id)} className="w-full max-w-xl" />
       </div>
     );
   }
   if (artifact.kind === "video") {
     return (
-      <video
-        data-testid="artifact-preview-video"
-        controls
-        preload="metadata"
-        src={artifactContentUrl(artifact.id)}
-        className="mx-auto max-h-[65vh] w-full rounded-xl bg-black"
-      />
+      <video data-testid="artifact-preview-video" controls preload="metadata" src={artifactContentUrl(artifact.id)} className="mx-auto max-h-[65vh] w-full rounded-xl bg-black" />
     );
   }
   if (artifact.kind === "pdf") {
     return (
-      <iframe
-        data-testid="artifact-preview-pdf"
-        src={artifactContentUrl(artifact.id)}
-        title={artifact.title}
-        className="h-[65vh] w-full rounded-xl border border-fill-divider"
-      />
+      <iframe data-testid="artifact-preview-pdf" src={artifactContentUrl(artifact.id)} title={artifact.title} className="h-[65vh] w-full rounded-xl border border-fill-divider" />
     );
   }
   if (loading) {
@@ -82,9 +52,7 @@ function PreviewBody({
       </div>
     );
   }
-  if (error) {
-    return <AlertBanner tone="error">{error}</AlertBanner>;
-  }
+  if (error) return <AlertBanner tone="error">{error}</AlertBanner>;
   if (artifact.kind === "markdown") {
     return (
       <div
@@ -95,9 +63,7 @@ function PreviewBody({
       </div>
     );
   }
-  if (artifact.kind === "csv") {
-    return <CsvPreview text={text ?? ""} />;
-  }
+  if (artifact.kind === "csv") return <CsvPreview text={text ?? ""} />;
   if (isHtmlArtifact(artifact)) {
     return (
       <iframe
@@ -130,10 +96,12 @@ function PreviewBody({
 export function ArtifactPreviewModal({
   artifact,
   onClose,
+  onEditDocument,
 }: {
   artifact: ArtifactDto;
   onClose: () => void;
   onIterateSpace?: (prompt: string) => void;
+  onEditDocument?: (artifact: ArtifactDto) => void;
 }) {
   const { t } = useI18n();
   const { text, loading, error } = useArtifactPreview(artifact);
@@ -160,6 +128,19 @@ export function ArtifactPreviewModal({
             {artifact.fileName}
           </span>
         </span>
+        {artifact.kind === "markdown" && onEditDocument ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="artifact-preview-edit"
+            className="shrink-0"
+            onClick={() => onEditDocument(artifact)}
+          >
+            <Pencil data-icon="inline-start" />
+            {t("Edit")}
+          </Button>
+        ) : null}
         <Button variant="outline" size="sm" asChild className="shrink-0">
           <a
             data-testid="artifact-preview-download"
@@ -182,12 +163,7 @@ export function ArtifactPreviewModal({
         </Button>
       </header>
       <div className="muse-scrollbar min-h-0 flex-1 overflow-auto p-5">
-        <PreviewBody
-          artifact={artifact}
-          text={text}
-          loading={loading}
-          error={error}
-        />
+        <PreviewBody artifact={artifact} text={text} loading={loading} error={error} />
       </div>
     </ModalDialog>
   );

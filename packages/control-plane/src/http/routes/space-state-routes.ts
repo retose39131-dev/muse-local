@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { z } from "zod";
 import {
   artifactMetadataUpdateRequestSchema,
   spaceStateUpdateRequestSchema,
@@ -8,6 +9,11 @@ import type { ArtifactService } from "../../artifacts/service.js";
 import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
 import { readValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
+
+const artifactContentUpdateRequestSchema = z.object({
+  content: z.string().min(1),
+  title: z.string().trim().min(1).max(160).optional(),
+});
 
 export function registerSpaceStateRoutes(
   app: Hono<MuseAppEnv>,
@@ -21,6 +27,15 @@ export function registerSpaceStateRoutes(
     if (!parsed.ok) return parsed.response;
     const body: ArtifactResponse = {
       artifact: artifacts.updateMetadata(c.req.param("artifactId"), parsed.data),
+    };
+    return c.json(body, 200);
+  });
+
+  app.put("/api/artifacts/:artifactId/content", async (c) => {
+    const parsed = await readValidatedBody(c, artifactContentUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: ArtifactResponse = {
+      artifact: await artifacts.update(c.req.param("artifactId"), parsed.data),
     };
     return c.json(body, 200);
   });

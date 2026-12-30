@@ -16,6 +16,7 @@ export interface ShellSpaceStageProps {
   sideChatOpen: boolean;
   onToggleSideChat: () => void;
   onClose: () => void;
+  onIterateSpace?: (artifact: ArtifactDto) => void;
   onRenameSpace: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
   onChangeSpaceIcon: (artifactId: string, icon: SpaceIconId) => Promise<ArtifactDto | null>;
   onTogglePinSpace: (artifact: ArtifactDto) => Promise<ArtifactDto | null>;
@@ -32,6 +33,7 @@ export function ShellSpaceStage({
   sideChatOpen,
   onToggleSideChat,
   onClose,
+  onIterateSpace,
   onRenameSpace,
   onChangeSpaceIcon,
   onTogglePinSpace,
@@ -67,6 +69,7 @@ export function ShellSpaceStage({
         sideChatOpen={sideChatOpen}
         onToggleSideChat={onToggleSideChat}
         onClose={onClose}
+        onIterate={onIterateSpace ? () => onIterateSpace(artifact) : undefined}
         onRename={() => setRenameOpen(true)}
         onChangeIcon={() => setIconOpen(true)}
         onTogglePin={() => void onTogglePinSpace(artifact)}

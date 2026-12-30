@@ -43,14 +43,24 @@ export function buildCreateSpacePrompt(t: Translate, idea: string): string {
 export function buildIterateSpacePrompt(
   t: Translate,
   artifact: { id: string; title: string },
-  changeRequest: string,
+  changeRequest = "",
 ): string {
+  const changes = changeRequest.trim();
+  if (!changes) {
+    return t(
+      "Update the Space \"{title}\" (ID: {id}) in my Library: ",
+      {
+        title: artifact.title,
+        id: artifact.id,
+      },
+    );
+  }
   return t(
     "Update the Space \"{title}\" (ID: {id}) in my Library with these changes: {changes}",
     {
       title: artifact.title,
       id: artifact.id,
-      changes: changeRequest.trim(),
+      changes,
     },
   );
 }

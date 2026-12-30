@@ -25,6 +25,8 @@ function LibraryArtifactListItem({
   selected,
   deleting,
   onOpen,
+  onPreview,
+  onIterate,
   onToggleSelect,
   onDelete,
   onRename,
@@ -36,6 +38,8 @@ function LibraryArtifactListItem({
   selected: boolean;
   deleting: boolean;
   onOpen: () => void;
+  onPreview?: () => void;
+  onIterate?: () => void;
   onToggleSelect: () => void;
   onDelete: () => void;
   onRename?: () => void;
@@ -51,6 +55,8 @@ function LibraryArtifactListItem({
       selected={selected}
       deleting={deleting}
       onOpen={onOpen}
+      onPreview={onPreview}
+      onIterate={onIterate}
       onToggleSelect={onToggleSelect}
       onDelete={onDelete}
       onRename={onRename}
@@ -68,6 +74,8 @@ export interface LibraryArtifactCollectionProps {
   selecting: boolean;
   selectedIds: Set<string>;
   onOpenArtifact: (artifact: ArtifactDto) => void;
+  onPreviewArtifact?: (artifact: ArtifactDto) => void;
+  onIterateSpace?: (artifact: ArtifactDto) => void;
   onToggleSelect: (artifactId: string) => void;
   onDeleteArtifact: (artifact: ArtifactDto) => void;
   onRenameSpace?: (artifactId: string, title: string) => Promise<ArtifactDto | null>;
@@ -87,6 +95,8 @@ export function LibraryArtifactCollection({
   selecting,
   selectedIds,
   onOpenArtifact,
+  onPreviewArtifact,
+  onIterateSpace,
   onToggleSelect,
   onDeleteArtifact,
   onRenameSpace,
@@ -121,6 +131,16 @@ export function LibraryArtifactCollection({
                 onOpen={() => {
                   if (!selecting) onOpenArtifact(artifact);
                 }}
+                onPreview={
+                  artifact.kind === "markdown" && onPreviewArtifact
+                    ? () => onPreviewArtifact(artifact)
+                    : undefined
+                }
+                onIterate={
+                  isHtml && onIterateSpace
+                    ? () => onIterateSpace(artifact)
+                    : undefined
+                }
                 onToggleSelect={() => onToggleSelect(artifact.id)}
                 onDelete={() => onDeleteArtifact(artifact)}
                 onRename={
@@ -158,6 +178,16 @@ export function LibraryArtifactCollection({
                 onOpen={() => {
                   if (!selecting) onOpenArtifact(artifact);
                 }}
+                onPreview={
+                  artifact.kind === "markdown" && onPreviewArtifact
+                    ? () => onPreviewArtifact(artifact)
+                    : undefined
+                }
+                onIterate={
+                  isHtml && onIterateSpace
+                    ? () => onIterateSpace(artifact)
+                    : undefined
+                }
                 onDelete={() => onDeleteArtifact(artifact)}
                 onRename={
                   isHtml && onRenameSpace

@@ -1,4 +1,13 @@
-import { Download, LayoutGrid, Pencil, Pin, Sticker, Trash2 } from "lucide-react";
+import {
+  Download,
+  Eye,
+  LayoutGrid,
+  Pencil,
+  Pin,
+  Sparkles,
+  Sticker,
+  Trash2,
+} from "lucide-react";
 import type { ArtifactDto } from "@muse/shared";
 import { triggerDownload } from "../../lib/download";
 import type { Translate } from "../../lib/i18n";
@@ -9,6 +18,8 @@ export interface ArtifactCardMenuOptions {
   artifact: ArtifactDto;
   isHtml: boolean;
   t: Translate;
+  onPreview?: () => void;
+  onIterate?: () => void;
   onRename?: () => void;
   onChangeIcon?: () => void;
   onTogglePin?: () => void;
@@ -19,12 +30,34 @@ export function buildArtifactCardMenuItems({
   artifact,
   isHtml,
   t,
+  onPreview,
+  onIterate,
   onRename,
   onChangeIcon,
   onTogglePin,
 }: ArtifactCardMenuOptions): FloatingMenuItem[] {
   const isPinned = artifact.pinned !== false;
   return [
+    ...(artifact.kind === "markdown" && onPreview
+      ? [
+          {
+            id: "preview",
+            label: t("Safe preview"),
+            icon: Eye,
+            testId: "library-artifact-menu-preview",
+          },
+        ]
+      : []),
+    ...(isHtml && onIterate
+      ? [
+          {
+            id: "iterate",
+            label: t("Edit with Muse"),
+            icon: Sparkles,
+            testId: "library-artifact-menu-iterate",
+          },
+        ]
+      : []),
     ...(isHtml && onTogglePin
       ? [
           {
@@ -80,13 +113,17 @@ export function handleArtifactCardMenuSelect(
   id: string,
   artifact: ArtifactDto,
   handlers: {
+    onPreview?: () => void;
+    onIterate?: () => void;
     onTogglePin?: () => void;
     onRename?: () => void;
     onChangeIcon?: () => void;
     onDelete: () => void;
   },
 ): void {
-  if (id === "pin") handlers.onTogglePin?.();
+  if (id === "preview") handlers.onPreview?.();
+  else if (id === "iterate") handlers.onIterate?.();
+  else if (id === "pin") handlers.onTogglePin?.();
   else if (id === "rename") handlers.onRename?.();
   else if (id === "icon") handlers.onChangeIcon?.();
   else if (id === "download") {

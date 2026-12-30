@@ -109,6 +109,8 @@ export interface ArtifactGridCardProps {
   snippet?: string | null;
   htmlPreview?: string | null;
   onOpen: () => void;
+  onPreview?: () => void;
+  onIterate?: () => void;
   onDelete: () => void;
   onRename?: () => void;
   onChangeIcon?: () => void;
@@ -131,6 +133,8 @@ export function ArtifactGridCard({
   snippet = null,
   htmlPreview = null,
   onOpen,
+  onPreview,
+  onIterate,
   onDelete,
   onRename,
   onChangeIcon,
@@ -347,6 +351,8 @@ export function ArtifactGridCard({
           artifact,
           isHtml,
           t,
+          onPreview,
+          onIterate,
           onRename,
           onChangeIcon,
           onTogglePin,
@@ -354,6 +360,8 @@ export function ArtifactGridCard({
         onSelect={(id) => {
           closeMenu();
           handleArtifactCardMenuSelect(id, artifact, {
+            onPreview,
+            onIterate,
             onTogglePin,
             onRename,
             onChangeIcon,
