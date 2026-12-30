@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { WebsiteCredentialDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import {
   EMPTY_WEBSITE_CREDENTIAL_FORM,
   INITIAL_CREDENTIAL_EDITOR_STATE,
@@ -79,7 +79,7 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
       })
       .catch((error) => {
         if (mountedRef.current && requestId === loadSeqRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       })
       .finally(() => {
@@ -114,7 +114,7 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
     try {
       await action();
     } catch (error) {
-      if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+      if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
@@ -209,7 +209,7 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
         scheduleRevealExpiry(credential.id);
       } catch (error) {
         if (mountedRef.current && revealEpochsRef.current.get(credential.id) === epoch) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         revealingRef.current = null;
@@ -240,7 +240,7 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
           setNotice({ kind: "ok", text: t("Password copied to clipboard.") });
         }
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         copyingRef.current = null;
         if (mountedRef.current) setCopyingId(null);

@@ -3,7 +3,7 @@ import type { ArtifactDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { isHtmlArtifact } from "../lib/artifacts";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { normalizedAttachmentMime } from "../lib/attachments";
 import { useRealtimeEvents } from "./use-realtime-events";
 
@@ -86,7 +86,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
       );
       setArtifacts(next.artifacts);
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       setLoading(false);
     }
@@ -166,7 +166,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
           text: t("Deleted {title}.", { title: artifact.title }),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusyId(null);
       }
@@ -189,7 +189,7 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
           deletedIds.add(target.id);
           lastDeletedTitle = target.title;
         } catch (error) {
-          if (firstError === null) firstError = errorMessage(error);
+          if (firstError === null) firstError = translateError(errorMessage(error));
         }
       }
       forgetArtifacts(deletedIds);

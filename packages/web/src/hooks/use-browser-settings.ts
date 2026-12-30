@@ -10,7 +10,7 @@ import {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 function createZeroPermSeq(): Record<BrowserPermissionKey, number> {
   return {
@@ -74,7 +74,7 @@ export function useBrowserSettings() {
       })
       .catch((error) => {
         if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       })
       .finally(() => {
         if (mountedRef.current && requestId === loadSeqRef.current) {
@@ -127,7 +127,7 @@ export function useBrowserSettings() {
         rolledBackSeqRef.current[key] = seq;
         const fallback = committedRef.current[key];
         setValues((current) => ({ ...current, [key]: fallback }));
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     },
     [],
@@ -147,7 +147,7 @@ export function useBrowserSettings() {
       });
     } catch (error) {
       if (!mountedRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       clearingRef.current = false;
       if (mountedRef.current) setClearing(false);

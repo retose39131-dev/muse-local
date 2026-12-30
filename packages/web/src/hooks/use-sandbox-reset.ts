@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export function useSandboxReset() {
   const { t } = useI18n();
@@ -39,7 +39,7 @@ export function useSandboxReset() {
       });
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = false;

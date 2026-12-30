@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { UsageOverviewResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export interface UsageBudgetDraft {
   maxStepsPerRun: string;
@@ -39,7 +39,7 @@ export function useUsage() {
       setOverview(next);
       setDraft(draftFromOverview(next));
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ export function useUsage() {
         await load();
         setNotice({ kind: "ok", text: t("Budget thresholds saved.") });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setSaving(false);
       }

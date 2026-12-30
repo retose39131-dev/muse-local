@@ -6,7 +6,7 @@ import {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export function useHeartbeatSettings() {
   const { t } = useI18n();
@@ -33,7 +33,7 @@ export function useHeartbeatSettings() {
       setIntervalDraft(String(result.intervalMinutes));
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
         setLoading(false);
@@ -83,7 +83,7 @@ export function useHeartbeatSettings() {
         setNotice({ kind: "ok", text: t("Heartbeat settings saved.") });
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = false;

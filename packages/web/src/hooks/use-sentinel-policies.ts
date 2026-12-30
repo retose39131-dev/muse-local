@@ -11,7 +11,7 @@ import {
 import type { PolicyDto, PolicyEffect } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import type { Translate } from "../lib/i18n";
+import { translateError, type Translate } from "../lib/i18n";
 
 export interface SentinelNotice {
   kind: "ok" | "error";
@@ -132,7 +132,7 @@ export function useSentinelPolicies({
       setPolicies(result.policies);
     } catch (error) {
       if (!mountedRef.current || requestId !== policySeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     }
   }, [mountedRef, setNotice]);
 
@@ -151,7 +151,7 @@ export function useSentinelPolicies({
         await task();
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = false;

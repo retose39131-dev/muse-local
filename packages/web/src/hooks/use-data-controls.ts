@@ -8,7 +8,7 @@ import {
 } from "react";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export type DataControlsBusyKind =
   | "export-all"
@@ -83,7 +83,7 @@ export function useDataControls() {
       });
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = null;
@@ -120,7 +120,7 @@ export function useDataControls() {
       }
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = null;
@@ -140,7 +140,7 @@ export function useDataControls() {
       setNotice({ kind: "ok", text: t("Memory library exported as Markdown.") });
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = null;
@@ -183,7 +183,7 @@ export function useDataControls() {
         await executeMemoryImport(markdown);
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = null;
@@ -220,7 +220,7 @@ export function useDataControls() {
         await executeMemoryImport(text);
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = null;

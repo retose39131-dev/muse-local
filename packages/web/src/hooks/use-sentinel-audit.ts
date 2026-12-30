@@ -16,7 +16,7 @@ import type {
 } from "../lib/api/sentinel";
 import { downloadTextFile } from "../lib/download";
 import { errorMessage } from "../lib/errors";
-import type { Translate } from "../lib/i18n";
+import { translateError, type Translate } from "../lib/i18n";
 import type { SentinelNotice } from "./use-sentinel-policies";
 
 export interface SentinelAuditFilters {
@@ -115,7 +115,7 @@ export function useSentinelAudit({
         if (!mountedRef.current || requestId !== auditRequestSeqRef.current) {
           return;
         }
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     },
     [mountedRef, setNotice],
@@ -184,7 +184,7 @@ export function useSentinelAudit({
         setNotice({
           kind: "error",
           text: t("Failed to export audit log: {error}", {
-            error: errorMessage(error),
+            error: translateError(errorMessage(error)),
           }),
         });
       } finally {
