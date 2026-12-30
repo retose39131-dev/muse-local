@@ -44,10 +44,10 @@ export function SentinelAuditFiltersCard({
   const hasActiveFilters = hasActiveAuditFilters(filters);
 
   return (
-    <Card variant="glass" asChild>
-      <form onSubmit={onApplyFilters} className="mt-3 p-4 shadow-sm">
-        <div className="flex items-center gap-2 text-[12px] font-medium text-text-secondary">
-          <Filter className="size-3.5 text-text-tertiary" />
+    <Card variant="grouped" asChild className="mt-3 p-4">
+      <form onSubmit={onApplyFilters}>
+        <div className="flex items-center gap-2 text-footnote-medium text-text-secondary">
+          <Filter aria-hidden="true" className="size-3.5 text-text-tertiary" />
           {t("Filters")}
         </div>
         <FieldGroup columns={2} className="mt-3 gap-2.5">
@@ -114,7 +114,7 @@ export function SentinelAuditFiltersCard({
                 onFiltersChange({ ...filters, target: event.target.value })
               }
               placeholder={t("gmail or example.com")}
-              className="h-9 rounded-xl font-mono text-[12px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FormField label={t("Source Run")} htmlFor="audit-filter-run-id">
@@ -127,7 +127,7 @@ export function SentinelAuditFiltersCard({
                 onFiltersChange({ ...filters, runId: event.target.value })
               }
               placeholder={t("Run id")}
-              className="h-9 rounded-xl font-mono text-[12px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FieldGroup columns={2} className="gap-2">
@@ -141,7 +141,7 @@ export function SentinelAuditFiltersCard({
                   onFiltersChange({ ...filters, from: event.target.value })
                 }
                 placeholder={t("ISO time")}
-                className="h-9 rounded-xl text-[11.5px]"
+                className="h-9 rounded-12 text-caption-1"
               />
             </FormField>
             <FormField label={t("To")} htmlFor="audit-filter-to">
@@ -154,7 +154,7 @@ export function SentinelAuditFiltersCard({
                   onFiltersChange({ ...filters, to: event.target.value })
                 }
                 placeholder={t("ISO time")}
-                className="h-9 rounded-xl text-[11.5px]"
+                className="h-9 rounded-12 text-caption-1"
               />
             </FormField>
           </FieldGroup>

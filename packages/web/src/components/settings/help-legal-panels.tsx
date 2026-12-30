@@ -1,19 +1,11 @@
 import { useState, type ReactNode } from "react";
-import {
-  ChevronRight,
-  CircleHelp,
-  Copy,
-  ExternalLink,
-  Globe2,
-  ScrollText,
-  ShieldCheck,
-} from "lucide-react";
+import { Bug } from "lucide-react";
 import { useHelpDiagnostics } from "../../hooks/use-help-diagnostics";
 import { useI18n, type Translate } from "../../lib/i18n";
-import { AlertBanner } from "../ui/alert-banner";
-import { Button } from "../ui/button";
-import { ModalDialog } from "../ui/modal-dialog";
 import { SettingRow, SettingsGroup } from "../common/setting-row";
+import { AlertBanner } from "../ui/alert-banner";
+import { DialogHeader } from "../ui/dialog-header";
+import { ModalDialog } from "../ui/modal-dialog";
 
 export const PROJECT_REPO_URL = "https://github.com/muse-local/muse-local";
 export const PROJECT_DOCS_URL = `${PROJECT_REPO_URL}#readme`;
@@ -41,14 +33,13 @@ export function InfoModal({
       testId="settings-info-modal"
       panelClassName="max-h-[min(620px,90vh)] overflow-y-auto p-6"
     >
-      <h2 className="text-title-3-emphasized text-text-primary">{title}</h2>
+      <DialogHeader
+        title={title}
+        closeLabel={closeLabel}
+        onClose={onClose}
+      />
       <div className="mt-3 flex flex-col gap-3 text-subheadline leading-6 text-text-secondary">
         {children}
-      </div>
-      <div className="mt-4 flex justify-end">
-        <Button type="button" size="sm" onClick={onClose}>
-          {closeLabel}
-        </Button>
       </div>
     </ModalDialog>
   );
@@ -127,54 +118,55 @@ export function HelpPanel() {
           {notice.text}
         </AlertBanner>
       ) : null}
-      <SettingsGroup label={t("Help & support")}>
-        <SettingRow
-          testId="help-copy-diagnostics"
-          label={t("Copy system diagnostics")}
-          description={`${t(
-            "Copy version, Sandbox, Vault and browser diagnostics as JSON.",
-          )}${overview ? ` · v${overview.version}` : ""}`}
-          icon={<Copy className="size-4 text-text-secondary" />}
-          control={<ChevronRight className="size-4 text-text-tertiary" />}
-          onClick={() => void copyDiagnostics()}
-        />
-        <SettingRow
-          testId="help-security-architecture"
-          label={t("Local security architecture & privacy")}
-          description={t(
-            "How Control Plane, Sandbox, Sentinel and the Vault isolate your data and secrets.",
-          )}
-          icon={<ShieldCheck className="size-4 text-text-secondary" />}
-          control={<ChevronRight className="size-4 text-text-tertiary" />}
-          onClick={() => setArchitectureOpen(true)}
-        />
+
+      <SettingsGroup divided>
         <SettingRow
           testId="help-docs-link"
           label={t("Muse Help Center")}
-          description={t("Deployment and architecture documentation")}
-          icon={<CircleHelp className="size-4 text-text-secondary" />}
-          control={<ExternalLink className="size-4 text-text-tertiary" />}
+          disclosure="external"
           href={PROJECT_DOCS_URL}
           external
         />
         <SettingRow
           testId="help-feedback"
           label={t("Send feedback")}
-          description={t("Copy diagnostics to share when reporting an issue")}
-          icon={<Copy className="size-4 text-text-secondary" />}
-          control={<ChevronRight className="size-4 text-text-tertiary" />}
+          disclosure="chevron"
           onClick={() => void copyDiagnostics()}
         />
+      </SettingsGroup>
+
+      <SettingsGroup>
         <SettingRow
           testId="help-report-issue"
           label={t("Report an issue")}
-          description={t("Open the project issue tracker")}
-          icon={<Globe2 className="size-4 text-text-secondary" />}
-          control={<ExternalLink className="size-4 text-text-tertiary" />}
+          control={<Bug className="size-4 text-text-primary" aria-hidden="true" />}
           href={PROJECT_ISSUES_URL}
           external
         />
       </SettingsGroup>
+
+      <SettingsGroup label={t("Self-hosted instance")} divided>
+        <SettingRow
+          testId="help-copy-diagnostics"
+          label={t("Copy system diagnostics")}
+          disclosure="chevron"
+          control={
+            overview ? (
+              <span className="text-subheadline text-text-secondary">
+                v{overview.version}
+              </span>
+            ) : undefined
+          }
+          onClick={() => void copyDiagnostics()}
+        />
+        <SettingRow
+          testId="help-security-architecture"
+          label={t("Local security architecture & privacy")}
+          disclosure="chevron"
+          onClick={() => setArchitectureOpen(true)}
+        />
+      </SettingsGroup>
+
       {architectureOpen ? (
         <InfoModal
           title={t("Local security architecture & privacy")}
@@ -206,36 +198,62 @@ export function HelpPanel() {
 export function LegalPanel() {
   const { t } = useI18n();
   const [active, setActive] = useState<LegalDoc | null>(null);
+  const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const docs = buildLegalDocs(t);
   return (
     <div data-testid="settings-legal-panel" className="flex flex-col gap-5">
-      <p className="text-subheadline text-text-secondary">
+      <p className="text-subheadline text-text-primary">
         {t(
           "Replies are generated by AI and may be inaccurate or inappropriate. Muse Local is self-hosted on your own infrastructure.",
         )}
+        <button
+          type="button"
+          data-testid="legal-learn-more"
+          onClick={() => setDisclaimerOpen(true)}
+          className="ml-1 text-accent hover:underline"
+        >
+          {t("Learn more")}
+        </button>
       </p>
-      <SettingsGroup label={t("Legal")}>
+
+      <SettingsGroup divided>
         {docs.map((doc) => (
           <SettingRow
             key={doc.id}
             testId={`legal-row-${doc.id}`}
             label={doc.label}
-            description={t("Read the local policy")}
-            icon={<ScrollText className="size-4 text-text-secondary" />}
-            control={<ChevronRight className="size-4 text-text-tertiary" />}
+            disclosure="external"
             onClick={() => setActive(doc)}
           />
         ))}
         <SettingRow
           testId="legal-docs-link"
           label={t("Open-source licenses & deployment docs")}
-          description={t("Open repository documentation")}
-          icon={<Globe2 className="size-4 text-text-secondary" />}
-          control={<ExternalLink className="size-4 text-text-tertiary" />}
+          disclosure="external"
           href={PROJECT_DOCS_URL}
           external
         />
       </SettingsGroup>
+
+      {disclaimerOpen ? (
+        <InfoModal
+          title={t("Legal")}
+          closeLabel={t("Close")}
+          onClose={() => setDisclaimerOpen(false)}
+        >
+          <p>
+            {t(
+              "Muse Local is provided as self-hosted software without a hosted service agreement. AI replies may be inaccurate and should be reviewed before acting on them.",
+            )}
+          </p>
+          <p>
+            {t(
+              "No telemetry is collected by the Control Plane. Secrets live in the encrypted Vault and full data exports deliberately exclude passwords and tokens.",
+            )}
+          </p>
+        </InfoModal>
+      ) : null}
+
       {active ? (
         <InfoModal
           title={active.label}

@@ -13,21 +13,21 @@ export { VaultSettingsPanel } from "./vault-settings-panel";
 export function NotificationsRoutinesPanel() {
   const { t } = useI18n();
   return (
-    <div
-      data-testid="settings-notifications-panel"
-      className="flex flex-col gap-6"
-    >
-      <section>
-        <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
+    <div data-testid="settings-notifications-panel" className="flex flex-col gap-6">
+      <p className="text-subheadline text-text-primary">
+        {t("Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.")}
+      </p>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-subheadline-emphasized text-text-secondary">
           {t("Notifications")}
         </h3>
-        <NotificationSettingsPanel />
+        <NotificationSettingsPanel embedded />
       </section>
-      <section>
-        <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
+      <section className="flex flex-col gap-2">
+        <h3 className="text-subheadline-emphasized text-text-secondary">
           {t("Scheduled Routines")}
         </h3>
-        <RoutinesView />
+        <RoutinesView embedded />
       </section>
     </div>
   );

@@ -3,6 +3,7 @@ import type { PolicyDto } from "@muse/shared";
 import type { PolicyFormState } from "../../hooks/use-sentinel";
 import { useI18n } from "../../lib/i18n";
 import { EmptyState } from "../ui/empty-state";
+import { Skeleton } from "../ui/skeleton";
 import { SentinelPolicyForm } from "./sentinel-policy-form";
 import { SentinelPolicyRow } from "./sentinel-policy-row";
 
@@ -41,10 +42,7 @@ export function SentinelPoliciesPanel({
 
   return (
     <section aria-labelledby="policies-heading">
-      <h2
-        id="policies-heading"
-        className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
-      >
+      <h2 id="policies-heading" className="text-subheadline-emphasized text-text-secondary">
         {t("Policies")}
       </h2>
 
@@ -60,12 +58,14 @@ export function SentinelPoliciesPanel({
 
       <div data-testid="policy-list" className="mt-4 flex flex-col gap-2.5">
         {loading ? (
-          <p className="text-xs text-text-tertiary">{t("Loading policies…")}</p>
+          <div className="flex flex-col gap-2" aria-busy="true">
+            <span className="sr-only">{t("Loading policies…")}</span>
+            <Skeleton className="h-16 rounded-16" />
+            <Skeleton className="h-16 rounded-16" />
+          </div>
         ) : policies.length === 0 ? (
           <EmptyState
-            description={t(
-              "No explicit policies yet. Layered defaults apply until you add one.",
-            )}
+            description={t("No explicit policies yet. Layered defaults apply until you add one.")}
           />
         ) : (
           policies.map((policy, index) => (

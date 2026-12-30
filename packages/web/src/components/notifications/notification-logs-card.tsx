@@ -24,9 +24,9 @@ export function NotificationLogsCard({
 }: NotificationLogsCardProps) {
   const { t } = useI18n();
   return (
-    <Card variant="glass" className="mt-4 p-4">
+    <Card variant="grouped" className="p-4">
       <div className="flex items-center gap-2">
-        <h3 className="text-[13.5px] font-semibold text-text-primary">
+        <h3 className="text-body-emphasized text-text-primary">
           {t("Recent notification deliveries")}
         </h3>
         <Button
@@ -48,22 +48,22 @@ export function NotificationLogsCard({
           className="py-6"
         />
       ) : (
-        <ul className="mt-2 flex flex-col gap-1.5" data-testid="notification-log-list">
+        <ul className="mt-2.5 flex flex-col gap-1.5" data-testid="notification-log-list">
           {logs.map((log) => (
             <li
               key={log.id}
               data-testid="notification-log"
               data-status={log.status}
               data-channel={log.channel}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-fill-divider bg-fill-primary px-2.5 py-1.5 text-[11px]"
+              className="flex flex-wrap items-center gap-2 rounded-12 border border-fill-divider bg-fill-primary px-3 py-2 text-caption-1"
             >
               <Badge tone={statusTone(log.status)} size="sm">
                 {t(log.status)}
               </Badge>
-              <span className="font-mono text-[10.5px] text-text-secondary">
+              <span className="font-mono text-caption-2 text-text-secondary">
                 {log.channel}
               </span>
-              <span className="font-medium text-text-secondary">
+              <span className="font-medium text-text-primary">
                 {t(log.event)}
               </span>
               <span className="text-text-tertiary">

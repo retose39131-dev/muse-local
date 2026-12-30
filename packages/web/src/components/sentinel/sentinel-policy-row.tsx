@@ -35,22 +35,25 @@ export function SentinelPolicyRow({
   const { t } = useI18n();
 
   return (
-    <Card variant="glass" asChild>
+    <Card
+      variant="grouped"
+      asChild
+      className={cn("p-3.5", !policy.enabled && "opacity-60")}
+    >
       <div
         data-testid="policy-card"
         data-policy-id={policy.id}
         data-effect={policy.effect}
-        className={cn("p-3.5 shadow-sm", !policy.enabled && "opacity-60")}
       >
         <div className="flex flex-wrap items-start gap-2">
           <Badge tone={effectBadgeTone(policy.effect)} framed>
             {t(sentinelEffectLabel(policy.effect))}
           </Badge>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-semibold text-text-primary">
+            <p className="truncate text-subheadline-emphasized text-text-primary">
               {policy.name}
             </p>
-            <p className="mt-0.5 break-all font-mono text-[11px] text-text-secondary">
+            <p className="mt-0.5 break-all font-mono text-caption-1 text-text-secondary">
               {policyMatchSummary(policy)}
             </p>
           </div>
@@ -101,7 +104,7 @@ export function SentinelPolicyRow({
             </Button>
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-text-tertiary">
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-caption-2 text-text-tertiary">
           <span>{t("Priority order #{order}", { order: index + 1 })}</span>
           <Button
             type="button"

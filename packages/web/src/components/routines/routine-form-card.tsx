@@ -32,16 +32,15 @@ export function RoutineFormCard({
   const creating = busy === "create";
 
   return (
-    <section className="mt-8">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+    <section className="flex flex-col gap-1.5">
+      <h2 className="text-subheadline-emphasized text-text-secondary">
         {t("New Routine")}
       </h2>
-      <Card variant="glass" asChild>
+      <Card variant="grouped" asChild className="p-4">
         <form
           data-testid="routine-form"
           aria-busy={creating}
           onSubmit={onSubmit}
-          className="mt-3 p-4 shadow-sm"
         >
           <RoutineDraftFields
             variant="create"

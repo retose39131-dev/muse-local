@@ -2,6 +2,7 @@ import { Brain, Download, RefreshCw, Search, Upload } from "lucide-react";
 import { MEMORY_CATEGORIES, MEMORY_CATEGORY_LABELS, type MemoryCategory } from "@muse/shared";
 import { useMemory } from "../../hooks/use-memory";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { MemoryCard } from "../memory/memory-card";
 import { MemoryCreateForm } from "../memory/memory-create-form";
 import { MemoryImportPanel } from "../memory/memory-import-panel";
@@ -13,7 +14,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group"
 import { Select } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 
-export function MemoryView() {
+export function MemoryView({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const {
     memories, settings, loading, busy, notice, search, setSearch,
@@ -27,25 +28,34 @@ export function MemoryView() {
   } = useMemory();
 
   return (
-    <div className="relative min-h-full">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden">
-        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
-      </div>
+    <div className={cn("relative", !embedded && "min-h-full")}>
+      {!embedded ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden">
+          <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
+        </div>
+      ) : null}
 
-      <div className="animate-fade-up relative mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
+      <div
+        className={cn(
+          "relative flex flex-col gap-4",
+          !embedded && "animate-fade-up mx-auto w-full max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14",
+        )}
+      >
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-fill-divider bg-fill-primary text-text-secondary shadow-sm">
-            <Brain className="size-5" strokeWidth={1.9} aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
-              {t("Shared across every Thread")}
-            </p>
-            <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-text-primary sm:text-[34px]">
-              {t("Memory")}
-            </h1>
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!embedded ? (
+            <>
+              <span className="inline-flex size-11 items-center justify-center rounded-16 border border-fill-divider bg-fill-primary text-text-secondary">
+                <Brain className="size-5" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-caption-1-emphasized text-text-tertiary">
+                  {t("Shared across every Thread")}
+                </p>
+                <h1 className="text-page-title text-text-primary">{t("Memory")}</h1>
+              </div>
+            </>
+          ) : null}
+          <div className={cn("flex flex-wrap items-center gap-2", !embedded && "ml-auto")}>
             <Button
               type="button"
               variant="outline"
@@ -83,7 +93,7 @@ export function MemoryView() {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-text-secondary">
+        <div className="flex flex-wrap items-center gap-2 text-caption-1 text-text-secondary">
           <Badge tone="outline" size="md">
             {t("{count} memories", { count: memories.length })}
           </Badge>
@@ -100,17 +110,11 @@ export function MemoryView() {
           ) : null}
         </div>
 
-        <p className="mt-3 max-w-2xl text-[14px] leading-6 text-text-secondary">
-          {t(
-            "Pinned entries form the core profile injected into every reasoning step. Other memories are retrieved by SQLite FTS5 and, when a cloud embedding model is configured, hybrid vector ranking.",
-          )}
+        <p className="max-w-2xl text-subheadline text-text-secondary">
+          {t("Pinned entries form the core profile injected into every reasoning step. Other memories are retrieved by SQLite FTS5 and, when a cloud embedding model is configured, hybrid vector ranking.")}
         </p>
 
-        {notice ? (
-          <AlertBanner tone={notice.kind} testId="memory-notice">
-            {notice.text}
-          </AlertBanner>
-        ) : null}
+        {notice ? <AlertBanner tone={notice.kind} testId="memory-notice">{notice.text}</AlertBanner> : null}
 
         {importOpen ? (
           <MemoryImportPanel
@@ -124,7 +128,7 @@ export function MemoryView() {
           />
         ) : null}
 
-        <div className="mt-7 grid gap-3 sm:grid-cols-[1fr_180px]">
+        <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
           <InputGroup>
             <InputGroupAddon align="start" className="pl-2">
               <Search className="size-4 text-text-tertiary" aria-hidden="true" />
@@ -132,7 +136,7 @@ export function MemoryView() {
             <InputGroupInput
               data-testid="memory-search" aria-label={t("Search memories")} value={search}
               onChange={(event) => setSearch(event.target.value)} placeholder={t("Search memories…")}
-              className="h-10 rounded-xl pl-9 pr-3"
+              className="h-10 rounded-12 pl-9 pr-3"
             />
           </InputGroup>
           <Select
@@ -160,27 +164,17 @@ export function MemoryView() {
           onSubmit={handleCreate}
         />
 
-        <section aria-label={t("Memory entries")} className="mt-5 flex flex-col gap-2.5">
+        <section aria-label={t("Memory entries")} className="flex flex-col gap-2.5">
           {loading ? (
-            <div
-              data-testid="memory-loading"
-              role="status"
-              aria-busy="true"
-              aria-label={t("Loading Memory…")}
-              className="flex flex-col gap-2.5"
-            >
-              <Skeleton className="h-24 rounded-2xl" />
-              <Skeleton className="h-24 rounded-2xl" />
+            <div data-testid="memory-loading" role="status" aria-busy="true" aria-label={t("Loading Memory…")} className="flex flex-col gap-2.5">
+              <Skeleton className="h-24 rounded-16" />
+              <Skeleton className="h-24 rounded-16" />
             </div>
           ) : visible.length === 0 ? (
             <EmptyState
               icon={Brain}
-              description={t(
-                memories.length === 0
-                  ? "No memories yet. Add one above or let Muse distill them after Runs."
-                  : "No memories match this filter.",
-              )}
-              className="rounded-2xl border border-dashed border-fill-divider"
+              description={t(memories.length === 0 ? "No memories yet. Add one above or let Muse distill them after Runs." : "No memories match this filter.")}
+              className="rounded-16 border border-dashed border-fill-divider"
             />
           ) : (
             visible.map((memory) => (

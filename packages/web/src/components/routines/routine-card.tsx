@@ -109,7 +109,7 @@ export function RoutineCard({
       data-enabled={routine.enabled ? "true" : "false"}
       data-completed={completed ? "true" : "false"}
       data-paused-reason={pausedReason ?? ""}
-      className="rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur"
+      className="rounded-16 bg-fill-secondary-elevated p-4"
     >
       {editForm ?? (
         <>
@@ -120,21 +120,21 @@ export function RoutineCard({
                   data-testid="routine-schedule-icon"
                   data-schedule-type={routine.scheduleType}
                   className={cn(
-                    "inline-flex size-8 shrink-0 items-center justify-center rounded-full",
+                    "inline-flex size-8 shrink-0 items-center justify-center rounded-10",
                     isOnce
                       ? "bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning"
-                      : "bg-fill-secondary text-text-secondary",
+                      : "bg-fill-primary text-text-primary",
                   )}
                 >
                   {isOnce ? (
-                    <Bell className="size-4" />
+                    <Bell aria-hidden="true" className="size-4" />
                   ) : (
-                    <Clock className="size-4" />
+                    <Clock aria-hidden="true" className="size-4" />
                   )}
                 </span>
                 <h3
                   data-testid="routine-name"
-                  className="truncate text-[15px] font-semibold text-text-primary"
+                  className="truncate text-body-emphasized text-text-primary"
                 >
                   {routine.name}
                 </h3>
@@ -143,14 +143,14 @@ export function RoutineCard({
                 </Badge>
                 <span
                   data-testid="routine-cadence"
-                  className="text-[11.5px] text-text-secondary"
+                  className="text-caption-1 text-text-secondary"
                 >
                   {cadence}
                 </span>
               </div>
               <p
                 data-testid="routine-instruction"
-                className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-text-secondary"
+                className="mt-1.5 whitespace-pre-wrap text-subheadline text-text-secondary"
               >
                 {routine.instruction}
               </p>
@@ -211,14 +211,14 @@ export function RoutineCard({
             </div>
           </div>
 
-          <dl className="mt-3 grid gap-2 text-[11.5px] text-text-secondary sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-3 grid gap-2.5 text-caption-1 text-text-secondary sm:grid-cols-2">
             <div>
-              <dt className="uppercase tracking-[0.1em] text-text-tertiary">
+              <dt className="text-caption-1-emphasized text-text-tertiary">
                 {t(isOnce ? "Reminder time" : "Cron")}
               </dt>
               <dd
                 data-testid="routine-cron"
-                className="mt-0.5 font-mono text-[12px] text-text-secondary"
+                className="mt-0.5 font-mono text-caption-1 text-text-primary"
               >
                 {isOnce
                   ? formatScheduleTime(routine.runAt, locale, effectiveTimezone) || "—"
@@ -226,38 +226,38 @@ export function RoutineCard({
               </dd>
             </div>
             <div>
-              <dt className="uppercase tracking-[0.1em] text-text-tertiary">
+              <dt className="text-caption-1-emphasized text-text-tertiary">
                 {t("Next run")}
               </dt>
               <dd
                 data-testid="routine-next-run"
-                className="mt-0.5 text-text-secondary"
+                className="mt-0.5 text-text-primary"
               >
                 {formatScheduleTime(effectiveNextRun, locale, effectiveTimezone) ||
                   "—"}
               </dd>
             </div>
             <div>
-              <dt className="uppercase tracking-[0.1em] text-text-tertiary">
+              <dt className="text-caption-1-emphasized text-text-tertiary">
                 {t("Target Thread")}
               </dt>
-              <dd className="mt-0.5 text-text-secondary">
+              <dd className="mt-0.5 text-text-primary">
                 {resolveRoutineThreadLabel(threadOptions, routine.threadId)}
               </dd>
             </div>
             <div>
-              <dt className="uppercase tracking-[0.1em] text-text-tertiary">
+              <dt className="text-caption-1-emphasized text-text-tertiary">
                 {t("Failures")}
               </dt>
               <dd
                 data-testid="routine-failures"
-                className="mt-0.5 text-text-secondary"
+                className="mt-0.5 text-text-primary"
               >
                 {routine.consecutiveFailures} / {routine.failureThreshold}
               </dd>
             </div>
           </dl>
-          <p className="mt-2 text-[11px] text-text-tertiary">
+          <p className="mt-2 text-caption-2 text-text-tertiary">
             {t("Timezone: {timezone}", {
               timezone: effectiveTimezone,
             })}

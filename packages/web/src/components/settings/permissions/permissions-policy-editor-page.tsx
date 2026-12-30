@@ -33,7 +33,7 @@ export function PermissionsPolicyEditorPage({
       testId="permissions-policy-editor"
       backTestId="permissions-editor-back"
     >
-      <SentinelView prefill={prefill} />
+      <SentinelView prefill={prefill} embedded />
     </PermissionDetailPage>
   );
 }

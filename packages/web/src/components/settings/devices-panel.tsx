@@ -1,4 +1,4 @@
-import { LogOut, Monitor } from "lucide-react";
+import { LogOut, Monitor, Smartphone } from "lucide-react";
 import type { OwnerSessionDto } from "@muse/shared";
 import { useOwnerSessions } from "../../hooks/use-owner-sessions";
 import { localeCode, useI18n } from "../../lib/i18n";
@@ -12,7 +12,17 @@ import { SettingsGroup } from "../common/setting-row";
 
 export function formatSessionTime(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(localeCode());
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(localeCode(), {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function isMobileUserAgent(userAgent?: string | null): boolean {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent ?? "");
 }
 
 export function shortBrowserLabel(userAgent: string): string {
@@ -67,18 +77,24 @@ export function SessionRow({
   onRevoke,
 }: SessionRowProps) {
   const { t } = useI18n();
+  const mobile = isMobileUserAgent(session.userAgent);
+  const DeviceIcon = mobile ? Smartphone : Monitor;
 
   return (
     <div
       data-testid="session-row"
       data-current={session.current ? "true" : "false"}
-      className="flex min-h-[54px] w-full items-center gap-3 rounded-12 px-3 py-2"
+      className="flex min-h-16 w-full items-center gap-3 rounded-12 px-3 py-2"
     >
-      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-secondary">
-        <Monitor className="size-4" aria-hidden="true" />
+      <span
+        data-testid="session-device-icon"
+        data-device-kind={mobile ? "mobile" : "desktop"}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-10 bg-fill-primary text-text-primary"
+      >
+        <DeviceIcon className="size-4" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <span className="truncate text-body-muse text-text-primary">
             {deviceLabel(session, t)}
           </span>
@@ -86,7 +102,7 @@ export function SessionRow({
             <Badge tone="accent">{t("Current device")}</Badge>
           ) : null}
         </span>
-        <span className="mt-0.5 block text-subheadline text-text-secondary">
+        <span className="mt-0.5 block text-footnote text-text-secondary">
           {t("Signed in {created} · Last seen {seen}", {
             created: formatSessionTime(session.createdAt),
             seen: formatSessionTime(session.lastSeenAt),
@@ -95,7 +111,7 @@ export function SessionRow({
       </span>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
         data-testid="session-revoke"
         aria-busy={revoking}
@@ -125,33 +141,11 @@ export function DevicesPanel() {
   const anyBusy = busyId !== null || revokingOthers;
   return (
     <div data-testid="settings-devices-panel" className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-subheadline text-text-secondary">
-          {t(
-            "Devices currently signed in to this self-hosted Muse Local instance.",
-          )}
-        </p>
-        {hasOtherSessions ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="sessions-revoke-others"
-            aria-busy={revokingOthers}
-            disabled={anyBusy}
-            onClick={() => void revokeOthers()}
-          >
-            {revokingOthers ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <LogOut data-icon="inline-start" />
-            )}
-            {revokingOthers
-              ? t("Signing out other devices…")
-              : t("Sign out other devices")}
-          </Button>
-        ) : null}
-      </div>
+      <p className="text-subheadline text-text-secondary">
+        {t(
+          "Devices currently signed in to this self-hosted Muse Local instance.",
+        )}
+      </p>
       {notice ? (
         <AlertBanner tone={notice.kind} testId="sessions-notice">
           {notice.text}
@@ -159,6 +153,7 @@ export function DevicesPanel() {
       ) : null}
       <SettingsGroup
         label={t("Phones and computers")}
+        divided
         testId="owner-sessions-list"
       >
         {loading ? (
@@ -172,14 +167,14 @@ export function DevicesPanel() {
             {[0, 1].map((index) => (
               <div
                 key={index}
-                className="flex min-h-[54px] items-center gap-3 rounded-12 py-2"
+                className="flex min-h-16 items-center gap-3 rounded-12 py-2"
               >
-                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <Skeleton className="size-9 shrink-0 rounded-10" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <Skeleton className="h-4 w-36" />
                   <Skeleton className="h-3 w-56 max-w-full" />
                 </div>
-                <Skeleton className="h-8 w-20 shrink-0 rounded-10" />
+                <Skeleton className="h-8 w-16 shrink-0 rounded-10" />
               </div>
             ))}
           </div>
@@ -205,6 +200,28 @@ export function DevicesPanel() {
           ))
         )}
       </SettingsGroup>
+      {hasOtherSessions ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="sessions-revoke-others"
+            aria-busy={revokingOthers}
+            disabled={anyBusy}
+            onClick={() => void revokeOthers()}
+          >
+            {revokingOthers ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <LogOut data-icon="inline-start" />
+            )}
+            {revokingOthers
+              ? t("Signing out other devices…")
+              : t("Sign out other devices")}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

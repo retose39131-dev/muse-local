@@ -3,11 +3,11 @@ import type {
   NotificationSettingsUpdateRequest,
 } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
-import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
+import { SettingsToggleRow } from "../common/setting-row";
 import { Card } from "../ui/card";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "../ui/form-field";
+import { Separator } from "../ui/separator";
 
 const EVENT_LABELS: Array<{
   key: keyof NotificationSettingsDto["events"];
@@ -64,55 +64,51 @@ export function DeliveryPreferencesCard({
   ] as const;
 
   return (
-    <Card variant="glass" className="p-4">
-      <h3 className="text-[13.5px] font-semibold text-text-primary">
-        {t("Delivery preferences")}
-      </h3>
-      <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
-        {t(
-          "Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.",
-        )}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {toggles.map(([key, label]) => {
+    <Card variant="grouped" className="flex flex-col gap-3 p-4">
+      <div>
+        <h3 className="text-body-emphasized text-text-primary">
+          {t("Delivery preferences")}
+        </h3>
+        <p className="mt-0.5 text-footnote text-text-secondary">
+          {t(
+            "Choose which channels and Run events trigger proactive notifications. Delivery failures are logged and never block a Run.",
+          )}
+        </p>
+      </div>
+
+      <div className="flex flex-col rounded-12 bg-fill-primary px-1 py-0.5">
+        {toggles.map(([key, label], index) => {
           const enabled = settings[key];
           return (
-            <Button
-              key={key}
-              type="button"
-              size="sm"
-              variant={enabled ? "secondary" : "outline"}
-              data-testid={`notification-toggle-${key}`}
-              data-enabled={enabled ? "true" : "false"}
-              aria-pressed={enabled}
-              disabled={busy !== null}
-              onClick={() =>
-                void onUpdate(
-                  { [key]: !enabled },
-                  t(enabled ? "{label} disabled." : "{label} enabled.", {
-                    label: t(label),
-                  }),
-                )
-              }
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full",
-                  enabled ? "bg-text-success" : "bg-text-tertiary",
-                )}
+            <div key={key} className="flex flex-col">
+              {index > 0 ? <Separator className="mx-3 w-auto" /> : null}
+              <SettingsToggleRow
+                id={`notification-switch-${key}`}
+                testId={`notification-toggle-${key}`}
+                label={t(label)}
+                ariaLabel={t(label)}
+                checked={enabled}
+                disabled={busy !== null}
+                onCheckedChange={(next) =>
+                  void onUpdate(
+                    { [key]: next },
+                    t(next ? "{label} enabled." : "{label} disabled.", {
+                      label: t(label),
+                    }),
+                  )
+                }
               />
-              {t(label)}
-            </Button>
+            </div>
           );
         })}
       </div>
-      <FieldGroup columns={2} className="mt-3 gap-1.5">
+
+      <FieldGroup columns={2} className="gap-2">
         {EVENT_LABELS.map((event) => (
           <Field
             key={event.key}
             orientation="horizontal"
-            className="items-start rounded-xl border border-fill-divider bg-fill-primary px-2.5 py-2 text-[11.5px]"
+            className="items-start rounded-12 border border-fill-divider bg-fill-primary px-3 py-2.5"
           >
             <Checkbox
               id={`notification-event-${event.key}`}
@@ -137,10 +133,10 @@ export function DeliveryPreferencesCard({
               htmlFor={`notification-event-${event.key}`}
               className="min-w-0 flex-1 cursor-pointer font-normal"
             >
-              <span className="block font-medium text-text-secondary">
+              <span className="block text-footnote-medium text-text-primary">
                 {t(event.label)}
               </span>
-              <span className="block text-[10.5px] leading-4 text-text-tertiary">
+              <span className="block text-caption-1 text-text-secondary">
                 {t(event.description)}
               </span>
             </FieldLabel>

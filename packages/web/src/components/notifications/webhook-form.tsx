@@ -69,7 +69,7 @@ export function WebhookForm({
       onSubmit={(event) => void onSubmit(event)}
       className="mt-3"
     >
-      <FieldGroup columns={2} className="gap-2">
+      <FieldGroup columns={2} className="gap-2.5">
         <FormField label={t("Webhook name")} htmlFor="webhook-name-input">
           <Input
             id="webhook-name-input"
@@ -78,7 +78,7 @@ export function WebhookForm({
             disabled={busy !== null}
             onChange={(event) => onNameChange(event.target.value)}
             placeholder={t("Name (e.g. Bark phone)")}
-            className="h-9 rounded-xl text-[12.5px]"
+            className="h-9 rounded-12 text-footnote"
           />
         </FormField>
         <FormField label={t("Webhook URL")} htmlFor="webhook-url-input">
@@ -89,7 +89,7 @@ export function WebhookForm({
             disabled={busy !== null}
             onChange={(event) => onUrlChange(event.target.value)}
             placeholder="https://api.day.app/your-key"
-            className="h-9 rounded-xl font-mono text-[12px]"
+            className="h-9 rounded-12 font-mono text-footnote"
           />
         </FormField>
         <FormField
@@ -105,7 +105,7 @@ export function WebhookForm({
             onChange={(event) => onTemplateChange(event.target.value)}
             placeholder={`${t("Optional template")}: {"title":"{{title}}","body":"{{body}}","url":"{{deepLink}}"}`}
             rows={2}
-            className="font-mono text-[11.5px]"
+            className="font-mono text-caption-1"
           />
         </FormField>
         <FormField
@@ -121,12 +121,12 @@ export function WebhookForm({
             onChange={(event) => onHeadersTextChange(event.target.value)}
             placeholder={"Authorization: Bearer secret-token\nX-Custom: value"}
             rows={2}
-            className="font-mono text-[11.5px]"
+            className="font-mono text-caption-1"
           />
         </FormField>
         {editingId && editingHeaderNames.length > 0 ? (
           <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <p className="text-[11.5px] text-text-secondary">
+            <p className="text-caption-1 text-text-secondary">
               {t("Saved Vault headers: {headers} — leave blank to keep them.", {
                 headers: editingHeaderNames.join(", "),
               })}
@@ -147,7 +147,7 @@ export function WebhookForm({
               <FieldLabel
                 htmlFor="webhook-clear-headers"
                 className={cn(
-                  "text-[11.5px] font-normal text-text-secondary",
+                  "text-caption-1 font-normal text-text-secondary",
                   clearHeadersDisabled
                     ? "cursor-not-allowed opacity-60"
                     : "cursor-pointer",
@@ -158,8 +158,8 @@ export function WebhookForm({
             </Field>
           </div>
         ) : null}
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <span className="text-[10.5px] text-text-tertiary">
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <span className="text-caption-2 text-text-tertiary">
             {t(
               "Auth headers are encrypted in the Vault and never returned to the browser.",
             )}

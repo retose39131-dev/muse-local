@@ -48,7 +48,7 @@ export function SentinelSimulatorPanel({
 }: SentinelSimulatorPanelProps) {
   const { t, locale } = useI18n();
   return (
-    <Card variant="glass" data-testid="sentinel-simulator-panel" className="mt-4">
+    <Card variant="grouped" data-testid="sentinel-simulator-panel" className="p-0">
       <CardHeader>
         <CardTitle>{t("Dry-run simulator")}</CardTitle>
         <CardDescription>
@@ -116,7 +116,7 @@ export function SentinelSimulatorPanel({
                   onDraftChange({ target: event.target.value })
                 }
                 placeholder="example.com"
-                className="h-9 rounded-xl font-mono text-[12px]"
+                className="h-9 rounded-12 font-mono text-footnote"
               />
             </FormField>
             <FormField label={t("Method")} htmlFor="sentinel-simulate-method">
@@ -129,7 +129,7 @@ export function SentinelSimulatorPanel({
                   onDraftChange({ method: event.target.value })
                 }
                 placeholder="GET"
-                className="h-9 rounded-xl font-mono text-[12px]"
+                className="h-9 rounded-12 font-mono text-footnote"
               />
             </FormField>
             <FormField label={t("Path")} htmlFor="sentinel-simulate-path">
@@ -142,7 +142,7 @@ export function SentinelSimulatorPanel({
                   onDraftChange({ path: event.target.value })
                 }
                 placeholder="/"
-                className="h-9 rounded-xl font-mono text-[12px]"
+                className="h-9 rounded-12 font-mono text-footnote"
               />
             </FormField>
           </FieldGroup>
@@ -181,7 +181,7 @@ export function SentinelSimulatorPanel({
             role="status"
             aria-live="polite"
             data-testid="sentinel-simulate-result"
-            className="mt-3 rounded-xl border border-fill-divider bg-fill-secondary-elevated p-3"
+            className="mt-3 rounded-12 border border-fill-divider bg-fill-primary p-3"
           >
             <div className="flex flex-wrap items-center gap-2">
               <Badge
@@ -199,18 +199,18 @@ export function SentinelSimulatorPanel({
                 {translateAuditSource(result.decision.source, t)}
               </Badge>
               {result.decision.policyName ? (
-                <span className="text-[11.5px] text-text-secondary">
+                <span className="text-caption-1 text-text-secondary">
                   {t("Matched policy")}: {result.decision.policyName}
                 </span>
               ) : null}
             </div>
             <p
               data-testid="sentinel-simulate-reason"
-              className="mt-1.5 text-[11.5px] text-text-secondary"
+              className="mt-1.5 text-caption-1 text-text-secondary"
             >
               {sentinelReasonText(result.decision, t, locale)}
             </p>
-            <p className="mt-1.5 text-[10.5px] text-text-tertiary">
+            <p className="mt-1.5 text-caption-2 text-text-tertiary">
               {t(
                 "Dry run only — no audit log entries or approvals are created.",
               )}

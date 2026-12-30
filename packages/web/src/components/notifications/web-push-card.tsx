@@ -26,16 +26,11 @@ export function WebPushCard({
 }: WebPushCardProps) {
   const { t } = useI18n();
   return (
-    <Card variant="glass" className="p-4">
-      <h3 className="text-[13.5px] font-semibold text-text-primary">
-        {t("Browser Web Push (PWA)")}
-      </h3>
-      <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
-        {t(
-          "VAPID keys are generated and persisted automatically. Subscribe this browser to receive desktop and installed PWA notifications even when Muse is closed.",
-        )}
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <Card variant="grouped" className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-body-emphasized text-text-primary">
+          {t("Browser Web Push (PWA)")}
+        </h3>
         <Badge
           data-testid="web-push-status"
           data-subscribed={subscribed ? "true" : "false"}
@@ -51,12 +46,17 @@ export function WebPushCard({
           />
           {t(subscribed ? "Subscribed" : "Not subscribed")}
         </Badge>
-        {!pushSupported ? (
-          <span className="text-[10.5px] text-text-warning">
-            {t("Web Push unavailable in this browser context")}
-          </span>
-        ) : null}
       </div>
+      <p className="mt-1 text-footnote text-text-secondary">
+        {t(
+          "VAPID keys are generated and persisted automatically. Subscribe this browser to receive desktop and installed PWA notifications even when Muse is closed.",
+        )}
+      </p>
+      {!pushSupported ? (
+        <p className="mt-2 text-caption-1 text-text-warning">
+          {t("Web Push unavailable in this browser context")}
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           type="button"
@@ -88,7 +88,7 @@ export function WebPushCard({
           {t("Send test push")}
         </Button>
       </div>
-      <p className="mt-3 break-all font-mono text-[10px] text-text-tertiary">
+      <p className="mt-3 break-all font-mono text-caption-2 text-text-tertiary">
         {t("VAPID public key")}: {vapidPublicKey.slice(0, 24)}…
       </p>
     </Card>

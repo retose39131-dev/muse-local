@@ -36,18 +36,18 @@ export function RoutineHistoryPanel({
   return (
     <details
       data-testid="routine-history-panel"
-      className="mt-2 rounded-xl border border-fill-divider bg-fill-primary/60 px-3 py-2"
+      className="mt-2.5 rounded-12 border border-fill-divider bg-fill-primary px-3 py-2"
     >
       <summary
         data-testid="routine-history-toggle"
-        className="cursor-pointer text-[11px] font-medium text-text-secondary"
+        className="cursor-pointer text-caption-1 font-medium text-text-secondary"
       >
         {t("Run history")} ({hasRun ? 1 : 0})
       </summary>
       {!hasRun ? (
         <p
           data-testid="routine-history-empty"
-          className="mt-1.5 text-[11.5px] text-text-tertiary"
+          className="mt-1.5 text-caption-1 text-text-tertiary"
         >
           {t("No runs recorded yet.")}
         </p>
@@ -60,7 +60,7 @@ export function RoutineHistoryPanel({
             data-testid="routine-history-item"
             data-run-id={routine.lastRunId ?? ""}
             data-status={routine.lastStatus ?? ""}
-            className="flex flex-wrap items-center gap-2 rounded-lg border border-fill-divider bg-fill-secondary px-2.5 py-1.5 text-[11px] text-text-secondary"
+            className="flex flex-wrap items-center gap-2 rounded-8 border border-fill-divider bg-fill-secondary px-2.5 py-1.5 text-caption-1 text-text-secondary"
           >
             <span className="font-mono text-text-primary">
               {t("Run")}

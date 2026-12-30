@@ -45,14 +45,14 @@ export function SentinelAuditPanel({
     <section aria-labelledby="audit-heading">
       <h2
         id="audit-heading"
-        className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+        className="text-subheadline-emphasized text-text-secondary"
       >
         {t("Audit log")}
       </h2>
 
       <div
         data-testid="sentinel-audit-summary"
-        className="mt-3 flex flex-wrap items-center gap-1.5"
+        className="mt-2.5 flex flex-wrap items-center gap-1.5"
       >
         <Badge tone="success" framed>
           {t("Allow")} {summary?.allow ?? 0}
@@ -121,7 +121,7 @@ export function SentinelAuditPanel({
         onResetFilters={onResetFilters}
       />
 
-      <div className="mt-3 flex items-center justify-between text-[11px] text-text-tertiary">
+      <div className="mt-3 flex items-center justify-between text-caption-1 text-text-tertiary">
         <span data-testid="audit-total">
           {t("{count} entry", { count: audit?.total ?? 0 })}
         </span>
@@ -133,7 +133,7 @@ export function SentinelAuditPanel({
           <EmptyState
             testId="sentinel-audit-empty"
             description={t("No audit entries match these filters.")}
-            className="rounded-2xl border border-dashed border-fill-divider py-5"
+            className="rounded-16 border border-dashed border-fill-divider py-5"
           />
         ) : (
           (audit?.entries ?? []).map((entry) => (

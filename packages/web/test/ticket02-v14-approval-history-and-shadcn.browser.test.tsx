@@ -292,12 +292,9 @@ describe("Ticket 02 v14 SentinelApprovalsPanel filters and run-audit jump", () =
 
     const items = screen.getAllByTestId("approval-history-item");
     expect(items).toHaveLength(5);
-    const card = items[0]?.closest(".rounded-2xl");
+    const card = items[0]?.closest(".rounded-16");
     expect(card).toBeTruthy();
-    expect(card?.className).toContain("border-fill-divider");
-    expect(card?.className).toContain("bg-fill-primary");
-    expect(card?.className).toContain("backdrop-blur");
-    expect(card?.className).toContain("shadow-sm");
+    expect(card?.className).toContain("bg-fill-secondary-elevated");
     expect(card?.className).toContain("p-3");
 
     fireEvent.click(approvedButton);

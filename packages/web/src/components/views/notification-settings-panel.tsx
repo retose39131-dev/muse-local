@@ -4,6 +4,7 @@ import { useHeartbeatSettings } from "../../hooks/use-heartbeat-settings";
 import { useNotifications } from "../../hooks/use-notifications";
 import { useOwnerSettings } from "../../hooks/use-owner-settings";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { DeliveryPreferencesCard } from "../notifications/delivery-preferences-card";
 import { NotificationLogsCard } from "../notifications/notification-logs-card";
 import { WebPushCard } from "../notifications/web-push-card";
@@ -13,7 +14,11 @@ import { HeartbeatSettingsCard } from "../settings/heartbeat-settings-card";
 import { AlertBanner } from "../ui/alert-banner";
 import { Skeleton } from "../ui/skeleton";
 
-export function NotificationSettingsPanel() {
+export function NotificationSettingsPanel({
+  embedded = false,
+}: {
+  embedded?: boolean;
+} = {}) {
   const { t } = useI18n();
   const heartbeat = useHeartbeatSettings();
   const owner = useOwnerSettings();
@@ -32,21 +37,19 @@ export function NotificationSettingsPanel() {
         role="status"
         aria-busy="true"
         aria-label={t("Loading notification settings…")}
-        className="mt-10 flex flex-col gap-3"
+        className={cn("flex flex-col gap-3", !embedded && "mt-10")}
       >
         <Skeleton className="h-4 w-44" />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
-        </div>
-        <Skeleton className="h-28 rounded-2xl" />
+        <Skeleton className="h-32 rounded-16" />
+        <Skeleton className="h-36 rounded-16" />
+        <Skeleton className="h-28 rounded-16" />
       </section>
     );
   }
 
   if (!settings) {
     return (
-      <section className="mt-10">
+      <section className={cn(!embedded && "mt-10")}>
         <AlertBanner tone="error" testId="notifications-notice">
           {notice?.text ?? t("Unable to load notification settings.")}
         </AlertBanner>
@@ -59,19 +62,18 @@ export function NotificationSettingsPanel() {
 
   return (
     <section
-      aria-labelledby="notifications-heading"
+      aria-labelledby={embedded ? undefined : "notifications-heading"}
       data-testid="notifications-panel"
-      className="mt-10"
+      className={cn("flex flex-col gap-4", !embedded && "mt-10")}
     >
-      <div className="flex items-center gap-2">
-        <Bell className="size-4 text-text-tertiary" />
-        <h2
-          id="notifications-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
-        >
-          {t("Notifications & proactive alerts")}
-        </h2>
-      </div>
+      {!embedded ? (
+        <div className="flex items-center gap-2">
+          <Bell aria-hidden="true" className="size-4 text-text-tertiary" />
+          <h2 id="notifications-heading" className="text-subheadline-emphasized text-text-secondary">
+            {t("Notifications & proactive alerts")}
+          </h2>
+        </div>
+      ) : null}
 
       {notice ? (
         <AlertBanner tone={notice.kind} testId="notifications-notice">
@@ -79,48 +81,44 @@ export function NotificationSettingsPanel() {
         </AlertBanner>
       ) : null}
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <WebPushCard
-          vapidPublicKey={settings.vapidPublicKey}
-          subscribed={pushEnabledHere}
-          pushSupported={pushSupported}
-          busy={busy}
-          onToggleSubscription={() =>
-            void (pushEnabledHere ? disablePush() : enablePush())
-          }
-          onSendTest={() => void sendTestPush()}
-        />
-        <DeliveryPreferencesCard
-          settings={currentSettings}
-          busy={busy}
-          onUpdate={(patch, successText) =>
-            void updateSettings(patch, successText)
-          }
-        />
-      </div>
+      <WebPushCard
+        vapidPublicKey={settings.vapidPublicKey}
+        subscribed={pushEnabledHere}
+        pushSupported={pushSupported}
+        busy={busy}
+        onToggleSubscription={() =>
+          void (pushEnabledHere ? disablePush() : enablePush())
+        }
+        onSendTest={() => void sendTestPush()}
+      />
 
-      <div className="mt-4 grid gap-4">
-        <AntiNoiseSettingsCard
-          draft={antiNoiseDraft}
-          timezone={ownerTimezone}
-          saving={busy === "anti-noise"}
-          notice={antiNoiseNotice}
-          onDraftChange={setAntiNoiseDraft}
-          onSubmit={() => void handleSaveAntiNoise()}
-        />
-        <HeartbeatSettingsCard
-          settings={heartbeat.settings}
-          enabledDraft={heartbeat.enabledDraft}
-          intervalDraft={heartbeat.intervalDraft}
-          timezone={ownerTimezone}
-          loading={heartbeat.loading}
-          saving={heartbeat.saving}
-          notice={heartbeat.notice}
-          onEnabledChange={heartbeat.setEnabledDraft}
-          onIntervalChange={heartbeat.setIntervalDraft}
-          onSubmit={() => void heartbeat.handleSave()}
-        />
-      </div>
+      <DeliveryPreferencesCard
+        settings={currentSettings}
+        busy={busy}
+        onUpdate={(patch, successText) => void updateSettings(patch, successText)}
+      />
+
+      <AntiNoiseSettingsCard
+        draft={antiNoiseDraft}
+        timezone={ownerTimezone}
+        saving={busy === "anti-noise"}
+        notice={antiNoiseNotice}
+        onDraftChange={setAntiNoiseDraft}
+        onSubmit={() => void handleSaveAntiNoise()}
+      />
+
+      <HeartbeatSettingsCard
+        settings={heartbeat.settings}
+        enabledDraft={heartbeat.enabledDraft}
+        intervalDraft={heartbeat.intervalDraft}
+        timezone={ownerTimezone}
+        loading={heartbeat.loading}
+        saving={heartbeat.saving}
+        notice={heartbeat.notice}
+        onEnabledChange={heartbeat.setEnabledDraft}
+        onIntervalChange={heartbeat.setIntervalDraft}
+        onSubmit={() => void heartbeat.handleSave()}
+      />
 
       <WebhookSectionCard
         webhooks={webhooks}

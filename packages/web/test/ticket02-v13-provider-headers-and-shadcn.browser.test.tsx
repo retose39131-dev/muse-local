@@ -312,16 +312,16 @@ describe("Ticket 02 v13 Sentinel and Approval shadcn/ui cleanup", () => {
 
     const form = container.querySelector("form");
     expect(form).toBeTruthy();
-    expect(form?.className).toContain("rounded-2xl");
-    expect(form?.className).toContain("backdrop-blur");
+    expect(form?.className).toContain("rounded-16");
+    expect(form?.className).toContain("bg-fill-secondary-elevated");
     expect(form?.className).toContain("text-text-primary");
 
     const entry = screen.getByTestId("audit-entry");
     expect(entry.tagName).toBe("ARTICLE");
     expect(entry.getAttribute("data-decision")).toBe("allow");
     expect(entry.getAttribute("data-run-id")).toBe("run-1");
-    expect(entry.className).toContain("rounded-2xl");
-    expect(entry.className).toContain("backdrop-blur");
+    expect(entry.className).toContain("rounded-16");
+    expect(entry.className).toContain("bg-fill-secondary-elevated");
     expect(entry.className).toContain("text-text-primary");
 
     expect(container.textContent ?? "").not.toMatch(CJK_RE);

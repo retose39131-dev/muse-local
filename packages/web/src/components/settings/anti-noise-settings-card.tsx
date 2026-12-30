@@ -1,13 +1,13 @@
-import { BellOff, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import type { AntiNoiseDraft } from "../../lib/notification-settings-draft";
+import { SettingsGroup, SettingsToggleRow } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
-import { SectionCard } from "../ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
-import { Switch } from "../ui/switch";
 
 export type { AntiNoiseDraft };
 
@@ -31,34 +31,31 @@ export function AntiNoiseSettingsCard({
 }: AntiNoiseSettingsCardProps) {
   const { t } = useI18n();
   return (
-    <SectionCard
-      data-testid="anti-noise-settings-card"
-      title={t("Anti-noise gating")}
-      description={t(
-        "Quiet hours and duplicate cooldowns keep background Routines and Heartbeat check-ins from spamming you. Urgent approvals and takeovers still bypass quiet hours.",
-      )}
-      icon={<BellOff className="size-[18px]" />}
-      action={
-        <Switch
-          checked={draft.quietHoursEnabled}
-          onCheckedChange={(value) =>
-            onDraftChange({ ...draft, quietHoursEnabled: value })
-          }
-          ariaLabel={t("Enable quiet hours")}
-          testId="anti-noise-enabled"
-          disabled={saving}
-        />
-      }
-    >
+    <SettingsGroup testId="anti-noise-settings-card">
+      <SettingsToggleRow
+        id="anti-noise-enabled-switch"
+        testId="anti-noise-enabled"
+        label={t("Anti-noise gating")}
+        ariaLabel={t("Enable quiet hours")}
+        description={t(
+          "Quiet hours and duplicate cooldowns keep background Routines and Heartbeat check-ins from spamming you. Urgent approvals and takeovers still bypass quiet hours.",
+        )}
+        checked={draft.quietHoursEnabled}
+        onCheckedChange={(value) =>
+          onDraftChange({ ...draft, quietHoursEnabled: value })
+        }
+        disabled={saving}
+      />
+      <Separator className="mx-3 w-auto" />
       <form
-        className="p-2.5 pt-1"
+        className="p-3"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
         }}
       >
         <FieldGroup className="gap-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <FieldGroup columns={2} className="gap-3">
             <Field>
               <FieldLabel htmlFor="anti-noise-start">
                 {t("Quiet start")}
@@ -89,9 +86,11 @@ export function AntiNoiseSettingsCard({
                 disabled={saving}
                 className="h-9 rounded-12 font-mono"
               />
-              <FieldDescription>{t("Quiet hours use {timezone}.", { timezone })}</FieldDescription>
+              <FieldDescription>
+                {t("Quiet hours use {timezone}.", { timezone })}
+              </FieldDescription>
             </Field>
-            <Field>
+            <Field className="sm:col-span-2">
               <FieldLabel htmlFor="anti-noise-dedup">
                 {t("Dedup window (minutes)")}
               </FieldLabel>
@@ -115,7 +114,7 @@ export function AntiNoiseSettingsCard({
                 {t("0 disables duplicate suppression.")}
               </FieldDescription>
             </Field>
-          </div>
+          </FieldGroup>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
@@ -142,6 +141,6 @@ export function AntiNoiseSettingsCard({
           ) : null}
         </FieldGroup>
       </form>
-    </SectionCard>
+    </SettingsGroup>
   );
 }

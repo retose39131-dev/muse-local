@@ -5,6 +5,7 @@ import { focusSentinelPolicyForm, useSentinelPolicyPrefill, type SentinelPolicyP
 import { EMPTY_POLICY_FORM, policyToForm, useSentinel } from "../../hooks/use-sentinel";
 import { useSentinelSimulator } from "../../hooks/use-sentinel-simulator";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { SentinelApprovalsPanel } from "../sentinel/sentinel-approvals-panel";
@@ -15,10 +16,9 @@ import { auditEntryToPolicyDraft, auditEntryToSimulatorDraft } from "../sentinel
 
 export type { SentinelPolicyPrefill };
 
-export function SentinelView({
-  prefill = null,
-}: {
+export function SentinelView({ prefill = null, embedded = false }: {
   prefill?: SentinelPolicyPrefill | null;
+  embedded?: boolean;
 } = {}) {
   const { t } = useI18n();
   const sentinel = useSentinel();
@@ -45,55 +45,43 @@ export function SentinelView({
     sentinel.setNotice(null);
     focusSentinelPolicyForm(policyFormRef);
   };
+  const refreshAll = () => {
+    void sentinel.loadPolicies();
+    void sentinel.loadAudit();
+    void sentinel.loadApprovals();
+  };
 
   return (
-    <div className="relative min-h-full">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden"
-      >
-        <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
-      </div>
+    <div className={cn("relative", !embedded && "min-h-full")}>
+      {!embedded ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[300px] overflow-hidden">
+          <div className="absolute left-1/2 top-[-260px] h-[460px] w-[700px] -translate-x-1/2 rounded-full bg-accent-soft blur-3xl" />
+        </div>
+      ) : null}
 
-      <div className="animate-fade-up relative mx-auto w-full max-w-5xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
+      <div className={cn("relative flex flex-col gap-5", !embedded && "animate-fade-up mx-auto w-full max-w-5xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14")}>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex size-11 items-center justify-center rounded-2xl border border-fill-divider bg-fill-primary text-text-secondary shadow-sm">
-            <ShieldCheck className="size-5" strokeWidth={1.9} />
-          </span>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
-              {t("Security authority")}
-            </p>
-            <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-text-primary sm:text-[34px]">
+          {!embedded ? (
+            <span className="inline-flex size-11 items-center justify-center rounded-16 border border-fill-divider bg-fill-primary text-text-secondary">
+              <ShieldCheck className="size-5" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            {!embedded ? <p className="text-caption-1-emphasized text-text-tertiary">{t("Security authority")}</p> : null}
+            <h1 className={cn("text-text-primary", embedded ? "text-title-3-emphasized" : "text-page-title")}>
               {t("Sentinel")}
             </h1>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            onClick={() => {
-              void sentinel.loadPolicies();
-              void sentinel.loadAudit();
-              void sentinel.loadApprovals();
-            }}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={refreshAll}>
             <RefreshCw data-icon="inline-start" />
             {t("Refresh")}
           </Button>
         </div>
-        <p className="mt-3 max-w-2xl text-[14px] leading-6 text-text-secondary">
-          {t(
-            "Policy rules and the immutable outbound audit stream. Explicit Deny beats Allow/Ask; the most specific rule wins before layered defaults.",
-          )}
+        <p className="max-w-2xl text-subheadline text-text-secondary">
+          {t("Policy rules and the immutable outbound audit stream. Explicit Deny beats Allow/Ask; the most specific rule wins before layered defaults.")}
         </p>
 
-        {notice ? (
-          <AlertBanner tone={notice.kind} testId="sentinel-notice">
-            {notice.text}
-          </AlertBanner>
-        ) : null}
+        {notice ? <AlertBanner tone={notice.kind} testId="sentinel-notice">{notice.text}</AlertBanner> : null}
 
         <div ref={simulatorRef}>
           <SentinelSimulatorPanel
@@ -108,6 +96,7 @@ export function SentinelView({
         </div>
 
         <SentinelApprovalsPanel
+          embedded={embedded}
           pendingApprovals={sentinel.pendingApprovals}
           approvalHistory={sentinel.approvalHistory}
           approvalPendingId={sentinel.approvalPendingId}
@@ -120,7 +109,7 @@ export function SentinelView({
           }}
         />
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className={cn(embedded ? "flex flex-col gap-6" : "mt-3 grid gap-8 lg:grid-cols-[1.1fr_0.9fr]")}>
           <SentinelPoliciesPanel
             policies={sentinel.policies}
             loading={sentinel.loading}
@@ -128,9 +117,7 @@ export function SentinelView({
             editingId={sentinel.editingId}
             busy={sentinel.busy}
             formRef={policyFormRef}
-            onFormPatch={(patch) =>
-              sentinel.setForm((current) => ({ ...current, ...patch }))
-            }
+            onFormPatch={(patch) => sentinel.setForm((current) => ({ ...current, ...patch }))}
             onSubmit={sentinel.handleSubmit}
             onResetForm={sentinel.resetForm}
             onEdit={editPolicy}

@@ -33,17 +33,16 @@ export function SentinelPolicyForm({
   const { t } = useI18n();
 
   return (
-    <Card variant="glass" asChild>
+    <Card variant="grouped" asChild className="mt-2.5 p-4">
       <form
         ref={formRef}
         data-testid="sentinel-policy-form"
         aria-busy={busy}
         onSubmit={onSubmit}
-        className="mt-3 p-4 shadow-sm"
       >
         <div className="flex items-center gap-2">
           <Plus aria-hidden="true" className="size-3.5 text-text-tertiary" />
-          <h3 className="text-[12.5px] font-semibold text-text-primary">
+          <h3 className="text-subheadline-emphasized text-text-primary">
             {t(editingId ? "Edit policy" : "New policy")}
           </h3>
         </div>
@@ -56,7 +55,7 @@ export function SentinelPolicyForm({
               value={form.name}
               onChange={(event) => onFormPatch({ name: event.target.value })}
               placeholder={t("Ask before sending Gmail")}
-              className="h-9 rounded-xl"
+              className="h-9 rounded-12"
             />
           </FormField>
           <FormField label={t("Effect")} htmlFor="policy-effect-select">
@@ -83,7 +82,7 @@ export function SentinelPolicyForm({
               value={form.target}
               onChange={(event) => onFormPatch({ target: event.target.value })}
               placeholder="sandbox / routine / gmail"
-              className="h-9 rounded-xl font-mono text-[12.5px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FormField label={t("Connector")} htmlFor="policy-connector-input">
@@ -94,7 +93,7 @@ export function SentinelPolicyForm({
               value={form.connector}
               onChange={(event) => onFormPatch({ connector: event.target.value })}
               placeholder="gmail"
-              className="h-9 rounded-xl font-mono text-[12.5px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FormField label={t("Action")} htmlFor="policy-action-input">
@@ -105,7 +104,7 @@ export function SentinelPolicyForm({
               value={form.action}
               onChange={(event) => onFormPatch({ action: event.target.value })}
               placeholder="send_email"
-              className="h-9 rounded-xl font-mono text-[12.5px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FormField label={t("Host")} htmlFor="policy-host-input">
@@ -116,7 +115,7 @@ export function SentinelPolicyForm({
               value={form.host}
               onChange={(event) => onFormPatch({ host: event.target.value })}
               placeholder="example.com"
-              className="h-9 rounded-xl font-mono text-[12.5px]"
+              className="h-9 rounded-12 font-mono text-footnote"
             />
           </FormField>
           <FieldGroup columns={2} className="gap-2.5">
@@ -128,7 +127,7 @@ export function SentinelPolicyForm({
                 value={form.method}
                 onChange={(event) => onFormPatch({ method: event.target.value })}
                 placeholder="POST"
-                className="h-9 rounded-xl font-mono text-[12.5px]"
+                className="h-9 rounded-12 font-mono text-footnote"
               />
             </FormField>
             <FormField label={t("Path")} htmlFor="policy-path-input">
@@ -139,12 +138,12 @@ export function SentinelPolicyForm({
                 value={form.path}
                 onChange={(event) => onFormPatch({ path: event.target.value })}
                 placeholder="/submit"
-                className="h-9 rounded-xl font-mono text-[12.5px]"
+                className="h-9 rounded-12 font-mono text-footnote"
               />
             </FormField>
           </FieldGroup>
         </FieldGroup>
-        <p className="mt-2 text-[10.5px] text-text-tertiary">
+        <p className="mt-2 text-caption-2 text-text-tertiary">
           {t(
             "Provide at least one match field. Tool policies should bind target and an exact path; host paths support wildcards like /api/*.",
           )}
@@ -160,7 +159,7 @@ export function SentinelPolicyForm({
             />
             <FieldLabel
               htmlFor="policy-enabled-input"
-              className="cursor-pointer text-[11.5px] font-normal text-text-secondary"
+              className="cursor-pointer text-caption-1 font-normal text-text-secondary"
             >
               {t("Enabled")}
             </FieldLabel>
@@ -171,7 +170,7 @@ export function SentinelPolicyForm({
             data-testid="policy-submit"
             aria-busy={busy}
             disabled={busy}
-            className="ml-auto rounded-lg"
+            className="ml-auto rounded-8"
           >
             {busy ? <Spinner data-icon="inline-start" /> : null}
             {t(editingId ? "Update policy" : "Create policy")}
@@ -184,7 +183,7 @@ export function SentinelPolicyForm({
               data-testid="policy-cancel-edit"
               disabled={busy}
               onClick={onResetForm}
-              className="rounded-lg"
+              className="rounded-8"
             >
               {t("Cancel")}
             </Button>

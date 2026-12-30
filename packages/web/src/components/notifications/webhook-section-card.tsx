@@ -47,17 +47,17 @@ export function WebhookSectionCard({
   const { t } = useI18n();
 
   return (
-    <Card variant="glass" className="mt-4 p-4">
-      <div className="flex items-center gap-2">
-        <Webhook className="size-4 text-text-tertiary" />
-        <h3 className="text-[13.5px] font-semibold text-text-primary">
+    <Card variant="grouped" className="p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Webhook aria-hidden="true" className="size-4 text-text-tertiary" />
+        <h3 className="text-body-emphasized text-text-primary">
           {t("Generic webhooks")}
         </h3>
-        <span className="ml-auto text-[10.5px] text-text-tertiary">
+        <span className="ml-auto text-caption-2 text-text-tertiary">
           {t("Bark · ntfy · Pushover · custom")}
         </span>
       </div>
-      <p className="mt-1 text-[11.5px] leading-5 text-text-secondary">
+      <p className="mt-1 text-footnote text-text-secondary">
         {t("Every notification is POSTed as JSON with")}{" "}
         <code className="font-mono">title</code>,{" "}
         <code className="font-mono">body</code>,{" "}

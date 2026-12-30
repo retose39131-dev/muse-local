@@ -284,13 +284,12 @@ describe("Ticket 04 v11 decomposed NotificationSettingsPanel", () => {
     ).toBe("BUTTON");
 
     const toggle = screen.getByTestId("notification-toggle-webPushEnabled");
-    expect(toggle.getAttribute("data-enabled")).toBe("true");
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.getAttribute("role")).toBe("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
     await waitFor(() => {
       const updated = screen.getByTestId("notification-toggle-webPushEnabled");
-      expect(updated.getAttribute("data-enabled")).toBe("false");
-      expect(updated.getAttribute("aria-pressed")).toBe("false");
+      expect(updated.getAttribute("aria-checked")).toBe("false");
     });
     expect(
       calls.some(
@@ -371,7 +370,7 @@ describe("Ticket 04 v11 decomposed NotificationSettingsPanel", () => {
       /Subscribed|Not subscribed/,
     );
     expect(
-      screen.getByTestId("notification-toggle-webPushEnabled").textContent,
+      screen.getByTestId("notification-toggle-webPushEnabled").getAttribute("aria-label"),
     ).toContain("Web Push");
     expect(
       screen.getByText("No notifications dispatched yet."),

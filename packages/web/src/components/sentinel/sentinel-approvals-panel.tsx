@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
+import { cn } from "../../lib/utils";
 import { ApprovalCard } from "../approval-card";
 import { ApprovalHistoryItem } from "../common/approval-history-item";
 import { Card } from "../ui/card";
@@ -24,6 +25,7 @@ const APPROVAL_HISTORY_FILTER_LABELS: Record<
 };
 
 export function SentinelApprovalsPanel({
+  embedded = false,
   pendingApprovals,
   approvalHistory,
   approvalPendingId,
@@ -32,6 +34,7 @@ export function SentinelApprovalsPanel({
   onRevoke,
   onViewAuditRun,
 }: {
+  embedded?: boolean;
   pendingApprovals: ApprovalDto[];
   approvalHistory: ApprovalDto[];
   approvalPendingId: string | null;
@@ -54,15 +57,15 @@ export function SentinelApprovalsPanel({
         <section
           aria-labelledby="pending-approvals-heading"
           data-testid="sentinel-pending-approvals"
-          className="mt-6"
+          className="flex flex-col gap-2"
         >
           <h2
             id="pending-approvals-heading"
-            className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+            className="text-subheadline-emphasized text-text-secondary"
           >
             {t("Pending approvals")}
           </h2>
-          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <div className={cn("grid gap-3", !embedded && "lg:grid-cols-2")}>
             {pendingApprovals.map((approval) => (
               <ApprovalCard
                 key={approval.id}
@@ -78,11 +81,11 @@ export function SentinelApprovalsPanel({
       <section
         aria-labelledby="approval-history-heading"
         data-testid="sentinel-approval-history"
-        className="mt-6"
+        className="flex flex-col gap-2"
       >
         <h2
           id="approval-history-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
+          className="text-subheadline-emphasized text-text-secondary"
         >
           {t("Approval history")}
         </h2>
@@ -91,7 +94,7 @@ export function SentinelApprovalsPanel({
           ariaLabel={t("Approval history")}
           value={activeFilter}
           onChange={setActiveFilter}
-          className="mt-2 inline-flex w-fit max-w-full"
+          className="inline-flex w-fit max-w-full"
           options={APPROVAL_HISTORY_FILTER_TABS.map((tab) => ({
             id: tab,
             testId: `approval-history-filter-${tab}`,
@@ -102,19 +105,16 @@ export function SentinelApprovalsPanel({
           <EmptyState
             testId="sentinel-approval-history-empty"
             description={t("No approval history yet")}
-            className="mt-3 rounded-2xl border border-dashed border-fill-divider py-5"
+            className="rounded-16 border border-dashed border-fill-divider py-5"
           />
         ) : filteredHistory.length === 0 ? (
           <EmptyState
             testId="sentinel-approval-history-filtered-empty"
             description={t("No approval history matches this filter.")}
-            className="mt-3 rounded-2xl border border-dashed border-fill-divider py-5"
+            className="rounded-16 border border-dashed border-fill-divider py-5"
           />
         ) : (
-          <Card
-            variant="glass"
-            className="mt-3 flex flex-col gap-1 p-3 shadow-sm"
-          >
+          <Card variant="grouped" className="flex flex-col gap-1 p-3">
             {filteredHistory.map((approval) => (
               <ApprovalHistoryItem
                 key={approval.id}

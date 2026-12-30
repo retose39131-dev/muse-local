@@ -27,66 +27,66 @@ export function MemoryImportPanel({
 }: MemoryImportPanelProps) {
   const { t } = useI18n();
   return (
-    <Card asChild variant="glass" className="mt-4 p-4 shadow-sm">
+    <Card asChild variant="grouped" className="p-4">
       <section data-testid="memory-import-panel">
-      <div className="flex items-center gap-2">
-        <Upload className="size-3.5 text-text-tertiary" />
-        <h2 className="text-[12.5px] font-semibold text-text-primary">
-          {t("Import Markdown")}
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("Close import panel")}
-          onClick={onClose}
-          className="ml-auto"
-        >
-          <X />
-        </Button>
-      </div>
-      <Textarea
-        data-testid="memory-import-input"
-        aria-label={t("Markdown memory backup")}
-        rows={5}
-        value={importText}
-        onChange={(event) => onImportTextChange(event.target.value)}
-        placeholder={t("Paste an exported Muse Memory Markdown file…")}
-        className="muse-scrollbar mt-3 resize-y font-mono text-[12px] leading-5"
-      />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          data-testid="memory-import-submit"
-          disabled={busy}
-          onClick={() => void onImport(importText)}
-        >
-          {t("Import memories")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="memory-import-file-button"
-          disabled={busy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {t("Choose .md file")}
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".md,.markdown,text/markdown,text/plain"
-          data-testid="memory-import-file"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0] ?? null;
-            event.target.value = "";
-            void onImportFile(file);
-          }}
+        <div className="flex items-center gap-2">
+          <Upload aria-hidden="true" className="size-3.5 text-text-tertiary" />
+          <h2 className="text-subheadline-emphasized text-text-primary">
+            {t("Import Markdown")}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("Close import panel")}
+            onClick={onClose}
+            className="ml-auto"
+          >
+            <X />
+          </Button>
+        </div>
+        <Textarea
+          data-testid="memory-import-input"
+          aria-label={t("Markdown memory backup")}
+          rows={5}
+          value={importText}
+          onChange={(event) => onImportTextChange(event.target.value)}
+          placeholder={t("Paste an exported Muse Memory Markdown file…")}
+          className="muse-scrollbar mt-3 resize-y font-mono text-footnote"
         />
-      </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            data-testid="memory-import-submit"
+            disabled={busy}
+            onClick={() => void onImport(importText)}
+          >
+            {t("Import memories")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="memory-import-file-button"
+            disabled={busy}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {t("Choose .md file")}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.markdown,text/markdown,text/plain"
+            data-testid="memory-import-file"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              event.target.value = "";
+              void onImportFile(file);
+            }}
+          />
+        </div>
       </section>
     </Card>
   );

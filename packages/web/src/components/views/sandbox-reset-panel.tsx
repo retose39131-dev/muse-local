@@ -1,7 +1,7 @@
-import { RotateCcw, Server } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { useSandboxReset } from "../../hooks/use-sandbox-reset";
-import { AlertBanner } from "../ui/alert-banner";
 import { useI18n } from "../../lib/i18n";
+import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Field, FieldLabel } from "../ui/form-field";
@@ -16,29 +16,26 @@ export function SandboxResetPanel() {
     <section
       aria-labelledby="sandbox-reset-heading"
       data-testid="sandbox-reset-panel"
-      className="mt-10"
+      className="flex flex-col gap-2"
     >
-      <div className="flex items-center gap-2">
-        <Server className="size-4 text-text-tertiary" />
-        <h2
-          id="sandbox-reset-heading"
-          className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
-        >
-          {t("Sandbox workspace reset")}
-        </h2>
-      </div>
+      <h2
+        id="sandbox-reset-heading"
+        className="text-subheadline-emphasized text-text-secondary"
+      >
+        {t("Sandbox workspace reset")}
+      </h2>
 
-      <div className="mt-3 rounded-2xl border border-fill-divider bg-fill-primary p-4 backdrop-blur">
-        <h3 className="text-[13.5px] font-semibold text-text-primary">
+      <div className="rounded-12 bg-fill-primary p-3.5">
+        <h3 className="text-subheadline-emphasized text-text-primary">
           {t("One-click clean temporary workspace")}
         </h3>
-        <p className="mt-1 max-w-2xl text-[11.5px] leading-5 text-text-secondary">
+        <p className="mt-1 max-w-2xl text-footnote text-text-secondary">
           {t(
             "Clears temporary files and leftover processes in the Sandbox workspace. Published Artifacts in the persistent artifacts area and the persistent browser login profile are kept unless you opt in to clearing the browser profile below.",
           )}
         </p>
 
-        <Field orientation="horizontal" className="mt-4">
+        <Field orientation="horizontal" className="mt-3">
           <Checkbox
             id="sandbox-reset-clear-browser"
             testId="sandbox-reset-clear-browser"
@@ -49,13 +46,13 @@ export function SandboxResetPanel() {
           />
           <FieldLabel
             htmlFor="sandbox-reset-clear-browser"
-            className="cursor-pointer text-[12.5px] font-normal text-text-secondary"
+            className="cursor-pointer text-footnote font-normal text-text-secondary"
           >
             {t("Also clear browser login state (persistent browser profile)")}
           </FieldLabel>
         </Field>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <Button
             type="button"
             size="sm"
@@ -63,7 +60,6 @@ export function SandboxResetPanel() {
             aria-busy={busy}
             disabled={busy}
             onClick={() => void handleReset()}
-            className="h-9 rounded-xl px-3.5"
           >
             {busy ? (
               <Spinner data-icon="inline-start" />
@@ -72,7 +68,7 @@ export function SandboxResetPanel() {
             )}
             {t("Reset Sandbox workspace")}
           </Button>
-          <span className="text-[11px] text-text-tertiary">
+          <span className="text-caption-1 text-text-tertiary">
             {t(
               clearBrowserProfile
                 ? "Workspace and browser login state will be cleared; Artifacts stay."

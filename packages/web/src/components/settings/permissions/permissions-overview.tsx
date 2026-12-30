@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 import type { PermissionPresetValue } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
 import { AlertBanner } from "../../ui/alert-banner";
-import { Button } from "../../ui/button";
 import { ConfirmBar } from "../../ui/confirm-bar";
 import { RadioCardGroup } from "../../ui/radio-card-group";
 import { SettingRow, SettingsGroup } from "../../common/setting-row";
@@ -30,12 +28,13 @@ function PermissionPresetCard({
 }) {
   const { t } = useI18n();
   return (
-    <section>
-      <h3 className="mb-1 px-1 text-footnote font-medium text-text-secondary">
+    <section className="flex flex-col">
+      <h3 className="mb-1.5 text-subheadline-emphasized text-text-secondary">
         {title}
       </h3>
-      <div className="rounded-16 bg-fill-secondary-elevated p-1">
+      <div className="rounded-16 bg-fill-secondary-elevated p-1.5">
         <RadioCardGroup
+          divided
           ariaLabel={title}
           value={value}
           onValueChange={onChange}
@@ -86,7 +85,10 @@ export function PermissionsOverview({
   const [confirmingReset, setConfirmingReset] = useState(false);
   return (
     <>
-      <div data-testid="permission-preset-settings" className="flex flex-col gap-3">
+      <div
+        data-testid="permission-preset-settings"
+        className="flex flex-col gap-6"
+      >
         <PermissionPresetCard
           title={t("Connector default settings")}
           partialSubtitle={t(
@@ -117,64 +119,56 @@ export function PermissionsOverview({
 
       <SettingsGroup
         label={t("Manage permissions")}
+        divided
         testId="permissions-overview"
-        className="mt-3 gap-1"
       >
-        <div className="flex flex-col divide-y divide-fill-divider">
-          {rows.map((row) => (
-            <SettingRow
-              key={row.id}
-              testId={`permissions-group-${row.id}`}
-              label={row.label}
-              className="min-h-[40px] py-1.5"
-              control={
-                <span className="flex items-center gap-1 text-[13px] text-text-secondary">
-                  <span data-testid={`permissions-count-${row.id}`}>
-                    {loading ? "…" : row.count}
-                  </span>
-                  <ChevronRight className="size-4 text-text-tertiary" />
-                </span>
-              }
-              onClick={() => onOpenDetail(row.id)}
-            />
-          ))}
-        </div>
+        {rows.map((row) => (
+          <SettingRow
+            key={row.id}
+            testId={`permissions-group-${row.id}`}
+            label={row.label}
+            disclosure="chevron"
+            control={
+              <span
+                data-testid={`permissions-count-${row.id}`}
+                className="text-subheadline text-text-secondary"
+              >
+                {loading ? "…" : row.count}
+              </span>
+            }
+            onClick={() => onOpenDetail(row.id)}
+          />
+        ))}
       </SettingsGroup>
 
       {onResetDefaults ? (
-        <div className="pt-1">
-          {confirmingReset ? (
-            <ConfirmBar
-              testId="permissions-reset-confirm"
-              message={t(
-                "Reset all approval policies, connector overrides, and presets to defaults?",
-              )}
-              confirmLabel={t("Reset to defaults")}
-              cancelLabel={t("Cancel")}
-              busy={busy}
-              tone="danger"
-              onConfirm={() => {
-                setConfirmingReset(false);
-                onResetDefaults();
-              }}
-              onCancel={() => setConfirmingReset(false)}
+        confirmingReset ? (
+          <ConfirmBar
+            testId="permissions-reset-confirm"
+            message={t(
+              "Reset all approval policies, connector overrides, and presets to defaults?",
+            )}
+            confirmLabel={t("Reset to defaults")}
+            cancelLabel={t("Cancel")}
+            busy={busy}
+            tone="danger"
+            onConfirm={() => {
+              setConfirmingReset(false);
+              onResetDefaults();
+            }}
+            onCancel={() => setConfirmingReset(false)}
+          />
+        ) : (
+          <SettingsGroup>
+            <SettingRow
+              testId="permissions-reset-defaults"
+              label={t("Reset approval grants to defaults")}
+              danger
+              disabled={busy}
+              onClick={() => setConfirmingReset(true)}
             />
-          ) : (
-            <div className="rounded-16 bg-fill-secondary-elevated px-2 py-1">
-              <Button
-                type="button"
-                variant="ghost-destructive"
-                size="sm"
-                data-testid="permissions-reset-defaults"
-                disabled={busy}
-                onClick={() => setConfirmingReset(true)}
-                className="w-full justify-start rounded-[10px]"
-              >
-                {t("Reset approval grants to defaults")}
-              </Button>
-            </div>
-          )}
-        </div>
+          </SettingsGroup>
+        )
       ) : null}
     </>
   );

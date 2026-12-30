@@ -57,7 +57,7 @@ export function DirectNetworkDetail({
               }
               placeholder="example.com"
               aria-label={t("Direct network domain")}
-              className="h-9 min-w-0 flex-1 font-mono text-[12px]"
+              className="h-9 min-w-0 flex-1 font-mono text-footnote"
             />
             <Input
               data-testid="passthrough-domain-description"
@@ -68,7 +68,7 @@ export function DirectNetworkDetail({
               }
               placeholder={t("Optional description")}
               aria-label={t("Direct network description")}
-              className="h-9 min-w-0 flex-1 text-[12px]"
+              className="h-9 min-w-0 flex-1 text-footnote"
             />
             <Button
               type="submit"
@@ -107,13 +107,13 @@ export function DirectNetworkDetail({
                   data-testid="passthrough-domain-row"
                   data-domain-id={domain.id}
                   data-enabled={domain.enabled ? "true" : "false"}
-                  className="flex min-h-[46px] items-center gap-2 px-3 py-2"
+                  className="flex min-h-14 items-center gap-3 px-3 py-2"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className={cn(
-                          "truncate font-mono text-[12px]",
+                          "truncate font-mono text-subheadline",
                           domain.enabled
                             ? "text-text-primary"
                             : "text-text-secondary",

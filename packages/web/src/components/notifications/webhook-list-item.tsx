@@ -33,17 +33,17 @@ export function WebhookListItem({
       data-testid="webhook-card"
       data-webhook-id={webhook.id}
       data-enabled={webhook.enabled ? "true" : "false"}
-      className="rounded-xl border border-fill-divider bg-fill-primary p-3"
+      className="rounded-12 border border-fill-divider bg-fill-primary p-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12.5px] font-semibold text-text-primary">
+        <span className="text-subheadline-emphasized text-text-primary">
           {webhook.name}
         </span>
         <Badge tone={webhook.enabled ? "success" : "neutral"} size="sm">
           {t(webhook.enabled ? "Enabled" : "Paused")}
         </Badge>
         {webhook.headerNames.length > 0 ? (
-          <span className="text-[10.5px] text-text-tertiary">
+          <span className="text-caption-2 text-text-tertiary">
             {t("Vault headers:")} {webhook.headerNames.join(", ")}
           </span>
         ) : null}
@@ -105,11 +105,11 @@ export function WebhookListItem({
           </Button>
         </div>
       </div>
-      <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">
+      <p className="mt-1 break-all font-mono text-caption-1 text-text-secondary">
         {webhook.url}
       </p>
       {webhook.template ? (
-        <p className="mt-1 break-all rounded-md bg-fill-secondary px-2 py-1 font-mono text-[10.5px] text-text-secondary">
+        <p className="mt-1 break-all rounded-8 bg-fill-secondary px-2 py-1 font-mono text-caption-2 text-text-secondary">
           {webhook.template}
         </p>
       ) : null}
