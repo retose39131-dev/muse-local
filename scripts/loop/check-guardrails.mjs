@@ -1532,25 +1532,44 @@ const mcpServerFormPath = path.join(
   REPO_ROOT,
   "packages/web/src/components/connectors/mcp-server-form.tsx",
 );
-if (!existsSync(mcpServerFormPath)) {
+const mcpTransportFieldsPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/connectors/mcp-transport-fields.tsx",
+);
+if (!existsSync(mcpServerFormPath) || !existsSync(mcpTransportFieldsPath)) {
   violations.push(
-    "[mcp-secret-preservation] Missing packages/web/src/components/connectors/mcp-server-form.tsx.",
+    "[mcp-secret-preservation] Missing packages/web/src/components/connectors/mcp-server-form.tsx or mcp-transport-fields.tsx.",
   );
 } else {
   const mcpServerFormSource = stripSourceComments(
     readFileSync(mcpServerFormPath, "utf8"),
   );
+  if (
+    !mcpServerFormSource.includes("<Card") ||
+    !/import\s*\{[^}]*\bMcpTransportFields\b[^}]*\}\s*from\s*["']\.\/mcp-transport-fields["']/.test(
+      mcpServerFormSource,
+    ) ||
+    !mcpServerFormSource.includes("<McpTransportFields") ||
+    !mcpServerFormSource.includes("aria-busy") ||
+    !mcpServerFormSource.includes("<Spinner")
+  ) {
+    violations.push(
+      "[mcp-secret-preservation] mcp-server-form.tsx must render the glass Card wrapper, import/render <McpTransportFields /> from ./mcp-transport-fields, set aria-busy, and render <Spinner />.",
+    );
+  }
+  const mcpTransportFieldsSource = stripSourceComments(
+    readFileSync(mcpTransportFieldsPath, "utf8"),
+  );
   for (const token of [
-    "<Card",
     "mcp-clear-headers",
     "mcp-clear-env",
     "<Checkbox",
     "editingHeaderNames.join",
     "editingEnvNames.join",
   ]) {
-    if (!mcpServerFormSource.includes(token)) {
+    if (!mcpTransportFieldsSource.includes(token)) {
       violations.push(
-        `[mcp-secret-preservation] mcp-server-form.tsx must render the glass Card wrapper plus mcp-clear-headers / mcp-clear-env <Checkbox> controls and saved header/env notes (${token}).`,
+        `[mcp-secret-preservation] mcp-transport-fields.tsx must render mcp-clear-headers / mcp-clear-env <Checkbox> controls and saved header/env notes (${token}).`,
       );
     }
   }

@@ -1,36 +1,31 @@
 import type { FormEvent, Ref } from "react";
-import { Save } from "lucide-react";
 import type { UsageOverviewResponse } from "@muse/shared";
 import type { UsageBudgetDraft } from "../../hooks/use-usage";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
-import { FieldGroup, FormField, SectionLabel } from "../ui/form-field";
-import { Input } from "../ui/input";
+import { SectionLabel } from "../ui/form-field";
 import { Progress } from "../ui/progress";
 import { Separator } from "../ui/separator";
 import { Skeleton } from "../ui/skeleton";
-import { Spinner } from "../ui/spinner";
 import { formatUsd } from "../usage/usage-format";
+import {
+  UsageBreakdownList,
+  type UsageBreakdownListProps,
+} from "./usage-breakdown-list";
+import {
+  UsageBudgetForm,
+  type UsageBudgetFormProps,
+} from "./usage-budget-form";
 
-interface BudgetFieldConfig {
-  key: keyof UsageBudgetDraft;
-  id: string;
-  testId: string;
-  label: string;
-  min: number;
-  step: number | string;
-}
-
-const BUDGET_FIELDS: readonly BudgetFieldConfig[] = [
-  { key: "maxStepsPerRun", id: "general-budget-max-steps", testId: "budget-max-steps", label: "Max steps per Run", min: 1, step: 1 },
-  { key: "maxCostPerRunUsd", id: "general-budget-max-cost-run", testId: "budget-max-cost-run", label: "Max cost per Run (USD)", min: 0, step: "0.000001" },
-  { key: "dailyBudgetUsd", id: "general-budget-daily", testId: "budget-daily", label: "Daily budget (USD)", min: 0, step: "0.000001" },
-  { key: "monthlyBudgetUsd", id: "general-budget-monthly", testId: "budget-monthly", label: "Monthly budget (USD)", min: 0, step: "0.000001" },
-];
+export {
+  UsageBreakdownList,
+  UsageBudgetForm,
+  type UsageBreakdownListProps,
+  type UsageBudgetFormProps,
+};
 
 export interface UsageBudgetCardProps {
   overview: UsageOverviewResponse | null;
@@ -148,117 +143,21 @@ export function UsageBudgetCard({
 
             <Separator />
 
-            <div className="flex flex-col gap-1.5">
-              {overview.byDay.slice(0, 3).map((row) => (
-                <div
-                  key={row.date}
-                  data-testid="usage-by-day-row"
-                  data-date={row.date}
-                  className="flex items-center gap-2 text-[11px] text-text-secondary"
-                >
-                  <span className="font-mono">{row.date}</span>
-                  <span>
-                    {t("{count} calls", { count: row.calls })} ·{" "}
-                    {row.inputTokens + row.outputTokens} {t("tokens")}
-                  </span>
-                  <span className="ml-auto font-mono">
-                    {formatUsd(row.costUsd)}
-                  </span>
-                </div>
-              ))}
-              {overview.byModel.slice(0, 3).map((row) => (
-                <div
-                  key={`${row.provider}:${row.model}`}
-                  data-testid="usage-by-model-row"
-                  data-model={`${row.provider}/${row.model}`}
-                  className="flex items-center gap-2 text-[11px] text-text-secondary"
-                >
-                  <span className="min-w-0 flex-1 truncate font-mono">
-                    {row.provider}/{row.model}
-                  </span>
-                  <span>{t("{count} calls", { count: row.calls })}</span>
-                  <span className="font-mono">{formatUsd(row.costUsd)}</span>
-                </div>
-              ))}
-              <div data-testid="usage-by-thread" className="flex flex-col gap-1.5">
-                {overview.byThread.slice(0, 3).map((row) => (
-                  <div
-                    key={row.threadId ?? "unattributed"}
-                    data-testid="usage-by-thread-row"
-                    className="flex items-center gap-2 text-[11px] text-text-secondary"
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {row.threadId === "main"
-                        ? t("Main Chat")
-                        : row.threadTitle || t("Unattributed")}
-                    </span>
-                    <span>{t("{count} calls", { count: row.calls })}</span>
-                    <span className="font-mono">{formatUsd(row.costUsd)}</span>
-                  </div>
-                ))}
-              </div>
-              {overview.byDay.length === 0 ? (
-                <p className="text-[11px] text-text-tertiary">
-                  {t("No usage recorded yet.")}
-                </p>
-              ) : null}
-            </div>
+            <UsageBreakdownList
+              byDay={overview.byDay}
+              byModel={overview.byModel}
+              byThread={overview.byThread}
+            />
 
             {draft ? (
               <>
                 <Separator />
-                <form
-                  data-testid="usage-budget-form"
-                  onSubmit={(event) => void onSaveBudgets(event)}
-                  className="flex flex-col gap-3"
-                >
-                  <FieldGroup columns={2}>
-                    {BUDGET_FIELDS.map((field) => (
-                      <FormField
-                        key={field.key}
-                        label={t(field.label)}
-                        htmlFor={field.id}
-                      >
-                        <Input
-                          id={field.id}
-                          data-testid={field.testId}
-                          inputSize="sm"
-                          type="number"
-                          min={field.min}
-                          step={field.step}
-                          value={draft[field.key]}
-                          disabled={saving}
-                          onChange={(event) =>
-                            onDraftChange({
-                              ...draft,
-                              [field.key]: event.target.value,
-                            })
-                          }
-                          className="font-mono"
-                        />
-                      </FormField>
-                    ))}
-                  </FieldGroup>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      data-testid="budget-save"
-                      aria-busy={saving}
-                      disabled={saving}
-                    >
-                      {saving ? (
-                        <Spinner data-icon="inline-start" />
-                      ) : (
-                        <Save data-icon="inline-start" aria-hidden="true" />
-                      )}
-                      {t("Save thresholds")}
-                    </Button>
-                    <span className="text-caption-1 text-text-tertiary">
-                      {t("Enforced in the Control Plane.")}
-                    </span>
-                  </div>
-                </form>
+                <UsageBudgetForm
+                  draft={draft}
+                  saving={saving}
+                  onDraftChange={onDraftChange}
+                  onSaveBudgets={onSaveBudgets}
+                />
               </>
             ) : null}
 

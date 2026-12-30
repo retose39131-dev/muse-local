@@ -802,13 +802,13 @@
       "ownerTicket": "25"
     },
     "packages/web/src/components/common/email-inbox-panel.tsx": {
-      "maxLines": 302,
-      "targetLines": 260,
+      "maxLines": 220,
+      "targetLines": 220,
       "ownerTicket": "25"
     },
     "packages/web/src/components/connectors/mcp-server-form.tsx": {
-      "maxLines": 300,
-      "targetLines": 260,
+      "maxLines": 132,
+      "targetLines": 132,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/chat/attachment-service.ts": {
@@ -817,8 +817,8 @@
       "ownerTicket": "25"
     },
     "packages/web/src/components/settings/usage-budget-card.tsx": {
-      "maxLines": 295,
-      "targetLines": 260,
+      "maxLines": 176,
+      "targetLines": 176,
       "ownerTicket": "25"
     },
     "packages/control-plane/src/feed/service.ts": {
@@ -832,8 +832,8 @@
       "ownerTicket": "25"
     },
     "packages/web/src/hooks/use-goals.ts": {
-      "maxLines": 292,
-      "targetLines": 260,
+      "maxLines": 251,
+      "targetLines": 251,
       "ownerTicket": "25"
     }
   },
