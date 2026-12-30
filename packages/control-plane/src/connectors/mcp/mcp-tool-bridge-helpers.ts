@@ -147,14 +147,18 @@ export function syncManagedMcpToolPolicy(
   }
   const wasDefault =
     !existing || policy.effect === (existing.defaultEffect as PolicyEffect);
+  const patch: { effect?: PolicyEffect; name?: string } = {};
   if (wasDefault && policy.effect !== defaultEffect) {
-    return policies.update(policy.id, { effect: defaultEffect });
+    patch.effect = defaultEffect;
   }
   if (
     policy.name !== managedName &&
     policy.description === MCP_MANAGED_POLICY_DESCRIPTION
   ) {
-    return policies.update(policy.id, { name: managedName });
+    patch.name = managedName;
+  }
+  if (patch.effect !== undefined || patch.name !== undefined) {
+    return policies.update(policy.id, patch);
   }
   return policy;
 }

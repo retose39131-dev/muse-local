@@ -5,7 +5,9 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SectionCard } from "../ui/card";
+import { EmptyState } from "../ui/empty-state";
 import { Progress } from "../ui/progress";
+import { Skeleton } from "../ui/skeleton";
 
 export function formatUsd(value: number): string {
   if (value === 0) return "$0.00";
@@ -41,7 +43,7 @@ export function WalletPanel({ onOpenUsage }: WalletPanelProps) {
       <SectionCard
         title={t("Payment methods")}
         description={t("Self-hosted instance · no purchases or payment methods")}
-        icon={<Wallet className="size-[18px]" />}
+        icon={<Wallet className="size-[18px]" aria-hidden="true" />}
         action={
           <Button
             type="button"
@@ -54,10 +56,26 @@ export function WalletPanel({ onOpenUsage }: WalletPanelProps) {
         }
       >
         <div className="flex flex-col gap-3 px-2.5 pb-2.5">
-          {loading || !overview ? (
-            <p className="text-subheadline text-text-secondary">
-              {t("Loading usage and budgets…")}
-            </p>
+          {loading ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label={t("Loading usage and budgets…")}
+              data-testid="wallet-loading"
+              className="flex flex-col gap-3"
+            >
+              <Skeleton className="h-24 w-full rounded-12" />
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Skeleton className="h-14 w-full rounded-12" />
+                <Skeleton className="h-14 w-full rounded-12" />
+                <Skeleton className="h-14 w-full rounded-12" />
+              </div>
+            </div>
+          ) : !overview ? (
+            <EmptyState
+              testId="wallet-unavailable"
+              description={t("Unable to load usage overview.")}
+            />
           ) : (
             <>
               <div

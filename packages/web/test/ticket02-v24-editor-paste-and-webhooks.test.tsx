@@ -5,10 +5,10 @@ import type { WebhookDto } from "@muse/shared";
 import { DocumentEditableSurface } from "../src/components/common/document-editable-surface";
 import { useNotificationWebhooks, type NotificationNotice } from "../src/hooks/use-notification-webhooks";
 import { api } from "../src/lib/api";
-import * as errorsMod from "../src/lib/errors";
 import { LocaleProvider, setCurrentLocale } from "../src/lib/i18n";
 import {
   htmlToMarkdown,
+  markdownToHtml,
   sanitizeMarkdownImageUrl as editorSanitizeMarkdownImageUrl,
   sanitizeMarkdownUrl as editorSanitizeMarkdownUrl,
 } from "../src/lib/markdown-editor";
@@ -280,6 +280,107 @@ describe("Ticket 02 v24 Slice 2: htmlToMarkdown inert DOMParser and sanitization
     expect(markdown).toBe("bad [ok](https://example.com/ok)");
     expect((window as XssWindow).__xss).toBeUndefined();
   });
+
+  it("physically removes dropped subtrees before pre/table queries so svg and noscript never leak", () => {
+    expect(
+      htmlToMarkdown("<pre><svg><foreignObject><code>LEAKED_SVG</code></foreignObject></svg></pre>"),
+    ).toBe("");
+    expect(
+      htmlToMarkdown("<pre><noscript><code>LEAKED_NOSCRIPT</code></noscript></pre>"),
+    ).toBe("");
+    expect(
+      htmlToMarkdown(
+        "<table><thead><tr><th>H</th></tr></thead><tbody><tr><td><noscript><table><tbody><tr><td>LEAKED_TABLE_NOSCRIPT</td></tr></tbody></table></noscript>V</td></tr></tbody></table>",
+      ),
+    ).toBe("| H |\n| --- |\n| V |");
+    expect(
+      htmlToMarkdown(
+        "<table><thead><tr><th>H</th></tr></thead><tbody><tr><td><svg><foreignObject><table><tbody><tr><td>LEAKED_TABLE_SVG</td></tr></tbody></table></foreignObject></svg>V</td></tr></tbody></table>",
+      ),
+    ).toBe("| H |\n| --- |\n| V |");
+  });
+
+  it("does not duplicate the first row on headerless tables without thead", () => {
+    expect(
+      htmlToMarkdown("<table><tr><td>H1</td><td>H2</td></tr><tr><td>V1</td><td>V2</td></tr></table>"),
+    ).toBe("| H1 | H2 |\n| --- | --- |\n| V1 | V2 |");
+  });
+
+  it("blocks Markdown link/image/fence syntax injection across htmlToMarkdown -> markdownToHtml roundtrip", () => {
+    const imgRoundtrip = markdownToHtml(
+      htmlToMarkdown(
+        '<img src="javascript:alert(1)" alt="![track](https://evil.example/pixel.png)">',
+      ),
+    );
+    const imgDoc = new DOMParser().parseFromString(imgRoundtrip, "text/html");
+    expect(imgDoc.querySelectorAll("img")).toHaveLength(0);
+    expect(imgDoc.querySelectorAll("a")).toHaveLength(0);
+    expect(imgDoc.body.textContent).toContain("![track](https://evil.example/pixel.png)");
+
+    const badLinkRoundtrip = markdownToHtml(
+      htmlToMarkdown('<a href="javascript:alert(1)">[phish](https://evil.example)</a>'),
+    );
+    const badLinkDoc = new DOMParser().parseFromString(badLinkRoundtrip, "text/html");
+    expect(badLinkDoc.querySelectorAll("a")).toHaveLength(0);
+    expect(badLinkDoc.body.textContent).toContain("[phish](https://evil.example)");
+
+    const hijackRoundtrip = markdownToHtml(
+      htmlToMarkdown('<a href="https://good.example">click](https://evil.example)</a>'),
+    );
+    const hijackDoc = new DOMParser().parseFromString(hijackRoundtrip, "text/html");
+    const anchors = [...hijackDoc.querySelectorAll("a")];
+    expect(anchors).toHaveLength(1);
+    expect(anchors[0]?.getAttribute("href")).toBe("https://good.example");
+    expect(anchors[0]?.textContent).toBe("click](https://evil.example)");
+
+    const parensRoundtrip = markdownToHtml(
+      htmlToMarkdown('<a href="https://en.wikipedia.org/wiki/Foo_(bar)">wiki</a>'),
+    );
+    const parensDoc = new DOMParser().parseFromString(parensRoundtrip, "text/html");
+    expect(parensDoc.querySelector("a")?.getAttribute("href")).toBe(
+      "https://en.wikipedia.org/wiki/Foo_%28bar%29",
+    );
+
+    const fencePayload =
+      '<pre><code data-language="js\n```\n[evil](https://evil.example)\n```">safe();</code></pre>';
+    const fenceRoundtrip = markdownToHtml(htmlToMarkdown(fencePayload));
+    const fenceDoc = new DOMParser().parseFromString(fenceRoundtrip, "text/html");
+    expect(fenceDoc.querySelectorAll("a")).toHaveLength(0);
+    expect(fenceDoc.querySelector("pre code")?.textContent).toBe("safe();");
+
+    const backtickCode = htmlToMarkdown("<pre><code>before\n```\nafter</code></pre>");
+    const backtickDoc = new DOMParser().parseFromString(
+      markdownToHtml(backtickCode),
+      "text/html",
+    );
+    expect(backtickDoc.querySelector("pre code")?.textContent).toBe("before\n```\nafter");
+  });
+
+  it("fails closed without leaking raw HTML tags when neither DOMParser nor createHTMLDocument exists", () => {
+    vi.stubGlobal("DOMParser", undefined);
+    const descriptor = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "implementation",
+    );
+    Object.defineProperty(document, "implementation", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const output = htmlToMarkdown(
+        '<script>window.__xss=99</script><img src=x onerror="window.__xss=100"><p>Safe &amp; sound</p>',
+      );
+      expect(output).toBe("Safe & sound");
+      expect(output).not.toContain("<script");
+      expect(output).not.toContain("onerror");
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(document, "implementation", descriptor);
+      } else {
+        delete (document as { implementation?: unknown }).implementation;
+      }
+    }
+  });
 });
 
 describe("Ticket 02 v24 Slice 3: DocumentEditableSurface paste XSS sanitization", () => {
@@ -457,6 +558,88 @@ describe("Ticket 02 v24 Slice 3: DocumentEditableSurface paste XSS sanitization"
     expect(onInput).not.toHaveBeenCalled();
     expect(onSelectionChange).not.toHaveBeenCalled();
   });
+
+  it("intercepts onDrop to sanitize dropped HTML and blocks drop when readOnly is true", () => {
+    const contentRef = createRef<HTMLDivElement>();
+    const onInput = vi.fn();
+    const { rerender } = render(
+      <DocumentEditableSurface
+        initialHtml="<p>Drop </p>"
+        contentRef={contentRef}
+        onInput={onInput}
+        onSelectionChange={vi.fn()}
+      />,
+    );
+
+    const surface = screen.getByTestId("document-editor-content");
+    placeCaretAtEnd(surface.querySelector("p")!);
+
+    const dropEvent = createEvent.drop(surface);
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: makeClipboardData({
+        "text/html":
+          '<img src=x onerror="window.__xss=7"><script>window.__xss=8</script><a href="https://example.com/drop-ok">dropped</a>',
+      }),
+    });
+    fireEvent(surface, dropEvent);
+
+    expect(dropEvent.defaultPrevented).toBe(true);
+    expect((window as XssWindow).__xss).toBeUndefined();
+    expect(surface.querySelector("script")).toBeNull();
+    expect(surface.querySelector("[onerror]")).toBeNull();
+    expect(surface.querySelector('a[href="https://example.com/drop-ok"]')?.textContent).toBe(
+      "dropped",
+    );
+    expect(onInput).toHaveBeenCalledWith("Drop [dropped](https://example.com/drop-ok)");
+
+    onInput.mockClear();
+    rerender(
+      <DocumentEditableSurface
+        initialHtml="<p>Drop </p>"
+        readOnly
+        contentRef={contentRef}
+        onInput={onInput}
+        onSelectionChange={vi.fn()}
+      />,
+    );
+    const lockedDrop = createEvent.drop(surface);
+    Object.defineProperty(lockedDrop, "dataTransfer", {
+      value: makeClipboardData({ "text/html": "<p>Nope</p>" }),
+    });
+    fireEvent(surface, lockedDrop);
+    expect(lockedDrop.defaultPrevented).toBe(true);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it("pastes multiline plain text inside a pre/code block without splitting the code fence", () => {
+    const contentRef = createRef<HTMLDivElement>();
+    const onInput = vi.fn();
+    render(
+      <DocumentEditableSurface
+        initialHtml='<pre><code class="language-ts" data-language="ts">const a = 1;</code></pre>'
+        contentRef={contentRef}
+        onInput={onInput}
+        onSelectionChange={vi.fn()}
+      />,
+    );
+
+    const surface = screen.getByTestId("document-editor-content");
+    const code = surface.querySelector("pre code");
+    expect(code).not.toBeNull();
+    placeCaretAtEnd(code!);
+
+    const pasteEvent = createEvent.paste(surface);
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: makeClipboardData({ "text/plain": "\nconst b = 2;\n\nconst c = 3;" }),
+    });
+    fireEvent(surface, pasteEvent);
+
+    expect(surface.querySelectorAll("pre")).toHaveLength(1);
+    expect(surface.querySelector("p")).toBeNull();
+    expect(onInput).toHaveBeenLastCalledWith(
+      "```ts\nconst a = 1;\nconst b = 2;\n\nconst c = 3;\n```",
+    );
+  });
 });
 
 describe("Ticket 02 v24 Slice 4: useNotificationWebhooks localized mutation errors", () => {
@@ -565,34 +748,4 @@ describe("Ticket 02 v24 Slice 4: useNotificationWebhooks localized mutation erro
       }
     });
   }
-
-  it("wraps errorMessage output in translateError even if errorMessage returns an untranslated English key", async () => {
-    setTestLocale("zh-CN");
-    const setNotice = vi.fn<(notice: NotificationNotice | null) => void>();
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Unable to load notification settings.",
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => makeJsonResponse({ error: { message: "raw" } }, 500)),
-    );
-
-    const { result } = renderHook(
-      () =>
-        useNotificationWebhooks({
-          setBusy: vi.fn(),
-          setNotice,
-          onLogsChanged: vi.fn(),
-        }),
-      { wrapper: makeLocaleWrapper() },
-    );
-
-    await act(async () => {
-      await result.current.handleDeleteWebhook(SAMPLE_WEBHOOK);
-    });
-    expect(setNotice).toHaveBeenLastCalledWith({
-      kind: "error",
-      text: "无法加载通知设置。",
-    });
-  });
 });

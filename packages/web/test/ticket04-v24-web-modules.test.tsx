@@ -33,7 +33,6 @@ import {
   type NotificationNotice,
 } from "../src/hooks/use-notification-webhooks";
 import { useWebhookFormState } from "../src/hooks/use-webhook-form-state";
-import * as errorsMod from "../src/lib/errors";
 import {
   buildDocumentEditorMenuItems,
   DocumentEditorActions,
@@ -204,20 +203,23 @@ describe("Ticket 04 v24 Slice 1: PasskeyRow & helpers", () => {
     const onCommitRename = vi.fn();
     const onCancelRename = vi.fn();
 
+    const onParentKeyDown = vi.fn();
     const { rerender } = render(
       <LocaleProvider>
-        <PasskeyRow
-          passkey={passkey}
-          editing={true}
-          deleting={false}
-          renaming={false}
-          renameDraft="   "
-          onRenameDraftChange={onRenameDraftChange}
-          onStartRename={() => undefined}
-          onCommitRename={onCommitRename}
-          onCancelRename={onCancelRename}
-          onDelete={() => undefined}
-        />
+        <div onKeyDown={onParentKeyDown}>
+          <PasskeyRow
+            passkey={passkey}
+            editing={true}
+            deleting={false}
+            renaming={false}
+            renameDraft="   "
+            onRenameDraftChange={onRenameDraftChange}
+            onStartRename={() => undefined}
+            onCommitRename={onCommitRename}
+            onCancelRename={onCancelRename}
+            onDelete={() => undefined}
+          />
+        </div>
       </LocaleProvider>,
     );
 
@@ -232,8 +234,10 @@ describe("Ticket 04 v24 Slice 1: PasskeyRow & helpers", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onCommitRename).toHaveBeenCalledWith(passkey);
 
+    onParentKeyDown.mockClear();
     fireEvent.keyDown(input, { key: "Escape" });
     expect(onCancelRename).toHaveBeenCalledTimes(1);
+    expect(onParentKeyDown).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("passkey-rename-cancel"));
     expect(onCancelRename).toHaveBeenCalledTimes(2);
@@ -516,9 +520,6 @@ describe("Ticket 04 v24 Slice 2: useWebhookFormState & useNotificationWebhooks",
 
   it("localizes caught mutation errors, guards busyRef concurrency, and ignores late responses after unmount", async () => {
     setTestLocale("zh-CN");
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Something went wrong",
-    );
     const pendingDelete = createDeferred<Response>();
     const pendingReload = createDeferred<Response>();
     let fetchCalls = 0;
@@ -531,7 +532,10 @@ describe("Ticket 04 v24 Slice 2: useWebhookFormState & useNotificationWebhooks",
         const method = (init?.method ?? "GET").toUpperCase();
         if (url === "/api/notifications/webhooks/wh-1" && method === "DELETE") {
           if (fetchCalls === 1) {
-            return makeJsonResponse({ error: { message: "raw error" } }, 500);
+            return makeJsonResponse(
+              { error: { message: "Something went wrong" } },
+              500,
+            );
           }
           return pendingDelete.promise;
         }
@@ -981,7 +985,14 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
         <WalletPanel onOpenUsage={onOpenUsage} />
       </LocaleProvider>,
     );
+    expect(screen.getByTestId("wallet-loading").getAttribute("aria-busy")).toBe(
+      "true",
+    );
     const errorNotice = await screen.findByTestId("wallet-notice");
     expect(errorNotice.textContent).toContain("Something went wrong");
+    expect(screen.queryByTestId("wallet-loading")).toBeNull();
+    expect(screen.getByTestId("wallet-unavailable").textContent).toContain(
+      "Unable to load usage overview.",
+    );
   });
 });

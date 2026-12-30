@@ -5668,6 +5668,15 @@ function checkSharedNoStoreRegistration(
       source,
       /const\s+handlePaste\s*=\s*\([^)]*\)\s*=>\s*\{/,
     );
+    const dropBody = extractMethodBody(
+      source,
+      /const\s+handleDrop\s*=\s*\([^)]*\)\s*=>\s*\{/,
+    );
+    const transferBody = extractMethodBody(
+      source,
+      /const\s+insertTransferredData\s*=\s*\([\s\S]*?\)\s*(?::\s*[\w<>| ]+\s*)?=>\s*\{/,
+    );
+    const combinedSanitizeBody = `${pasteBody ?? ""}\n${transferBody ?? ""}`;
     const importsSanitizers =
       /\bimport\s*\{[^}]*\bhtmlToMarkdown\b[^}]*\}\s*from\s*["']\.\.\/\.\.\/lib\/markdown-editor["']/.test(
         source,
@@ -5680,14 +5689,17 @@ function checkSharedNoStoreRegistration(
       );
     if (
       !source.includes("onPaste={handlePaste}") ||
+      !source.includes("onDrop={handleDrop}") ||
       !pasteBody ||
+      !dropBody ||
       !pasteBody.includes("event.preventDefault()") ||
+      !dropBody.includes("event.preventDefault()") ||
       !importsSanitizers ||
-      !pasteBody.includes("htmlToMarkdown(") ||
-      !pasteBody.includes("markdownToHtml(")
+      !combinedSanitizeBody.includes("htmlToMarkdown(") ||
+      !combinedSanitizeBody.includes("markdownToHtml(")
     ) {
       violations.push(
-        "[html-to-markdown-and-paste-security] document-editable-surface.tsx must bind onPaste with event.preventDefault() and sanitize pasted HTML through htmlToMarkdown() and markdownToHtml().",
+        "[html-to-markdown-and-paste-security] document-editable-surface.tsx must bind onPaste and onDrop with event.preventDefault() and sanitize transferred HTML through htmlToMarkdown() and markdownToHtml().",
       );
     }
     if (
@@ -11221,12 +11233,55 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     return false;
   };
 
+  const getSafeTranslateVarsArg = (callExpr) => {
+    const callee = unwrapTsExpression(callExpr.expression);
+    if (ts.isIdentifier(callee)) {
+      if (callee.text === "translateText") {
+        return callExpr.arguments.length >= 3 ? callExpr.arguments[2] : null;
+      }
+      if (callee.text === "t" || callee.text === "tr" || safeTranslateFns.has(callee.text)) {
+        return callExpr.arguments.length >= 2 ? callExpr.arguments[1] : null;
+      }
+    }
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "i18n" &&
+      (callee.name.text === "t" || callee.name.text === "tr")
+    ) {
+      return callExpr.arguments.length >= 2 ? callExpr.arguments[1] : null;
+    }
+    return null;
+  };
+
+  const isMessageKeyAccess = (cur) => {
+    if (ts.isPropertyAccessExpression(cur) && cur.name.text === "message") {
+      return unwrapTsExpression(cur.expression);
+    }
+    if (ts.isElementAccessExpression(cur) && cur.argumentExpression) {
+      const arg = unwrapTsExpression(cur.argumentExpression);
+      if (ts.isStringLiteral(arg) && arg.text === "message") {
+        return unwrapTsExpression(cur.expression);
+      }
+    }
+    return null;
+  };
+
   const hasRawMessageAccess = (expr) => {
     const cur = unwrapTsExpression(expr);
     if (ts.isCallExpression(cur) && isSafeTranslateCallee(cur.expression)) {
+      const varsArg = getSafeTranslateVarsArg(cur);
+      if (varsArg && ts.isObjectLiteralExpression(unwrapTsExpression(varsArg))) {
+        const obj = unwrapTsExpression(varsArg);
+        for (const prop of obj.properties) {
+          if (ts.isPropertyAssignment(prop) && hasRawMessageAccess(prop.initializer)) {
+            return true;
+          }
+        }
+      }
       return false;
     }
-    if (ts.isPropertyAccessExpression(cur) && cur.name.text === "message") {
+    if (isMessageKeyAccess(cur)) {
       return true;
     }
     if (
@@ -11267,11 +11322,43 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     return null;
   };
 
-  const findRawErrorExpr = (expr, scopes, allowUnsafeHelpers = true) => {
+  const findRawErrorExpr = (
+    expr,
+    scopes,
+    allowUnsafeHelpers = true,
+    allowErrorMessageFn = false,
+  ) => {
     const cur = unwrapTsExpression(expr);
     if (ts.isCallExpression(cur)) {
-      if (isSafeTranslateCallee(cur.expression)) return null;
+      if (isSafeTranslateCallee(cur.expression)) {
+        // translateText/t/tr only translate the template string, NOT interpolation vars.
+        const varsArg = getSafeTranslateVarsArg(cur);
+        if (varsArg) {
+          const obj = unwrapTsExpression(varsArg);
+          if (ts.isObjectLiteralExpression(obj)) {
+            for (const prop of obj.properties) {
+              const valueExpr = ts.isPropertyAssignment(prop)
+                ? prop.initializer
+                : ts.isShorthandPropertyAssignment(prop)
+                  ? prop.name
+                  : null;
+              if (!valueExpr) continue;
+              const hit = findRawErrorExprWithMethodTrim(
+                valueExpr,
+                scopes,
+                allowUnsafeHelpers,
+                allowErrorMessageFn,
+              );
+              if (hit) {
+                return `untranslated interpolation arg (${hit})`;
+              }
+            }
+          }
+        }
+        return null;
+      }
       if (isRawErrorMessageCallee(cur.expression)) {
+        if (allowErrorMessageFn) return null;
         return `raw errorMessage() call (${cur.getText(sf).replace(/\s+/g, " ")})`;
       }
       if (allowUnsafeHelpers && ts.isIdentifier(cur.expression)) {
@@ -11291,16 +11378,13 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
         return `raw instanceof Error .message expression (${cur.getText(sf).replace(/\s+/g, " ")})`;
       }
       return (
-        findRawErrorExpr(cur.whenTrue, scopes, allowUnsafeHelpers) ??
-        findRawErrorExpr(cur.whenFalse, scopes, allowUnsafeHelpers)
+        findRawErrorExpr(cur.whenTrue, scopes, allowUnsafeHelpers, allowErrorMessageFn) ??
+        findRawErrorExpr(cur.whenFalse, scopes, allowUnsafeHelpers, allowErrorMessageFn)
       );
     }
-    if (
-      ts.isPropertyAccessExpression(cur) &&
-      cur.name.text === "message" &&
-      ts.isIdentifier(cur.expression)
-    ) {
-      const hit = lookupScope(scopes, cur.expression.text);
+    const msgTarget = isMessageKeyAccess(cur);
+    if (msgTarget && ts.isIdentifier(msgTarget)) {
+      const hit = lookupScope(scopes, msgTarget.text);
       if (hit?.entry?.kind === "catch-error") {
         return `raw caught error message (${cur.getText(sf)})`;
       }
@@ -11315,14 +11399,19 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
         kind === ts.SyntaxKind.PlusToken
       ) {
         return (
-          findRawErrorExpr(cur.left, scopes, allowUnsafeHelpers) ??
-          findRawErrorExpr(cur.right, scopes, allowUnsafeHelpers)
+          findRawErrorExpr(cur.left, scopes, allowUnsafeHelpers, allowErrorMessageFn) ??
+          findRawErrorExpr(cur.right, scopes, allowUnsafeHelpers, allowErrorMessageFn)
         );
       }
     }
     if (ts.isTemplateExpression(cur)) {
       for (const span of cur.templateSpans) {
-        const hit = findRawErrorExpr(span.expression, scopes, allowUnsafeHelpers);
+        const hit = findRawErrorExpr(
+          span.expression,
+          scopes,
+          allowUnsafeHelpers,
+          allowErrorMessageFn,
+        );
         if (hit) return hit;
       }
       return null;
@@ -11330,6 +11419,7 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     if (ts.isIdentifier(cur)) {
       const hit = lookupScope(scopes, cur.text);
       if (hit?.entry?.kind === "raw-error") {
+        if (allowErrorMessageFn && hit.entry.fromErrorMessageOnly) return null;
         return `variable "${cur.text}" holds ${hit.entry.detail}`;
       }
       return null;
@@ -11337,7 +11427,12 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     return null;
   };
 
-  const findRawErrorExprWithMethodTrim = (expr, scopes, allowUnsafeHelpers = true) => {
+  const findRawErrorExprWithMethodTrim = (
+    expr,
+    scopes,
+    allowUnsafeHelpers = true,
+    allowErrorMessageFn = false,
+  ) => {
     const cur = unwrapTsExpression(expr);
     if (
       ts.isCallExpression(cur) &&
@@ -11349,10 +11444,11 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
         cur.expression.expression,
         scopes,
         allowUnsafeHelpers,
+        allowErrorMessageFn,
       );
       if (base) return base;
     }
-    return findRawErrorExpr(expr, scopes, allowUnsafeHelpers);
+    return findRawErrorExpr(expr, scopes, allowUnsafeHelpers, allowErrorMessageFn);
   };
 
   const checkFunctionReturnsRawError = (fnNode) => {
@@ -11365,23 +11461,57 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
         paramScope.set(name, { kind: "catch-error" });
       }
     }
-    const scopes = [paramScope];
     if (!ts.isBlock(fnNode.body)) {
-      return Boolean(findRawErrorExprWithMethodTrim(fnNode.body, scopes, false));
+      return Boolean(
+        findRawErrorExprWithMethodTrim(fnNode.body, [paramScope], false),
+      );
     }
     let found = false;
-    const walkReturns = (node) => {
+    const walkReturns = (node, scopes) => {
       if (found) return;
       if (node !== fnNode.body && ts.isFunctionLike(node)) return;
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+        const currentScope = scopes[scopes.length - 1];
+        const detail = node.initializer
+          ? findRawErrorExprWithMethodTrim(node.initializer, scopes, false)
+          : null;
+        currentScope.set(
+          node.name.text,
+          detail ? { kind: "raw-error", detail } : { kind: "safe" },
+        );
+        return;
+      }
+      if (
+        ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
+          node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken ||
+          node.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken) &&
+        ts.isIdentifier(node.left)
+      ) {
+        const detail = findRawErrorExprWithMethodTrim(node.right, scopes, false);
+        const hit = lookupScope(scopes, node.left.text);
+        const targetScope = hit ? hit.scope : scopes[scopes.length - 1];
+        if (detail) {
+          targetScope.set(node.left.text, { kind: "raw-error", detail });
+        } else if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+          targetScope.set(node.left.text, { kind: "safe" });
+        }
+        return;
+      }
       if (ts.isReturnStatement(node) && node.expression) {
         if (findRawErrorExprWithMethodTrim(node.expression, scopes, false)) {
           found = true;
           return;
         }
       }
-      ts.forEachChild(node, walkReturns);
+      if (node !== fnNode.body && ts.isBlock(node)) {
+        const nextScopes = [...scopes, new Map()];
+        ts.forEachChild(node, (child) => walkReturns(child, nextScopes));
+        return;
+      }
+      ts.forEachChild(node, (child) => walkReturns(child, scopes));
     };
-    walkReturns(fnNode.body);
+    walkReturns(fnNode.body, [paramScope, new Map()]);
     return found;
   };
 
@@ -11426,8 +11556,40 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     return false;
   };
 
+  const isErrorSetterCall = (expr) => {
+    const callee = unwrapTsExpression(expr);
+    if (ts.isIdentifier(callee)) {
+      return /^(?:set|report)[A-Za-z0-9]*Error$/.test(callee.text);
+    }
+    if (ts.isPropertyAccessExpression(callee)) {
+      return /^(?:set|report)[A-Za-z0-9]*Error$/.test(callee.name.text);
+    }
+    return false;
+  };
+
+  const exprMayBeErrorKind = (expr) => {
+    const cur = unwrapTsExpression(expr);
+    if (ts.isStringLiteral(cur)) return cur.text === "error";
+    if (ts.isConditionalExpression(cur)) {
+      return (
+        exprMayBeErrorKind(cur.whenTrue) || exprMayBeErrorKind(cur.whenFalse)
+      );
+    }
+    if (ts.isBinaryExpression(cur)) {
+      const kind = cur.operatorToken.kind;
+      if (
+        kind === ts.SyntaxKind.QuestionQuestionToken ||
+        kind === ts.SyntaxKind.BarBarToken ||
+        kind === ts.SyntaxKind.AmpersandAmpersandToken
+      ) {
+        return exprMayBeErrorKind(cur.left) || exprMayBeErrorKind(cur.right);
+      }
+    }
+    return false;
+  };
+
   const visit = (node, scopes) => {
-    // Sink 1: { kind: "error", text: ... } notice object literal
+    // Sink 1: { kind: "error" | (... ? ... : "error"), text: ... } notice object literal
     if (ts.isObjectLiteralExpression(node)) {
       let isErrorKind = false;
       let textExpr = null;
@@ -11437,11 +11599,7 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
             ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
               ? prop.name.text
               : null;
-          if (
-            propName === "kind" &&
-            ts.isStringLiteral(unwrapTsExpression(prop.initializer)) &&
-            unwrapTsExpression(prop.initializer).text === "error"
-          ) {
+          if (propName === "kind" && exprMayBeErrorKind(prop.initializer)) {
             isErrorKind = true;
           }
           if (propName === "text") {
@@ -11489,6 +11647,30 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
       }
     }
 
+    // Sink 3: set*Error(<expr>) / report*Error(<expr>) — forbids raw caught
+    // .message / instanceof Error .message / untranslated interpolation while
+    // permitting the guarded errorMessage() boundary (verified separately).
+    if (
+      ts.isCallExpression(node) &&
+      isErrorSetterCall(node.expression) &&
+      node.arguments.length > 0
+    ) {
+      const arg0 = unwrapTsExpression(node.arguments[0]);
+      if (
+        arg0.kind !== ts.SyntaxKind.NullKeyword &&
+        !(ts.isIdentifier(arg0) && arg0.text === "undefined")
+      ) {
+        const detail = findRawErrorExprWithMethodTrim(arg0, scopes, true, true);
+        if (detail) {
+          issues.push({
+            line:
+              sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1,
+            reason: `${node.expression.getText(sf)}() passes ${detail} without translateError()/t().`,
+          });
+        }
+      }
+    }
+
     if (
       ts.isBinaryExpression(node) &&
       (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
@@ -11497,10 +11679,22 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
       ts.isIdentifier(node.left)
     ) {
       const detail = findRawErrorExprWithMethodTrim(node.right, scopes);
+      const nonErrMsgDetail = findRawErrorExprWithMethodTrim(
+        node.right,
+        scopes,
+        true,
+        true,
+      );
+      const hit = lookupScope(scopes, node.left.text);
+      const targetScope = hit ? hit.scope : scopes[scopes.length - 1];
       if (detail) {
-        const hit = lookupScope(scopes, node.left.text);
-        const targetScope = hit ? hit.scope : scopes[scopes.length - 1];
-        targetScope.set(node.left.text, { kind: "raw-error", detail });
+        targetScope.set(node.left.text, {
+          kind: "raw-error",
+          detail,
+          fromErrorMessageOnly: !nonErrMsgDetail,
+        });
+      } else if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        targetScope.set(node.left.text, { kind: "safe" });
       }
       ts.forEachChild(node, (child) => visit(child, scopes));
       return;
@@ -11525,7 +11719,14 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
             ? findRawErrorExprWithMethodTrim(node.initializer, scopes)
             : null;
           if (detail) {
-            currentScope.set(node.name.text, { kind: "raw-error", detail });
+            const nonErrMsgDetail = node.initializer
+              ? findRawErrorExprWithMethodTrim(node.initializer, scopes, true, true)
+              : null;
+            currentScope.set(node.name.text, {
+              kind: "raw-error",
+              detail,
+              fromErrorMessageOnly: !nonErrMsgDetail,
+            });
           } else {
             currentScope.set(node.name.text, { kind: "safe" });
           }
@@ -11639,9 +11840,44 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
       expectSubstrings: [],
     },
     {
-      name: "allows t(), tr(), translateText(), and interpolated t()",
+      name: "allows t(), tr(), translateText(), and localized interpolated t()",
       source:
-        'import { errorMessage } from "../lib/errors"; import { tr, translateText } from "../lib/i18n"; export function useX(t: any, locale: any, e: unknown) { setNotice({ kind: "error", text: t("Literal") }); setNotice({ kind: "error", text: tr("Literal") }); setNotice({ kind: "error", text: translateText(locale, errorMessage(e)) }); setNotice({ kind: "error", text: t("Export failed: {error}", { error: errorMessage(e) }) }); }',
+        'import { errorMessage } from "../lib/errors"; import { tr, translateError, translateText } from "../lib/i18n"; export function useX(t: any, locale: any, e: unknown) { setNotice({ kind: "error", text: t("Literal") }); setNotice({ kind: "error", text: tr("Literal") }); setNotice({ kind: "error", text: translateText(locale, errorMessage(e)) }); setNotice({ kind: "error", text: t("Export failed: {error}", { error: translateError(errorMessage(e)) }) }); }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "catches untranslated raw error passed into t() interpolation vars",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX(t: any) { try {} catch (caught) { setNotice({ kind: "error", text: t("Export failed: {error}", { error: errorMessage(caught) }) }); setError(t("Failed: {error}", { error: caught.message })); } }',
+      expectCount: 2,
+      expectSubstrings: ["interpolation", "errorMessage", "caught.message"],
+    },
+    {
+      name: "catches type-cast, bracket-indexed, and set*Error raw caught .message",
+      source:
+        'export function useX() { try {} catch (caught) { setNotice({ kind: "error", text: (caught as Error).message }); setNotice({ kind: "error", text: caught["message"] }); setError(caught.message); } }',
+      expectCount: 3,
+      expectSubstrings: ["caught", "setError"],
+    },
+    {
+      name: "catches helper returning local raw error variable and dynamic error kind",
+      source:
+        'import { errorMessage } from "../lib/errors"; function formatLocal(e: unknown) { const m = errorMessage(e); return m; } export function useX(ok: boolean, error: unknown) { setNotice({ kind: ok ? "ok" : "error", text: formatLocal(error) }); }',
+      expectCount: 1,
+      expectSubstrings: ["formatLocal"],
+    },
+    {
+      name: "clears raw-error taint when variable is reassigned to translated value",
+      source:
+        'import { errorMessage } from "../lib/errors"; import { translateError } from "../lib/i18n"; export function useX(e: unknown) { let msg = errorMessage(e); msg = translateError(msg); setNotice({ kind: "error", text: msg }); }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows errorMessage() in setError() while forbidding raw caught .message",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX() { try {} catch (caught) { setError(errorMessage(caught)); } }',
       expectCount: 0,
       expectSubstrings: [],
     },
@@ -11668,6 +11904,25 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
     if (found.length !== fixture.expectCount || missingSub) {
       violations.push(
         `[no-raw-hook-notice-error] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const errorsHelperPath = path.join(REPO_ROOT, "packages/web/src/lib/errors.ts");
+  if (!existsSync(errorsHelperPath)) {
+    violations.push(
+      "[no-raw-hook-notice-error] Missing packages/web/src/lib/errors.ts.",
+    );
+  } else {
+    const errorsSource = stripSourceComments(readFileSync(errorsHelperPath, "utf8"));
+    const returnMatches = [...errorsSource.matchAll(/\breturn\s+([^;\n]+)/g)];
+    if (
+      !errorsSource.includes("translateError(") ||
+      returnMatches.length === 0 ||
+      returnMatches.some((match) => !match[1].trim().startsWith("translateError("))
+    ) {
+      violations.push(
+        "[no-raw-hook-notice-error] packages/web/src/lib/errors.ts errorMessage() must translate every return branch via translateError().",
       );
     }
   }

@@ -1,4 +1,9 @@
-import { useRef, type ClipboardEvent, type RefObject } from "react";
+import {
+  useRef,
+  type ClipboardEvent,
+  type DragEvent,
+  type RefObject,
+} from "react";
 import { htmlToMarkdown, markdownToHtml } from "../../lib/markdown-editor";
 
 interface DocumentEditableSurfaceProps {
@@ -42,7 +47,21 @@ function isInsideInlineBlock(node: Node, root: HTMLElement): boolean {
   return false;
 }
 
+function isInsideCodeBlock(node: Node, root: HTMLElement): boolean {
+  let current: Node | null =
+    node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode;
+  while (current && current !== root) {
+    if (current.nodeType === Node.ELEMENT_NODE) {
+      const tag = (current as HTMLElement).tagName.toLowerCase();
+      if (tag === "pre" || tag === "code") return true;
+    }
+    current = current.parentNode;
+  }
+  return false;
+}
+
 function findTopLevelBlock(node: Node, root: HTMLElement): ChildNode | null {
+  if (node === root || !root.contains(node)) return null;
   let current: Node | null = node;
   while (current && current.parentNode !== root) {
     current = current.parentNode;
@@ -71,6 +90,10 @@ function buildHtmlPasteFragment(
 ): { fragment: DocumentFragment; isBlockInsert: boolean } {
   const fragment = document.createDocumentFragment();
   if (!safeHtml) return { fragment, isBlockInsert: false };
+  if (typeof DOMParser === "undefined") {
+    appendLines(fragment, htmlToMarkdown(safeHtml));
+    return { fragment, isBlockInsert: false };
+  }
   const body = new DOMParser().parseFromString(safeHtml, "text/html").body;
   const meaningfulChildren = [...body.childNodes].filter(
     (node) => !(node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() === ""),
@@ -104,9 +127,14 @@ function appendLines(target: Node, text: string): void {
 function buildPlainTextFragment(
   text: string,
   wrapParagraphs: boolean,
+  preserveCodeNewlines = false,
 ): { fragment: DocumentFragment; isBlockInsert: boolean } {
   const fragment = document.createDocumentFragment();
   const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (preserveCodeNewlines) {
+    fragment.appendChild(document.createTextNode(normalized));
+    return { fragment, isBlockInsert: false };
+  }
   if (!wrapParagraphs) {
     appendLines(fragment, normalized);
     return { fragment, isBlockInsert: false };
@@ -177,16 +205,18 @@ export function DocumentEditableSurface({
   onSelectionChange,
 }: DocumentEditableSurfaceProps) {
   const initialRef = useRef(initialHtml);
-  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (readOnly) return;
+  const insertTransferredData = (
+    rawHtml: string,
+    rawText: string,
+  ): void => {
     const editor = contentRef.current;
     if (!editor) return;
-    const rawHtml = event.clipboardData?.getData("text/html") ?? "";
-    const rawText = event.clipboardData?.getData("text/plain") ?? "";
     const selection =
       typeof window !== "undefined" ? window.getSelection() : null;
     const activeRange = getEditorRange(editor, selection);
+    const inCodeBlock = activeRange
+      ? isInsideCodeBlock(activeRange.startContainer, editor)
+      : false;
     const inInlineBlock = activeRange
       ? isInsideInlineBlock(activeRange.startContainer, editor)
       : false;
@@ -197,13 +227,14 @@ export function DocumentEditableSurface({
         cleanMarkdown.length > 0 ? markdownToHtml(cleanMarkdown) : "";
       const { fragment, isBlockInsert } = buildHtmlPasteFragment(
         safeHtml,
-        inInlineBlock,
+        inInlineBlock || inCodeBlock,
       );
       insertSanitizedFragment(editor, fragment, isBlockInsert, selection);
     } else if (rawText.length > 0) {
       const { fragment, isBlockInsert } = buildPlainTextFragment(
         rawText,
-        !inInlineBlock,
+        !inInlineBlock && !inCodeBlock,
+        inCodeBlock,
       );
       insertSanitizedFragment(editor, fragment, isBlockInsert, selection);
     } else {
@@ -212,6 +243,24 @@ export function DocumentEditableSurface({
 
     onInput(htmlToMarkdown(editor.innerHTML));
     onSelectionChange();
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (readOnly) return;
+    insertTransferredData(
+      event.clipboardData?.getData("text/html") ?? "",
+      event.clipboardData?.getData("text/plain") ?? "",
+    );
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (readOnly) return;
+    insertTransferredData(
+      event.dataTransfer?.getData("text/html") ?? "",
+      event.dataTransfer?.getData("text/plain") ?? "",
+    );
   };
 
   return (
@@ -225,6 +274,7 @@ export function DocumentEditableSurface({
       className="muse-doc-content min-h-[50vh] w-full outline-none"
       dangerouslySetInnerHTML={{ __html: initialRef.current }}
       onPaste={handlePaste}
+      onDrop={handleDrop}
       onInput={() => {
         const editor = contentRef.current;
         if (!editor) return;

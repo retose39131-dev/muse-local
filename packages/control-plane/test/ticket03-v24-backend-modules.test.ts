@@ -1062,8 +1062,9 @@ describe("Ticket 03 v24 McpToolBridge decomposition", () => {
     );
     const dynamicRow = handle.db.select().from(connectorMcpTools).all().find((r) => r.name === "dynamic_tool")!;
     expect(sentinel.policies.get(dynamicRow.policyId!)?.effect).toBe("allow");
+    const renamedV3 = { ...renamed, name: "Docs V3" };
     bridge.syncDiscoveredTools(
-      renamed,
+      renamedV3,
       [
         { name: "read_doc", description: "Read doc v2", annotations: { readOnlyHint: false } },
         { name: "write_doc", description: "Write doc v2", annotations: { readOnlyHint: false } },
@@ -1072,6 +1073,9 @@ describe("Ticket 03 v24 McpToolBridge decomposition", () => {
       true,
     );
     expect(sentinel.policies.get(dynamicRow.policyId!)?.effect).toBe("ask");
+    expect(sentinel.policies.get(dynamicRow.policyId!)?.name).toBe(
+      "MCP Docs V3: dynamic_tool",
+    );
 
     // Verify cold-cache unregisterServerTools falls back to DB rows.
     const coldBridge = new McpToolBridge({

@@ -15354,6 +15354,9 @@ async function main() {
       );
     }
 
+    const hasNoStoreHeader = (headers) =>
+      (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+
     // 56. Live fullscreen DocumentEditor paste XSS defense: real ClipboardEvent
     // carrying malicious text/html triggers zero JS execution, drops <script>
     // and [onerror], degrades javascript: links and unsafe <img> to plain text,
@@ -15364,8 +15367,6 @@ async function main() {
         "# Muse v24 Paste Security Proof\n\nBaseline line.\n";
       const maliciousPasteHtml =
         '<p>Safe prefix <a href="https://example.com/paste-ok">good-paste-link</a> <a href="javascript:alert(1)">bad-paste-link</a></p><img src="x" onerror="window.__musePasteXss=1" alt="xss-img"><script>window.__musePasteXss=2</script>';
-      const hasNoStore = (headers) =>
-        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
 
       let pasteDispatch = null;
       let pasteDomCapture = null;
@@ -15538,7 +15539,7 @@ async function main() {
         const persistedLower = persistedContent.toLowerCase();
         persistedCapture = {
           status: persistedRes.status(),
-          noStore: hasNoStore(persistedRes.headers()),
+          noStore: hasNoStoreHeader(persistedRes.headers()),
           containsSafeUrl: persistedContent.includes(
             "https://example.com/paste-ok",
           ),
@@ -15645,13 +15646,30 @@ async function main() {
     // 57. Authenticated unknown /api/* fallback 404 NOT_FOUND + no-store and
     // secret-free GET /api/data/export feed URL sanitization + Data Controls UI.
     {
-      const hasNoStore = (headers) =>
-        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+      const safeFeedUrl = "https://example.com/verify-v24-safe-feed";
+      let createdFeedId = null;
       let fallbackCapture = null;
       let exportCapture = null;
       let cardsVisible = null;
+      let feedCleanup = null;
+      let settingsCloseOk = false;
 
       try {
+        const createFeedRes = await context.request.post(`${baseUrl}/api/feed`, {
+          data: {
+            title: "Verify v24 Safe Feed URL",
+            content: "Temporary feed entry proving https URL preservation in export",
+            url: safeFeedUrl,
+          },
+        });
+        if (createFeedRes.status() !== 201) {
+          throw new Error(
+            `POST /api/feed returned ${createFeedRes.status()} for Check 57.`,
+          );
+        }
+        const createFeedBody = await createFeedRes.json().catch(() => null);
+        createdFeedId = createFeedBody?.post?.id ?? null;
+
         const fallbackPath = "/api/verify-v24-nonexistent-route";
         const fallbackRes = await context.request.get(
           `${baseUrl}${fallbackPath}`,
@@ -15661,7 +15679,7 @@ async function main() {
           path: fallbackPath,
           status: fallbackRes.status(),
           errorCode: fallbackBody?.error?.code ?? null,
-          noStore: hasNoStore(fallbackRes.headers()),
+          noStore: hasNoStoreHeader(fallbackRes.headers()),
         };
 
         const exportRes = await context.request.get(
@@ -15684,6 +15702,7 @@ async function main() {
         let nullFeedUrlCount = 0;
         let httpFeedUrlCount = 0;
         let invalidFeedCount = 0;
+        let matchedCreatedFeedUrl = false;
         for (const entry of feedEntries) {
           const url = entry?.url;
           if (url === null) {
@@ -15706,6 +15725,7 @@ async function main() {
               parsed.hostname.trim().length > 0
             ) {
               httpFeedUrlCount += 1;
+              if (url === safeFeedUrl) matchedCreatedFeedUrl = true;
             } else {
               invalidFeedCount += 1;
             }
@@ -15726,6 +15746,7 @@ async function main() {
           feedCount: feedEntries.length,
           nullFeedUrlCount,
           httpFeedUrlCount,
+          matchedCreatedFeedUrl,
           invalidFeedCount,
           allFeedUrlsSafe: feedEntries.length > 0 && invalidFeedCount === 0,
           checkedSecretCount: sensitiveVerifySecrets.length,
@@ -15786,8 +15807,26 @@ async function main() {
               timeout: 2_000,
             });
           }
+          settingsCloseOk =
+            (await page.locator('[data-testid="settings-modal"]').count()) === 0;
         } catch {
-          // Best-effort close so original errors still surface.
+          settingsCloseOk = false;
+        }
+        if (createdFeedId) {
+          try {
+            const delRes = await context.request.delete(
+              `${baseUrl}/api/feed/${encodeURIComponent(createdFeedId)}`,
+              { timeout: 5_000 },
+            );
+            feedCleanup = { deleteStatus: delRes.status() };
+          } catch (cleanupError) {
+            feedCleanup = {
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            };
+          }
         }
       }
 
@@ -15795,6 +15834,8 @@ async function main() {
         fallback: fallbackCapture,
         export: exportCapture,
         cardsVisible,
+        settingsCloseOk,
+        feedCleanup,
         screenshot: "screenshots/55-data-export-and-fallback-no-store.png",
         pageErrors: pageErrors.length,
         consoleErrors: consoleErrors.length,
@@ -15810,7 +15851,10 @@ async function main() {
           exportCapture?.contentDispositionFilenameOk === true &&
           exportCapture?.schemaVersion === 1 &&
           exportCapture?.hasFeedArray === true &&
-          exportCapture?.feedCount > 0 &&
+          exportCapture?.feedCount >= 2 &&
+          exportCapture?.nullFeedUrlCount >= 1 &&
+          exportCapture?.httpFeedUrlCount >= 1 &&
+          exportCapture?.matchedCreatedFeedUrl === true &&
           exportCapture?.invalidFeedCount === 0 &&
           exportCapture?.allFeedUrlsSafe === true &&
           exportCapture?.leakedSecretLabels?.length === 0 &&
@@ -15820,6 +15864,9 @@ async function main() {
           cardsVisible?.exportCard === true &&
           cardsVisible?.exportAllButton === true &&
           cardsVisible?.reset === true &&
+          settingsCloseOk === true &&
+          feedCleanup?.error === undefined &&
+          feedCleanup?.deleteStatus === 204 &&
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.dataExportFeedSanitizationAndApiFallbackNoStore),

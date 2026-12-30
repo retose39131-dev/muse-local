@@ -21,7 +21,7 @@ function renderInline(text: string): string {
   const stash = (html: string): string => `${HTML_TOKEN_PREFIX}${tokens.push(html) - 1}${HTML_TOKEN_SUFFIX}`;
   let working = text.replace(/[\uE000\uE001]/g, "").replace(/`([^`]+)`/g, (_match, code: string) =>
     stash(`<code>${escapeHtml(code)}</code>`),
-  );
+  ).replace(/\\([[\]])/g, (_match, ch: string) => stash(ch));
   working = escapeHtml(working)
     .replace(/!\[([^\]]*)\]\(([^)\r\n]+)\)/g, (_match, alt: string, url: string) => {
       const safe = sanitizeMarkdownImageUrl(unescapeHtml(url));
@@ -65,7 +65,7 @@ export function markdownToHtml(markdown: string): string {
       cursor += 1;
       continue;
     }
-    const fence = line.match(/^\s*(```|~~~)([^\s`~]*)\s*$/);
+    const fence = line.match(/^\s*(`{3,}|~{3,})([^\s`~]*)\s*$/);
     if (fence) {
       const fenceMarker = fence[1] ?? "```";
       const language = fence[2] ?? "";
@@ -73,7 +73,7 @@ export function markdownToHtml(markdown: string): string {
       cursor += 1;
       while (cursor < lines.length) {
         const current = lines[cursor] ?? "";
-        if (new RegExp(`^\\s*${fenceMarker}\\s*$`).test(current)) {
+        if (new RegExp(`^\\s*${fenceMarker[0]}{${fenceMarker.length},}\\s*$`).test(current)) {
           cursor += 1;
           break;
         }

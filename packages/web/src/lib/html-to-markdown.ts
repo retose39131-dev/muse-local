@@ -12,6 +12,36 @@ const DROPPED_TAGS = new Set([
   "template",
 ]);
 
+const DROPPED_TAGS_SELECTOR = [...DROPPED_TAGS].join(",");
+const DROPPED_BLOCK_RE =
+  /<(script|style|noscript|iframe|object|embed|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const SAFE_LANGUAGE_RE = /^[\w+-]+$/;
+
+function escapeMarkdownBrackets(text: string): string {
+  return text.replace(/[[\]]/g, (ch) => `\\${ch}`);
+}
+
+function escapeInlineTextLinkSyntax(text: string): string {
+  return text.replace(/\[([^\]]*)\]\(/g, "\\[$1\\](");
+}
+
+function encodeMarkdownUrlParens(url: string): string {
+  return url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
+function stripHtmlFallback(html: string): string {
+  return html
+    .replace(DROPPED_BLOCK_RE, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .trim();
+}
+
 const INLINE_TAGS = new Set([
   "a",
   "abbr",
@@ -77,53 +107,65 @@ function extractCodeText(node: Node): string {
   return [...element.childNodes].map(extractCodeText).join("");
 }
 
-function inlineMarkdown(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+function inlineMarkdown(node: Node, escapeBrackets = false): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const raw = node.textContent ?? "";
+    return escapeBrackets
+      ? escapeMarkdownBrackets(raw)
+      : escapeInlineTextLinkSyntax(raw);
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return "";
   const element = node as HTMLElement;
   const tag = element.tagName.toLowerCase();
   if (DROPPED_TAGS.has(tag)) return "";
   if (tag === "br") return "\n";
   if (tag === "img") {
-    const alt = element.getAttribute("alt") ?? "";
+    const alt = escapeMarkdownBrackets(element.getAttribute("alt") ?? "");
     const safeSrc = sanitizeMarkdownImageUrl(element.getAttribute("src") ?? "");
-    return safeSrc ? `![${alt}](${safeSrc})` : alt;
+    return safeSrc ? `![${alt}](${encodeMarkdownUrlParens(safeSrc)})` : alt;
   }
-  const inner = [...element.childNodes].map(inlineMarkdown).join("");
+  if (tag === "code") {
+    const codeText = extractCodeText(element);
+    if (codeText.includes("`")) return `\`\`${codeText}\`\``;
+    return `\`${codeText}\``;
+  }
+  if (tag === "a") {
+    const inner = [...element.childNodes]
+      .map((child) => inlineMarkdown(child, true))
+      .join("");
+    const safeHref = sanitizeMarkdownUrl(element.getAttribute("href") ?? "");
+    if (!safeHref) return inner;
+    return inner ? `[${inner}](${encodeMarkdownUrlParens(safeHref)})` : "";
+  }
+  const inner = [...element.childNodes]
+    .map((child) => inlineMarkdown(child, escapeBrackets))
+    .join("");
   if (tag === "strong" || tag === "b") return `**${inner}**`;
   if (tag === "em" || tag === "i") return `*${inner}*`;
   if (tag === "del" || tag === "s") return `~~${inner}~~`;
-  if (tag === "code") {
-    if (inner.includes("`")) return `\`\`${inner}\`\``;
-    return `\`${inner}\``;
-  }
-  if (tag === "a") {
-    const safeHref = sanitizeMarkdownUrl(element.getAttribute("href") ?? "");
-    if (!safeHref) return inner;
-    return inner ? `[${inner}](${safeHref})` : "";
-  }
   return inner;
 }
 
 function tableMarkdown(element: HTMLElement): string {
-  const headerRow =
-    element.querySelector("thead tr") ?? element.querySelector("tr");
-  const bodyRows = [...element.querySelectorAll("tbody tr")];
-  const headerCells = headerRow
-    ? [...headerRow.children]
-        .filter((cell) => !isDroppedElement(cell))
-        .map((cell) => inlineMarkdown(cell).trim())
+  const theadRow = element.querySelector("thead tr");
+  const allRows = [...element.querySelectorAll("tr")];
+  const headerRow = theadRow ?? allRows[0] ?? null;
+  const bodyRows = theadRow
+    ? [...element.querySelectorAll("tbody tr")].filter(
+        (row) => row !== headerRow,
+      )
+    : allRows.slice(1);
+  const headerElements = headerRow
+    ? [...headerRow.children].filter((cell) => !isDroppedElement(cell))
     : [];
-  const alignments: TableAlignment[] = headerRow
-    ? [...headerRow.children]
-        .filter((cell) => !isDroppedElement(cell))
-        .map((cell) => {
-          const align = cell.getAttribute("align");
-          return align === "left" || align === "center" || align === "right"
-            ? align
-            : null;
-        })
-    : [];
+  if (headerElements.length === 0 && bodyRows.length === 0) return "";
+  const headerCells = headerElements.map((cell) => inlineMarkdown(cell).trim());
+  const alignments: TableAlignment[] = headerElements.map((cell) => {
+    const align = cell.getAttribute("align");
+    return align === "left" || align === "center" || align === "right"
+      ? align
+      : null;
+  });
   const escapeCell = (cell: string) => cell.replace(/\|/g, "\\|");
   const formatRow = (cells: string[]) =>
     `| ${cells.map(escapeCell).join(" | ")} |`;
@@ -155,14 +197,20 @@ function blockMarkdown(node: Node): string {
   if (tag === "pre") {
     const codeElement = element.querySelector("code");
     const content = extractCodeText(codeElement ?? element);
+    if (content.length === 0 && !codeElement) return "";
     const className = codeElement?.className ?? "";
-    const language =
-      codeElement?.getAttribute("data-language") ??
-      className.match(/language-([\w+-]+)/)?.[1] ??
-      "";
-    if (content.length === 0) return `\`\`\`${language}\n\`\`\``;
+    const rawDataLang = codeElement?.getAttribute("data-language")?.trim() ?? "";
+    const language = SAFE_LANGUAGE_RE.test(rawDataLang)
+      ? rawDataLang
+      : (className.match(/language-([\w+-]+)/)?.[1] ?? "");
+    const maxTicks = Math.max(
+      2,
+      ...[...content.matchAll(/`+/g)].map((match) => match[0].length),
+    );
+    const fence = "`".repeat(Math.max(3, maxTicks + 1));
+    if (content.length === 0) return `${fence}${language}\n${fence}`;
     const closingNewline = content.endsWith("\n") ? "" : "\n";
-    return `\`\`\`${language}\n${content}${closingNewline}\`\`\``;
+    return `${fence}${language}\n${content}${closingNewline}${fence}`;
   }
   if (tag === "blockquote") {
     const innerBlocks = [...element.children]
@@ -210,7 +258,10 @@ function blockMarkdown(node: Node): string {
 
 export function htmlToMarkdown(html: string): string {
   const body = parseHtmlBody(html);
-  if (!body) return html;
+  if (!body) return stripHtmlFallback(html);
+  for (const dropped of [...body.querySelectorAll(DROPPED_TAGS_SELECTOR)]) {
+    dropped.remove();
+  }
   const blocks: string[] = [];
   let inlineBuffer = "";
   const flushInline = () => {

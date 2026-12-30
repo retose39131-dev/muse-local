@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactDto, AssistantStatusResponse } from "@muse/shared";
+import { useAuthScreen } from "../src/hooks/use-auth";
 import { useDrawerProfile } from "../src/hooks/use-drawer-profile";
 import { useGoals } from "../src/hooks/use-goals";
 import { useLibrary } from "../src/hooks/use-library";
 import { usePassthroughDomains } from "../src/hooks/use-passthrough-domains";
 import { useSandboxReset } from "../src/hooks/use-sandbox-reset";
-import { api } from "../src/lib/api";
-import * as errorsMod from "../src/lib/errors";
+import { ApiError, api } from "../src/lib/api";
 import { LocaleProvider, setCurrentLocale } from "../src/lib/i18n";
 
 const CJK_RE = /[\u3400-\u9fff]/;
@@ -36,19 +36,18 @@ function setTestLocale(locale: "zh-CN" | "en") {
   setCurrentLocale(locale);
 }
 
-describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateError()", () => {
+describe("Ticket 06 v24: hook error notices and error setters localize failures through real API boundaries", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     window.localStorage.clear();
     setCurrentLocale("zh-CN");
   });
 
-  it("useSandboxReset wraps errorMessage output with translateError", async () => {
+  it("useSandboxReset localizes API errors through real api.resetSandbox rejection", async () => {
     setTestLocale("zh-CN");
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Unable to load notification settings.",
+    vi.spyOn(api, "resetSandbox").mockRejectedValueOnce(
+      new ApiError(500, "INTERNAL", "Unable to load notification settings."),
     );
-    vi.spyOn(api, "resetSandbox").mockRejectedValueOnce(new Error("raw"));
 
     const { result } = renderHook(() => useSandboxReset(), {
       wrapper: makeLocaleWrapper(),
@@ -64,14 +63,11 @@ describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateEr
     });
   });
 
-  it("usePassthroughDomains wraps errorMessage output with translateError via reportNotice", async () => {
+  it("usePassthroughDomains localizes errors through reportNotice on real API failure", async () => {
     setTestLocale("zh-CN");
     const onNotice = vi.fn();
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Unable to load notification settings.",
-    );
     vi.spyOn(api, "createPassthroughDomain").mockRejectedValueOnce(
-      new Error("raw"),
+      new Error("Unable to load notification settings."),
     );
 
     const { result } = renderHook(() => usePassthroughDomains({ onNotice }), {
@@ -96,15 +92,12 @@ describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateEr
     });
   });
 
-  it("useLibrary wraps errorMessage output with translateError through firstError in handleDeleteMany", async () => {
+  it("useLibrary localizes non-Error fallback rejections through firstError in handleDeleteMany", async () => {
     setTestLocale("zh-CN");
     vi.spyOn(api, "artifacts").mockResolvedValueOnce({
       artifacts: [SAMPLE_ARTIFACT],
     });
-    vi.spyOn(api, "deleteArtifact").mockRejectedValueOnce(new Error("raw"));
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Something went wrong",
-    );
+    vi.spyOn(api, "deleteArtifact").mockRejectedValueOnce("unexpected string");
 
     const { result } = renderHook(() => useLibrary("all"), {
       wrapper: makeLocaleWrapper(),
@@ -124,13 +117,10 @@ describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateEr
     });
   });
 
-  it("useDrawerProfile wraps errorMessage output with translateError on setProfileNotice", async () => {
+  it("useDrawerProfile localizes API errors into string profileNotice", async () => {
     setTestLocale("zh-CN");
-    vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-      "Unable to load notification settings.",
-    );
     vi.spyOn(api, "updateAssistantProfile").mockRejectedValueOnce(
-      new Error("raw"),
+      new ApiError(500, "INTERNAL", "Unable to load notification settings."),
     );
     const setStatus = vi.fn();
     const status: AssistantStatusResponse | null = null;
@@ -148,13 +138,12 @@ describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateEr
   });
 
   for (const locale of ["zh-CN", "en"] as const) {
-    it(`useGoals wraps errorMessage output with translateError in ${locale}`, async () => {
+    it(`useGoals localizes real API errors in ${locale}`, async () => {
       setTestLocale(locale);
-      vi.spyOn(api, "goals").mockRejectedValueOnce(new Error("raw"));
-      vi.spyOn(api, "routines").mockResolvedValueOnce({ routines: [] });
-      vi.spyOn(errorsMod, "errorMessage").mockReturnValueOnce(
-        "Unable to load notification settings.",
+      vi.spyOn(api, "goals").mockRejectedValueOnce(
+        new ApiError(500, "INTERNAL", "Unable to load notification settings."),
       );
+      vi.spyOn(api, "routines").mockResolvedValueOnce({ routines: [] });
 
       const { result } = renderHook(() => useGoals(), {
         wrapper: makeLocaleWrapper(),
@@ -172,6 +161,35 @@ describe("Ticket 06 v24: hook error notices wrap errorMessage() with translateEr
       expect(result.current.notice).toEqual({ kind: "error", text: expected });
       if (locale === "en") {
         expect(result.current.notice?.text).not.toMatch(CJK_RE);
+      }
+    });
+
+    it(`useAuthScreen localizes Passkey login ApiError in ${locale}`, async () => {
+      setTestLocale(locale);
+      vi.spyOn(api, "passkeyAvailability").mockResolvedValueOnce({
+        available: true,
+        count: 1,
+      });
+      vi.spyOn(api, "passkeyLoginOptions").mockRejectedValueOnce(
+        new ApiError(503, "UNAVAILABLE", "Unable to reach Muse Local Control Plane."),
+      );
+
+      const { result } = renderHook(
+        () => useAuthScreen({ mode: "login", onSuccess: vi.fn() }),
+        { wrapper: makeLocaleWrapper() },
+      );
+
+      await act(async () => {
+        await result.current.handlePasskeyLogin();
+      });
+
+      const expected =
+        locale === "zh-CN"
+          ? "无法连接到 Muse 本地控制面。"
+          : "Unable to reach Muse Local Control Plane.";
+      expect(result.current.error).toBe(expected);
+      if (locale === "en") {
+        expect(result.current.error).not.toMatch(CJK_RE);
       }
     });
   }

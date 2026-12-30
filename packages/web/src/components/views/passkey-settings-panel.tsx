@@ -41,7 +41,7 @@ export function PasskeySettingsPanel() {
       className="mt-10"
     >
       <div className="flex items-center gap-2">
-        <Fingerprint className="size-4 text-text-tertiary" />
+        <Fingerprint className="size-4 text-text-tertiary" aria-hidden="true" />
         <h2
           id="passkey-settings-heading"
           className="text-[13px] font-semibold uppercase tracking-[0.14em] text-text-secondary"
@@ -53,7 +53,7 @@ export function PasskeySettingsPanel() {
       <Card variant="glass" className="mt-3 p-4">
         <div className="flex flex-wrap items-start gap-3">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <KeyRound className="size-4.5" />
+            <KeyRound className="size-4.5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="text-[13.5px] font-semibold text-text-primary">
@@ -71,7 +71,7 @@ export function PasskeySettingsPanel() {
             data-testid="passkey-count"
             className="bg-fill-primary"
           >
-            <ShieldCheck className="text-text-success" />
+            <ShieldCheck className="text-text-success" aria-hidden="true" />
             {t("{count} registered", { count: passkeys.length })}
           </Badge>
         </div>

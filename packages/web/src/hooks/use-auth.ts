@@ -148,7 +148,7 @@ export function useAuthScreen({
         } else if (caught.code === "SETUP_REQUIRED" && onAlreadySetup) {
           onAlreadySetup();
         } else {
-          setError(caught.message);
+          setError(translateError(caught.message));
         }
       } else if (
         caught instanceof DOMException &&

@@ -2,7 +2,7 @@ import { Check, Fingerprint, Pencil, Trash2, X } from "lucide-react";
 import type { PasskeyDto } from "@muse/shared";
 import {
   localeCode,
-  translateError,
+  tr,
   useI18n,
   type Translate,
 } from "../../lib/i18n";
@@ -12,7 +12,7 @@ import { Spinner } from "../ui/spinner";
 
 export function formatPasskeyTimestamp(
   value: string | null,
-  t: Translate = translateError,
+  t: Translate = tr,
 ): string {
   if (!value) return t("Never used");
   try {
@@ -27,7 +27,7 @@ export function formatPasskeyTimestamp(
 
 export function passkeyTransportLabel(
   transport: string,
-  t: Translate = translateError,
+  t: Translate = tr,
 ): string {
   switch (transport) {
     case "internal":
@@ -97,9 +97,13 @@ export function PasskeyRow({
                   event.preventDefault();
                   void onCommitRename(passkey);
                 }
-                if (event.key === "Escape") onCancelRename();
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onCancelRename();
+                }
               }}
-              className="h-8 rounded-lg text-[13px]"
+              className="h-8 rounded-lg"
             />
             <Button
               type="button"
@@ -178,7 +182,7 @@ export function PasskeyRow({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-destructive"
             size="icon"
             data-testid="passkey-delete"
             aria-label={`${t("Remove")} ${passkey.name}`}
@@ -186,7 +190,7 @@ export function PasskeyRow({
             aria-busy={deleting}
             disabled={deleting}
             onClick={() => void onDelete(passkey)}
-            className="size-8 rounded-lg text-text-secondary hover:text-text-destructive"
+            className="size-8 rounded-lg"
           >
             {deleting ? <Spinner data-icon="inline-start" /> : <Trash2 />}
           </Button>
