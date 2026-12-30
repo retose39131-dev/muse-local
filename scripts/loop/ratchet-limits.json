@@ -767,23 +767,23 @@
       "ownerTicket": "24"
     },
     "packages/web/src/components/views/passkey-settings-panel.tsx": {
-      "maxLines": 308,
-      "targetLines": 260,
+      "maxLines": 163,
+      "targetLines": 163,
       "ownerTicket": "24"
     },
     "packages/web/src/hooks/use-notification-webhooks.ts": {
-      "maxLines": 308,
-      "targetLines": 260,
+      "maxLines": 246,
+      "targetLines": 246,
       "ownerTicket": "24"
     },
     "packages/web/src/components/common/document-editor-header.tsx": {
-      "maxLines": 306,
-      "targetLines": 260,
+      "maxLines": 184,
+      "targetLines": 184,
       "ownerTicket": "24"
     },
     "packages/web/src/components/settings/devices-wallet-panels.tsx": {
-      "maxLines": 305,
-      "targetLines": 260,
+      "maxLines": 15,
+      "targetLines": 15,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/chat/context-compactor.ts": {

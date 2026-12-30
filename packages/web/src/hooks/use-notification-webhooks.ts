@@ -16,6 +16,7 @@ import {
   buildWebhookUpdateRequest,
   validateWebhookDraft,
 } from "../lib/webhook-draft";
+import { useWebhookFormState } from "./use-webhook-form-state";
 
 export interface NotificationNotice {
   kind: "ok" | "error";
@@ -37,20 +38,34 @@ export function useNotificationWebhooks({
 }: UseNotificationWebhooksOptions) {
   const { t } = useI18n();
   const [webhooks, setWebhooks] = useState<WebhookDto[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingHeaderNames, setEditingHeaderNames] = useState<string[]>([]);
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [template, setTemplate] = useState("");
-  const [headersText, setHeadersTextState] = useState("");
-  const [clearHeaders, setClearHeaders] = useState(false);
-
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
   const localBusyRef = useRef<string | null>(null);
   const busyRef = sharedBusyRef ?? localBusyRef;
-  const editingIdRef = useRef<string | null>(null);
-  editingIdRef.current = editingId;
+
+  const resetNotice = useCallback(() => setNotice(null), [setNotice]);
+  const form = useWebhookFormState({ onResetNotice: resetNotice });
+  const {
+    editingId,
+    editingHeaderNames,
+    name,
+    setName,
+    url,
+    setUrl,
+    template,
+    setTemplate,
+    headersText,
+    setHeadersText,
+    clearHeaders,
+    setClearHeaders,
+    draft,
+    resetForm,
+    finishEdit,
+    clearEditingIfMatches,
+    beginEditWebhook,
+    cancelEditWebhook,
+    webhookForm,
+  } = form;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -59,37 +74,6 @@ export function useNotificationWebhooks({
       loadSeqRef.current += 1;
     };
   }, []);
-
-  const setHeadersText = useCallback((value: string) => {
-    setHeadersTextState(value);
-    if (value.trim().length > 0) setClearHeaders(false);
-  }, []);
-
-  const resetForm = useCallback(() => {
-    setName("");
-    setUrl("");
-    setTemplate("");
-    setHeadersTextState("");
-    setEditingHeaderNames([]);
-    setClearHeaders(false);
-  }, []);
-
-  const beginEditWebhook = useCallback((webhook: WebhookDto) => {
-    setEditingId(webhook.id);
-    setName(webhook.name);
-    setUrl(webhook.url);
-    setTemplate(webhook.template ?? "");
-    setHeadersTextState("");
-    setEditingHeaderNames(webhook.headerNames);
-    setClearHeaders(false);
-    setNotice(null);
-  }, [setNotice]);
-
-  const cancelEditWebhook = useCallback(() => {
-    setEditingId(null);
-    resetForm();
-    setNotice(null);
-  }, [resetForm, setNotice]);
 
   const reloadWebhooks = useCallback(async () => {
     const requestId = ++loadSeqRef.current;
@@ -122,10 +106,7 @@ export function useNotificationWebhooks({
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (busyRef.current) return;
-      const validation = validateWebhookDraft(
-        { editingId, name, url, template, headersText, clearHeaders },
-        t,
-      );
+      const validation = validateWebhookDraft(draft, t);
       if (!validation.ok) {
         setNotice({ kind: "error", text: validation.errorText });
         return;
@@ -137,8 +118,7 @@ export function useNotificationWebhooks({
             buildWebhookUpdateRequest(validation),
           );
           if (!mountedRef.current) return;
-          setEditingId(null);
-          resetForm();
+          finishEdit();
           await reloadWebhooks();
           if (!mountedRef.current) return;
           setNotice({
@@ -160,19 +140,7 @@ export function useNotificationWebhooks({
         });
       });
     },
-    [
-      clearHeaders,
-      editingId,
-      headersText,
-      name,
-      reloadWebhooks,
-      resetForm,
-      runMutation,
-      setNotice,
-      t,
-      template,
-      url,
-    ],
+    [draft, editingId, finishEdit, reloadWebhooks, resetForm, runMutation, setNotice, t],
   );
 
   const handleToggleWebhook = useCallback(
@@ -219,10 +187,7 @@ export function useNotificationWebhooks({
       runMutation(`delete-${webhook.id}`, async () => {
         await api.deleteWebhook(webhook.id);
         if (!mountedRef.current) return;
-        if (editingIdRef.current === webhook.id) {
-          setEditingId(null);
-          resetForm();
-        }
+        clearEditingIfMatches(webhook.id);
         await reloadWebhooks();
         if (!mountedRef.current) return;
         setNotice({
@@ -230,34 +195,7 @@ export function useNotificationWebhooks({
           text: t("Webhook {name} removed.", { name: webhook.name }),
         });
       }),
-    [reloadWebhooks, resetForm, runMutation, setNotice, t],
-  );
-
-  const webhookForm = useMemo(
-    () => ({
-      editingId,
-      editingHeaderNames,
-      name,
-      onNameChange: setName,
-      url,
-      onUrlChange: setUrl,
-      template,
-      onTemplateChange: setTemplate,
-      headersText,
-      onHeadersTextChange: setHeadersText,
-      clearHeaders,
-      onClearHeadersChange: setClearHeaders,
-    }),
-    [
-      clearHeaders,
-      editingHeaderNames,
-      editingId,
-      headersText,
-      name,
-      setHeadersText,
-      template,
-      url,
-    ],
+    [clearEditingIfMatches, reloadWebhooks, runMutation, setNotice, t],
   );
 
   const webhookActions = useMemo(

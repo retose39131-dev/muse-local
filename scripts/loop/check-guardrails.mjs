@@ -2364,6 +2364,31 @@ if (!existsSync(devicesWalletPanelsPath)) {
   const devicesWalletSource = stripSourceComments(
     readFileSync(devicesWalletPanelsPath, "utf8"),
   );
+  if (
+    !/export\s*\{[^}]*\bDevicesPanel\b[^}]*\}\s*from\s*["']\.\/devices-panel["']/.test(
+      devicesWalletSource,
+    ) ||
+    !/export\s*\{[^}]*\bWalletPanel\b[^}]*\}\s*from\s*["']\.\/wallet-panel["']/.test(
+      devicesWalletSource,
+    )
+  ) {
+    violations.push(
+      "[auth-session-security] devices-wallet-panels.tsx must re-export DevicesPanel from ./devices-panel and WalletPanel from ./wallet-panel.",
+    );
+  }
+}
+const devicesPanelPath = path.join(
+  REPO_ROOT,
+  "packages/web/src/components/settings/devices-panel.tsx",
+);
+if (!existsSync(devicesPanelPath)) {
+  violations.push(
+    "[auth-session-security] Missing packages/web/src/components/settings/devices-panel.tsx.",
+  );
+} else {
+  const devicesPanelSource = stripSourceComments(
+    readFileSync(devicesPanelPath, "utf8"),
+  );
   for (const token of [
     'data-testid="sessions-revoke-others"',
     "aria-busy={revokingOthers}",
@@ -2371,9 +2396,9 @@ if (!existsSync(devicesWalletPanelsPath)) {
     "<Skeleton",
     "<EmptyState",
   ]) {
-    if (!devicesWalletSource.includes(token)) {
+    if (!devicesPanelSource.includes(token)) {
       violations.push(
-        `[auth-session-security] devices-wallet-panels.tsx must include ${token}.`,
+        `[auth-session-security] devices-panel.tsx must include ${token}.`,
       );
     }
   }
@@ -4184,8 +4209,30 @@ function checkSharedNoStoreRegistration(
         "[notifications-passkey-hygiene] passkey-settings-panel.tsx must not double-translate notice.text with t(notice.text).",
       );
     }
+    if (
+      !/import\s*\{[^}]*\bPasskeyRow\b[^}]*\}\s*from\s*["']\.\.\/settings\/passkey-row["']/.test(
+        source,
+      ) ||
+      !source.includes("<PasskeyRow")
+    ) {
+      violations.push(
+        "[notifications-passkey-hygiene] passkey-settings-panel.tsx must import and render <PasskeyRow /> from ../settings/passkey-row.",
+      );
+    }
+  }
+
+  const passkeyRowHygienePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/settings/passkey-row.tsx",
+  );
+  if (!existsSync(passkeyRowHygienePath)) {
+    violations.push(
+      "[notifications-passkey-hygiene] Missing packages/web/src/components/settings/passkey-row.tsx.",
+    );
+  } else {
+    const rawSource = readFileSync(passkeyRowHygienePath, "utf8");
     const sf = ts.createSourceFile(
-      "passkey-settings-panel.tsx",
+      "passkey-row.tsx",
       rawSource,
       ts.ScriptTarget.Latest,
       true,
@@ -4240,7 +4287,7 @@ function checkSharedNoStoreRegistration(
     visitPasskeyButtons(sf);
     if (!foundRenameSaveBtn || !renameSaveHasBusy || !renameSaveHasSpinner) {
       violations.push(
-        "[notifications-passkey-hygiene] passkey-rename-save <Button> in passkey-settings-panel.tsx must set aria-busy={renaming} and render <Spinner /> while renaming.",
+        "[notifications-passkey-hygiene] passkey-rename-save <Button> in passkey-row.tsx must set aria-busy={renaming} and render <Spinner /> while renaming.",
       );
     }
   }
