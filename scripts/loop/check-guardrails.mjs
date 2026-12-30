@@ -5988,6 +5988,269 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-unvicies. useUsage concurrency/unmount guards, UsageBudgetCard
+// Skeleton/EmptyState/visible-notice UX, and FeedService atomic settings &
+// GLOSSARY Routine copy (principle-encode-lessons-in-structure).
+{
+  const useUsagePath = path.join(
+    REPO_ROOT,
+    "packages/web/src/hooks/use-usage.ts",
+  );
+  if (!existsSync(useUsagePath)) {
+    violations.push(
+      "[usage-hook-and-budget-card-hygiene] Missing packages/web/src/hooks/use-usage.ts.",
+    );
+  } else {
+    const source = stripSourceComments(readFileSync(useUsagePath, "utf8"));
+    for (const token of [
+      "mountedRef.current = true",
+      "mountedRef.current = false",
+      "loadSeqRef.current += 1",
+      "busyRef.current = true",
+      "busyRef.current = false",
+      "translateError(",
+    ]) {
+      if (!source.includes(token)) {
+        violations.push(
+          `[usage-hook-and-budget-card-hygiene] use-usage.ts must include ${token}.`,
+        );
+      }
+    }
+
+    const loadBody = extractMethodBody(
+      source,
+      /const\s+load\s*=\s*useCallback\(\s*async\s*\(\s*\)(?:\s*:\s*[^=]+)?\s*=>\s*\{/,
+    );
+    if (
+      !loadBody ||
+      !loadBody.includes("++loadSeqRef.current") ||
+      !loadBody.includes("mountedRef.current") ||
+      !/(?:!==|===)\s*loadSeqRef\.current/.test(loadBody) ||
+      !/\breturn\s+true\b/.test(loadBody) ||
+      !/\breturn\s+false\b/.test(loadBody)
+    ) {
+      violations.push(
+        "[usage-hook-and-budget-card-hygiene] load() in use-usage.ts must increment ++loadSeqRef.current, guard state updates with mountedRef.current and loadSeqRef.current, and return Promise<boolean>.",
+      );
+    }
+
+    const saveBody = extractMethodBody(
+      source,
+      /const\s+handleSaveBudgets\s*=\s*useCallback\(\s*async\s*\([^)]*\)(?:\s*:\s*[^=]+)?\s*=>\s*\{/,
+    );
+    const hasBusyEntryGuard = Boolean(
+      saveBody && /if\s*\(\s*!draft\s*\|\|\s*busyRef\.current\s*\)\s*return/.test(saveBody),
+    );
+    const busyBeforeAwait = Boolean(
+      saveBody &&
+        saveBody.includes("busyRef.current = true") &&
+        saveBody.includes("await api.updateUsageBudgets(") &&
+        saveBody.indexOf("busyRef.current = true") <
+          saveBody.indexOf("await api.updateUsageBudgets("),
+    );
+    const finallyBody = saveBody ? extractMethodBody(saveBody, /\bfinally\s*\{/) : "";
+    const guardedSuccessNotice = Boolean(
+      saveBody &&
+        /const\s+(\w+)\s*=\s*await\s+load\(\)/.test(saveBody) &&
+        (() => {
+          const match = /const\s+(\w+)\s*=\s*await\s+load\(\)/.exec(saveBody);
+          if (!match) return false;
+          const varName = match[1];
+          return new RegExp(
+            `if\\s*\\(\\s*(?:${varName}\\s*&&\\s*mountedRef\\.current|mountedRef\\.current\\s*&&\\s*${varName})\\s*\\)\\s*\\{[\\s\\S]*?Budget thresholds saved\\.`,
+          ).test(saveBody);
+        })(),
+    );
+    if (
+      !saveBody ||
+      !hasBusyEntryGuard ||
+      !busyBeforeAwait ||
+      !finallyBody.includes("busyRef.current = false") ||
+      !guardedSuccessNotice
+    ) {
+      violations.push(
+        '[usage-hook-and-budget-card-hygiene] handleSaveBudgets() in use-usage.ts must guard synchronously with busyRef, lock before await api.updateUsageBudgets(), release busyRef in finally, and emit "Budget thresholds saved." only when reload succeeds while mounted.',
+      );
+    }
+  }
+
+  const usageBudgetCardPath = path.join(
+    REPO_ROOT,
+    "packages/web/src/components/settings/usage-budget-card.tsx",
+  );
+  if (!existsSync(usageBudgetCardPath)) {
+    violations.push(
+      "[usage-hook-and-budget-card-hygiene] Missing packages/web/src/components/settings/usage-budget-card.tsx.",
+    );
+  } else {
+    const rawCard = readFileSync(usageBudgetCardPath, "utf8");
+    const sf = ts.createSourceFile(
+      "usage-budget-card.tsx",
+      rawCard,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const hasAttrText = (el, name, expected) => {
+      for (const prop of el.attributes.properties) {
+        if (!ts.isJsxAttribute(prop) || prop.name.getText(sf) !== name) continue;
+        if (!prop.initializer) continue;
+        const initText = prop.initializer.getText(sf);
+        if (initText === expected || initText.includes(expected)) return true;
+      }
+      return false;
+    };
+    const subtreeHasTag = (node, tagName) => {
+      let found = false;
+      const walk = (cur) => {
+        if (found) return;
+        if (
+          (ts.isJsxOpeningElement(cur) || ts.isJsxSelfClosingElement(cur)) &&
+          cur.tagName.getText(sf) === tagName
+        ) {
+          found = true;
+          return;
+        }
+        ts.forEachChild(cur, walk);
+      };
+      walk(node);
+      return found;
+    };
+    const conditionMentionsLoadingOrOverview = (expr) => {
+      let mentions = false;
+      const walk = (cur) => {
+        if (mentions) return;
+        if (ts.isIdentifier(cur) && (cur.text === "loading" || cur.text === "overview")) {
+          mentions = true;
+          return;
+        }
+        ts.forEachChild(cur, walk);
+      };
+      walk(expr);
+      return mentions;
+    };
+
+    let hasLoadingSkeleton = false;
+    let hasUnavailableEmptyState = false;
+    let hasOuterUsageNotice = false;
+
+    const visitCard = (node) => {
+      if (
+        ts.isJsxElement(node) &&
+        hasAttrText(node.openingElement, "data-testid", '"usage-budget-loading"') &&
+        hasAttrText(node.openingElement, "role", '"status"') &&
+        hasAttrText(node.openingElement, "aria-busy", '"true"') &&
+        subtreeHasTag(node, "Skeleton")
+      ) {
+        hasLoadingSkeleton = true;
+      }
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText(sf);
+        if (
+          tag === "EmptyState" &&
+          hasAttrText(node, "testId", '"usage-budget-unavailable"')
+        ) {
+          hasUnavailableEmptyState = true;
+        }
+        if (
+          tag === "AlertBanner" &&
+          hasAttrText(node, "testId", '"usage-notice"')
+        ) {
+          let blockedByLoadingOrOverview = false;
+          let cur = node.parent;
+          while (cur) {
+            if (ts.isConditionalExpression(cur)) {
+              if (conditionMentionsLoadingOrOverview(cur.condition)) {
+                blockedByLoadingOrOverview = true;
+                break;
+              }
+            } else if (
+              ts.isBinaryExpression(cur) &&
+              cur.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+            ) {
+              if (conditionMentionsLoadingOrOverview(cur.left)) {
+                blockedByLoadingOrOverview = true;
+                break;
+              }
+            }
+            cur = cur.parent;
+          }
+          if (!blockedByLoadingOrOverview) {
+            hasOuterUsageNotice = true;
+          }
+        }
+      }
+      ts.forEachChild(node, visitCard);
+    };
+    visitCard(sf);
+
+    if (!hasLoadingSkeleton) {
+      violations.push(
+        '[usage-hook-and-budget-card-hygiene] usage-budget-card.tsx must render <Skeleton /> inside a container with data-testid="usage-budget-loading", role="status", and aria-busy="true".',
+      );
+    }
+    if (!hasUnavailableEmptyState) {
+      violations.push(
+        '[usage-hook-and-budget-card-hygiene] usage-budget-card.tsx must render <EmptyState testId="usage-budget-unavailable" ... /> when !loading && !overview.',
+      );
+    }
+    if (!hasOuterUsageNotice) {
+      violations.push(
+        '[usage-hook-and-budget-card-hygiene] usage-budget-card.tsx must render <AlertBanner testId="usage-notice"> outside the loading/overview guard so load-failure notices stay visible.',
+      );
+    }
+  }
+
+  const feedServicePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/feed/service.ts",
+  );
+  if (!existsSync(feedServicePath)) {
+    violations.push(
+      "[usage-hook-and-budget-card-hygiene] Missing packages/control-plane/src/feed/service.ts.",
+    );
+  } else {
+    const feedServiceSource = stripSourceComments(
+      readFileSync(feedServicePath, "utf8"),
+    );
+    const updateSettingsBody = extractMethodBody(
+      feedServiceSource,
+      /updateSettings\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !updateSettingsBody ||
+      !updateSettingsBody.includes(".insert(feedSettings)") ||
+      !updateSettingsBody.includes(".onConflictDoUpdate(") ||
+      /\bexisting\b/.test(updateSettingsBody) ||
+      /\.select\s*\(/.test(updateSettingsBody)
+    ) {
+      violations.push(
+        "[usage-hook-and-budget-card-hygiene] FeedService.updateSettings() must use atomic .insert(feedSettings)...onConflictDoUpdate() without select-then-branch logic.",
+      );
+    }
+
+    const feedDir = path.join(REPO_ROOT, "packages/control-plane/src/feed");
+    const feedFiles = walkFiles(feedDir, (p) => p.endsWith(".ts")).sort();
+    let hasCanonicalRoutineCopy = false;
+    for (const file of feedFiles) {
+      const content = stripSourceComments(readFileSync(file, "utf8"));
+      if (content.includes("例程")) {
+        violations.push(
+          `[usage-hook-and-budget-card-hygiene] ${rel(file)} must not use forbidden term "例程"; use GLOSSARY.md canonical "常规任务".`,
+        );
+      }
+      if (content.includes("常规任务")) {
+        hasCanonicalRoutineCopy = true;
+      }
+    }
+    if (!hasCanonicalRoutineCopy) {
+      violations.push(
+        '[usage-hook-and-budget-card-hygiene] packages/control-plane/src/feed must emit canonical GLOSSARY.md term "常规任务" in Routine provenance copy.',
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
