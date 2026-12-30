@@ -1,6 +1,6 @@
 # Ticket #04: Web Four-Module Deep Decomposition & `shadcn/ui` Alignment (v25 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -29,6 +29,9 @@ Deeply decompose all **4 Web onboarded v25 ratchet targets** to `<= 260` lines e
 
 ## Acceptance Criteria
 
-- [ ] All 4 Web v25 targets are `<= 260` lines with zero breaking export removals, strict `[isolation]`, zero ESM cycles, and full `shadcn/ui` & guardrail compliance.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact `maxLines` & `targetLines` for all 4 targets (`<= 260`).
-- [ ] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] All 4 Web v25 targets are `<= 260` lines with zero breaking export removals, strict `[isolation]`, zero ESM cycles, and full `shadcn/ui` & guardrail compliance.
+- [x] `scripts/loop/ratchet-limits.json` locks exact `maxLines` & `targetLines` for all 4 targets (`<= 260`).
+- [x] Unit + `@vitest/browser-playwright` tests pass cleanly under `[web-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T07:34:18.622Z] Integrated at 3f307cb via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
