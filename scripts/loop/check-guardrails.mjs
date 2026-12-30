@@ -5356,6 +5356,83 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-duodevicies. Data Controls export Feed URL sanitization and post-reset
+// Routine schedule refresh (principle-encode-lessons-in-structure).
+{
+  const dataControlsServicePath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/data-controls/service.ts",
+  );
+  if (!existsSync(dataControlsServicePath)) {
+    violations.push(
+      "[data-controls-export-and-reset] Missing packages/control-plane/src/data-controls/service.ts.",
+    );
+  } else {
+    const source = stripSourceComments(
+      readFileSync(dataControlsServicePath, "utf8"),
+    );
+    const hasSafeFeedUrlImport =
+      /\bimport\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        source,
+      ) &&
+      !/\bimport\s+type\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        source,
+      ) &&
+      !/\btype\s+normalizeSafeFeedUrl\b/.test(source);
+    if (!hasSafeFeedUrlImport) {
+      violations.push(
+        '[data-controls-export-and-reset] packages/control-plane/src/data-controls/service.ts must import normalizeSafeFeedUrl from "@muse/shared".',
+      );
+    }
+
+    const exportFeedBody = extractMethodBody(
+      source,
+      /(?:private\s+)?exportFeed\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !exportFeedBody ||
+      !/\burl\s*:\s*normalizeSafeFeedUrl\(\s*row\.url\s*\)/.test(
+        exportFeedBody,
+      )
+    ) {
+      violations.push(
+        "[data-controls-export-and-reset] DataControlsService.exportFeed() in packages/control-plane/src/data-controls/service.ts must sanitize row.url via normalizeSafeFeedUrl(row.url).",
+      );
+    }
+
+    const resetAllBody = extractMethodBody(
+      source,
+      /async\s+resetAll\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    const txRe = /this\.db\.transaction\s*\(\s*\([^)]*\)\s*=>\s*\{/;
+    const txMatch = resetAllBody ? txRe.exec(resetAllBody) : null;
+    const txBody = txMatch ? extractMethodBody(resetAllBody, txRe) : "";
+    const txEnd =
+      txMatch && txBody
+        ? txMatch.index + txMatch[0].length - 1 + txBody.length
+        : -1;
+    const afterTx = txEnd >= 0 ? resetAllBody.slice(txEnd) : "";
+    const deletesRoutinesInTx = /\.delete\(\s*routines\s*\)/.test(txBody);
+    const reschedulesInsideTx = /\bthis\.routines\.rescheduleAll\s*\(/.test(
+      txBody,
+    );
+    const reschedulesAfterTx =
+      /\bthis\.routines\.rescheduleAll\s*\(\s*\)/.test(afterTx);
+
+    if (
+      !resetAllBody ||
+      !txBody ||
+      !deletesRoutinesInTx ||
+      reschedulesInsideTx ||
+      !reschedulesAfterTx
+    ) {
+      violations.push(
+        "[data-controls-export-and-reset] DataControlsService.resetAll() in packages/control-plane/src/data-controls/service.ts must invoke this.routines.rescheduleAll() after deleting routines inside this.db.transaction(...).",
+      );
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
