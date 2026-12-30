@@ -7,10 +7,12 @@ import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
+import { EmptyState } from "../ui/empty-state";
 import { FieldGroup, FormField, SectionLabel } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Progress } from "../ui/progress";
 import { Separator } from "../ui/separator";
+import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { formatUsd } from "../usage/usage-format";
 
@@ -24,38 +26,10 @@ interface BudgetFieldConfig {
 }
 
 const BUDGET_FIELDS: readonly BudgetFieldConfig[] = [
-  {
-    key: "maxStepsPerRun",
-    id: "general-budget-max-steps",
-    testId: "budget-max-steps",
-    label: "Max steps per Run",
-    min: 1,
-    step: 1,
-  },
-  {
-    key: "maxCostPerRunUsd",
-    id: "general-budget-max-cost-run",
-    testId: "budget-max-cost-run",
-    label: "Max cost per Run (USD)",
-    min: 0,
-    step: "0.000001",
-  },
-  {
-    key: "dailyBudgetUsd",
-    id: "general-budget-daily",
-    testId: "budget-daily",
-    label: "Daily budget (USD)",
-    min: 0,
-    step: "0.000001",
-  },
-  {
-    key: "monthlyBudgetUsd",
-    id: "general-budget-monthly",
-    testId: "budget-monthly",
-    label: "Monthly budget (USD)",
-    min: 0,
-    step: "0.000001",
-  },
+  { key: "maxStepsPerRun", id: "general-budget-max-steps", testId: "budget-max-steps", label: "Max steps per Run", min: 1, step: 1 },
+  { key: "maxCostPerRunUsd", id: "general-budget-max-cost-run", testId: "budget-max-cost-run", label: "Max cost per Run (USD)", min: 0, step: "0.000001" },
+  { key: "dailyBudgetUsd", id: "general-budget-daily", testId: "budget-daily", label: "Daily budget (USD)", min: 0, step: "0.000001" },
+  { key: "monthlyBudgetUsd", id: "general-budget-monthly", testId: "budget-monthly", label: "Monthly budget (USD)", min: 0, step: "0.000001" },
 ];
 
 export interface UsageBudgetCardProps {
@@ -81,25 +55,33 @@ export function UsageBudgetCard({
   onSaveBudgets,
 }: UsageBudgetCardProps) {
   const { t } = useI18n();
-  const todayPercent = Math.max(
-    0,
-    Math.min(100, Math.round((overview?.today.ratio ?? 0) * 100)),
-  );
-  const monthPercent = Math.max(
-    0,
-    Math.min(100, Math.round((overview?.month.ratio ?? 0) * 100)),
-  );
+  const todayPercent = Math.max(0, Math.min(100, Math.round((overview?.today.ratio ?? 0) * 100)));
+  const monthPercent = Math.max(0, Math.min(100, Math.round((overview?.month.ratio ?? 0) * 100)));
 
   return (
     <section ref={containerRef} className="flex flex-col gap-2">
       <SectionLabel>{t("Usage & budget")}</SectionLabel>
       <Card variant="grouped" data-testid="usage-dashboard">
         <CardContent className="flex flex-col gap-4 p-2.5">
-        {loading || !overview ? (
-          <p className="flex items-center gap-2 text-[12.5px] text-text-tertiary">
-            <Spinner size="sm" />
-            {t("Loading usage and budgets…")}
-          </p>
+        {loading ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label={t("Loading usage and budgets…")}
+            data-testid="usage-budget-loading"
+            className="flex flex-col gap-3"
+          >
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-2.5 w-full" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-2.5 w-full" />
+          </div>
+        ) : !overview ? (
+          <EmptyState
+            testId="usage-budget-unavailable"
+            description={t("Unable to load usage overview.")}
+            className="py-6"
+          />
         ) : (
           <>
             <div
@@ -280,13 +262,13 @@ export function UsageBudgetCard({
               </>
             ) : null}
 
-            {notice ? (
-              <AlertBanner tone={notice.kind} testId="usage-notice">
-                {notice.text}
-              </AlertBanner>
-            ) : null}
           </>
         )}
+        {notice ? (
+          <AlertBanner tone={notice.kind} testId="usage-notice">
+            {notice.text}
+          </AlertBanner>
+        ) : null}
         </CardContent>
       </Card>
     </section>

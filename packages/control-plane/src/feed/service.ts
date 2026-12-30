@@ -217,23 +217,14 @@ export class FeedService {
   updateSettings(input: { guidance: string }): FeedSettingsDto {
     const guidance = input.guidance.trim() || DEFAULT_FEED_GUIDANCE;
     const now = this.nowMs();
-    const existing = this.db
-      .select({ id: feedSettings.id })
-      .from(feedSettings)
-      .where(eq(feedSettings.id, 1))
-      .get();
-    if (existing) {
-      this.db
-        .update(feedSettings)
-        .set({ guidance, updatedAt: now })
-        .where(eq(feedSettings.id, 1))
-        .run();
-    } else {
-      this.db
-        .insert(feedSettings)
-        .values({ id: 1, guidance, updatedAt: now })
-        .run();
-    }
+    this.db
+      .insert(feedSettings)
+      .values({ id: 1, guidance, updatedAt: now })
+      .onConflictDoUpdate({
+        target: feedSettings.id,
+        set: { guidance, updatedAt: now },
+      })
+      .run();
     return this.getSettings();
   }
 
@@ -260,7 +251,7 @@ export class FeedService {
 
     const reasons: string[] = [];
     if (routine?.name) {
-      reasons.push(`由例程「${routine.name}」自动生成并发布`);
+      reasons.push(`由常规任务「${routine.name}」自动生成并发布`);
     } else if (run?.title) {
       reasons.push(`由任务「${run.title}」生成并发布`);
     } else if (post.source) {
