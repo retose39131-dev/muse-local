@@ -651,9 +651,13 @@ describe("Ticket 04 v22 SecureCredentialStorage", () => {
     fireEvent.submit(form);
     expect(onSubmit).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId("website-credential-cancel"));
-    fireEvent.click(screen.getByTestId("secure-credential-back"));
-    fireEvent.click(screen.getByTestId("secure-credential-close"));
-    expect(onCancelEdit).toHaveBeenCalledTimes(3);
+    expect(onCancelEdit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("secure-credential-back")).toBeNull();
+    expect(screen.queryByTestId("secure-credential-close")).toBeNull();
+    fireEvent.click(screen.getByTestId("secure-credential-add"));
+    expect(document.activeElement).toBe(
+      screen.getByTestId("website-credential-url"),
+    );
 
     rerender(
       <LocaleProvider>

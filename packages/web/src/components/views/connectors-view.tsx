@@ -45,12 +45,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
   const googleConnected = connector?.status === "connected";
 
   const integrations = useMemo(
-    () =>
-      buildIntegrationRows({
-        googleConnected,
-        servers: mcp.servers,
-        t,
-      }),
+    () => buildIntegrationRows({ googleConnected, servers: mcp.servers, t }),
     [googleConnected, mcp.servers, t],
   );
   const directory = useMemo(
@@ -80,22 +75,19 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
     >
       <div
         className={cn(
-          "relative mx-auto w-full",
+          "relative mx-auto flex w-full flex-col gap-5",
           embedded ? "" : "animate-fade-up max-w-4xl px-5 pb-16 pt-10 sm:px-8 sm:pt-14",
         )}
       >
         {!embedded ? (
-          <>
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex size-11 items-center justify-center rounded-16 border border-fill-divider bg-fill-primary text-text-secondary shadow-elevation-1">
-                <Plug className="size-5" strokeWidth={1.9} />
+              <span className="inline-flex size-11 items-center justify-center rounded-16 bg-fill-secondary-elevated text-text-primary">
+                <Plug aria-hidden="true" className="size-5" strokeWidth={1.9} />
               </span>
-              <div>
-                <p className="text-caption-1 font-semibold uppercase tracking-[0.18em] text-text-tertiary">
-                  {t("External capabilities under Sentinel")}
-                </p>
-                <h1 className="text-title-1-emphasized text-text-primary">{t("Connectors")}</h1>
-              </div>
+              <h1 className="text-title-1-emphasized text-text-primary">
+                {t("Connectors")}
+              </h1>
               <Button
                 type="button"
                 variant="outline"
@@ -109,16 +101,16 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                 {t("Refresh")}
               </Button>
             </div>
-            <p className="mt-3 max-w-2xl text-subheadline leading-6 text-text-secondary">
+            <p className="max-w-2xl text-subheadline text-text-secondary">
               {t(
                 "Connect Gmail and Google Calendar with your own Google Cloud OAuth client, or plug in any MCP server. Secrets stay encrypted in the Vault and every Connector action passes through Sentinel policy and audit.",
               )}
             </p>
-          </>
+          </div>
         ) : null}
 
         {notice ? (
-          <AlertBanner tone={notice.kind} testId="connector-notice" className="mt-3">
+          <AlertBanner tone={notice.kind} testId="connector-notice">
             {notice.text}
           </AlertBanner>
         ) : null}
@@ -169,9 +161,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
           />
         ) : null}
 
-        <div className="mt-5">
-          <McpConnectorPanel controller={mcp} />
-        </div>
+        <McpConnectorPanel controller={mcp} />
       </div>
     </div>
   );

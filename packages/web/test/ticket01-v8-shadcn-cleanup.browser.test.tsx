@@ -172,7 +172,7 @@ describe("Ticket 01 v8 shadcn cleanup — connectors and form primitives", () =>
       </LocaleProvider>,
     );
 
-    const gmailReadLabel = screen.getByText("gmail read");
+    const gmailReadLabel = screen.getByText("Gmail read");
     expect(gmailReadLabel.closest("label")?.getAttribute("for")).toBe(
       "connector-permission-gmail-read",
     );

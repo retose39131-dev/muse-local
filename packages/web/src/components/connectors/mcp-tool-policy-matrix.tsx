@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Wrench } from "lucide-react";
 import type { McpServerDto } from "@muse/shared";
 import { mcpEffectLabel } from "../../hooks/use-mcp-connectors";
@@ -6,8 +6,9 @@ import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { EmptyState } from "../ui/empty-state";
-import { FormField } from "../ui/form-field";
+import { FieldLabel } from "../ui/form-field";
 import { Select } from "../ui/select";
+import { Separator } from "../ui/separator";
 
 const effectLabel = mcpEffectLabel;
 
@@ -73,7 +74,7 @@ export function McpToolDescription({
         data-testid="mcp-tool-description"
         data-expanded={expanded ? "true" : "false"}
         className={cn(
-          "text-[11.5px] leading-5 text-text-secondary",
+          "text-footnote text-text-secondary",
           !expanded && "line-clamp-2",
         )}
       >
@@ -87,7 +88,7 @@ export function McpToolDescription({
           aria-controls={descriptionId}
           aria-label={`${expanded ? t("Show less") : t("Show more")} · ${toolName}`}
           onClick={() => setExpanded((value) => !value)}
-          className="mt-1 text-[10.5px] font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+          className="mt-1 text-caption-1 font-medium text-accent underline-offset-2 hover:underline"
         >
           {expanded ? t("Show less") : t("Show more")}
         </button>
@@ -119,7 +120,7 @@ export function McpToolPolicyMatrix({
   const matrixId = `mcp-tool-matrix-${server.id}`;
 
   return (
-    <div className="mt-4">
+    <div className="mt-2">
       <h4 className="m-0">
         <button
           type="button"
@@ -127,15 +128,15 @@ export function McpToolPolicyMatrix({
           aria-expanded={expanded}
           {...(expanded ? { "aria-controls": matrixId } : {})}
           onClick={() => setExpanded((value) => !value)}
-          className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left transition-colors duration-150 hover:bg-fill-secondary"
+          className="flex w-full flex-wrap items-center gap-2 rounded-12 px-2 py-2 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated"
         >
-          <Wrench className="size-3.5 shrink-0 text-text-tertiary" />
-          <span className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-text-secondary">
+          <Wrench aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
+          <span className="text-subheadline-medium text-text-primary">
             {t("Tool policy matrix")}
           </span>
           <span
             data-testid="mcp-tool-matrix-summary"
-            className="ml-auto text-[10.5px] text-text-tertiary"
+            className="ml-auto text-caption-1 text-text-secondary"
           >
             {t("{count} tool(s)", { count: server.tools.length })}
             {" · "}
@@ -149,6 +150,7 @@ export function McpToolPolicyMatrix({
               : ""}
           </span>
           <ChevronDown
+            aria-hidden="true"
             className={cn(
               "size-4 shrink-0 text-text-secondary transition-transform duration-150",
               expanded && "rotate-180",
@@ -164,20 +166,23 @@ export function McpToolPolicyMatrix({
           )}
         />
       ) : expanded ? (
-        <div id={matrixId} className="mt-2">
-          <div className="flex flex-col gap-2">
-            {server.tools.map((tool) => (
+        <div
+          id={matrixId}
+          className="mt-2 flex flex-col rounded-12 bg-fill-primary p-1.5"
+        >
+          {server.tools.map((tool, index) => (
+            <Fragment key={tool.id}>
+              {index > 0 ? <Separator className="mx-3 w-auto" /> : null}
               <div
-                key={tool.id}
                 data-testid="mcp-tool-row"
                 data-tool-name={tool.name}
                 data-effect={tool.effect}
-                className="rounded-xl border border-fill-divider bg-fill-secondary p-3"
+                className="p-2.5"
               >
                 <div className="flex flex-wrap items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <code className="text-[12px] font-semibold text-text-primary">
+                      <code className="font-mono text-footnote-medium text-text-primary">
                         {tool.name}
                       </code>
                       <Badge
@@ -212,19 +217,22 @@ export function McpToolPolicyMatrix({
                       toolId={tool.id}
                       toolName={tool.name}
                     />
-                    <p className="mt-1 font-mono text-[10.5px] text-text-tertiary">
+                    <p className="mt-1 font-mono text-caption-2 text-text-tertiary">
                       {t("Agent tool")}: {tool.agentToolName}
                     </p>
                   </div>
-                  <FormField
-                    label={t("Policy")}
-                    htmlFor={`mcp-tool-policy-${tool.id}`}
-                    className="shrink-0"
-                  >
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <FieldLabel
+                      htmlFor={`mcp-tool-policy-${tool.id}`}
+                      className="sr-only"
+                    >
+                      {`${t("Policy")} · ${tool.name}`}
+                    </FieldLabel>
                     <Select
                       id={`mcp-tool-policy-${tool.id}`}
                       data-testid="mcp-tool-policy"
                       aria-label={`${t("Policy")} · ${tool.name}`}
+                      variant="inline"
                       value={tool.effect}
                       disabled={busy !== null}
                       onChange={(event) =>
@@ -234,28 +242,27 @@ export function McpToolPolicyMatrix({
                           event.target.value as "allow" | "ask" | "deny",
                         )
                       }
-                      className="h-8 w-28"
                     >
                       <option value="allow">{t("Allow")}</option>
                       <option value="ask">{t("Ask")}</option>
                       <option value="deny">{t("Deny")}</option>
                     </Select>
-                  </FormField>
+                  </div>
                 </div>
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-[10.5px] font-medium text-text-secondary">
+                  <summary className="cursor-pointer text-caption-1 font-medium text-text-secondary">
                     {t("Input schema")}
                   </summary>
                   <pre
                     data-testid="mcp-tool-schema"
-                    className="muse-scrollbar mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-primary px-2.5 py-1.5 font-mono text-[10.5px] leading-4 text-text-secondary"
+                    className="muse-scrollbar mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-8 bg-fill-code-block px-2.5 py-1.5 font-mono text-caption-2 text-text-secondary"
                   >
                     {JSON.stringify(tool.inputSchema, null, 2)}
                   </pre>
                 </details>
               </div>
-            ))}
-          </div>
+            </Fragment>
+          ))}
         </div>
       ) : null}
     </div>

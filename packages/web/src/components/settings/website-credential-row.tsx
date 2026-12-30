@@ -33,14 +33,14 @@ export function WebsiteCredentialRow({
     <div
       data-testid="website-credential-row"
       data-credential-id={credential.id}
-      className="flex flex-wrap items-center gap-2 rounded-12 bg-fill-primary px-3 py-2.5"
+      className="flex flex-wrap items-center gap-2 rounded-12 px-3 py-2.5 transition-colors duration-150 hover:bg-fill-secondary-elevated"
     >
       <KeyRound
         aria-hidden="true"
         className="size-4 shrink-0 text-text-secondary"
       />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-subheadline-medium text-text-primary">
+        <p className="truncate text-body-muse text-text-primary">
           {credential.name}
         </p>
         <p className="truncate text-footnote text-text-secondary">

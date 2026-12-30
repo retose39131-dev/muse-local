@@ -1,8 +1,8 @@
-import type { FormEvent } from "react";
+import { useRef, type FormEvent } from "react";
 import type { WebsiteCredentialDto } from "@muse/shared";
-import { ArrowLeft, ShieldCheck, X } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
-import { IconButton } from "../ui/icon-button";
+import { SettingsGroup } from "../common/setting-row";
+import { Button } from "../ui/button";
 import {
   WebsiteCredentialForm,
   type WebsiteCredentialFormValues,
@@ -56,35 +56,36 @@ export function SecureCredentialStorage({
   onCopyPassword,
 }: SecureCredentialStorageProps) {
   const { t } = useI18n();
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAddClick = () => {
+    if (editingId) onCancelEdit();
+    urlInputRef.current?.focus();
+  };
 
   return (
     <section
       data-testid="secure-credential-storage"
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
     >
-      <div className="flex items-center gap-3">
-        <IconButton
-          icon={ArrowLeft}
-          label={t("Back")}
-          size={36}
-          variant="filled"
-          testId="secure-credential-back"
-          onClick={onCancelEdit}
-        />
-        <h3 className="min-w-0 flex-1 text-title-3-emphasized text-text-primary">
-          {t("Secure credential storage")}
-        </h3>
-        <IconButton
-          icon={X}
-          label={t("Close")}
-          size={36}
-          variant="filled"
-          testId="secure-credential-close"
-          onClick={onCancelEdit}
-        />
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 text-subheadline text-text-primary">
+          {t("Securely store passwords for your agent to use.")}
+        </p>
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          data-testid="secure-credential-add"
+          disabled={busy}
+          onClick={handleAddClick}
+        >
+          {t("Add")}
+        </Button>
       </div>
 
       <WebsiteCredentialForm
+        urlInputRef={urlInputRef}
         form={form}
         editingId={editingId}
         showFormPassword={showFormPassword}
@@ -96,49 +97,41 @@ export function SecureCredentialStorage({
         onCancelEdit={onCancelEdit}
       />
 
-      <section
-        data-testid="website-credential-list"
-        className="rounded-16 bg-fill-secondary-elevated p-2"
-      >
-        <div className="flex items-center gap-2 px-2 py-2">
-          <ShieldCheck
-            aria-hidden="true"
-            className="size-4 text-text-secondary"
-          />
-          <h4 className="text-body-emphasized text-text-primary">
-            {t("Saved website credentials")}
-          </h4>
-          <span className="ml-auto text-footnote text-text-secondary">
+      <SettingsGroup
+        testId="website-credential-list"
+        label={t("Saved website credentials")}
+        action={
+          <span className="text-footnote text-text-secondary">
             {t("{count} saved", { count: credentials.length })}
           </span>
-        </div>
+        }
+        divided
+      >
         {loading ? (
-          <p className="px-2 pb-2 text-footnote text-text-secondary">
+          <p className="px-3 py-2.5 text-footnote text-text-secondary">
             {t("Loading…")}
           </p>
         ) : credentials.length === 0 ? (
-          <p className="px-2 pb-2 text-footnote text-text-secondary">
+          <p className="px-3 py-2.5 text-footnote text-text-secondary">
             {t("No saved website credentials yet.")}
           </p>
         ) : (
-          <div className="flex flex-col gap-1">
-            {credentials.map((credential) => (
-              <WebsiteCredentialRow
-                key={credential.id}
-                credential={credential}
-                revealedPassword={revealed[credential.id]}
-                revealing={revealingId === credential.id}
-                copying={copyingId === credential.id}
-                busy={busy}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onToggleReveal={onToggleReveal}
-                onCopyPassword={onCopyPassword}
-              />
-            ))}
-          </div>
+          credentials.map((credential) => (
+            <WebsiteCredentialRow
+              key={credential.id}
+              credential={credential}
+              revealedPassword={revealed[credential.id]}
+              revealing={revealingId === credential.id}
+              copying={copyingId === credential.id}
+              busy={busy}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onToggleReveal={onToggleReveal}
+              onCopyPassword={onCopyPassword}
+            />
+          ))
         )}
-      </section>
+      </SettingsGroup>
     </section>
   );
 }

@@ -116,7 +116,10 @@ describe("SecureCredentialStorage pure UI component", () => {
       </LocaleProvider>,
     );
     expect(screen.getByTestId("secure-credential-storage")).toBeTruthy();
-    expect(screen.getByText("安全凭证存储空间")).toBeTruthy();
+    expect(
+      screen.getByText("安全存储密码以供你的智能体使用。"),
+    ).toBeTruthy();
+    expect(screen.getByTestId("secure-credential-add").textContent).toBe("添加");
     for (const label of ["网址", "名称", "账号", "密码"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }

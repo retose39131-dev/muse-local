@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
@@ -15,6 +15,7 @@ export interface WebsiteCredentialFormValues {
 }
 
 export interface WebsiteCredentialFormProps {
+  urlInputRef?: RefObject<HTMLInputElement | null>;
   form: WebsiteCredentialFormValues;
   editingId: string | null;
   showFormPassword: boolean;
@@ -30,6 +31,7 @@ export interface WebsiteCredentialFormProps {
 }
 
 export function WebsiteCredentialForm({
+  urlInputRef,
   form,
   editingId,
   showFormPassword,
@@ -77,21 +79,22 @@ export function WebsiteCredentialForm({
       data-editing={editingId ? "true" : "false"}
       aria-busy={busy}
       onSubmit={onSubmit}
-      className="rounded-[28px] bg-fill-secondary p-4"
+      className="rounded-16 bg-fill-secondary-elevated p-4"
     >
       <FieldGroup className="gap-0 divide-y divide-fill-divider">
         {rows.map((row) => (
           <Field
             key={row.id}
-            className="flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4"
+            className="flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-4"
           >
             <FieldLabel
               htmlFor={`website-credential-${row.id}`}
-              className="w-20 shrink-0 text-body text-text-primary"
+              className="w-20 shrink-0 text-body-muse font-normal text-text-primary"
             >
               {row.label}
             </FieldLabel>
             <Input
+              ref={row.id === "url" ? urlInputRef : undefined}
               id={`website-credential-${row.id}`}
               data-testid={`website-credential-${row.id}`}
               type={row.type}
@@ -99,18 +102,18 @@ export function WebsiteCredentialForm({
               disabled={busy}
               placeholder={row.placeholder}
               onChange={(event) => onFieldChange(row.value, event.target.value)}
-              className="h-11 flex-1 rounded-16 bg-fill-primary px-4 text-body text-text-primary"
+              className="h-10 flex-1 rounded-12 bg-fill-primary px-3 text-body-muse text-text-primary"
             />
           </Field>
         ))}
-        <Field className="flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
+        <Field className="flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-4">
           <FieldLabel
             htmlFor="website-credential-password"
-            className="w-20 shrink-0 text-body text-text-primary"
+            className="w-20 shrink-0 text-body-muse font-normal text-text-primary"
           >
             {t("Password")}
           </FieldLabel>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 [&_[data-slot=input-group]]:bg-fill-primary">
             <PasswordInput
               id="website-credential-password"
               data-testid="website-credential-password"
@@ -127,7 +130,7 @@ export function WebsiteCredentialForm({
                   : t("Password")
               }
               onChange={(value) => onFieldChange("password", value)}
-              className="h-11 flex-1 rounded-16 bg-fill-primary px-4 pr-11 text-body text-text-primary"
+              className="h-10 flex-1 text-body-muse text-text-primary"
             />
           </div>
         </Field>
@@ -143,14 +146,13 @@ export function WebsiteCredentialForm({
         </AlertBanner>
       ) : null}
 
-      <div className="mt-4 flex items-center justify-end gap-3">
+      <div className="mt-4 flex items-center justify-end gap-2">
         <Button
           type="button"
           variant="secondary"
           data-testid="website-credential-cancel"
           disabled={busy}
           onClick={onCancelEdit}
-          className="h-11 rounded-full px-6"
         >
           {t("Cancel")}
         </Button>
@@ -160,7 +162,6 @@ export function WebsiteCredentialForm({
           data-testid="website-credential-submit"
           aria-busy={busy}
           disabled={busy}
-          className="h-11 rounded-full px-6"
         >
           {busy ? <Spinner data-icon="inline-start" /> : null}
           {editingId ? t("Save") : t("Add")}

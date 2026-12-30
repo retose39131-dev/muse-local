@@ -12,6 +12,7 @@ import { cn } from "../../lib/utils";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Separator } from "../ui/separator";
 import {
   McpToolPolicyMatrix,
   type McpPolicyChangeHandler,
@@ -60,17 +61,17 @@ export function McpServerCard({
       data-status={server.status}
       data-transport={server.transport}
       className={cn(
-        "rounded-2xl border border-fill-divider bg-fill-primary p-4 shadow-sm backdrop-blur",
+        "rounded-16 bg-fill-secondary-elevated p-4",
         !server.enabled && "opacity-75",
       )}
     >
-      <div className="flex flex-wrap items-start gap-2">
-        <span className="inline-flex size-8 items-center justify-center rounded-xl border border-fill-divider bg-fill-primary text-text-secondary">
-          <Server className="size-4" />
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-10 bg-fill-primary text-text-secondary">
+          <Server aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-[14px] font-semibold text-text-primary">
+            <h3 className="truncate text-body-emphasized text-text-primary">
               {server.name}
             </h3>
             <Badge
@@ -90,17 +91,21 @@ export function McpServerCard({
               {t(server.status)}
             </Badge>
             {!server.enabled ? (
-              <Badge data-testid="mcp-server-disabled-badge" tone="warning" framed>
+              <Badge
+                data-testid="mcp-server-disabled-badge"
+                tone="warning"
+                framed
+              >
                 {t("Disabled")}
               </Badge>
             ) : null}
           </div>
-          <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">
+          <p className="mt-1 break-all font-mono text-caption-1 text-text-secondary">
             {server.transport === "stdio"
               ? [server.command, ...server.args].filter(Boolean).join(" ")
               : server.url}
           </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-text-tertiary">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-caption-2 text-text-tertiary">
             {server.serverName ? (
               <span>
                 {server.serverName}
@@ -129,7 +134,7 @@ export function McpServerCard({
             ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             variant="outline"
@@ -137,7 +142,6 @@ export function McpServerCard({
             data-testid="mcp-server-edit"
             disabled={busy !== null}
             onClick={() => onEdit(server)}
-            className="h-8 rounded-lg"
           >
             <Pencil data-icon="inline-start" />
             {t("Edit")}
@@ -149,7 +153,6 @@ export function McpServerCard({
             data-testid="mcp-server-test"
             disabled={busy !== null}
             onClick={() => void onTest(server)}
-            className="h-8 rounded-lg"
           >
             <RefreshCw data-icon="inline-start" />
             {t("Test")}
@@ -161,7 +164,6 @@ export function McpServerCard({
             data-testid="mcp-server-refresh"
             disabled={busy !== null}
             onClick={() => void onRefresh(server)}
-            className="h-8 rounded-lg"
           >
             {t("Refresh")}
           </Button>
@@ -172,7 +174,6 @@ export function McpServerCard({
             data-testid="mcp-server-toggle"
             disabled={busy !== null}
             onClick={() => void onToggle(server)}
-            className="h-8 rounded-lg"
           >
             {server.enabled ? (
               <Pause data-icon="inline-start" />
@@ -183,12 +184,11 @@ export function McpServerCard({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-destructive"
             size="sm"
             data-testid="mcp-server-delete"
             disabled={busy !== null}
             onClick={() => void onDelete(server)}
-            className="h-8 rounded-lg text-text-destructive"
           >
             <Trash2 data-icon="inline-start" />
             {t("Remove")}
@@ -201,6 +201,8 @@ export function McpServerCard({
           {translateError(server.lastError)}
         </AlertBanner>
       ) : null}
+
+      <Separator className="mt-3" />
 
       <McpToolPolicyMatrix
         server={server}

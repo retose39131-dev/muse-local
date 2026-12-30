@@ -1,12 +1,7 @@
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { Checkbox } from "../ui/checkbox";
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FormField,
-} from "../ui/form-field";
+import { Field, FieldGroup, FieldLabel, FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import type { McpServerFormModel } from "./mcp-server-form";
@@ -59,7 +54,7 @@ export function McpTransportFields({
                 value={command}
                 onChange={(event) => onCommandChange(event.target.value)}
                 placeholder="node"
-                className="h-9 rounded-xl font-mono text-[12.5px]"
+                className="font-mono text-footnote"
               />
             </FormField>
             <FormField
@@ -74,11 +69,13 @@ export function McpTransportFields({
                 onChange={(event) => onArgsTextChange(event.target.value)}
                 rows={2}
                 placeholder="/path/to/mcp-server.mjs"
-                className="muse-scrollbar w-full font-mono text-[12px]"
+                className="muse-scrollbar w-full font-mono text-footnote"
               />
             </FormField>
             <FormField
-              label={t("Environment secrets (KEY=VALUE per line, encrypted in Vault)")}
+              label={t(
+                "Environment secrets (KEY=VALUE per line, encrypted in Vault)",
+              )}
               htmlFor="mcp-env-input"
               className="sm:col-span-2"
             >
@@ -90,7 +87,7 @@ export function McpTransportFields({
                 onChange={(event) => onEnvTextChange(event.target.value)}
                 rows={2}
                 placeholder="MCP_API_TOKEN=secret-value"
-                className="muse-scrollbar w-full font-mono text-[12px]"
+                className="muse-scrollbar w-full font-mono text-footnote"
               />
             </FormField>
           </>
@@ -104,11 +101,13 @@ export function McpTransportFields({
                 value={url}
                 onChange={(event) => onUrlChange(event.target.value)}
                 placeholder="https://mcp.example.com/mcp"
-                className="h-9 rounded-xl font-mono text-[12.5px]"
+                className="font-mono text-footnote"
               />
             </FormField>
             <FormField
-              label={t("Auth headers (Name: Value per line, encrypted in Vault)")}
+              label={t(
+                "Auth headers (Name: Value per line, encrypted in Vault)",
+              )}
               htmlFor="mcp-headers-input"
             >
               <Textarea
@@ -119,7 +118,7 @@ export function McpTransportFields({
                 onChange={(event) => onHeadersTextChange(event.target.value)}
                 rows={2}
                 placeholder="Authorization: Bearer secret-token"
-                className="muse-scrollbar w-full font-mono text-[12px]"
+                className="muse-scrollbar w-full font-mono text-footnote"
               />
             </FormField>
           </>
@@ -127,7 +126,7 @@ export function McpTransportFields({
       </FieldGroup>
       {editingId && transport !== "stdio" && editingHeaderNames.length > 0 ? (
         <div className="mt-3 flex flex-col gap-1.5">
-          <p className="text-[11.5px] text-text-secondary">
+          <p className="text-caption-1 text-text-secondary">
             {t("Saved Vault headers: {headers} — leave blank to keep them.", {
               headers: editingHeaderNames.join(", "),
             })}
@@ -148,7 +147,7 @@ export function McpTransportFields({
             <FieldLabel
               htmlFor="mcp-clear-headers"
               className={cn(
-                "text-[11.5px] font-normal text-text-secondary",
+                "text-caption-1 font-normal text-text-secondary",
                 clearHeadersDisabled
                   ? "cursor-not-allowed opacity-60"
                   : "cursor-pointer",
@@ -161,10 +160,13 @@ export function McpTransportFields({
       ) : null}
       {editingId && transport === "stdio" && editingEnvNames.length > 0 ? (
         <div className="mt-3 flex flex-col gap-1.5">
-          <p className="text-[11.5px] text-text-secondary">
-            {t("Saved Vault environment secrets: {names} — leave blank to keep them.", {
-              names: editingEnvNames.join(", "),
-            })}
+          <p className="text-caption-1 text-text-secondary">
+            {t(
+              "Saved Vault environment secrets: {names} — leave blank to keep them.",
+              {
+                names: editingEnvNames.join(", "),
+              },
+            )}
           </p>
           <Field
             orientation="horizontal"
@@ -182,7 +184,7 @@ export function McpTransportFields({
             <FieldLabel
               htmlFor="mcp-clear-env"
               className={cn(
-                "text-[11.5px] font-normal text-text-secondary",
+                "text-caption-1 font-normal text-text-secondary",
                 clearEnvDisabled
                   ? "cursor-not-allowed opacity-60"
                   : "cursor-pointer",

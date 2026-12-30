@@ -2,8 +2,8 @@ import { RefreshCw } from "lucide-react";
 import { useMcpConnectors } from "../../hooks/use-mcp-connectors";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
-import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
+import { IconButton } from "../ui/icon-button";
 import { McpServerCard } from "./mcp-server-card";
 import { McpServerForm } from "./mcp-server-form";
 
@@ -24,11 +24,7 @@ function McpConnectorPanelConnected() {
   return <McpConnectorPanelView controller={controller} />;
 }
 
-export function McpConnectorPanelView({
-  controller,
-}: {
-  controller: McpConnectorsController;
-}) {
+export function McpConnectorPanelView({ controller }: { controller: McpConnectorsController }) {
   const { t } = useI18n();
   const {
     servers, loading, busy, editingId, notice,
@@ -44,42 +40,23 @@ export function McpConnectorPanelView({
     <section
       data-testid="mcp-connector-panel"
       aria-labelledby="mcp-connector-heading"
-      className="mt-10"
+      className="flex flex-col gap-3"
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-tertiary">
-            {t("Generic MCP Connector")}
-          </p>
-          <h2
-            id="mcp-connector-heading"
-            className="mt-1 text-[22px] font-semibold tracking-[-0.03em] text-text-primary"
-          >
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="mcp-connector-heading" className="text-subheadline-emphasized text-text-secondary">
             {t("MCP services & tool policy matrix")}
           </h2>
+          <IconButton icon={RefreshCw} size={28} variant="plain" label={t("Refresh")} onClick={() => void load()} />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="ml-auto h-9 rounded-xl"
-          onClick={() => void load()}
-        >
-          <RefreshCw data-icon="inline-start" />
-          {t("Refresh")}
-        </Button>
+        <p className="text-footnote text-text-secondary">
+          {t(
+            "Connect remote HTTP/SSE MCP servers or Control Plane-hosted local stdio MCP processes. Credentials are encrypted into the Vault and never enter the Sandbox. Every discovered tool is registered into the Agent orchestrator and governed by Sentinel.",
+          )}
+        </p>
       </div>
-      <p className="mt-2 max-w-2xl text-[13.5px] leading-6 text-text-secondary">
-        {t(
-          "Connect remote HTTP/SSE MCP servers or Control Plane-hosted local stdio MCP processes. Credentials are encrypted into the Vault and never enter the Sandbox. Every discovered tool is registered into the Agent orchestrator and governed by Sentinel.",
-        )}
-      </p>
 
-      {notice ? (
-        <AlertBanner tone={notice.kind} testId="mcp-notice">
-          {notice.text}
-        </AlertBanner>
-      ) : null}
+      {notice ? <AlertBanner tone={notice.kind} testId="mcp-notice">{notice.text}</AlertBanner> : null}
 
       <McpServerForm
         editingId={editingId}
@@ -96,11 +73,16 @@ export function McpConnectorPanelView({
         onCancelEdit={cancelEdit}
       />
 
-      <div data-testid="mcp-server-list" className="mt-5 flex flex-col gap-3">
+      <div data-testid="mcp-server-list" className="flex flex-col gap-3">
         {loading ? (
-          <p className="text-xs text-text-tertiary">{t("Loading MCP servers…")}</p>
+          <p className="text-footnote text-text-secondary">{t("Loading MCP servers…")}</p>
         ) : servers.length === 0 ? (
-          <EmptyState description={t("No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.")} />
+          <EmptyState
+            className="rounded-16 bg-fill-secondary-elevated py-6"
+            description={t(
+              "No MCP servers configured yet. Add a remote HTTP/SSE endpoint or a local stdio MCP process above.",
+            )}
+          />
         ) : (
           servers.map((server) => (
             <McpServerCard

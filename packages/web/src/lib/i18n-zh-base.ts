@@ -444,6 +444,7 @@ export const zhBaseTranslations: Record<string, string> = {
   "Wallet": "钱包",
   "Secure Store": "安全存储",
   "Secure credential storage": "安全凭证存储空间",
+  "Securely store passwords for your agent to use.": "安全存储密码以供你的智能体使用。",
   "Permissions": "权限",
   "Channels": "消息渠道",
   "Devices": "设备",

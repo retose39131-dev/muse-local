@@ -58,7 +58,7 @@ export function McpServerForm({
   const submitting = busy === "create" || busy === "update";
 
   return (
-    <Card asChild variant="glass" className="mt-6 p-4 shadow-sm">
+    <Card asChild variant="glass" className="p-4">
       <form
         data-testid="mcp-server-form"
         data-editing={editingId ? "true" : "false"}
@@ -66,8 +66,8 @@ export function McpServerForm({
         onSubmit={onSubmit}
       >
         <div className="flex items-center gap-2">
-          <Plus aria-hidden="true" className="size-3.5 text-text-tertiary" />
-          <h3 className="text-[12.5px] font-semibold text-text-primary">
+          <Plus aria-hidden="true" className="size-4 text-text-secondary" />
+          <h3 className="text-subheadline-emphasized text-text-primary">
             {t(editingId ? "Edit MCP server" : "Add MCP server")}
           </h3>
         </div>
@@ -80,7 +80,6 @@ export function McpServerForm({
               value={name}
               onChange={(event) => onNameChange(event.target.value)}
               placeholder={t("Local Notes MCP")}
-              className="h-9 rounded-xl"
             />
           </FormField>
           <FormField label={t("Transport")} htmlFor="mcp-transport-select">
@@ -92,7 +91,7 @@ export function McpServerForm({
               onChange={(event) =>
                 onTransportChange(event.target.value as McpTransportKind)
               }
-              className="h-9 w-full"
+              className="w-full"
             >
               <option value="http">{t("Remote HTTP (Streamable HTTP)")}</option>
               <option value="sse">{t("Remote HTTP/SSE (legacy SSE)")}</option>

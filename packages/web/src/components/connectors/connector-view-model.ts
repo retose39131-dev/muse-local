@@ -11,6 +11,7 @@ export interface IntegrationRow {
   featured: boolean;
   target: string;
   icon: ComponentType<{ className?: string }>;
+  iconTone: string;
 }
 
 export type ConnectorDirectoryTab = "available" | "connected";
@@ -49,43 +50,51 @@ export function buildIntegrationRows({
   return [
     {
       id: "gmail",
-      name: "Gmail",
+      name: t("Gmail"),
       description: t("Read, draft and send emails with your permission."),
       category: t("Productivity"),
       connected: googleConnected,
       featured: true,
       target: "google-connector-card",
       icon: Mail,
+      iconTone:
+        "bg-[color-mix(in_srgb,var(--text-destructive)_12%,var(--fill-primary))] text-text-destructive",
     },
     {
       id: "calendar",
-      name: "Google Calendar",
+      name: t("Google Calendar"),
       description: t("Manage events, schedules and reminders."),
       category: t("Productivity"),
       connected: googleConnected,
       featured: true,
       target: "google-connector-card",
       icon: Calendar,
+      iconTone:
+        "bg-[color-mix(in_srgb,var(--accent)_14%,var(--fill-primary))] text-accent",
     },
     {
       id: "mcp",
-      name: "MCP Server",
+      name: t("MCP Server"),
       description: t("Connect any remote HTTP/SSE or local stdio MCP service."),
       category: t("Developer"),
       connected: mcpConnected,
       featured: true,
       target: "mcp-connector-panel",
       icon: Plug,
+      iconTone:
+        "bg-[color-mix(in_srgb,var(--text-warning)_14%,var(--fill-primary))] text-text-warning",
     },
     {
       id: "google-workspace",
-      name: "Google Workspace",
+      name: t("Google Workspace"),
       description: t("Gmail + Google Calendar OAuth connector"),
       category: t("Productivity"),
       connected: googleConnected,
       featured: false,
       target: "google-connector-card",
       icon: Plug,
+      iconTone:
+        "bg-[color-mix(in_srgb,var(--text-success)_12%,var(--fill-primary))] text-text-success",
     },
     ...servers.map<IntegrationRow>((server) => ({
       id: `mcp-server-${server.id}`,
@@ -96,6 +105,7 @@ export function buildIntegrationRows({
       featured: false,
       target: "mcp-connector-panel",
       icon: Server,
+      iconTone: "bg-fill-primary text-text-primary",
     })),
   ];
 }
@@ -112,7 +122,9 @@ export function buildConnectorDirectory(
   const filtered = rows.filter((item) => {
     if (
       needle &&
-      !`${item.name} ${item.description} ${item.category}`.toLowerCase().includes(needle)
+      !`${item.name} ${item.description} ${item.category}`
+        .toLowerCase()
+        .includes(needle)
     ) {
       return false;
     }

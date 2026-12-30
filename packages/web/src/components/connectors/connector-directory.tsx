@@ -1,10 +1,15 @@
-import { Check, Plug, RefreshCw } from "lucide-react";
+import { ChevronRight, Plug, RefreshCw, Search } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
-import { Badge } from "../ui/badge";
+import { cn } from "../../lib/utils";
+import { SettingRow, SettingsGroup } from "../common/setting-row";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
-import { Input } from "../ui/input";
+import { IconButton } from "../ui/icon-button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "../ui/input-group";
 import { SegmentedControl } from "../ui/segmented-control";
 import type {
   ConnectorDirectoryState,
@@ -36,46 +41,62 @@ export function ConnectorDirectory({
   onScrollToTarget: (target: string) => void;
 }) {
   const { t } = useI18n();
-  const { featured, visibleRows, groupedVisible, hiddenCount, nonFeaturedCount } =
-    directory;
+  const { featured, visibleRows, groupedVisible, nonFeaturedCount } = directory;
+  const categoryLabel =
+    groupedVisible.size === 1
+      ? ([...groupedVisible.keys()][0] ?? t("Productivity"))
+      : t("Productivity");
 
-  const renderAction = (item: IntegrationRow) => (
+  const renderRowAction = (item: IntegrationRow) => (
     <Button
       type="button"
       variant="link"
       size="sm"
-      className="px-0"
       onClick={() => onScrollToTarget(item.target)}
     >
       {item.connected ? t("Connected") : t("Connect")}
     </Button>
   );
 
-  return (
-    <section data-testid="connector-catalog" className="mt-4 flex flex-col gap-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Input
-          data-testid="connector-search"
-          variant="search"
-          aria-label={t("Search")}
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={t("Search")}
-          className="h-10"
+  const viewAllAction =
+    nonFeaturedCount > 1 ? (
+      <button
+        type="button"
+        data-testid="connector-view-all"
+        aria-expanded={showAll}
+        onClick={onToggleShowAll}
+        className="inline-flex items-center gap-0.5 text-subheadline-medium text-text-primary transition-colors hover:text-accent"
+      >
+        <span>{showAll ? t("Show less") : t("View all")}</span>
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-4 text-text-secondary transition-transform duration-150",
+            showAll && "rotate-90",
+          )}
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={t("Refresh connectors")}
-          disabled={busy}
-          onClick={onRefresh}
-          className="shrink-0"
-        >
-          <RefreshCw data-icon="inline-start" />
-          {t("Refresh")}
-        </Button>
+      </button>
+    ) : undefined;
+
+  return (
+    <section data-testid="connector-catalog" className="flex flex-col gap-4">
+      <div>
+        <InputGroup variant="search">
+          <InputGroupAddon align="start">
+            <Search aria-hidden="true" className="size-4" />
+          </InputGroupAddon>
+          <InputGroupInput
+            data-testid="connector-search"
+            aria-label={t("Search")}
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={t("Search")}
+            inputSize="lg"
+            className="pl-2"
+          />
+        </InputGroup>
       </div>
+
       <SegmentedControl
         ariaLabel={t("Connectors")}
         value={tab}
@@ -94,8 +115,21 @@ export function ConnectorDirectory({
         ]}
       />
 
-      <div>
-        <h2 className="mb-2 text-subheadline-medium text-text-secondary">{t("Featured")}</h2>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-subheadline-emphasized text-text-secondary">
+            {t("Featured")}
+          </h2>
+          <IconButton
+            icon={RefreshCw}
+            size={28}
+            variant="plain"
+            label={t("Refresh connectors")}
+            testId="connector-refresh"
+            disabled={busy}
+            onClick={onRefresh}
+          />
+        </div>
         {featured.length === 0 ? (
           <EmptyState
             icon={Plug}
@@ -107,103 +141,75 @@ export function ConnectorDirectory({
             className="rounded-16 bg-fill-secondary-elevated py-6"
           />
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {featured.map((item) => {
               const Icon = item.icon;
               return (
-                <Card
+                <button
                   key={item.id}
+                  type="button"
                   data-testid={`connector-featured-${item.id}`}
-                  variant="grouped"
-                  className="flex flex-col rounded-16 p-3.5"
+                  onClick={() => onScrollToTarget(item.target)}
+                  className="flex flex-col items-start rounded-16 bg-fill-secondary-elevated p-4 text-left transition-colors duration-150 hover:bg-fill-secondary-elevated-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
-                  <span className="inline-flex size-10 items-center justify-center rounded-12 bg-fill-primary text-accent shadow-elevation-1">
-                    <Icon className="size-[18px]" />
+                  <span
+                    className={cn(
+                      "inline-flex size-11 items-center justify-center rounded-12",
+                      item.iconTone,
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
                   </span>
-                  <p className="mt-3 text-body-emphasized text-text-primary">{item.name}</p>
-                  <p className="mt-1 line-clamp-2 text-footnote leading-5 text-text-secondary">
+                  <span className="mt-3 block text-body-emphasized text-text-primary">
+                    {item.name}
+                  </span>
+                  <span className="mt-1 line-clamp-2 block text-footnote text-text-secondary">
                     {item.description}
-                  </p>
-                  <div className="mt-3 flex items-center gap-2">
-                    {renderAction(item)}
-                    {item.connected ? (
-                      <Badge tone="success">
-                        <Check />
-                        {t("Connected")}
-                      </Badge>
-                    ) : null}
-                  </div>
-                </Card>
+                  </span>
+                </button>
               );
             })}
           </div>
         )}
       </div>
 
-      <div>
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-subheadline-medium text-text-secondary">
-            {t("All integrations")}
-          </h2>
-          {nonFeaturedCount > 1 ? (
-            <button
-              type="button"
-              data-testid="connector-view-all"
-              aria-expanded={showAll}
-              onClick={onToggleShowAll}
-              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-footnote-medium text-accent transition-colors hover:bg-accent-soft"
-            >
-              {showAll ? t("Show less") : t("View all")}
-              {!showAll && hiddenCount > 0 ? (
-                <span className="text-footnote text-text-tertiary">({hiddenCount})</span>
-              ) : null}
-            </button>
-          ) : null}
-        </div>
-        {visibleRows.length === 0 ? (
+      {visibleRows.length === 0 ? (
+        <SettingsGroup label={categoryLabel} action={viewAllAction}>
           <EmptyState
             icon={Plug}
             title={t("No integrations in this filter.")}
-            className="rounded-16 bg-fill-secondary-elevated py-5"
+            className="py-5"
           />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {[...groupedVisible.entries()].map(([category, rows]) => (
-              <div key={category} className="flex flex-col gap-1.5">
-                {groupedVisible.size > 1 ? (
-                  <h3 className="px-1 text-caption-1 font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                    {category}
-                  </h3>
-                ) : null}
-                {rows.map((row) => {
-                  const Icon = row.icon;
-                  return (
-                    <div
-                      key={row.id}
-                      data-testid="connector-catalog-row"
-                      data-connected={row.connected ? "true" : "false"}
-                      className="flex items-center gap-3 rounded-12 bg-fill-secondary-elevated px-3 py-2.5"
+        </SettingsGroup>
+      ) : (
+        <SettingsGroup label={categoryLabel} action={viewAllAction} divided>
+          {visibleRows.map((row) => {
+            const Icon = row.icon;
+            return (
+              <div
+                key={row.id}
+                data-testid="connector-catalog-row"
+                data-connected={row.connected ? "true" : "false"}
+              >
+                <SettingRow
+                  icon={
+                    <span
+                      className={cn(
+                        "inline-flex size-8 items-center justify-center rounded-10",
+                        row.iconTone,
+                      )}
                     >
-                      <span className="inline-flex size-8 items-center justify-center rounded-10 bg-fill-primary text-accent shadow-elevation-1">
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-footnote-medium text-text-primary">
-                          {row.name}
-                        </span>
-                        <span className="block truncate text-caption-1 text-text-secondary">
-                          {row.description}
-                        </span>
-                      </span>
-                      {renderAction(row)}
-                    </div>
-                  );
-                })}
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                  }
+                  label={row.name}
+                  control={renderRowAction(row)}
+                />
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </SettingsGroup>
+      )}
     </section>
   );
 }
