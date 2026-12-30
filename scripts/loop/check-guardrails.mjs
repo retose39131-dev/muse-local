@@ -6377,6 +6377,126 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check54StartIdx = check53EndIdx;
+  const check54MarkerIdx =
+    check54StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.chat_workspace_no_store_complete"',
+          check54StartIdx,
+        );
+  const check54EndIdx =
+    check54MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.chatWorkspaceNoStoreComplete)",
+          check54MarkerIdx,
+        );
+  const check54Block =
+    check54StartIdx !== -1 && check54MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check54StartIdx,
+          check54EndIdx === -1 ? check54MarkerIdx + 200 : check54EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.chat_workspace_no_store_complete",
+    "chatWorkspaceNoStoreComplete",
+    "52-chat-workspace-no-store.png",
+    "/api/threads",
+    "/api/activities",
+    "/api/goals",
+    "/api/feed",
+    "/api/ideas",
+    "/api/artifacts",
+    "/api/routines",
+    "/api/settings/memory",
+    "/api/threads?archived=bogus",
+    "VALIDATION_ERROR",
+    "/api/runs/verify-v23-nonexistent",
+    "/api/artifacts/verify-v23-nonexistent",
+    "/api/routines/verify-v23-nonexistent",
+    "no-store",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check54Block.includes(token)) {
+      violations.push(
+        `[verify-chat-workspace-no-store] scripts/verify-muse.mjs Check 54 must prove authenticated Cache-Control: no-store across Chat & Workspace endpoints and 4xx error responses (${token}).`,
+      );
+    }
+  }
+  const check55StartIdx = check54EndIdx;
+  const check55MarkerIdx =
+    check55StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.editor_markdown_security_and_memory_lifecycle"',
+          check55StartIdx,
+        );
+  const check55EndIdx =
+    check55MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.editorMarkdownSecurityAndMemoryLifecycle)",
+          check55MarkerIdx,
+        );
+  const check55Block =
+    check55StartIdx !== -1 && check55MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check55StartIdx,
+          check55EndIdx === -1 ? check55MarkerIdx + 200 : check55EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.editor_markdown_security_and_memory_lifecycle",
+    "editorMarkdownSecurityAndMemoryLifecycle",
+    "53-editor-markdown-and-memory-lifecycle.png",
+    "verify-v23-editor-security.md",
+    "document-editor",
+    "document-editor-content",
+    "https://example.com/muse-v23-ok",
+    "/docs",
+    "//evil.com/phish",
+    "javascript:alert(1)",
+    "mailto:evil@example.com",
+    "memory-manager-dialog",
+    "memory-create-content",
+    "memory-create-submit",
+    "memory-pin",
+    "memory-edit",
+    "memory-edit-content",
+    "memory-edit-save",
+    "memory-delete",
+    "memory-notice",
+    "记忆已添加。",
+    "记忆已置顶到核心档案。",
+    "记忆已更新。",
+    "该记忆已永久遗忘。",
+    "finally",
+  ]) {
+    if (!check55Block.includes(token)) {
+      violations.push(
+        `[verify-editor-markdown-memory] scripts/verify-muse.mjs Check 55 must prove DocumentEditor Markdown sanitization and live Memory lifecycle with localized notices (${token}).`,
+      );
+    }
+  }
+  const check55FinallyIdx = check55Block.lastIndexOf("finally");
+  const check55FinallyBlock =
+    check55FinallyIdx === -1 ? "" : check55Block.slice(check55FinallyIdx);
+  for (const cleanupToken of [
+    "/api/sandbox/files",
+    "/api/sandbox/files/content",
+    "/api/memories",
+    "timeout: 2_000",
+    "404",
+  ]) {
+    if (!check55FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-editor-markdown-memory] scripts/verify-muse.mjs Check 55 finally block must clean up workspace files and test memories with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.

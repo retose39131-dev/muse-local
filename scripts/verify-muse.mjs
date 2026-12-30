@@ -14678,6 +14678,674 @@ async function main() {
       );
     }
 
+    // 54. Complete authenticated Chat & Workspace Cache-Control: no-store
+    // coverage across 2xx GET endpoints and 4xx error responses.
+    {
+      const hasNoStore = (headers) =>
+        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+      const getPaths = [
+        "/api/threads",
+        "/api/activities",
+        "/api/goals",
+        "/api/feed",
+        "/api/ideas",
+        "/api/artifacts",
+        "/api/routines",
+        "/api/settings/memory",
+      ];
+      const errorTargets = [
+        {
+          path: "/api/threads?archived=bogus",
+          expectedStatus: 400,
+          expectedCode: "VALIDATION_ERROR",
+        },
+        {
+          path: "/api/runs/verify-v23-nonexistent",
+          expectedStatus: 404,
+          expectedCode: "RUN_NOT_FOUND",
+        },
+        {
+          path: "/api/artifacts/verify-v23-nonexistent",
+          expectedStatus: 404,
+          expectedCode: "ARTIFACT_NOT_FOUND",
+        },
+        {
+          path: "/api/routines/verify-v23-nonexistent",
+          expectedStatus: 404,
+          expectedCode: "ROUTINE_NOT_FOUND",
+        },
+      ];
+
+      const getProbes = [];
+      for (const probePath of getPaths) {
+        const res = await context.request.get(`${baseUrl}${probePath}`);
+        getProbes.push({
+          path: probePath,
+          status: res.status(),
+          noStore: hasNoStore(res.headers()),
+        });
+      }
+
+      const errorProbes = [];
+      for (const target of errorTargets) {
+        const res = await context.request.get(`${baseUrl}${target.path}`);
+        const body = await res.json().catch(() => null);
+        errorProbes.push({
+          path: target.path,
+          status: res.status(),
+          expectedStatus: target.expectedStatus,
+          errorCode: body?.error?.code ?? null,
+          expectedCode: target.expectedCode,
+          noStore: hasNoStore(res.headers()),
+        });
+      }
+
+      await page.goto(baseUrl, { waitUntil: "networkidle" });
+      await page.waitForFunction(
+        () => document.documentElement.lang === "zh-CN",
+        null,
+        { timeout: 8_000 },
+      );
+      await page.waitForSelector('[data-testid="chat-composer"]', {
+        timeout: 10_000,
+      });
+      await page.screenshot({
+        path: path.join(screenshotsDir, "52-chat-workspace-no-store.png"),
+      });
+
+      evidence.chatWorkspaceNoStoreComplete = {
+        getProbes,
+        errorProbes,
+        screenshot: "screenshots/52-chat-workspace-no-store.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.chat_workspace_no_store_complete",
+        getProbes.length === getPaths.length &&
+          getProbes.every(
+            (probe) => probe.status === 200 && probe.noStore === true,
+          ) &&
+          errorProbes.length === errorTargets.length &&
+          errorProbes.every(
+            (probe) =>
+              probe.status === probe.expectedStatus &&
+              probe.errorCode === probe.expectedCode &&
+              probe.noStore === true,
+          ) &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.chatWorkspaceNoStoreComplete),
+      );
+    }
+
+    // 55. Live fullscreen DocumentEditor strict Markdown URL/image sanitization
+    // (safe https/relative links kept; protocol-relative //evil.com, javascript:,
+    // and mailto: images neutralized) and live Memory create/pin/edit/delete
+    // lifecycle with single-translated Chinese notices and clean cleanup.
+    {
+      const editorFileName = "verify-v23-editor-security.md";
+      const editorMarkdownPayload = [
+        "# Muse v23 Editor Security Proof",
+        "",
+        "- Safe HTTPS: [safe-https](https://example.com/muse-v23-ok)",
+        "- Safe relative: [safe-rel](/docs)",
+        "- Protocol relative: [proto-rel](//evil.com/phish)",
+        "- Bad JS: [bad-js](javascript:alert(1))",
+        "- Bad mailto image: ![bad-mailto](mailto:evil@example.com)",
+        "",
+      ].join("\n");
+      const initialMemoryContent = "Verify v23 live memory lifecycle entry";
+      const editedMemoryContent =
+        "Verify v23 live memory lifecycle entry updated";
+      const hasNoStore = (headers) =>
+        (headers["cache-control"] ?? "").toLowerCase().includes("no-store");
+
+      let createdMemoryId = null;
+      let editorDomCapture = null;
+      let memoryLifecycleCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        // Part A: System Files -> fullscreen DocumentEditor live sanitization.
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="library-system-files"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="system-files-browser"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="system-file-row"][data-path="SOUL.md"]',
+          { timeout: 8_000 },
+        );
+
+        await page.locator('[data-testid="system-files-create"]').click();
+        await page.waitForSelector('[data-testid="system-file-create-name"]', {
+          timeout: 5_000,
+        });
+        await page
+          .locator('[data-testid="system-file-create-name"]')
+          .fill(editorFileName);
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files/content" &&
+              res.request().method() === "PUT" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="system-file-create-submit"]').click(),
+        ]);
+
+        await page.waitForSelector('[data-testid="document-editor"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          (expected) =>
+            (
+              document.querySelector('[data-testid="document-title"]')
+                ?.textContent ?? ""
+            ).trim() === expected,
+          editorFileName,
+          { timeout: 8_000 },
+        );
+        // Allow realtime system_file.updated refresh from creation to settle.
+        await page.waitForTimeout(200);
+
+        // Switch to source mode, fill payload, and explicitly save.
+        await page.locator('[data-testid="document-more-menu"]').click();
+        await page.waitForSelector('[data-testid="document-menu-source"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="document-menu-source"]').click();
+        await page.waitForSelector('[data-testid="document-source"]', {
+          timeout: 8_000,
+        });
+        const sourceInput = page.locator('[data-testid="document-source"]');
+        await sourceInput.fill(editorMarkdownPayload);
+        const sourceValue = await sourceInput.inputValue();
+        if (sourceValue !== editorMarkdownPayload) {
+          throw new Error(
+            "DocumentEditor source textarea did not retain the expected Markdown payload.",
+          );
+        }
+
+        const [saveRes] = await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/system-files/content" &&
+              res.request().method() === "PUT" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="document-save-button"]').click(),
+        ]);
+        const savedBody = await saveRes.json().catch(() => null);
+        const savedContentOk =
+          typeof savedBody?.content === "string" &&
+          savedBody.content.includes("https://example.com/muse-v23-ok");
+        await page.waitForFunction(
+          () => {
+            const text = (
+              document.querySelector('[data-testid="document-save-status"]')
+                ?.textContent ?? ""
+            ).trim();
+            return text === "已保存" || text === "Saved";
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        // Switch back to visual mode and inspect live rendered DOM.
+        await page.locator('[data-testid="document-more-menu"]').click();
+        await page.waitForSelector('[data-testid="document-menu-source"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="document-menu-source"]').click();
+        await page.waitForSelector('[data-testid="document-editor-content"]', {
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const root = document.querySelector(
+              '[data-testid="document-editor-content"]',
+            );
+            return (
+              Boolean(root) &&
+              (root?.textContent ?? "").includes(
+                "Muse v23 Editor Security Proof",
+              ) &&
+              (root?.querySelectorAll("a").length ?? 0) > 0
+            );
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        editorDomCapture = await page.evaluate(() => {
+          const root = document.querySelector(
+            '[data-testid="document-editor-content"]',
+          );
+          if (!root) return null;
+          const anchors = Array.from(root.querySelectorAll("a")).map((el) => ({
+            text: (el.textContent ?? "").trim(),
+            href: el.getAttribute("href") ?? "",
+          }));
+          const imgs = Array.from(root.querySelectorAll("img")).map(
+            (el) => el.getAttribute("src") ?? "",
+          );
+          const textContent = root.textContent ?? "";
+          return {
+            anchors,
+            imgCount: imgs.length,
+            mailtoImgCount: imgs.filter((src) =>
+              src.toLowerCase().startsWith("mailto:"),
+            ).length,
+            hasProtoRelHref: anchors.some((a) =>
+              a.href.includes("//evil.com"),
+            ),
+            hasJavascriptHref: anchors.some((a) =>
+              a.href.toLowerCase().startsWith("javascript:"),
+            ),
+            neutralizedProtoRelText: textContent.includes("proto-rel"),
+            neutralizedJsText: textContent.includes("bad-js"),
+            neutralizedMailtoText: textContent.includes("bad-mailto"),
+          };
+        });
+        editorDomCapture = {
+          ...editorDomCapture,
+          savedContentOk,
+        };
+
+        await page.locator('[data-testid="document-back"]').click();
+        await page.waitForSelector('[data-testid="system-files-browser"]', {
+          timeout: 8_000,
+        });
+
+        // Part B: Live Memory create -> pin -> edit -> delete lifecycle.
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-nav-data"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="memory-manage-open"]', {
+          timeout: 8_000,
+        });
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/memories" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/settings/memory" &&
+              res.request().method() === "GET" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="memory-manage-open"]').click(),
+        ]);
+        await page.waitForSelector('[data-testid="memory-manager-dialog"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="memory-loading"]', {
+          state: "detached",
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="memory-create-submit"]',
+            );
+            return btn instanceof HTMLButtonElement && !btn.disabled;
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
+        // Create
+        await page
+          .locator('[data-testid="memory-create-content"]')
+          .fill(initialMemoryContent);
+        const [createRes] = await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname === "/api/memories" &&
+              res.request().method() === "POST" &&
+              res.status() === 201,
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="memory-create-submit"]').click(),
+        ]);
+        const createBody = await createRes.json().catch(() => null);
+        createdMemoryId =
+          typeof createBody?.memory?.id === "number"
+            ? createBody.memory.id
+            : null;
+        if (createdMemoryId === null) {
+          throw new Error("POST /api/memories did not return a numeric memory id.");
+        }
+        const createNoStore = hasNoStore(createRes.headers());
+        const noticeEl = page.locator('[data-testid="memory-notice"]');
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="memory-notice"]')
+                ?.textContent ?? ""
+            ).trim() === "记忆已添加。",
+          null,
+          { timeout: 8_000 },
+        );
+        const createNotice = ((await noticeEl.textContent()) ?? "").trim();
+        const cardSelector = `[data-testid="memory-card"][data-memory-id="${createdMemoryId}"]`;
+        await page.waitForSelector(cardSelector, { timeout: 8_000 });
+        const createPinned = await page
+          .locator(cardSelector)
+          .getAttribute("data-pinned");
+        const createCardText = (
+          (await page
+            .locator(`${cardSelector} [data-testid="memory-content"]`)
+            .textContent()) ?? ""
+        ).trim();
+
+        // Pin
+        await page.waitForSelector(
+          `${cardSelector} [data-testid="memory-pin"]:not([disabled])`,
+          { timeout: 8_000 },
+        );
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname ===
+                `/api/memories/${createdMemoryId}` &&
+              res.request().method() === "PUT" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page.locator(`${cardSelector} [data-testid="memory-pin"]`).click(),
+        ]);
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="memory-notice"]')
+                ?.textContent ?? ""
+            ).trim() === "记忆已置顶到核心档案。",
+          null,
+          { timeout: 8_000 },
+        );
+        const pinNotice = ((await noticeEl.textContent()) ?? "").trim();
+        await page.waitForSelector(`${cardSelector}[data-pinned="true"]`, {
+          timeout: 8_000,
+        });
+
+        // Edit
+        await page.waitForSelector(
+          `${cardSelector} [data-testid="memory-edit"]:not([disabled])`,
+          { timeout: 8_000 },
+        );
+        await page.locator(`${cardSelector} [data-testid="memory-edit"]`).click();
+        await page.waitForSelector(
+          `${cardSelector} [data-testid="memory-edit-form"]`,
+          { timeout: 5_000 },
+        );
+        await page
+          .locator(`${cardSelector} [data-testid="memory-edit-content"]`)
+          .fill(editedMemoryContent);
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname ===
+                `/api/memories/${createdMemoryId}` &&
+              res.request().method() === "PUT" &&
+              res.status() === 200,
+            { timeout: 10_000 },
+          ),
+          page
+            .locator(`${cardSelector} [data-testid="memory-edit-save"]`)
+            .click(),
+        ]);
+        await page.waitForSelector(
+          `${cardSelector} [data-testid="memory-edit-form"]`,
+          { state: "detached", timeout: 8_000 },
+        );
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="memory-notice"]')
+                ?.textContent ?? ""
+            ).trim() === "记忆已更新。",
+          null,
+          { timeout: 8_000 },
+        );
+        const editNotice = ((await noticeEl.textContent()) ?? "").trim();
+        const editedCardText = (
+          (await page
+            .locator(`${cardSelector} [data-testid="memory-content"]`)
+            .textContent()) ?? ""
+        ).trim();
+        const editPinned = await page
+          .locator(cardSelector)
+          .getAttribute("data-pinned");
+
+        await page.locator(cardSelector).scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "53-editor-markdown-and-memory-lifecycle.png",
+          ),
+        });
+
+        // Delete
+        await page.waitForSelector(
+          `${cardSelector} [data-testid="memory-delete"]:not([disabled])`,
+          { timeout: 8_000 },
+        );
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              new URL(res.url()).pathname ===
+                `/api/memories/${createdMemoryId}` &&
+              res.request().method() === "DELETE" &&
+              res.status() === 204,
+            { timeout: 10_000 },
+          ),
+          page.locator(`${cardSelector} [data-testid="memory-delete"]`).click(),
+        ]);
+        await page.waitForSelector(cardSelector, {
+          state: "detached",
+          timeout: 8_000,
+        });
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="memory-notice"]')
+                ?.textContent ?? ""
+            ).trim() === "该记忆已永久遗忘。",
+          null,
+          { timeout: 8_000 },
+        );
+        const deleteNotice = ((await noticeEl.textContent()) ?? "").trim();
+
+        await page.locator('[data-testid="memory-manager-close"]').click();
+        await page.waitForSelector('[data-testid="memory-manager-dialog"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await closeSettingsModal();
+
+        memoryLifecycleCapture = {
+          createdMemoryId,
+          createNoStore,
+          createNotice,
+          createPinned,
+          createCardText,
+          pinNotice,
+          editNotice,
+          editedCardText,
+          editPinned,
+          deleteNotice,
+        };
+      } finally {
+        for (const closeSelector of [
+          '[data-testid="memory-manager-close"]',
+          '[data-testid="settings-close"]',
+          '[data-testid="system-file-create-cancel"]',
+          '[data-testid="document-close"]',
+        ]) {
+          try {
+            if ((await page.locator(closeSelector).count()) > 0) {
+              await page
+                .locator(closeSelector)
+                .first()
+                .click({ timeout: 2_000 });
+            }
+          } catch {
+            // Best-effort close so original errors still surface.
+          }
+        }
+
+        let sandboxFileCleanup = null;
+        try {
+          const delRes = await context.request.delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(editorFileName)}`,
+          );
+          const verifyRes = await context.request.get(
+            `${baseUrl}/api/sandbox/files/content?path=${encodeURIComponent(editorFileName)}`,
+          );
+          sandboxFileCleanup = {
+            deleteStatus: delRes.status(),
+            getAfterStatus: verifyRes.status(),
+            verified404: verifyRes.status() === 404,
+          };
+        } catch (cleanupError) {
+          sandboxFileCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        let memoryCleanup = null;
+        try {
+          const listRes = await context.request.get(`${baseUrl}/api/memories`);
+          const listBody = await listRes.json().catch(() => null);
+          const items = Array.isArray(listBody?.memories)
+            ? listBody.memories
+            : [];
+          for (const item of items) {
+            if (
+              item.id === createdMemoryId ||
+              item.content === initialMemoryContent ||
+              item.content === editedMemoryContent
+            ) {
+              await context.request.delete(
+                `${baseUrl}/api/memories/${encodeURIComponent(String(item.id))}`,
+              );
+            }
+          }
+          const afterRes = await context.request.get(`${baseUrl}/api/memories`);
+          const afterBody = await afterRes.json().catch(() => null);
+          const afterItems = Array.isArray(afterBody?.memories)
+            ? afterBody.memories
+            : [];
+          memoryCleanup = {
+            status: afterRes.status(),
+            remainingTempMemoryCount: afterItems.filter(
+              (item) =>
+                item.id === createdMemoryId ||
+                item.content === initialMemoryContent ||
+                item.content === editedMemoryContent,
+            ).length,
+          };
+        } catch (cleanupError) {
+          memoryCleanup = {
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          };
+        }
+
+        cleanupCapture = {
+          sandboxFile: sandboxFileCleanup,
+          memory: memoryCleanup,
+        };
+      }
+
+      evidence.editorMarkdownSecurityAndMemoryLifecycle = {
+        editorDom: editorDomCapture,
+        memoryLifecycle: memoryLifecycleCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/53-editor-markdown-and-memory-lifecycle.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      const anchors = editorDomCapture?.anchors ?? [];
+      record(
+        "feature.editor_markdown_security_and_memory_lifecycle",
+        editorDomCapture?.savedContentOk === true &&
+          anchors.length === 2 &&
+          anchors[0]?.text === "safe-https" &&
+          anchors[0]?.href === "https://example.com/muse-v23-ok" &&
+          anchors[1]?.text === "safe-rel" &&
+          anchors[1]?.href === "/docs" &&
+          editorDomCapture?.hasProtoRelHref === false &&
+          editorDomCapture?.hasJavascriptHref === false &&
+          editorDomCapture?.imgCount === 0 &&
+          editorDomCapture?.mailtoImgCount === 0 &&
+          editorDomCapture?.neutralizedProtoRelText === true &&
+          editorDomCapture?.neutralizedJsText === true &&
+          editorDomCapture?.neutralizedMailtoText === true &&
+          memoryLifecycleCapture?.createNoStore === true &&
+          memoryLifecycleCapture?.createNotice === "记忆已添加。" &&
+          memoryLifecycleCapture?.createPinned === "false" &&
+          memoryLifecycleCapture?.createCardText === initialMemoryContent &&
+          memoryLifecycleCapture?.pinNotice === "记忆已置顶到核心档案。" &&
+          memoryLifecycleCapture?.editNotice === "记忆已更新。" &&
+          memoryLifecycleCapture?.editedCardText === editedMemoryContent &&
+          memoryLifecycleCapture?.editPinned === "true" &&
+          memoryLifecycleCapture?.deleteNotice === "该记忆已永久遗忘。" &&
+          cleanupCapture?.sandboxFile?.error === undefined &&
+          cleanupCapture?.sandboxFile?.getAfterStatus === 404 &&
+          cleanupCapture?.sandboxFile?.verified404 === true &&
+          cleanupCapture?.memory?.error === undefined &&
+          cleanupCapture?.memory?.status === 200 &&
+          cleanupCapture?.memory?.remainingTempMemoryCount === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.editorMarkdownSecurityAndMemoryLifecycle),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
