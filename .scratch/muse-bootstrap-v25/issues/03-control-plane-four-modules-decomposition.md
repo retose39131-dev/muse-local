@@ -1,6 +1,6 @@
 # Ticket #03: Control Plane Four-Module Deep Decomposition (v25 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -27,6 +27,9 @@ Deeply decompose all **4 Control Plane onboarded v25 ratchet targets** to `<= 26
 
 ## Acceptance Criteria
 
-- [ ] All 4 Control Plane v25 targets are `<= 260` lines with zero breaking export removals, zero ESM cycles, and zero cross-package relative imports.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact `maxLines` & `targetLines` for all 4 targets (`<= 260`).
-- [ ] `packages/control-plane/test/ticket03-v25-control-plane-modules.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] All 4 Control Plane v25 targets are `<= 260` lines with zero breaking export removals, zero ESM cycles, and zero cross-package relative imports.
+- [x] `scripts/loop/ratchet-limits.json` locks exact `maxLines` & `targetLines` for all 4 targets (`<= 260`).
+- [x] `packages/control-plane/test/ticket03-v25-control-plane-modules.test.ts` passes cleanly under `[control-plane-test-typecheck]`, plus full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+
+## Resolution
+- [2026-12-30T07:02:12.299Z] Integrated at e846dc2 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
