@@ -62,8 +62,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/settings-view.tsx": {
-      "maxLines": 180,
-      "targetLines": 180,
+      "maxLines": 162,
+      "targetLines": 162,
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {
@@ -107,8 +107,8 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/views/connectors-view.tsx": {
-      "maxLines": 169,
-      "targetLines": 169,
+      "maxLines": 161,
+      "targetLines": 161,
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/sentinel-view.tsx": {
@@ -242,8 +242,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 135,
-      "targetLines": 135,
+      "maxLines": 130,
+      "targetLines": 130,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
@@ -402,8 +402,8 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
-      "maxLines": 139,
-      "targetLines": 139,
+      "maxLines": 129,
+      "targetLines": 129,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/sentinel/email-filter.ts": {
@@ -417,8 +417,8 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/settings-panels.tsx": {
-      "maxLines": 35,
-      "targetLines": 35,
+      "maxLines": 14,
+      "targetLines": 14,
       "ownerTicket": "15"
     },
     "packages/sandbox/src/app.ts": {
@@ -442,8 +442,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
-      "maxLines": 111,
-      "targetLines": 111,
+      "maxLines": 106,
+      "targetLines": 106,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
@@ -632,8 +632,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/settings/data-controls-panel.tsx": {
-      "maxLines": 149,
-      "targetLines": 149,
+      "maxLines": 145,
+      "targetLines": 145,
       "ownerTicket": "20"
     },
     "packages/web/src/components/common/calendar-agenda-panel.tsx": {
@@ -697,8 +697,8 @@
       "ownerTicket": "22"
     },
     "packages/web/src/components/settings/secure-credential-storage.tsx": {
-      "maxLines": 138,
-      "targetLines": 138,
+      "maxLines": 136,
+      "targetLines": 136,
       "ownerTicket": "22"
     },
     "packages/control-plane/src/connectors/mcp/mcp-transport.ts": {

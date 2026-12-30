@@ -636,6 +636,24 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成 Markdown 安全产物发布验证。" };
           }
+        } else if (lastUserContent.includes("VERIFY_SPACE_LEFT_RAIL")) {
+          const results = toolResultsSince("VERIFY_SPACE_LEFT_RAIL");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_publish_space_left_rail",
+                  name: "publish_artifact",
+                  input: {
+                    path: "verify-space-left-rail.html",
+                    title: "Verify Left Rail Space",
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已完成左侧栏空间产物发布验证。" };
+          }
         } else {
           reply = { text: "verify-muse fixture response" };
         }
@@ -6457,10 +6475,14 @@ async function main() {
           timeout: 5_000,
         });
         await page.locator('[data-testid="settings-nav-models"]').click();
-        await page.waitForSelector('[data-testid="custom-provider-form"]', {
+        await page.waitForSelector('[data-testid="custom-provider-list"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="custom-provider-list"]', {
+        await page.waitForSelector('[data-testid="custom-provider-open-add"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="custom-provider-open-add"]').click();
+        await page.waitForSelector('[data-testid="custom-provider-form"]', {
           timeout: 8_000,
         });
 
@@ -6876,6 +6898,10 @@ async function main() {
           timeout: 5_000,
         });
         await page.locator('[data-testid="settings-nav-connectors"]').click();
+        await page.waitForSelector('[data-testid="connector-featured-mcp"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="connector-featured-mcp"]').click();
         await page.waitForSelector('[data-testid="mcp-connector-panel"]', {
           timeout: 8_000,
         });
@@ -7734,6 +7760,10 @@ async function main() {
           '[data-testid="settings-notifications-panel"]',
           { timeout: 8_000 },
         );
+        await page.waitForSelector('[data-testid="channels-open-webhooks"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="channels-open-webhooks"]').click();
         await page.waitForSelector('[data-testid="notifications-panel"]', {
           timeout: 8_000,
         });
@@ -8367,10 +8397,14 @@ async function main() {
         await page.waitForSelector('[data-testid="vault-panel"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="standin-token-form"]', {
+        await page.waitForSelector('[data-testid="vault-credential-row"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="vault-credential-row"]', {
+        await page.waitForSelector('[data-testid="standin-open-add"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="standin-open-add"]').click();
+        await page.waitForSelector('[data-testid="standin-token-form"]', {
           timeout: 8_000,
         });
 
@@ -8419,14 +8453,14 @@ async function main() {
             const notice = document.querySelector(
               '[data-testid="vault-notice"]',
             );
-            const submitBtn = document.querySelector(
-              '[data-testid="standin-submit"]',
+            const openAddBtn = document.querySelector(
+              '[data-testid="standin-open-add"]',
             );
             return (
               Boolean(notice) &&
               (notice?.textContent ?? "").includes(prefix) &&
-              submitBtn instanceof HTMLButtonElement &&
-              !submitBtn.disabled
+              openAddBtn instanceof HTMLButtonElement &&
+              !openAddBtn.disabled
             );
           },
           createdTokenPrefix,
@@ -8467,10 +8501,12 @@ async function main() {
         await tokenRow.waitFor({ state: "detached", timeout: 8_000 });
         await page.waitForFunction(
           () => {
-            const submitBtn = document.querySelector(
-              '[data-testid="standin-submit"]',
+            const openAddBtn = document.querySelector(
+              '[data-testid="standin-open-add"]',
             );
-            return submitBtn instanceof HTMLButtonElement && !submitBtn.disabled;
+            return (
+              openAddBtn instanceof HTMLButtonElement && !openAddBtn.disabled
+            );
           },
           null,
           { timeout: 5_000 },
@@ -8721,6 +8757,10 @@ async function main() {
         await page.waitForSelector('[data-testid="settings-modal"]', {
           timeout: 5_000,
         });
+        await page.waitForSelector('[data-testid="general-open-search"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="general-open-search"]').click();
         await page.waitForSelector('[data-testid="search-settings-card"]', {
           timeout: 8_000,
         });
@@ -9162,6 +9202,18 @@ async function main() {
           { timeout: 8_000 },
         );
 
+      const waitForCredAddIdle = () =>
+        page.waitForFunction(
+          () => {
+            const btn = document.querySelector(
+              '[data-testid="secure-credential-add"]',
+            );
+            return btn instanceof HTMLButtonElement && !btn.disabled;
+          },
+          null,
+          { timeout: 8_000 },
+        );
+
       let credentialsBeforeCount = 0;
       let passthroughBeforeCount = 0;
       let createdCredId = null;
@@ -9202,10 +9254,12 @@ async function main() {
         await page.waitForSelector('[data-testid="vault-panel"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="website-credential-form"]', {
+        await page.waitForSelector('[data-testid="website-credential-list"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="website-credential-list"]', {
+        await waitForCredAddIdle();
+        await page.locator('[data-testid="secure-credential-add"]').click();
+        await page.waitForSelector('[data-testid="website-credential-form"]', {
           timeout: 8_000,
         });
         await waitForCredSubmitIdle();
@@ -9243,7 +9297,10 @@ async function main() {
           `[data-testid="website-credential-list"] [data-testid="website-credential-row"][data-credential-id="${createdCredId}"]`,
         );
         await credRow.waitFor({ state: "visible", timeout: 8_000 });
-        await waitForCredSubmitIdle();
+        await page
+          .locator('[data-testid="website-credential-form"]')
+          .waitFor({ state: "detached", timeout: 8_000 });
+        await waitForCredAddIdle();
 
         const credStateAfterCreate = await readCredentialsState(createdCredId);
         const credDomLeakAfterCreate = await checkCredDomLeak();
@@ -9283,11 +9340,10 @@ async function main() {
           : null;
 
         await page
-          .locator(
-            '[data-testid="website-credential-form"][data-editing="false"]',
-          )
-          .waitFor({ state: "visible", timeout: 8_000 });
-        await waitForCredSubmitIdle();
+          .locator('[data-testid="website-credential-form"]')
+          .waitFor({ state: "detached", timeout: 8_000 });
+        await credRow.waitFor({ state: "visible", timeout: 8_000 });
+        await waitForCredAddIdle();
         const credRowTextAfterEdit = (await credRow.textContent()) ?? "";
         const credStateAfterEdit = await readCredentialsState(createdCredId);
         const credDomLeakAfterEdit = await checkCredDomLeak();
@@ -9340,7 +9396,7 @@ async function main() {
           credRow.locator('[data-testid="website-credential-delete"]').click(),
         ]);
         await credRow.waitFor({ state: "detached", timeout: 8_000 });
-        await waitForCredSubmitIdle();
+        await waitForCredAddIdle();
         const credRowDetached = (await credRow.count()) === 0;
 
         credentialsCapture = {
@@ -9896,6 +9952,13 @@ async function main() {
         }, sensitiveVerifySecrets);
         exportCapture.cardsVisible = cardsVisible;
 
+        await page.waitForSelector('[data-testid="data-memory-open"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="data-memory-open"]').click();
+        await page.waitForSelector('[data-testid="data-memory-import-open"]', {
+          timeout: 5_000,
+        });
         await page.locator('[data-testid="data-memory-import-open"]').click();
         await page.waitForSelector('[data-testid="data-memory-import-form"]', {
           timeout: 5_000,
@@ -10158,6 +10221,10 @@ async function main() {
         await page.waitForSelector('[data-testid="settings-modal"]', {
           timeout: 5_000,
         });
+        await page.waitForSelector('[data-testid="general-open-timezone"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="general-open-timezone"]').click();
         await page.waitForSelector('[data-testid="owner-timezone-card"]', {
           timeout: 8_000,
         });
@@ -10219,6 +10286,10 @@ async function main() {
           ),
           page.locator('[data-testid="settings-nav-notifications"]').click(),
         ]);
+        await page.waitForSelector('[data-testid="channels-open-heartbeat"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="channels-open-heartbeat"]').click();
         await page.waitForSelector('[data-testid="heartbeat-settings-card"]', {
           timeout: 8_000,
         });
@@ -10700,7 +10771,7 @@ async function main() {
           ),
         });
 
-        // Single-session revocation for session B (Firefox · macOS).
+        // Single-session revocation for session B (Firefox · macOS) via device detail drill-down.
         if (sessionBEntry?.id) {
           const sessionBRow = page.locator(
             '[data-testid="session-row"][data-current="false"]',
@@ -10708,6 +10779,10 @@ async function main() {
           );
           const sessionBRowCount = await sessionBRow.count();
           const encodedBId = encodeURIComponent(String(sessionBEntry.id));
+          await sessionBRow.click();
+          await page.waitForSelector('[data-testid="session-revoke"]', {
+            timeout: 8_000,
+          });
           const [singleRevokeRes] = await Promise.all([
             page.waitForResponse(
               (response) =>
@@ -10715,7 +10790,7 @@ async function main() {
                 response.request().method() === "DELETE",
               { timeout: 10_000 },
             ),
-            sessionBRow.locator('[data-testid="session-revoke"]').click(),
+            page.locator('[data-testid="session-revoke"]').click(),
           ]);
 
           await sessionBRow.waitFor({ state: "detached", timeout: 8_000 });
@@ -11620,7 +11695,9 @@ async function main() {
         const noticeText = ((await noticeLocator.textContent()) ?? "").trim();
         await page.waitForFunction(
           () => {
-            const btn = document.querySelector('[data-testid="standin-submit"]');
+            const btn = document.querySelector(
+              '[data-testid="standin-open-add"]',
+            );
             return btn instanceof HTMLButtonElement && !btn.disabled;
           },
           null,
@@ -12818,6 +12895,10 @@ async function main() {
           ),
           page.locator('[data-testid="settings-nav-notifications"]').click(),
         ]);
+        await page.waitForSelector('[data-testid="channels-open-anti-noise"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="channels-open-anti-noise"]').click();
         await page.waitForSelector('[data-testid="notifications-panel"]', {
           timeout: 8_000,
         });
@@ -13631,6 +13712,10 @@ async function main() {
           timeout: 8_000,
         });
         await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="data-memory-open"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="data-memory-open"]').click();
         await page.waitForSelector('[data-testid="memory-manage-open"]', {
           timeout: 8_000,
         });
@@ -14994,6 +15079,10 @@ async function main() {
           timeout: 8_000,
         });
         await page.locator('[data-testid="settings-nav-data"]').click();
+        await page.waitForSelector('[data-testid="data-memory-open"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="data-memory-open"]').click();
         await page.waitForSelector('[data-testid="memory-manage-open"]', {
           timeout: 8_000,
         });
@@ -16574,13 +16663,26 @@ async function main() {
         await page.waitForSelector('[data-testid="settings-general-panel"]', {
           timeout: 8_000,
         });
-        await page.waitForSelector('[data-testid="usage-dashboard"]', {
+        await page.waitForSelector('[data-testid="usage-summary"]', {
           timeout: 8_000,
         });
         await page.waitForSelector('[data-testid="usage-budget-today"]', {
           timeout: 8_000,
         });
         await page.waitForSelector('[data-testid="usage-budget-month"]', {
+          timeout: 8_000,
+        });
+        const rootTodayVisible = await page
+          .locator('[data-testid="usage-budget-today"]')
+          .isVisible();
+        const rootMonthVisible = await page
+          .locator('[data-testid="usage-budget-month"]')
+          .isVisible();
+        await page.waitForSelector('[data-testid="general-open-budgets"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="general-open-budgets"]').click();
+        await page.waitForSelector('[data-testid="usage-dashboard"]', {
           timeout: 8_000,
         });
         await page.waitForSelector('[data-testid="usage-budget-form"]', {
@@ -16594,12 +16696,8 @@ async function main() {
           dashboardVisible: await page
             .locator('[data-testid="usage-dashboard"]')
             .isVisible(),
-          todayVisible: await page
-            .locator('[data-testid="usage-budget-today"]')
-            .isVisible(),
-          monthVisible: await page
-            .locator('[data-testid="usage-budget-month"]')
-            .isVisible(),
+          todayVisible: rootTodayVisible,
+          monthVisible: rootMonthVisible,
           formVisible: await page
             .locator('[data-testid="usage-budget-form"]')
             .isVisible(),
@@ -16862,6 +16960,245 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.usageBudgetCardAndFeedProvenanceLive),
+      );
+    }
+
+    // 60. Live Spaces Left Rail parity: newly published HTML Space defaults to
+    // pinned on the Left Rail below the Library divider, supports right-click
+    // Move to Library persisting pinned=false across reload, and cleans up.
+    {
+      const spaceHtmlPath = "verify-space-left-rail.html";
+      const spaceTitle = "Verify Left Rail Space";
+      const spaceHtmlPayload =
+        "<!doctype html><html><body><main><h1>Verify Left Rail Space</h1></main></body></html>\n";
+      const tempThreadTitle = "Verify Left Rail Space Thread";
+      let tempThreadId = null;
+      let createdSpaceId = null;
+      let publishCapture = null;
+      let railGeometryCapture = null;
+      let unpinCapture = null;
+      let cleanupCapture = null;
+
+      try {
+        const writeHtmlRes = await context.request.put(
+          `${baseUrl}/api/sandbox/files/content`,
+          { data: { path: spaceHtmlPath, content: spaceHtmlPayload } },
+        );
+        if (writeHtmlRes.status() !== 200) {
+          throw new Error(
+            `Failed to write HTML Space fixture: status=${writeHtmlRes.status()}`,
+          );
+        }
+
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: tempThreadTitle },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        tempThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !tempThreadId) {
+          throw new Error(
+            `Failed to create temporary thread for Left Rail Space check: status=${threadRes.status()}`,
+          );
+        }
+
+        const startRunRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}/messages`,
+          { data: { content: "VERIFY_SPACE_LEFT_RAIL 发布左侧栏空间" } },
+        );
+        const startRunBody = await startRunRes.json().catch(() => null);
+        const runId = startRunBody?.run?.id ?? null;
+        if (startRunRes.status() !== 201 || !runId) {
+          throw new Error(
+            `Failed to start Left Rail Space Run: status=${startRunRes.status()}`,
+          );
+        }
+
+        const runDeadline = Date.now() + 25_000;
+        let lastRun = null;
+        while (Date.now() < runDeadline) {
+          const pollRes = await context.request.get(
+            `${baseUrl}/api/runs/${encodeURIComponent(runId)}`,
+          );
+          lastRun = await pollRes.json().catch(() => null);
+          if (pollRes.status() === 200 && lastRun?.status === "completed") {
+            break;
+          }
+          if (
+            pollRes.status() === 200 &&
+            (lastRun?.status === "failed" ||
+              lastRun?.status === "waiting_approval")
+          ) {
+            throw new Error(
+              `Left Rail Space Run entered ${lastRun.status}: error=${lastRun?.error ?? ""}`,
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        if (lastRun?.status !== "completed") {
+          throw new Error(
+            `Timed out waiting for Left Rail Space Run ${runId}; last status=${lastRun?.status ?? "unknown"}`,
+          );
+        }
+
+        const artifactsRes = await context.request.get(
+          `${baseUrl}/api/artifacts`,
+        );
+        const artifactsBody = await artifactsRes.json().catch(() => null);
+        const artifactsList = Array.isArray(artifactsBody?.artifacts)
+          ? artifactsBody.artifacts
+          : [];
+        const matchedSpace = artifactsList.find(
+          (item) => item.title === spaceTitle,
+        );
+        createdSpaceId = matchedSpace?.id ?? null;
+        publishCapture = {
+          status: artifactsRes.status(),
+          spaceId: createdSpaceId,
+          mimeType: matchedSpace?.mimeType ?? null,
+          defaultPinned: matchedSpace?.pinned === true,
+        };
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        const pinnedSpaceBtn = page.locator(
+          `[data-testid="rail-pinned-space"][aria-label="${spaceTitle}"]`,
+        );
+        await pinnedSpaceBtn.waitFor({ state: "visible", timeout: 10_000 });
+        await page.waitForSelector('[data-testid="rail-spaces-divider"]', {
+          timeout: 8_000,
+        });
+
+        railGeometryCapture = await page.evaluate((title) => {
+          const library = document
+            .querySelector('[data-testid="rail-library"]')
+            ?.getBoundingClientRect();
+          const divider = document
+            .querySelector('[data-testid="rail-spaces-divider"]')
+            ?.getBoundingClientRect();
+          const space = document
+            .querySelector(
+              `[data-testid="rail-pinned-space"][aria-label="${title}"]`,
+            )
+            ?.getBoundingClientRect();
+          const create = document
+            .querySelector('[data-testid="rail-create-space"]')
+            ?.getBoundingClientRect();
+          return {
+            hasAll: Boolean(library && divider && space && create),
+            dividerBelowLibrary:
+              Boolean(library && divider) &&
+              divider.top >= library.bottom - 1,
+            spaceBelowDivider:
+              Boolean(divider && space) && space.top >= divider.bottom - 1,
+            createBelowSpace:
+              Boolean(space && create) && create.top >= space.bottom - 1,
+          };
+        }, spaceTitle);
+
+        await page.screenshot({
+          path: path.join(screenshotsDir, "58-spaces-left-rail-pinned.png"),
+        });
+
+        await pinnedSpaceBtn.click({ button: "right" });
+        await page.waitForSelector('[data-testid="rail-pinned-space-menu"]', {
+          timeout: 5_000,
+        });
+        const [unpinRes] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              createdSpaceId !== null &&
+              new URL(response.url()).pathname ===
+                `/api/artifacts/${encodeURIComponent(createdSpaceId)}` &&
+              response.request().method() === "PATCH",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="rail-space-menu-pin"]').click(),
+        ]);
+        await pinnedSpaceBtn.waitFor({ state: "detached", timeout: 8_000 });
+
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 10_000,
+        });
+        const afterReloadRes = await context.request.get(
+          `${baseUrl}/api/artifacts`,
+        );
+        const afterReloadBody = await afterReloadRes.json().catch(() => null);
+        const reloadedSpace = (
+          Array.isArray(afterReloadBody?.artifacts)
+            ? afterReloadBody.artifacts
+            : []
+        ).find((item) => item.id === createdSpaceId);
+        unpinCapture = {
+          patchStatus: unpinRes.status(),
+          persistedPinnedFalse: reloadedSpace?.pinned === false,
+          railCountAfterReload: await pinnedSpaceBtn.count(),
+        };
+      } finally {
+        let artifactDeleteStatus = null;
+        let fileDeleteStatus = null;
+        let threadDeleteStatus = null;
+        if (createdSpaceId) {
+          const delArt = await context.request
+            .delete(
+              `${baseUrl}/api/artifacts/${encodeURIComponent(createdSpaceId)}`,
+              { timeout: 5_000 },
+            )
+            .catch(() => null);
+          artifactDeleteStatus = delArt?.status() ?? null;
+        }
+        const delFile = await context.request
+          .delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(spaceHtmlPath)}`,
+            { timeout: 5_000 },
+          )
+          .catch(() => null);
+        fileDeleteStatus = delFile?.status() ?? null;
+        if (tempThreadId) {
+          const delThread = await context.request
+            .delete(
+              `${baseUrl}/api/threads/${encodeURIComponent(tempThreadId)}`,
+              { timeout: 5_000 },
+            )
+            .catch(() => null);
+          threadDeleteStatus = delThread?.status() ?? null;
+        }
+        cleanupCapture = {
+          artifactDeleteStatus,
+          fileDeleteStatus,
+          threadDeleteStatus,
+        };
+      }
+
+      evidence.spacesLeftRailPinned = {
+        publish: publishCapture,
+        railGeometry: railGeometryCapture,
+        unpin: unpinCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/58-spaces-left-rail-pinned.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.spaces_left_rail_default_pinned_and_divider",
+        publishCapture?.status === 200 &&
+          typeof publishCapture?.spaceId === "string" &&
+          publishCapture.defaultPinned === true &&
+          railGeometryCapture?.hasAll === true &&
+          railGeometryCapture?.dividerBelowLibrary === true &&
+          railGeometryCapture?.spaceBelowDivider === true &&
+          railGeometryCapture?.createBelowSpace === true &&
+          unpinCapture?.patchStatus === 200 &&
+          unpinCapture?.persistedPinnedFalse === true &&
+          unpinCapture?.railCountAfterReload === 0 &&
+          cleanupCapture?.artifactDeleteStatus === 204 &&
+          cleanupCapture?.fileDeleteStatus === 204 &&
+          cleanupCapture?.threadDeleteStatus === 204 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.spacesLeftRailPinned),
       );
     }
 
