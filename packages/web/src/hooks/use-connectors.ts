@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type {
   ConnectorAccess,
   ConnectorListResponse,
@@ -35,16 +35,29 @@ export function useConnectors() {
     kind: "ok" | "error";
     text: string;
   } | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const next = await api.connectors();
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setData(next);
       setRedirectUri(next.connectors[0]?.redirectUri ?? "");
     } catch (error) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -95,6 +108,7 @@ export function useConnectors() {
           clientSecret: clientSecret.trim(),
           redirectUri: redirectUri.trim(),
         });
+        if (!mountedRef.current) return;
         setData({
           connectors: [result.connector],
           permissions: result.permissions,
@@ -107,9 +121,10 @@ export function useConnectors() {
           text: t("Google OAuth client credentials encrypted into the Vault."),
         });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
-        setBusy(null);
+        if (mountedRef.current) setBusy(null);
       }
     },
     [busy, clientId, clientSecret, redirectUri, t],
@@ -121,6 +136,7 @@ export function useConnectors() {
     setNotice(null);
     try {
       const result = await api.disconnectGoogle();
+      if (!mountedRef.current) return;
       setData({
         connectors: [result.connector],
         permissions: result.permissions,
@@ -130,9 +146,10 @@ export function useConnectors() {
         text: t("Google Workspace disconnected and stored tokens revoked."),
       });
     } catch (error) {
+      if (!mountedRef.current) return;
       setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   }, [busy, t]);
 
@@ -150,6 +167,7 @@ export function useConnectors() {
           [service]: { [access]: effect },
         };
         const result = await api.updateConnectorPermissions(patch);
+        if (!mountedRef.current) return;
         setData((current) =>
           current ? { ...current, permissions: result.permissions } : current,
         );
@@ -162,9 +180,10 @@ export function useConnectors() {
           }),
         });
       } catch (error) {
+        if (!mountedRef.current) return;
         setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
-        setBusy(null);
+        if (mountedRef.current) setBusy(null);
       }
     },
     [busy, t],

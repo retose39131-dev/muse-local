@@ -12661,6 +12661,856 @@ function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
   }
 }
 
+// 4f-octies. Repo-wide Web hook async-effect unmount-guard AST guardrail
+// (principle-encode-lessons-in-structure).
+function scanUnguardedHookAsyncEffects(source, fileName = "hook.ts") {
+  const issues = [];
+  const sf = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+
+  const apiIdentifiers = new Set(["api"]);
+  const apiNamespaces = new Set();
+
+  for (const stmt of sf.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier) ||
+      !stmt.importClause ||
+      stmt.importClause.isTypeOnly
+    ) {
+      continue;
+    }
+    const spec = stmt.moduleSpecifier.text;
+    const namedBindings = stmt.importClause.namedBindings;
+    if (!namedBindings) continue;
+    if (ts.isNamespaceImport(namedBindings) && /(?:^|\/)api(?:\.[jt]s)?$/.test(spec)) {
+      apiNamespaces.add(namedBindings.name.text);
+    } else if (ts.isNamedImports(namedBindings)) {
+      for (const el of namedBindings.elements) {
+        if (el.isTypeOnly) continue;
+        const imported = el.propertyName ? el.propertyName.text : el.name.text;
+        if (imported === "api" && /(?:^|\/)api(?:\.[jt]s)?$/.test(spec)) {
+          apiIdentifiers.add(el.name.text);
+        }
+      }
+    }
+  }
+
+  const lineOf = (node) =>
+    sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+  const isApiCall = (node) => {
+    if (!ts.isCallExpression(node)) return false;
+    const callee = unwrapTsExpression(node.expression);
+    if (!ts.isPropertyAccessExpression(callee)) return false;
+    const recv = unwrapTsExpression(callee.expression);
+    if (ts.isIdentifier(recv) && apiIdentifiers.has(recv.text)) return true;
+    if (
+      ts.isPropertyAccessExpression(recv) &&
+      ts.isIdentifier(unwrapTsExpression(recv.expression)) &&
+      apiNamespaces.has(unwrapTsExpression(recv.expression).text) &&
+      recv.name.text === "api"
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isSetStateCall = (node) => {
+    if (!ts.isCallExpression(node)) return false;
+    const callee = unwrapTsExpression(node.expression);
+    return ts.isIdentifier(callee) && /^set[A-Z]/.test(callee.text);
+  };
+
+  const isUseEffectCall = (node) => {
+    if (!ts.isCallExpression(node) || !node.arguments[0]) return false;
+    const callee = unwrapTsExpression(node.expression);
+    if (ts.isIdentifier(callee) && callee.text === "useEffect") return true;
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "React" &&
+      callee.name.text === "useEffect"
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isUseCallbackCall = (node) => {
+    if (!ts.isCallExpression(node) || !node.arguments[0]) return false;
+    const callee = unwrapTsExpression(node.expression);
+    if (ts.isIdentifier(callee) && callee.text === "useCallback") return true;
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "React" &&
+      callee.name.text === "useCallback"
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isUseRefCall = (node) => {
+    if (!ts.isCallExpression(node)) return false;
+    const callee = unwrapTsExpression(node.expression);
+    if (ts.isIdentifier(callee) && callee.text === "useRef") return true;
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "React" &&
+      callee.name.text === "useRef"
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const extractCleanupFn = (effectCb) => {
+    if (!ts.isArrowFunction(effectCb) && !ts.isFunctionExpression(effectCb)) {
+      return null;
+    }
+    if (!ts.isBlock(effectCb.body)) {
+      const expr = unwrapTsExpression(effectCb.body);
+      if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+        return expr;
+      }
+      return null;
+    }
+    for (const st of effectCb.body.statements) {
+      if (ts.isReturnStatement(st) && st.expression) {
+        const expr = unwrapTsExpression(st.expression);
+        if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+          return expr;
+        }
+      }
+    }
+    return null;
+  };
+
+  const collectRefAssignments = (root, skipNode, outTrue, outFalse, outSeq) => {
+    const visit = (n) => {
+      if (n === skipNode) return;
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        const left = unwrapTsExpression(n.left);
+        const right = unwrapTsExpression(n.right);
+        if (
+          ts.isPropertyAccessExpression(left) &&
+          left.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(left.expression))
+        ) {
+          const refName = unwrapTsExpression(left.expression).text;
+          if (right.kind === ts.SyntaxKind.TrueKeyword) outTrue.add(refName);
+          if (right.kind === ts.SyntaxKind.FalseKeyword) outFalse.add(refName);
+        }
+      }
+      if (
+        ts.isBinaryExpression(n) &&
+        n.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken
+      ) {
+        const left = unwrapTsExpression(n.left);
+        if (
+          ts.isPropertyAccessExpression(left) &&
+          left.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(left.expression))
+        ) {
+          outSeq.add(unwrapTsExpression(left.expression).text);
+        }
+      }
+      if (
+        (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+        n.operator === ts.SyntaxKind.PlusPlusToken
+      ) {
+        const op = unwrapTsExpression(n.operand);
+        if (
+          ts.isPropertyAccessExpression(op) &&
+          op.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(op.expression))
+        ) {
+          outSeq.add(unwrapTsExpression(op.expression).text);
+        }
+      }
+      if (!ts.isFunctionLike(n) || n === root) {
+        ts.forEachChild(n, visit);
+      }
+    };
+    visit(root);
+  };
+
+  const collectCleanupMutations = (cleanupFn) => {
+    const assignedTrue = new Set();
+    const assignedFalse = new Set();
+    const refTrue = new Set();
+    const refFalse = new Set();
+    const refSeq = new Set();
+    const aborted = new Set();
+    const visit = (n) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        const left = unwrapTsExpression(n.left);
+        const right = unwrapTsExpression(n.right);
+        if (ts.isIdentifier(left)) {
+          if (right.kind === ts.SyntaxKind.TrueKeyword) assignedTrue.add(left.text);
+          if (right.kind === ts.SyntaxKind.FalseKeyword) assignedFalse.add(left.text);
+        } else if (
+          ts.isPropertyAccessExpression(left) &&
+          left.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(left.expression))
+        ) {
+          const refName = unwrapTsExpression(left.expression).text;
+          if (right.kind === ts.SyntaxKind.TrueKeyword) refTrue.add(refName);
+          if (right.kind === ts.SyntaxKind.FalseKeyword) refFalse.add(refName);
+        }
+      }
+      if (
+        ts.isBinaryExpression(n) &&
+        n.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken
+      ) {
+        const left = unwrapTsExpression(n.left);
+        if (
+          ts.isPropertyAccessExpression(left) &&
+          left.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(left.expression))
+        ) {
+          refSeq.add(unwrapTsExpression(left.expression).text);
+        }
+      }
+      if (
+        (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+        n.operator === ts.SyntaxKind.PlusPlusToken
+      ) {
+        const op = unwrapTsExpression(n.operand);
+        if (
+          ts.isPropertyAccessExpression(op) &&
+          op.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(op.expression))
+        ) {
+          refSeq.add(unwrapTsExpression(op.expression).text);
+        }
+      }
+      if (ts.isCallExpression(n)) {
+        const callee = unwrapTsExpression(n.expression);
+        if (
+          ts.isPropertyAccessExpression(callee) &&
+          callee.name.text === "abort" &&
+          ts.isIdentifier(unwrapTsExpression(callee.expression))
+        ) {
+          aborted.add(unwrapTsExpression(callee.expression).text);
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(cleanupFn);
+    return { assignedTrue, assignedFalse, refTrue, refFalse, refSeq, aborted };
+  };
+
+  const exprChecksIdentifier = (expr, targetSet, requireCurrent = false) => {
+    let found = false;
+    const visit = (n) => {
+      if (found) return;
+      if (requireCurrent) {
+        if (
+          ts.isPropertyAccessExpression(n) &&
+          n.name.text === "current" &&
+          ts.isIdentifier(unwrapTsExpression(n.expression)) &&
+          targetSet.has(unwrapTsExpression(n.expression).text)
+        ) {
+          found = true;
+          return;
+        }
+      } else if (ts.isIdentifier(n) && targetSet.has(n.text)) {
+        found = true;
+        return;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(expr);
+    return found;
+  };
+
+  const exprChecksAbort = (expr, abortNames, abortSignalNames) => {
+    let found = false;
+    const visit = (n) => {
+      if (found) return;
+      if (ts.isPropertyAccessExpression(n) && n.name.text === "aborted") {
+        const owner = unwrapTsExpression(n.expression);
+        if (
+          ts.isPropertyAccessExpression(owner) &&
+          owner.name.text === "signal" &&
+          ts.isIdentifier(unwrapTsExpression(owner.expression)) &&
+          abortNames.has(unwrapTsExpression(owner.expression).text)
+        ) {
+          found = true;
+          return;
+        }
+        if (ts.isIdentifier(owner) && abortSignalNames.has(owner.text)) {
+          found = true;
+          return;
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(expr);
+    return found;
+  };
+
+  const containsReturnOrThrow = (stmt) => {
+    if (ts.isReturnStatement(stmt) || ts.isThrowStatement(stmt)) return true;
+    if (ts.isBlock(stmt)) {
+      return stmt.statements.some(
+        (s) => ts.isReturnStatement(s) || ts.isThrowStatement(s),
+      );
+    }
+    return false;
+  };
+
+  const containsApiCall = (root) => {
+    let found = false;
+    const visit = (n) => {
+      if (found) return;
+      if (isApiCall(n)) {
+        found = true;
+        return;
+      }
+      if (n === root || !ts.isFunctionLike(n)) {
+        ts.forEachChild(n, visit);
+      }
+    };
+    visit(root);
+    return found;
+  };
+
+  const containsAwait = (root) => {
+    let found = false;
+    const visit = (n) => {
+      if (found) return;
+      if (ts.isAwaitExpression(n)) {
+        found = true;
+        return;
+      }
+      if (n === root || !ts.isFunctionLike(n)) {
+        ts.forEachChild(n, visit);
+      }
+    };
+    visit(root);
+    return found;
+  };
+
+  const hookFns = [];
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name && /^use[A-Z]/.test(stmt.name.text)) {
+      hookFns.push({ name: stmt.name.text, node: stmt });
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const d of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && /^use[A-Z]/.test(d.name.text) && d.initializer) {
+          const init = unwrapTsExpression(d.initializer);
+          if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+            hookFns.push({ name: d.name.text, node: init });
+          }
+        }
+      }
+    }
+  }
+
+  const scopes = hookFns.length > 0 ? hookFns : [{ name: "<top-level>", node: sf }];
+
+  for (const scope of scopes) {
+    const scopeBody = ts.isSourceFile(scope.node) ? scope.node : scope.node.body;
+    if (!scopeBody) continue;
+
+    const localUseRefs = new Set();
+    const paramRefs = new Set();
+    if (!ts.isSourceFile(scope.node)) {
+      for (const param of scope.node.parameters) {
+        const names = new Set();
+        collectBindingNames(param.name, names);
+        for (const name of names) {
+          if (/mounted|alive/i.test(name)) paramRefs.add(name);
+        }
+      }
+    }
+
+    const localFns = new Map();
+    const collectLocal = (n) => {
+      if (n !== scope.node) {
+        if (ts.isFunctionDeclaration(n) && n.name) {
+          localFns.set(n.name.text, n);
+        }
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+          let init = unwrapTsExpression(n.initializer);
+          if (isUseRefCall(init)) {
+            localUseRefs.add(n.name.text);
+          }
+          if (isUseCallbackCall(init)) {
+            init = unwrapTsExpression(init.arguments[0]);
+          }
+          if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+            localFns.set(n.name.text, init);
+          }
+        }
+      }
+      if (n === scope.node || !ts.isFunctionLike(n)) {
+        ts.forEachChild(n, collectLocal);
+      }
+    };
+    collectLocal(scope.node);
+
+    const effects = [];
+    const findEffects = (n) => {
+      if (n !== scope.node && ts.isFunctionLike(n)) return;
+      if (isUseEffectCall(n)) {
+        effects.push(n);
+      }
+      ts.forEachChild(n, findEffects);
+    };
+    findEffects(scope.node);
+
+    const strictMountedRefs = new Set(paramRefs);
+    const nonStrictMountedRefs = new Set();
+    const seqCleanupRefs = new Set();
+
+    for (const eff of effects) {
+      const cb = unwrapTsExpression(eff.arguments[0]);
+      const cleanup = extractCleanupFn(cb);
+      if (!cleanup) continue;
+      const mut = collectCleanupMutations(cleanup);
+      const entryTrue = new Set();
+      const entryFalse = new Set();
+      const entrySeq = new Set();
+      collectRefAssignments(cb, cleanup, entryTrue, entryFalse, entrySeq);
+      for (const refName of localUseRefs) {
+        if (mut.refFalse.has(refName)) {
+          if (entryTrue.has(refName)) {
+            strictMountedRefs.add(refName);
+          } else {
+            nonStrictMountedRefs.add(refName);
+          }
+        }
+        if (mut.refSeq.has(refName)) {
+          seqCleanupRefs.add(refName);
+        }
+      }
+    }
+
+    for (const eff of effects) {
+      const cb = unwrapTsExpression(eff.arguments[0]);
+      if (!ts.isArrowFunction(cb) && !ts.isFunctionExpression(cb)) continue;
+      const cleanup = extractCleanupFn(cb);
+      const localBoolGuards = new Set();
+      const localAbortGuards = new Set();
+      const localAbortSignals = new Set();
+
+      if (cleanup && ts.isBlock(cb.body)) {
+        const mut = collectCleanupMutations(cleanup);
+        for (const st of cb.body.statements) {
+          if (!ts.isVariableStatement(st)) continue;
+          for (const d of st.declarationList.declarations) {
+            if (!d.initializer) continue;
+            const init = unwrapTsExpression(d.initializer);
+            if (
+              ts.isIdentifier(d.name) &&
+              (init.kind === ts.SyntaxKind.FalseKeyword ||
+                init.kind === ts.SyntaxKind.TrueKeyword)
+            ) {
+              if (
+                (init.kind === ts.SyntaxKind.FalseKeyword &&
+                  mut.assignedTrue.has(d.name.text)) ||
+                (init.kind === ts.SyntaxKind.TrueKeyword &&
+                  mut.assignedFalse.has(d.name.text))
+              ) {
+                localBoolGuards.add(d.name.text);
+              }
+            }
+            if (
+              ts.isIdentifier(d.name) &&
+              ts.isNewExpression(init) &&
+              ts.isIdentifier(unwrapTsExpression(init.expression)) &&
+              unwrapTsExpression(init.expression).text === "AbortController" &&
+              mut.aborted.has(d.name.text)
+            ) {
+              localAbortGuards.add(d.name.text);
+            }
+            if (
+              ts.isIdentifier(d.name) &&
+              ts.isPropertyAccessExpression(init) &&
+              init.name.text === "signal" &&
+              ts.isIdentifier(unwrapTsExpression(init.expression)) &&
+              localAbortGuards.has(unwrapTsExpression(init.expression).text)
+            ) {
+              localAbortSignals.add(d.name.text);
+            }
+            if (
+              ts.isObjectBindingPattern(d.name) &&
+              ts.isIdentifier(init) &&
+              localAbortGuards.has(init.text)
+            ) {
+              for (const el of d.name.elements) {
+                const prop = el.propertyName ? el.propertyName.getText(sf) : el.name.getText(sf);
+                if (prop === "signal" && ts.isIdentifier(el.name)) {
+                  localAbortSignals.add(el.name.text);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const effectHasAnyCleanup = Boolean(cleanup);
+
+      const describeMissingGuard = (
+        setterName,
+        targetLabel,
+        hasLocalGuards,
+        usedNonStrictRef,
+      ) => {
+        if (usedNonStrictRef) {
+          return `${scope.name} (${targetLabel}) checks non-StrictMode mountedRef before ${setterName}() without resetting mountedRef.current = true on useEffect entry.`;
+        }
+        if (effectHasAnyCleanup || hasLocalGuards) {
+          return `${scope.name} (${targetLabel}) commits ${setterName}() after async api.* without checking a cleanup-bound unmount guard (mountedRef / cancelled / AbortController) despite useEffect cleanup.`;
+        }
+        return `${scope.name} (${targetLabel}) invokes async api.* from useEffect and commits ${setterName}() without an unmount cleanup guard (mountedRef / cancelled / AbortController).`;
+      };
+
+      const checkCallable = (
+        fnNode,
+        targetLabel,
+        validRefs,
+        validBools,
+        validAborts,
+        validSignals,
+        validSeqRefs,
+        visitedFns,
+        skipNode = null,
+      ) => {
+        const isGuardExpression = (expr) =>
+          exprChecksIdentifier(expr, validRefs, true) ||
+          exprChecksIdentifier(expr, validBools, false) ||
+          exprChecksAbort(expr, validAborts, validSignals) ||
+          exprChecksIdentifier(expr, validSeqRefs, true);
+
+        const isNonStrictRefExpr = (expr) =>
+          nonStrictMountedRefs.size > 0 &&
+          exprChecksIdentifier(expr, nonStrictMountedRefs, true);
+
+        let sawNonStrictGuard = false;
+        const hasLocalGuards =
+          validRefs.size > 0 ||
+          validBools.size > 0 ||
+          validAborts.size > 0 ||
+          validSeqRefs.size > 0;
+
+        const walkBlock = (stmts, state) => {
+          let { afterAsyncApi, guarded } = state;
+          for (const st of stmts) {
+            if (st === skipNode) continue;
+            if (ts.isIfStatement(st)) {
+              if (isNonStrictRefExpr(st.expression)) sawNonStrictGuard = true;
+              const condGuard = isGuardExpression(st.expression);
+              if (
+                condGuard &&
+                containsReturnOrThrow(st.thenStatement) &&
+                !st.elseStatement
+              ) {
+                guarded = true;
+                continue;
+              }
+              const innerGuarded = guarded || condGuard;
+              walkNode(st.thenStatement, { afterAsyncApi, guarded: innerGuarded });
+              if (st.elseStatement) {
+                walkNode(st.elseStatement, { afterAsyncApi, guarded: innerGuarded });
+              }
+              if (containsApiCall(st.expression) && containsAwait(st.expression)) {
+                afterAsyncApi = true;
+                guarded = false;
+              }
+              continue;
+            }
+            if (ts.isTryStatement(st)) {
+              const beforeTry = afterAsyncApi;
+              const tryRes = walkBlock(st.tryBlock.statements, {
+                afterAsyncApi,
+                guarded,
+              });
+              const asyncInTry = tryRes.afterAsyncApi;
+              if (st.catchClause) {
+                walkBlock(st.catchClause.block.statements, {
+                  afterAsyncApi: beforeTry || asyncInTry,
+                  guarded: false,
+                });
+              }
+              if (st.finallyBlock) {
+                walkBlock(st.finallyBlock.statements, {
+                  afterAsyncApi: beforeTry || asyncInTry,
+                  guarded: false,
+                });
+              }
+              afterAsyncApi = asyncInTry;
+              guarded = tryRes.guarded;
+              continue;
+            }
+            const stmtHasAwait = containsAwait(st);
+            const stmtHasApi = containsApiCall(st);
+            walkNode(st, { afterAsyncApi, guarded });
+            if (stmtHasAwait) {
+              if (stmtHasApi) afterAsyncApi = true;
+              guarded = false;
+            }
+          }
+          return { afterAsyncApi, guarded };
+        };
+
+        const walkNode = (n, state) => {
+          if (!n || n === skipNode) return;
+          if (ts.isBlock(n)) {
+            walkBlock(n.statements, state);
+            return;
+          }
+          if (
+            ts.isCallExpression(n) &&
+            ts.isPropertyAccessExpression(n.expression) &&
+            (n.expression.name.text === "then" ||
+              n.expression.name.text === "catch" ||
+              n.expression.name.text === "finally")
+          ) {
+            const chainHasApi = containsApiCall(n.expression.expression);
+            walkNode(n.expression.expression, state);
+            for (const arg of n.arguments) {
+              const a = unwrapTsExpression(arg);
+              if (ts.isArrowFunction(a) || ts.isFunctionExpression(a)) {
+                const nextState = {
+                  afterAsyncApi: state.afterAsyncApi || chainHasApi,
+                  guarded: false,
+                };
+                if (ts.isBlock(a.body)) {
+                  walkBlock(a.body.statements, nextState);
+                } else {
+                  walkNode(a.body, nextState);
+                }
+              }
+            }
+            return;
+          }
+          if (
+            ts.isBinaryExpression(n) &&
+            n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+          ) {
+            if (isNonStrictRefExpr(n.left)) sawNonStrictGuard = true;
+            if (isGuardExpression(n.left)) {
+              walkNode(n.right, { ...state, guarded: true });
+              return;
+            }
+          }
+          if (ts.isConditionalExpression(n)) {
+            if (isNonStrictRefExpr(n.condition)) sawNonStrictGuard = true;
+            if (isGuardExpression(n.condition)) {
+              walkNode(n.whenTrue, { ...state, guarded: true });
+              walkNode(n.whenFalse, { ...state, guarded: true });
+              return;
+            }
+          }
+          if (ts.isFunctionLike(n) && n !== fnNode) {
+            if (n.body) {
+              if (ts.isBlock(n.body)) {
+                walkBlock(n.body.statements, { afterAsyncApi: false, guarded: false });
+              } else {
+                walkNode(n.body, { afterAsyncApi: false, guarded: false });
+              }
+            }
+            return;
+          }
+          if (isSetStateCall(n) && state.afterAsyncApi && !state.guarded) {
+            const setterName = unwrapTsExpression(n.expression).text;
+            issues.push({
+              line: lineOf(n),
+              reason: describeMissingGuard(
+                setterName,
+                targetLabel,
+                hasLocalGuards,
+                sawNonStrictGuard ||
+                  (nonStrictMountedRefs.size > 0 && validRefs.size === 0),
+              ),
+            });
+          }
+          if (
+            ts.isCallExpression(n) &&
+            ts.isIdentifier(unwrapTsExpression(n.expression)) &&
+            localFns.has(unwrapTsExpression(n.expression).text) &&
+            !visitedFns.has(unwrapTsExpression(n.expression).text)
+          ) {
+            const helperName = unwrapTsExpression(n.expression).text;
+            visitedFns.add(helperName);
+            // Local effect booleans/AbortControllers do NOT escape to external useCallbacks.
+            checkCallable(
+              localFns.get(helperName),
+              helperName,
+              validRefs,
+              new Set(),
+              new Set(),
+              new Set(),
+              validSeqRefs,
+              visitedFns,
+              null,
+            );
+          }
+          ts.forEachChild(n, (child) => walkNode(child, state));
+        };
+
+        if (fnNode.body) {
+          if (ts.isBlock(fnNode.body)) {
+            walkBlock(fnNode.body.statements, { afterAsyncApi: false, guarded: false });
+          } else {
+            walkNode(fnNode.body, { afterAsyncApi: false, guarded: false });
+          }
+        }
+      };
+
+      checkCallable(
+        cb,
+        "useEffect",
+        strictMountedRefs,
+        localBoolGuards,
+        localAbortGuards,
+        localAbortSignals,
+        seqCleanupRefs,
+        new Set(),
+        cleanup,
+      );
+    }
+  }
+
+  return issues;
+}
+
+{
+  const unguardedHookFixtures = [
+    {
+      name: "catches direct useEffect async IIFE missing cleanup",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); useEffect(() => { void (async () => { const res = await api.list(); setData(res); })(); }, []); return data; }',
+      expectCount: 1,
+      expectSubstrings: ["setData", "without an unmount cleanup guard"],
+    },
+    {
+      name: "catches .then() and .catch() chain missing cleanup",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const [err, setErr] = useState(null); useEffect(() => { api.list().then((res) => { setData(res); }).catch((e) => { setErr(e); }); }, []); return { data, err }; }',
+      expectCount: 2,
+      expectSubstrings: ["setData", "setErr"],
+    },
+    {
+      name: "catches useCallback invoked from useEffect missing cleanup",
+      source:
+        'import { useCallback, useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const load = useCallback(async () => { const res = await api.list(); setData(res); }, []); useEffect(() => { void load(); }, [load]); return data; }',
+      expectCount: 1,
+      expectSubstrings: ["load", "setData"],
+    },
+    {
+      name: "catches cleanup return present without checking guard before setState",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); useEffect(() => { let cancelled = false; api.list().then((res) => { setData(res); }); return () => { cancelled = true; }; }, []); return data; }',
+      expectCount: 1,
+      expectSubstrings: ["without checking a cleanup-bound unmount guard", "setData"],
+    },
+    {
+      name: "catches local cleanup flag not protecting external useCallback",
+      source:
+        'import { useCallback, useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [count, setCount] = useState(0); const refresh = useCallback(async () => { const res = await api.activity(); setCount(res.count); }, []); useEffect(() => { let disposed = false; void refresh(); return () => { disposed = true; void disposed; }; }, [refresh]); return count; }',
+      expectCount: 1,
+      expectSubstrings: ["refresh", "setCount"],
+    },
+    {
+      name: "catches non-StrictMode mountedRef missing true reset on effect entry",
+      source:
+        'import { useCallback, useEffect, useRef, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const mountedRef = useRef(true); const load = useCallback(async () => { const res = await api.list(); if (!mountedRef.current) return; setData(res); }, []); useEffect(() => { void load(); return () => { mountedRef.current = false; }; }, [load]); return data; }',
+      expectCount: 1,
+      expectSubstrings: ["StrictMode", "setData"],
+    },
+    {
+      name: "catches unguarded finally setLoading after guarded try",
+      source:
+        'import { useCallback, useEffect, useRef, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const [loading, setLoading] = useState(true); const mountedRef = useRef(true); const load = useCallback(async () => { try { const res = await api.list(); if (!mountedRef.current) return; setData(res); } finally { setLoading(false); } }, []); useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []); useEffect(() => { void load(); }, [load]); return { data, loading }; }',
+      expectCount: 1,
+      expectSubstrings: ["setLoading"],
+    },
+    {
+      name: "allows StrictMode-safe mountedRef with separate cleanup useEffect and useCallback",
+      source:
+        'import { useCallback, useEffect, useRef, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const [loading, setLoading] = useState(true); const mountedRef = useRef(true); const load = useCallback(async () => { try { const res = await api.list(); if (!mountedRef.current) return; setData(res); } finally { if (mountedRef.current) setLoading(false); } }, []); useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []); useEffect(() => { void load(); }, [load]); return { data, loading }; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows local cancelled flag toggled in cleanup and checked in .then/.catch",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); const [err, setErr] = useState(null); useEffect(() => { let cancelled = false; api.list().then((res) => { if (!cancelled) setData(res); }).catch((e) => { if (cancelled) return; setErr(e); }); return () => { cancelled = true; }; }, []); return { data, err }; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows AbortController aborted in cleanup with signal.aborted guard",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [data, setData] = useState(null); useEffect(() => { const controller = new AbortController(); void (async () => { const res = await api.list({ signal: controller.signal }); if (controller.signal.aborted) return; setData(res); })(); return () => controller.abort(); }, []); return data; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows non-api effects and pre-await synchronous setLoading(true)",
+      source:
+        'import { useEffect, useState } from "react"; import { api } from "../lib/api"; export function useX() { const [ready, setReady] = useState(false); const [loading, setLoading] = useState(false); useEffect(() => { const timer = setTimeout(() => setReady(true), 100); return () => clearTimeout(timer); }, []); useEffect(() => { let cancelled = false; setLoading(true); void (async () => { const res = await api.list(); if (!cancelled) setReady(Boolean(res)); })(); return () => { cancelled = true; }; }, []); return { ready, loading }; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "ignores comments, strings, and template literals",
+      source:
+        '/* useEffect(() => { api.list().then(setData); }, []); */\nexport function useX() { const s = "useEffect(() => { api.list().then(setData); }, []);"; const t = `await api.list(); setData(1);`; return s + t; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+  ];
+  for (const fixture of unguardedHookFixtures) {
+    const found = scanUnguardedHookAsyncEffects(fixture.source);
+    const missingSub = fixture.expectSubstrings.find(
+      (sub) => !found.some((issue) => issue.reason.includes(sub)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[no-unguarded-hook-async-effect] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const hooksDir = path.join(REPO_ROOT, "packages/web/src/hooks");
+  const hookFiles = walkFiles(
+    hooksDir,
+    (p) => /\.(ts|tsx)$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.endsWith(".d.ts"),
+  ).sort();
+  if (hookFiles.length < 40) {
+    violations.push(
+      `[no-unguarded-hook-async-effect] Expected at least 40 hook files under packages/web/src/hooks, found ${hookFiles.length}.`,
+    );
+  } else {
+    for (const absPath of hookFiles) {
+      const fileRel = rel(absPath);
+      const found = scanUnguardedHookAsyncEffects(
+        readFileSync(absPath, "utf8"),
+        fileRel,
+      );
+      for (const issue of found) {
+        violations.push(
+          `[no-unguarded-hook-async-effect] ${fileRel}:${issue.line} ${issue.reason}`,
+        );
+      }
+    }
+  }
+}
+
 // 4g. Every guard identifier emitted by a violation stays documented in the
 // loop skill's Hard Guards section so an operator seeing `[guard-id]` can find
 // the rule and its remedy (principle-encode-lessons-in-structure).
