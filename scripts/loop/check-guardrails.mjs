@@ -9879,6 +9879,511 @@ function checkControlPlaneTestTypeSafety({
   }
 }
 
+// 4f-octies. Repo-wide AST meta-guardrail asserting every non-health /api/*
+// route registered under packages/control-plane/src/http/routes/*.ts is covered
+// by a preceding registerNoStorePaths() call (same file or documented enclosing
+// registrar) (principle-encode-lessons-in-structure).
+function doesNoStorePatternCoverRoute(pattern, routePath) {
+  if (pattern === routePath) return true;
+  if (pattern.endsWith("/*")) {
+    const base = pattern.slice(0, -2);
+    return base === ""
+      ? routePath.startsWith("/")
+      : routePath === base || routePath.startsWith(`${base}/`);
+  }
+  const patternParts = pattern.split("/");
+  const routeParts = routePath.split("/");
+  if (patternParts.length !== routeParts.length) return false;
+  return patternParts.every(
+    (seg, idx) => seg === routeParts[idx] || seg.startsWith(":"),
+  );
+}
+
+function scanRouteFileNoStoreInfo(source, fileLabel) {
+  const sf = ts.createSourceFile(
+    fileLabel,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const importedLocalNames = new Set();
+  const importedNamespaceNames = new Set();
+  const constStringArrays = new Map();
+  const localPrefixHelpers = new Map();
+  const registrations = [];
+  const routes = [];
+  const routeRegistrarCalls = new Map();
+  const httpMethods = new Set(["get", "post", "put", "patch", "delete", "all"]);
+
+  const resolveStaticString = (node) => {
+    const unwrapped = unwrapTsExpression(node);
+    return unwrapped && ts.isStringLiteralLike(unwrapped)
+      ? unwrapped.text
+      : null;
+  };
+
+  const resolveStringArray = (node) => {
+    const unwrapped = unwrapTsExpression(node);
+    if (!unwrapped) return [];
+    if (ts.isArrayLiteralExpression(unwrapped)) {
+      const values = [];
+      for (const elem of unwrapped.elements) {
+        const str = resolveStaticString(elem);
+        if (str !== null) values.push(str);
+      }
+      return values;
+    }
+    if (ts.isIdentifier(unwrapped) && constStringArrays.has(unwrapped.text)) {
+      return constStringArrays.get(unwrapped.text);
+    }
+    return [];
+  };
+
+  const extractPrefixTemplateSuffix = (node, paramName) => {
+    const unwrapped = unwrapTsExpression(node);
+    if (!unwrapped) return null;
+    if (ts.isIdentifier(unwrapped) && unwrapped.text === paramName) return "";
+    if (
+      ts.isTemplateExpression(unwrapped) &&
+      unwrapped.head.text === "" &&
+      unwrapped.templateSpans.length === 1
+    ) {
+      const span = unwrapped.templateSpans[0];
+      const expr = unwrapTsExpression(span.expression);
+      if (expr && ts.isIdentifier(expr) && expr.text === paramName) {
+        return span.literal.text;
+      }
+    }
+    return null;
+  };
+
+  const isAppRouteCall = (node) =>
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "app" &&
+    httpMethods.has(node.expression.name.text) &&
+    node.arguments.length >= 2;
+
+  const isRegisterNoStoreCall = (node) => {
+    if (
+      !ts.isCallExpression(node) ||
+      node.arguments.length < 2 ||
+      !ts.isIdentifier(node.arguments[0]) ||
+      node.arguments[0].text !== "app"
+    ) {
+      return false;
+    }
+    if (ts.isIdentifier(node.expression)) {
+      return importedLocalNames.has(node.expression.text);
+    }
+    return (
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      importedNamespaceNames.has(node.expression.expression.text) &&
+      node.expression.name.text === "registerNoStorePaths"
+    );
+  };
+
+  const collectHelperBodyRoutes = (fnNode, helperName) => {
+    if (!fnNode.body || fnNode.parameters.length !== 1) return;
+    const paramNameNode = fnNode.parameters[0].name;
+    if (!ts.isIdentifier(paramNameNode)) return;
+    const paramName = paramNameNode.text;
+    const helperRoutes = [];
+    const walkHelper = (node) => {
+      if (isAppRouteCall(node)) {
+        const suffix = extractPrefixTemplateSuffix(node.arguments[0], paramName);
+        if (suffix !== null) {
+          helperRoutes.push({
+            method: node.expression.name.text,
+            suffix,
+          });
+        }
+      }
+      ts.forEachChild(node, walkHelper);
+    };
+    walkHelper(fnNode.body);
+    if (helperRoutes.length > 0) {
+      localPrefixHelpers.set(helperName, helperRoutes);
+    }
+  };
+
+  const collectDeclarations = (node) => {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      (node.moduleSpecifier.text === "../no-store.js" ||
+        node.moduleSpecifier.text === "./no-store.js") &&
+      !node.importClause?.isTypeOnly &&
+      node.importClause?.namedBindings
+    ) {
+      const { namedBindings } = node.importClause;
+      if (ts.isNamedImports(namedBindings)) {
+        for (const spec of namedBindings.elements) {
+          if (spec.isTypeOnly) continue;
+          const importedName = spec.propertyName?.text ?? spec.name.text;
+          if (importedName === "registerNoStorePaths") {
+            importedLocalNames.add(spec.name.text);
+          }
+        }
+      } else if (ts.isNamespaceImport(namedBindings)) {
+        importedNamespaceNames.add(namedBindings.name.text);
+      }
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      if (node.initializer) {
+        const init = unwrapTsExpression(node.initializer);
+        if (init && ts.isArrayLiteralExpression(init)) {
+          const items = [];
+          for (const elem of init.elements) {
+            const str = resolveStaticString(elem);
+            if (str !== null) items.push(str);
+          }
+          if (items.length === init.elements.length) {
+            constStringArrays.set(node.name.text, items);
+          }
+        } else if (
+          init &&
+          (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+        ) {
+          collectHelperBodyRoutes(init, node.name.text);
+        }
+      }
+    } else if (ts.isFunctionDeclaration(node) && node.name) {
+      collectHelperBodyRoutes(node, node.name.text);
+    }
+    ts.forEachChild(node, collectDeclarations);
+  };
+  collectDeclarations(sf);
+
+  const lineAt = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
+
+  const collectCalls = (node) => {
+    if (isRegisterNoStoreCall(node)) {
+      const pos = node.getStart(sf);
+      for (const pattern of resolveStringArray(node.arguments[1])) {
+        registrations.push({ pattern, pos });
+      }
+    } else if (isAppRouteCall(node)) {
+      const routePath = resolveStaticString(node.arguments[0]);
+      if (
+        routePath !== null &&
+        (routePath === "/api" || routePath.startsWith("/api/"))
+      ) {
+        const pos = node.getStart(sf);
+        routes.push({
+          method: node.expression.name.text,
+          routePath,
+          pos,
+          line: lineAt(pos),
+        });
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.arguments.length >= 1
+    ) {
+      const callee = node.expression.text;
+      if (localPrefixHelpers.has(callee)) {
+        const prefix = resolveStaticString(node.arguments[0]);
+        if (
+          prefix !== null &&
+          (prefix === "/api" || prefix.startsWith("/api/"))
+        ) {
+          const pos = node.getStart(sf);
+          const line = lineAt(pos);
+          for (const inner of localPrefixHelpers.get(callee)) {
+            routes.push({
+              method: inner.method,
+              routePath: `${prefix}${inner.suffix}`,
+              pos,
+              line,
+            });
+          }
+        }
+      }
+      if (
+        /^register\w*Routes$/.test(callee) &&
+        ts.isIdentifier(node.arguments[0]) &&
+        node.arguments[0].text === "app"
+      ) {
+        const pos = node.getStart(sf);
+        const prev = routeRegistrarCalls.get(callee);
+        if (prev === undefined || pos < prev) {
+          routeRegistrarCalls.set(callee, pos);
+        }
+      }
+    }
+    ts.forEachChild(node, collectCalls);
+  };
+  collectCalls(sf);
+
+  return { registrations, routes, routeRegistrarCalls };
+}
+
+function scanAllAuthenticatedRoutesNoStore({
+  files,
+  enclosingRegistrars = {},
+}) {
+  const parsed = new Map();
+  let routeCount = 0;
+  for (const [fileLabel, source] of files.entries()) {
+    const info = scanRouteFileNoStoreInfo(source, fileLabel);
+    parsed.set(fileLabel, info);
+    routeCount += info.routes.length;
+  }
+
+  const issues = [];
+  for (const [fileLabel, info] of parsed.entries()) {
+    for (const route of info.routes) {
+      if (route.method === "get" && route.routePath === "/api/health") {
+        continue;
+      }
+      const coveredLocally = info.registrations.some(
+        (reg) =>
+          reg.pos < route.pos &&
+          doesNoStorePatternCoverRoute(reg.pattern, route.routePath),
+      );
+      if (coveredLocally) continue;
+
+      const enclosing = enclosingRegistrars[fileLabel];
+      if (enclosing) {
+        const parentInfo = parsed.get(enclosing.parentFile);
+        const callPos = parentInfo?.routeRegistrarCalls.get(enclosing.callName);
+        if (
+          parentInfo &&
+          callPos !== undefined &&
+          parentInfo.registrations.some(
+            (reg) =>
+              reg.pos < callPos &&
+              doesNoStorePatternCoverRoute(reg.pattern, route.routePath),
+          )
+        ) {
+          continue;
+        }
+      }
+
+      issues.push(
+        `${fileLabel}:${route.line} ${route.method.toUpperCase()} ${route.routePath} is not covered by a preceding registerNoStorePaths() call.`,
+      );
+    }
+  }
+
+  return { issues, routeCount };
+}
+
+{
+  // Built-in in-memory valid and unprotected self-test fixtures for
+  // [all-authenticated-routes-no-store].
+  const allNoStoreSelfTests = [
+    {
+      name: "valid root + wildcard + exempt GET /api/health",
+      files: new Map([
+        [
+          "valid.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            'registerNoStorePaths(app, ["/api/items", "/api/items/*"]);',
+            'app.get("/api/health", (c) => c.json({ ok: true }));',
+            'app.get("/api/items", (c) => c.json([]));',
+            'app.get("/api/items/:id", (c) => c.json({}));',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: true,
+    },
+    {
+      name: "valid aliased import + as const array + expanded local prefix helper",
+      files: new Map([
+        [
+          "helper-valid.ts",
+          [
+            'import { registerNoStorePaths as applyNoStore } from "../no-store.js";',
+            'const PATHS = ["/api/sub", "/api/sub/*"] as const;',
+            "applyNoStore(app, PATHS);",
+            "const registerSubRoutes = (prefix: string) => {",
+            "  app.get(prefix, () => {});",
+            "  app.put(`${prefix}/:id`, () => {});",
+            "};",
+            'registerSubRoutes("/api/sub");',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: true,
+    },
+    {
+      name: "valid child route covered by enclosing registrar before call",
+      files: new Map([
+        [
+          "parent.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            'registerNoStorePaths(app, ["/api/child", "/api/child/*"]);',
+            "registerChildRoutes(app, deps);",
+          ].join("\n"),
+        ],
+        [
+          "child.ts",
+          [
+            'app.get("/api/child", () => {});',
+            'app.delete("/api/child/:id", () => {});',
+          ].join("\n"),
+        ],
+      ]),
+      enclosingRegistrars: {
+        "child.ts": { parentFile: "parent.ts", callName: "registerChildRoutes" },
+      },
+      expectValid: true,
+    },
+    {
+      name: "invalid unprotected GET /api/secret",
+      files: new Map([
+        ["missing.ts", 'app.get("/api/secret", () => {});'],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid registerNoStorePaths placed after GET /api/secret",
+      files: new Map([
+        [
+          "late.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            'app.get("/api/secret", () => {});',
+            'registerNoStorePaths(app, ["/api/secret"]);',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid import type registerNoStorePaths stub",
+      files: new Map([
+        [
+          "type-only.ts",
+          [
+            'import type { registerNoStorePaths } from "../no-store.js";',
+            'registerNoStorePaths(app, ["/api/secret"]);',
+            'app.get("/api/secret", () => {});',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid partial coverage leaves GET /api/foo/:id and GET /api/bar uncovered",
+      files: new Map([
+        [
+          "partial.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            'registerNoStorePaths(app, ["/api/foo"]);',
+            'app.get("/api/foo", () => {});',
+            'app.get("/api/foo/:id", () => {});',
+            'app.get("/api/bar", () => {});',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid non-GET POST /api/health and GET /api/health/details without no-store",
+      files: new Map([
+        [
+          "health.ts",
+          [
+            'app.get("/api/health", () => {});',
+            'app.post("/api/health", () => {});',
+            'app.get("/api/health/details", () => {});',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid uncovered expanded prefix helper route",
+      files: new Map([
+        [
+          "helper-invalid.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            'registerNoStorePaths(app, ["/api/other"]);',
+            "const registerSubRoutes = (prefix: string) => {",
+            "  app.get(prefix, () => {});",
+            "  app.post(`${prefix}/:id`, () => {});",
+            "};",
+            'registerSubRoutes("/api/sub");',
+          ].join("\n"),
+        ],
+      ]),
+      expectValid: false,
+    },
+    {
+      name: "invalid enclosing registrar registers no-store after child call",
+      files: new Map([
+        [
+          "parent-late.ts",
+          [
+            'import { registerNoStorePaths } from "../no-store.js";',
+            "registerChildRoutes(app, deps);",
+            'registerNoStorePaths(app, ["/api/child", "/api/child/*"]);',
+          ].join("\n"),
+        ],
+        [
+          "child-late.ts",
+          ['app.get("/api/child", () => {});'].join("\n"),
+        ],
+      ]),
+      enclosingRegistrars: {
+        "child-late.ts": {
+          parentFile: "parent-late.ts",
+          callName: "registerChildRoutes",
+        },
+      },
+      expectValid: false,
+    },
+  ];
+
+  for (const fixture of allNoStoreSelfTests) {
+    const result = scanAllAuthenticatedRoutesNoStore({
+      files: fixture.files,
+      enclosingRegistrars: fixture.enclosingRegistrars ?? {},
+    });
+    const isValid = result.issues.length === 0;
+    if (isValid !== fixture.expectValid) {
+      violations.push(
+        `[all-authenticated-routes-no-store] Self-test failed for "${fixture.name}": expected valid=${fixture.expectValid}, got issues=${JSON.stringify(result.issues)}.`,
+      );
+    }
+  }
+
+  const routesDir = path.join(REPO_ROOT, "packages/control-plane/src/http/routes");
+  const routeFiles = walkFiles(routesDir, (p) => p.endsWith(".ts")).sort();
+  if (routeFiles.length < 15) {
+    violations.push(
+      `[all-authenticated-routes-no-store] Expected at least 15 route files under packages/control-plane/src/http/routes, found ${routeFiles.length}.`,
+    );
+  } else {
+    const fileMap = new Map();
+    for (const absPath of routeFiles) {
+      fileMap.set(rel(absPath), readFileSync(absPath, "utf8"));
+    }
+    const { issues, routeCount } = scanAllAuthenticatedRoutesNoStore({
+      files: fileMap,
+      enclosingRegistrars: {},
+    });
+    if (routeCount < 100) {
+      violations.push(
+        `[all-authenticated-routes-no-store] Expected at least 100 registered /api/* routes under packages/control-plane/src/http/routes, found ${routeCount}.`,
+      );
+    }
+    for (const issue of issues) {
+      violations.push(`[all-authenticated-routes-no-store] ${issue}`);
+    }
+  }
+}
+
 // 4g. Every guard identifier emitted by a violation stays documented in the
 // loop skill's Hard Guards section so an operator seeing `[guard-id]` can find
 // the rule and its remedy (principle-encode-lessons-in-structure).

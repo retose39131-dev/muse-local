@@ -36,10 +36,18 @@ export function registerSentinelSecurityRoutes(
   const { sentinel, credentials } = deps;
 
   registerNoStorePaths(app, [
+    "/api/sentinel/passthrough",
+    "/api/sentinel/passthrough/*",
     "/api/sentinel/standin-tokens",
     "/api/sentinel/standin-tokens/*",
     "/api/credentials",
     "/api/credentials/*",
+    "/api/settings/browser-permissions",
+    "/api/settings/browser-permissions/*",
+    "/api/settings/permission-presets",
+    "/api/settings/permission-presets/*",
+    "/api/settings/permissions-overview",
+    "/api/settings/permissions/*",
   ]);
 
   app.get("/api/sentinel/passthrough", (c) => {
