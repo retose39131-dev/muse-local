@@ -700,15 +700,20 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
     );
 
     const panel = await screen.findByTestId("settings-general-panel");
-    await screen.findByTestId("usage-budget-form");
+    await screen.findByTestId("usage-budget-today");
     await waitFor(() =>
-      expect(screen.getByTestId("owner-timezone-select")).toBeTruthy(),
+      expect(screen.getByTestId("owner-timezone-current").textContent?.trim()).toBe("UTC"),
     );
 
     expect(panel.textContent).not.toMatch(CJK_RE);
-    expect(screen.getByTestId("usage-dashboard")).toBeTruthy();
     expect(screen.getByTestId("usage-budget-today").getAttribute("data-exceeded")).toBe("false");
     expect(screen.getByTestId("usage-budget-month").getAttribute("data-exceeded")).toBe("false");
+    expect(screen.queryByTestId("usage-budget-form")).toBeNull();
+
+    // Drill into budgets subview and submit budget form with spinner.
+    fireEvent.click(screen.getByTestId("general-open-budgets"));
+    await screen.findByTestId("usage-budget-form");
+    expect(screen.getByTestId("usage-dashboard")).toBeTruthy();
     expect(screen.getByTestId("usage-by-day-row").getAttribute("data-date")).toBe("2026-12-28");
     expect(screen.getByTestId("usage-by-model-row").getAttribute("data-model")).toBe("openai/gpt-4o");
     expect(screen.getByTestId("usage-by-thread")).toBeTruthy();
@@ -749,12 +754,13 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
       ),
     ).toBe(true);
 
-    // Owner jump button scrolls passkeys panel into view.
-    const passkeys = screen.getByTestId("passkey-settings-panel");
-    const scrollSpy = vi.fn();
-    passkeys.scrollIntoView = scrollSpy;
+    // Return to root and drill into Passkeys subview.
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("general-owner-account-jump");
     fireEvent.click(screen.getByTestId("general-owner-account-jump"));
-    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("passkey-settings-panel")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("settings-theme-dark");
 
     // Theme & Accent controls fire callbacks.
     fireEvent.click(screen.getByTestId("settings-theme-dark"));
@@ -779,8 +785,7 @@ describe("Slice 4: GeneralSettingsPanel shadcn/ui overhaul", () => {
     fireEvent.click(zhBtn);
     await waitFor(() => expect(zhBtn.getAttribute("aria-pressed")).toBe("true"));
     expect(panel.textContent).toContain("用量");
-    expect(panel.textContent).toContain("预算限额");
-    expect(panel.textContent).toContain("保存阈值");
+    expect(panel.textContent).toContain("管理预算与用量明细");
     expect(panel.textContent).toContain("语言");
     expect(panel.textContent).toContain("外观");
     await waitFor(() =>

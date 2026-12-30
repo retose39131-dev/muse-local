@@ -627,22 +627,29 @@ describe("Ticket 04 Web modular boundaries in a real browser", () => {
       </LocaleProvider>,
     );
 
-    await screen.findByTestId("provider-card-anthropic");
-    expect(screen.getByTestId("provider-mask-anthropic").textContent).toContain("sk-***");
+    await screen.findByTestId("models-open-builtin");
     expect(screen.getByTestId("custom-providers-section")).toBeTruthy();
     expect(screen.getByTestId("custom-provider-card").getAttribute("data-provider-id")).toBe(
       "custom-gw",
     );
-    expect(screen.getByTestId("model-route-reasoning").textContent).toContain(
+
+    await user.click(screen.getByTestId("models-open-builtin"));
+    await screen.findByTestId("provider-card-anthropic");
+    expect(screen.getByTestId("provider-mask-anthropic").textContent).toContain("sk-***");
+    await user.click(screen.getByTestId("models-subpage-back"));
+
+    await user.click(screen.getByTestId("models-open-routes"));
+    expect((await screen.findByTestId("model-route-reasoning")).textContent).toContain(
       "Anthropic",
     );
+    await user.click(screen.getByTestId("models-subpage-back"));
 
     await user.click(screen.getByTestId("settings-nav-general"));
     await screen.findByTestId("settings-general-panel");
-    expect(screen.queryByTestId("provider-card-anthropic")).toBeNull();
+    expect(screen.queryByTestId("models-open-builtin")).toBeNull();
 
     await user.click(screen.getByTestId("settings-nav-models"));
-    await screen.findByTestId("provider-card-anthropic");
+    await screen.findByTestId("models-open-builtin");
     expect(screen.getByTestId("custom-provider-card")).toBeTruthy();
   });
 });

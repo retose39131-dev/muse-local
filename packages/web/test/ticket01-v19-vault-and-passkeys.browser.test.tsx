@@ -117,8 +117,10 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
 
     const existingRow = await screen.findByTestId("standin-token-row");
     expect(existingRow.textContent).toContain("Existing Token");
+    expect(screen.queryByTestId("standin-token-form")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("standin-label-input"), {
+    fireEvent.click(screen.getByTestId("standin-open-add"));
+    fireEvent.change(await screen.findByTestId("standin-label-input"), {
       target: { value: "Created Token" },
     });
     fireEvent.change(screen.getByTestId("standin-hosts-input"), {
@@ -136,12 +138,6 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
     await waitFor(() => expect(submitBtn.getAttribute("aria-busy")).toBe("true"));
     expect(submitBtn.hasAttribute("disabled")).toBe(true);
     assertCleanSpinnerIcon(submitBtn);
-
-    const existingDeleteWhileCreating =
-      within(existingRow).getByTestId("standin-delete");
-    expect(existingDeleteWhileCreating.hasAttribute("disabled")).toBe(true);
-    expect(existingDeleteWhileCreating.getAttribute("aria-busy")).toBe("false");
-    expect(existingDeleteWhileCreating.querySelector(".animate-spin")).toBeNull();
 
     pendingCreate.resolve(
       jsonResponse(
@@ -161,6 +157,7 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
     await waitFor(() =>
       expect(screen.getAllByTestId("standin-token-row")).toHaveLength(2),
     );
+    expect(screen.queryByTestId("standin-token-form")).toBeNull();
     expect(screen.getByTestId("vault-notice").textContent).toContain(
       "替身令牌已创建（muse_st_abc123…）。请立即复制，系统只保存哈希。",
     );
@@ -181,10 +178,6 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
     expect(secondDeleteBtn.getAttribute("aria-busy")).toBe("false");
     expect(secondDeleteBtn.hasAttribute("disabled")).toBe(true);
     expect(secondDeleteBtn.querySelector(".animate-spin")).toBeNull();
-
-    expect(submitBtn.getAttribute("aria-busy")).toBe("false");
-    expect(submitBtn.hasAttribute("disabled")).toBe(true);
-    expect(submitBtn.querySelector(".animate-spin")).toBeNull();
 
     pendingDelete.resolve(new Response(null, { status: 204 }));
 
@@ -252,7 +245,8 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
     );
 
     await screen.findByTestId("standin-token-row");
-    fireEvent.submit(screen.getByTestId("standin-token-form"));
+    fireEvent.click(screen.getByTestId("standin-open-add"));
+    fireEvent.submit(await screen.findByTestId("standin-token-form"));
     expect(screen.getByTestId("vault-notice").textContent).toContain(
       "标签、主机、凭证库范围和密钥名称均为必填项。",
     );
@@ -273,7 +267,8 @@ describe("Ticket 01 v19 VaultSettingsPanel busy state, single translation, and s
       ),
     );
 
-    const deleteBtn = screen.getByTestId("standin-delete");
+    fireEvent.click(screen.getByTestId("vault-subpage-back"));
+    const deleteBtn = await screen.findByTestId("standin-delete");
     fireEvent.click(deleteBtn);
     await waitFor(() => expect(deleteBtn.getAttribute("aria-busy")).toBe("true"));
     pendingDeleteFail.resolve(

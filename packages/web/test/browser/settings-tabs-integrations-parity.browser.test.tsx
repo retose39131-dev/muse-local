@@ -175,9 +175,15 @@ describe("Slice 1 — Tab 4 Connectors Meta Muse 1:1 parity", () => {
     const catalogRow = screen.getByTestId("connector-catalog-row");
     expect(catalogRow.textContent).toContain("Google Workspace");
     expect(catalogRow.textContent).toContain("连接");
+
+    // Embedded root renders ConnectorDirectory ONLY — ZERO Google OAuth guide or MCP form dumped below!
+    expect(screen.queryByTestId("google-connector-card")).toBeNull();
+    expect(screen.queryByTestId("google-oauth-guide")).toBeNull();
+    expect(screen.queryByTestId("connector-permissions")).toBeNull();
+    expect(screen.queryByTestId("mcp-connector-panel")).toBeNull();
   });
 
-  it("renders divided category rows with primary 查看全部 > chevron and fixes Google permissions & MCP header typography", async () => {
+  it("renders divided category rows with primary 查看全部 > chevron and drills into Google and MCP subviews", async () => {
     window.localStorage.setItem("muse.locale", "zh-CN");
     setCurrentLocale("zh-CN");
 
@@ -210,6 +216,10 @@ describe("Slice 1 — Tab 4 Connectors Meta Muse 1:1 parity", () => {
 
     await screen.findByTestId("connector-featured-gmail");
 
+    // Root hides Google and MCP detail views until drilled into
+    expect(screen.queryByTestId("connector-permissions")).toBeNull();
+    expect(screen.queryByTestId("mcp-connector-panel")).toBeNull();
+
     // Connected tab shows 查看全部 with ChevronRight in primary text color + inset separator when expanded
     fireEvent.click(screen.getByTestId("connectors-tab-connected"));
     const viewAll = screen.getByTestId("connector-view-all");
@@ -225,27 +235,15 @@ describe("Slice 1 — Tab 4 Connectors Meta Muse 1:1 parity", () => {
       1,
     );
 
-    // Google permissions fix lowercase `gmail 读取` / `calendar 写入` and use frameless inline Select
-    const perms = screen.getByTestId("connector-permissions");
-    expect(perms.textContent).not.toContain("gmail 读取");
-    expect(perms.textContent).not.toContain("calendar 写入");
-    expect(perms.textContent).toContain("Gmail 读取");
-    expect(perms.textContent).toContain("Google 日历 写入");
-    const gmailReadSelect = screen.getByTestId(
-      "connector-permission-gmail-read",
-    );
-    expect(gmailReadSelect.tagName).toBe("SELECT");
-    expect(gmailReadSelect.className).toContain("appearance-none");
-    expect(gmailReadSelect.className).toContain("bg-transparent");
-
-    // MCP panel replaces oversized hero header with calm subheadline-emphasized label
-    const mcpPanel = screen.getByTestId("mcp-connector-panel");
+    // Drill into MCP subview via featured MCP card
+    fireEvent.click(screen.getByTestId("connector-featured-mcp"));
+    const mcpPanel = await screen.findByTestId("mcp-connector-panel");
+    expect(screen.queryByTestId("connector-catalog")).toBeNull();
     const mcpHeading = within(mcpPanel).getByRole("heading", { level: 2 });
     expect(mcpHeading.className).toContain("text-subheadline-emphasized");
     expect(mcpHeading.className).not.toContain("text-[22px]");
     expect(mcpPanel.querySelector(".uppercase.tracking-\\[0\\.18em\\]")).toBeNull();
 
-    // MCP server card & tool policy matrix preserve contracts without shadow-sm clutter
     const serverCards = screen.getAllByTestId("mcp-server-card");
     expect(serverCards).toHaveLength(2);
     expect(serverCards[0]!.querySelector("h3")?.textContent).toBe("Notes MCP");
@@ -261,6 +259,35 @@ describe("Slice 1 — Tab 4 Connectors Meta Muse 1:1 parity", () => {
     await waitFor(() =>
       expect(screen.getByTestId("mcp-server-form").tagName).toBe("FORM"),
     );
+
+    // Return to directory root and drill into Google Workspace subview
+    fireEvent.click(screen.getByTestId("connectors-subpage-back"));
+    await screen.findByTestId("connector-catalog");
+    fireEvent.click(screen.getByTestId("connectors-tab-available"));
+    fireEvent.click(screen.getByTestId("connector-featured-gmail"));
+
+    await screen.findByTestId("google-connector-card");
+    expect(screen.getByTestId("google-oauth-guide")).toBeTruthy();
+    const perms = screen.getByTestId("connector-permissions");
+    expect(perms.textContent).not.toContain("gmail 读取");
+    expect(perms.textContent).not.toContain("calendar 写入");
+    expect(perms.textContent).toContain("Gmail 读取");
+    expect(perms.textContent).toContain("Google 日历 写入");
+    const gmailReadSelect = screen.getByTestId(
+      "connector-permission-gmail-read",
+    );
+    expect(gmailReadSelect.tagName).toBe("SELECT");
+    expect(gmailReadSelect.className).toContain("appearance-none");
+    expect(gmailReadSelect.className).toContain("bg-transparent");
+
+    fireEvent.click(screen.getByTestId("connectors-subpage-back"));
+    await screen.findByTestId("connector-catalog");
+
+    // Clicking the Google Workspace catalog row also drills into the Google subview
+    fireEvent.click(screen.getByTestId("connector-catalog-open-google-workspace"));
+    await screen.findByTestId("google-connector-card");
+    fireEvent.click(screen.getByTestId("connectors-subpage-back"));
+    await screen.findByTestId("connector-catalog");
   });
 });
 
@@ -390,7 +417,7 @@ function makeStandInToken(id: string, label: string): StandInTokenDto {
 }
 
 describe("Slice 3 — Tab 6 Secure Store / Vault Meta Muse 1:1 parity", () => {
-  it("eliminates double header/close, renders Muse intro + Add CTA focusing URL, fixes text-body-muse, and uses divided SettingsGroups without shadow-sm", async () => {
+  it("renders calm 1:1 root layout with solid primary Add pill, no always-expanded forms, and drills into website credential and Stand-in Token subviews", async () => {
     window.localStorage.setItem("muse.locale", "zh-CN");
     setCurrentLocale("zh-CN");
 
@@ -464,40 +491,24 @@ describe("Slice 3 — Tab 6 Secure Store / Vault Meta Muse 1:1 parity", () => {
     expect(screen.queryByTestId("secure-credential-back")).toBeNull();
     expect(screen.queryByTestId("secure-credential-close")).toBeNull();
 
-    // 46-settings-secure-storage.png top row: primary intro + blue Add pill CTA
+    // 46-settings-secure-storage.png top row: primary intro + solid blue primary Add pill CTA
     const storage = screen.getByTestId("secure-credential-storage");
     const intro = within(storage).getByText("安全存储密码以供你的智能体使用。");
     expect(intro.className).toContain("text-text-primary");
     const addBtn = screen.getByTestId("secure-credential-add");
     expect(addBtn.textContent).toBe("添加");
     expect(addBtn.className).toContain("rounded-full");
+    expect(addBtn.className).toContain("bg-[var(--accent-action)]");
+    expect(addBtn.className).toContain("text-white");
 
-    // Clicking Add CTA focuses website-credential-url (and exits edit mode if editing)
+    // Root has NO always-expanded forms & NO double Add button
+    expect(screen.queryByTestId("website-credential-form")).toBeNull();
+    expect(screen.queryByTestId("standin-token-form")).toBeNull();
+
+    // Website credentials list uses SettingsGroup divided without white row cards
     await waitFor(() =>
       expect(screen.getAllByTestId("website-credential-row")).toHaveLength(2),
     );
-    fireEvent.click(screen.getAllByTestId("website-credential-edit")[0]!);
-    expect(
-      screen.getByTestId("website-credential-form").getAttribute("data-editing"),
-    ).toBe("true");
-    fireEvent.click(addBtn);
-    expect(
-      screen.getByTestId("website-credential-form").getAttribute("data-editing"),
-    ).toBe("false");
-    expect(document.activeElement).toBe(
-      screen.getByTestId("website-credential-url"),
-    );
-
-    // Website credential form fixes dead `text-body` -> `text-body-muse` (16px/22px) & rounded-16
-    const form = screen.getByTestId("website-credential-form");
-    expect(form.className).toContain("rounded-16");
-    expect(form.className).not.toContain("rounded-[28px]");
-    const urlLabel = form.querySelector('label[for="website-credential-url"]')!;
-    expect(urlLabel.className).toContain("text-body-muse");
-    expect(getComputedStyle(urlLabel).fontSize).toBe("16px");
-    expect(getComputedStyle(urlLabel).lineHeight).toBe("22px");
-
-    // Website credentials list uses SettingsGroup divided without white row cards
     const credList = screen.getByTestId("website-credential-list");
     expect(within(credList).getAllByRole("separator")).toHaveLength(1);
     const credRows = within(credList).getAllByTestId("website-credential-row");
@@ -522,10 +533,113 @@ describe("Slice 3 — Tab 6 Secure Store / Vault Meta Muse 1:1 parity", () => {
       name: "替身令牌",
     });
     expect(standinHeading.className).toContain("text-subheadline-emphasized");
+    expect(screen.getByTestId("standin-open-add")).toBeTruthy();
 
     const deleteBtns = screen.getAllByTestId("standin-delete");
     expect(deleteBtns[0]!.className).toContain("text-text-destructive");
     expect(deleteBtns[0]!.className).toContain("size-7");
+
+    // Drill into Add Website Credential subview via solid blue Add pill
+    fireEvent.click(addBtn);
+    const form = await screen.findByTestId("website-credential-form");
+    expect(form.getAttribute("data-editing")).toBe("false");
+    expect(form.className).toContain("rounded-16");
+    expect(form.className).not.toContain("rounded-[28px]");
+    const urlLabel = form.querySelector('label[for="website-credential-url"]')!;
+    expect(urlLabel.className).toContain("text-body-muse");
+    expect(getComputedStyle(urlLabel).fontSize).toBe("16px");
+    expect(getComputedStyle(urlLabel).lineHeight).toBe("22px");
+    expect(screen.queryByTestId("standin-token-row")).toBeNull();
+    fireEvent.click(screen.getByTestId("vault-subpage-back"));
+    await screen.findByTestId("website-credential-list");
+
+    // Drill into Edit Website Credential subview and return via Cancel
+    fireEvent.click(screen.getAllByTestId("website-credential-edit")[0]!);
+    expect(
+      (await screen.findByTestId("website-credential-form")).getAttribute(
+        "data-editing",
+      ),
+    ).toBe("true");
+    fireEvent.click(screen.getByTestId("website-credential-cancel"));
+    await screen.findByTestId("website-credential-list");
+    expect(screen.queryByTestId("website-credential-form")).toBeNull();
+
+    // Drill into Create Stand-in Token subview and return via Back
+    fireEvent.click(screen.getByTestId("standin-open-add"));
+    expect(await screen.findByTestId("standin-token-form")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("vault-subpage-back"));
+    await screen.findByTestId("standin-open-add");
+    expect(screen.queryByTestId("standin-token-form")).toBeNull();
+  });
+
+  it("auto-returns to Vault root after creating a website credential and stays in subview on validation error", async () => {
+    window.localStorage.setItem("muse.locale", "zh-CN");
+    setCurrentLocale("zh-CN");
+    let credentials: WebsiteCredentialDto[] = [makeCredential("cred-1", "GitHub")];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/credentials" && method === "GET") {
+          return jsonResponse({ credentials });
+        }
+        if (url === "/api/credentials" && method === "POST") {
+          const created = makeCredential("cred-3", "GitLab");
+          credentials = [...credentials, created];
+          return jsonResponse({ credential: created }, 201);
+        }
+        if (url === "/api/settings/models") return jsonResponse({ providers: [], routes: {} });
+        if (url === "/api/connectors") return jsonResponse(makeConnectorResponse());
+        if (url === "/api/connectors/mcp") return jsonResponse({ servers: [] });
+        if (url === "/api/sentinel/standin-tokens") return jsonResponse({ standInTokens: [] });
+        return jsonResponse({});
+      }),
+    );
+
+    render(
+      <LocaleProvider>
+        <SettingsModal
+          onClose={() => undefined}
+          theme="light"
+          onSetTheme={() => undefined}
+          accent="blue"
+          onSetAccent={() => undefined}
+          initialTab="vault"
+          onSignOut={() => undefined}
+        />
+      </LocaleProvider>,
+    );
+
+    await screen.findByTestId("website-credential-row");
+    fireEvent.click(screen.getByTestId("secure-credential-add"));
+    const form = await screen.findByTestId("website-credential-form");
+
+    // Missing password keeps user inside the form subview with error notice
+    fireEvent.change(screen.getByTestId("website-credential-url"), {
+      target: { value: "https://gitlab.example.com/login" },
+    });
+    fireEvent.change(screen.getByTestId("website-credential-name"), {
+      target: { value: "GitLab" },
+    });
+    fireEvent.change(screen.getByTestId("website-credential-username"), {
+      target: { value: "owner@gitlab.example.com" },
+    });
+    fireEvent.submit(form);
+    expect(await screen.findByTestId("website-credential-notice")).toBeTruthy();
+    expect(screen.getByTestId("website-credential-form")).toBeTruthy();
+
+    // Providing password saves and auto-returns to root list with updated rows
+    fireEvent.change(screen.getByTestId("website-credential-password"), {
+      target: { value: "super-secret" },
+    });
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(screen.queryByTestId("website-credential-form")).toBeNull(),
+    );
+    expect(screen.getAllByTestId("website-credential-row")).toHaveLength(2);
+    expect(screen.getByTestId("website-credential-notice")).toBeTruthy();
   });
 
   it("renders Connectors, Wallet, and Vault tabs with zero horizontal overflow at 390px mobile viewport", async () => {
@@ -589,6 +703,11 @@ describe("Slice 3 — Tab 6 Secure Store / Vault Meta Muse 1:1 parity", () => {
     );
 
     fireEvent.click(screen.getByTestId("settings-mobile-tab-vault"));
+    await screen.findByTestId("secure-credential-add");
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth + 1,
+    );
+    fireEvent.click(screen.getByTestId("secure-credential-add"));
     await screen.findByTestId("website-credential-form");
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
       window.innerWidth + 1,

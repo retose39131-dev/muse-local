@@ -1,21 +1,34 @@
-import { Fragment } from "react";
-import { KeyRound, Plug, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Fragment, useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import type { WebsiteCredentialDto } from "@muse/shared";
 import { useVaultSettings } from "../../hooks/use-settings-panels";
 import { useWebsiteCredentials } from "../../hooks/use-website-credentials";
 import { useI18n } from "../../lib/i18n";
-import { SettingRow, SettingsGroup } from "../common/setting-row";
+import {
+  SettingRow,
+  SettingsGroup,
+  SettingsSubpageHeader,
+} from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { FieldGroup, FormField } from "../ui/form-field";
-import { Input } from "../ui/input";
 import { Separator } from "../ui/separator";
 import { Spinner } from "../ui/spinner";
 import { SecureCredentialStorage } from "./secure-credential-storage";
+import {
+  VaultStandInTokenFormView,
+  VaultStoredCredentialsGroup,
+} from "./vault-subviews";
+
+type VaultSubpage = "website-form" | "standin-form";
 
 /** Settings panel for encrypted Vault credentials and Sentinel Stand-in Tokens. */
 export function VaultSettingsPanel() {
   const { t } = useI18n();
+  const [subpage, setSubpage] = useState<VaultSubpage | null>(null);
+  const [tokenCountOnOpen, setTokenCountOnOpen] = useState(0);
+  const [standInSubmitted, setStandInSubmitted] = useState(false);
+  const [websitePendingClose, setWebsitePendingClose] = useState(false);
+
   const {
     connectors,
     mcp,
@@ -38,188 +51,172 @@ export function VaultSettingsPanel() {
   const creating = busy && deletingId === null;
   const websiteCredentials = useWebsiteCredentials();
 
-  const storedRows = [
-    ...maskedKeys.map((item) => (
-      <SettingRow
-        key={`key-${item.id}`}
-        testId="vault-credential-row"
-        icon={
-          <KeyRound
-            aria-hidden="true"
-            className="size-4 text-text-secondary"
-          />
-        }
-        label={item.label}
-        control={
-          <span className="font-mono text-footnote text-text-secondary">
-            {item.configured ? item.masked : t("No key stored")}
-          </span>
-        }
-      />
-    )),
-    ...(connectors?.connectors ?? []).map((connector) => (
-      <SettingRow
-        key={`conn-${connector.id}`}
-        icon={
-          <Plug aria-hidden="true" className="size-4 text-text-secondary" />
-        }
-        label={t("Google Workspace")}
-        control={
-          <span className="text-footnote text-text-secondary">
-            {connector.configured
-              ? t("OAuth tokens in Vault")
-              : t("Not configured")}
-          </span>
-        }
-      />
-    )),
-    ...(mcp?.servers ?? []).map((server) => (
-      <SettingRow
-        key={`mcp-${server.id}`}
-        icon={
-          <Plug aria-hidden="true" className="size-4 text-text-secondary" />
-        }
-        label={`MCP · ${server.name}`}
-        control={
-          <span className="text-footnote text-text-secondary">
-            {server.headerNames.length + server.envNames.length > 0
-              ? t("{count} Vault secrets", {
-                  count: server.headerNames.length + server.envNames.length,
-                })
-              : t("No Vault secret")}
-          </span>
-        }
-      />
-    )),
-  ];
+  if (
+    subpage === "standin-form" &&
+    standInSubmitted &&
+    tokens.length > tokenCountOnOpen
+  ) {
+    setStandInSubmitted(false);
+    setSubpage(null);
+  }
+
+  if (
+    subpage === "website-form" &&
+    websitePendingClose &&
+    !websiteCredentials.busy &&
+    !websiteCredentials.editingId &&
+    !websiteCredentials.form.url &&
+    !websiteCredentials.form.name &&
+    !websiteCredentials.form.username &&
+    websiteCredentials.notice?.kind === "ok"
+  ) {
+    setWebsitePendingClose(false);
+    setSubpage(null);
+  }
+
+  const openAddWebsite = () => {
+    setWebsitePendingClose(false);
+    if (websiteCredentials.editingId) websiteCredentials.cancelEdit();
+    setSubpage("website-form");
+  };
+
+  const openEditWebsite = (credential: WebsiteCredentialDto) => {
+    setWebsitePendingClose(false);
+    websiteCredentials.startEdit(credential);
+    setSubpage("website-form");
+  };
+
+  const closeWebsiteForm = () => {
+    setWebsitePendingClose(false);
+    websiteCredentials.cancelEdit();
+    setSubpage(null);
+  };
+
+  const handleWebsiteSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const { url, name, username } = websiteCredentials.form;
+    setWebsitePendingClose(
+      url.trim().length > 0 && name.trim().length > 0 && username.trim().length > 0,
+    );
+    void websiteCredentials.submit(event);
+  };
+
+  const openStandInForm = () => {
+    setStandInSubmitted(false);
+    setTokenCountOnOpen(tokens.length);
+    setSubpage("standin-form");
+  };
+
+  const handleStandInSubmit = (event: FormEvent<HTMLFormElement>) => {
+    setTokenCountOnOpen(tokens.length);
+    setStandInSubmitted(true);
+    void createToken(event);
+  };
+
+  const credentialStorageProps = {
+    credentials: websiteCredentials.credentials,
+    loading: websiteCredentials.loading,
+    form: websiteCredentials.form,
+    editingId: websiteCredentials.editingId,
+    showFormPassword: websiteCredentials.showFormPassword,
+    busy: websiteCredentials.busy,
+    revealingId: websiteCredentials.revealingId,
+    copyingId: websiteCredentials.copyingId,
+    revealed: websiteCredentials.revealed,
+    notice: websiteCredentials.notice,
+    onFieldChange: websiteCredentials.setField,
+    onToggleShowFormPassword: websiteCredentials.toggleShowFormPassword,
+    onSubmit: handleWebsiteSubmit,
+    onCancelEdit: closeWebsiteForm,
+    onEdit: openEditWebsite,
+    onDelete: websiteCredentials.remove,
+    onToggleReveal: websiteCredentials.toggleReveal,
+    onCopyPassword: websiteCredentials.copyPassword,
+  };
+
+  if (subpage === "website-form") {
+    return (
+      <div data-testid="vault-panel" className="flex flex-col gap-5">
+        <SettingsSubpageHeader
+          title={t(
+            websiteCredentials.editingId
+              ? "Edit website credential"
+              : "Add website credential",
+          )}
+          backLabel={t("Back")}
+          backTestId="vault-subpage-back"
+          onBack={closeWebsiteForm}
+        />
+        <SecureCredentialStorage view="form" {...credentialStorageProps} />
+      </div>
+    );
+  }
+
+  if (subpage === "standin-form") {
+    return (
+      <div data-testid="vault-panel" className="flex flex-col gap-5">
+        <VaultStandInTokenFormView
+          label={label}
+          setLabel={setLabel}
+          hosts={hosts}
+          setHosts={setHosts}
+          scope={scope}
+          setScope={setScope}
+          vaultName={vaultName}
+          setVaultName={setVaultName}
+          busy={busy}
+          creating={creating}
+          notice={notice}
+          onSubmit={handleStandInSubmit}
+          onBack={() => {
+            setStandInSubmitted(false);
+            setSubpage(null);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div data-testid="vault-panel" className="flex flex-col gap-6">
       <SecureCredentialStorage
-        credentials={websiteCredentials.credentials}
-        loading={websiteCredentials.loading}
-        form={websiteCredentials.form}
-        editingId={websiteCredentials.editingId}
-        showFormPassword={websiteCredentials.showFormPassword}
-        busy={websiteCredentials.busy}
-        revealingId={websiteCredentials.revealingId}
-        copyingId={websiteCredentials.copyingId}
-        revealed={websiteCredentials.revealed}
-        notice={websiteCredentials.notice}
-        onFieldChange={websiteCredentials.setField}
-        onToggleShowFormPassword={websiteCredentials.toggleShowFormPassword}
-        onSubmit={websiteCredentials.submit}
-        onCancelEdit={websiteCredentials.cancelEdit}
-        onEdit={websiteCredentials.startEdit}
-        onDelete={websiteCredentials.remove}
-        onToggleReveal={websiteCredentials.toggleReveal}
-        onCopyPassword={websiteCredentials.copyPassword}
+        view="list"
+        onOpenForm={openAddWebsite}
+        {...credentialStorageProps}
+      />
+
+      <VaultStoredCredentialsGroup
+        maskedKeys={maskedKeys}
+        connectors={connectors}
+        mcp={mcp}
       />
 
       <SettingsGroup
-        label={t("Stored credentials")}
-        action={
-          <Badge tone="success" size="sm">
-            <ShieldCheck />
-            {t("AES-256-GCM")}
-          </Badge>
-        }
-        footer={t(
-          "Secrets are encrypted in the Vault outside the Sandbox. Only masked identifiers are shown here.",
-        )}
-        divided
-      >
-        {storedRows.length > 0 ? (
-          storedRows
-        ) : (
-          <p className="px-3 py-2.5 text-footnote text-text-secondary">
-            {t("No key stored")}
-          </p>
-        )}
-      </SettingsGroup>
-
-      <SettingsGroup
         label={t("Stand-in Tokens")}
+        action={
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            data-testid="standin-open-add"
+            disabled={busy}
+            onClick={openStandInForm}
+            className="h-auto py-0"
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            {t("Add")}
+          </Button>
+        }
         footer={t(
           "Give the Sandbox harmless placeholder tokens. Sentinel swaps them for real Vault credentials only at the network boundary.",
         )}
       >
-        <form
-          data-testid="standin-token-form"
-          onSubmit={(event) => void createToken(event)}
-          className="flex flex-col gap-3 p-2.5"
-        >
-          <FieldGroup columns={2}>
-            <FormField label={t("Label")} htmlFor="standin-label-input">
-              <Input
-                id="standin-label-input"
-                data-testid="standin-label-input"
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                placeholder={t("Label")}
-                className="bg-fill-primary"
-              />
-            </FormField>
-            <FormField label={t("Allowed hosts")} htmlFor="standin-hosts-input">
-              <Input
-                id="standin-hosts-input"
-                data-testid="standin-hosts-input"
-                value={hosts}
-                onChange={(event) => setHosts(event.target.value)}
-                placeholder={t("Allowed hosts (comma separated)")}
-                className="bg-fill-primary font-mono"
-              />
-            </FormField>
-            <FormField label={t("Vault scope")} htmlFor="standin-scope-input">
-              <Input
-                id="standin-scope-input"
-                data-testid="standin-scope-input"
-                value={scope}
-                onChange={(event) => setScope(event.target.value)}
-                placeholder={t("Vault scope")}
-                className="bg-fill-primary font-mono"
-              />
-            </FormField>
-            <FormField
-              label={t("Vault secret name")}
-              htmlFor="standin-name-input"
-            >
-              <Input
-                id="standin-name-input"
-                data-testid="standin-name-input"
-                value={vaultName}
-                onChange={(event) => setVaultName(event.target.value)}
-                placeholder={t("Vault secret name")}
-                className="bg-fill-primary font-mono"
-              />
-            </FormField>
-          </FieldGroup>
-          <Button
-            type="submit"
-            size="sm"
-            data-testid="standin-submit"
-            aria-busy={creating}
-            disabled={busy}
-            className="w-full"
-          >
-            {creating ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Plus data-icon="inline-start" />
-            )}
-            {t("Create Stand-in Token")}
-          </Button>
-        </form>
-
         {notice ? (
-          <div className="px-2.5 pb-2.5">
+          <div className="px-2.5 pt-2.5">
             <AlertBanner tone={notice.kind} testId="vault-notice">
               {notice.text}
             </AlertBanner>
           </div>
         ) : null}
-
-        <Separator className="mx-3 w-auto" />
 
         {tokens.length === 0 ? (
           <p className="px-3 py-2.5 text-footnote text-text-secondary">

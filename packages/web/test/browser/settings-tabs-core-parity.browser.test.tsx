@@ -155,7 +155,7 @@ afterEach(async () => {
 });
 
 describe("Slice 1 — Settings Tab 1 (General) 1:1 Meta Muse parity", () => {
-  it("renders the 4 calm Muse above-the-fold blocks and flat self-hosted sections below without legacy chrome", async () => {
+  it("renders the 4 calm Muse root blocks plus 2-row self-hosted group and drills into security, budgets, timezone, and search subviews", async () => {
     await page.viewport(1280, 900);
     stubGeneralFetch();
 
@@ -175,7 +175,6 @@ describe("Slice 1 — Settings Tab 1 (General) 1:1 Meta Muse parity", () => {
 
     const panel = await screen.findByTestId("settings-general-panel");
     await screen.findByTestId("usage-budget-today");
-    await screen.findByTestId("passkey-card");
 
     // 1. Top Owner card: bare UserRound icon, no forbidden Account copy, min-h-16, chevron
     const ownerRow = screen.getByTestId("general-owner-account-jump");
@@ -190,13 +189,18 @@ describe("Slice 1 — Settings Tab 1 (General) 1:1 Meta Muse parity", () => {
     expect(ownerIcons[0]!.parentElement?.className ?? "").not.toContain("rounded-full");
     expect(ownerIcons[0]!.parentElement?.className ?? "").not.toContain("bg-fill-secondary");
 
-    // 2. Usage summary: SettingsGroup label "用量", 8px (h-2) progress bars, inset divider, no Within budget clutter
+    // 2. Usage summary: SettingsGroup label "用量", 8px (h-2) progress bars, inset dividers, blue Manage budgets & breakdown footer link
     const usageSummary = screen.getByTestId("usage-summary");
     expect(within(usageSummary).getByRole("heading", { name: "用量" })).toBeTruthy();
     expect(usageSummary.textContent).not.toContain("预算内");
     expect(usageSummary.textContent).not.toContain("Within budget");
-    const summarySep = within(usageSummary).getByRole("separator");
-    expect(summarySep.className).toContain("mx-3");
+    const summarySeps = within(usageSummary).getAllByRole("separator");
+    expect(summarySeps.length).toBeGreaterThanOrEqual(2);
+    for (const sep of summarySeps) {
+      expect(sep.className).toContain("mx-3");
+    }
+    const openBudgetsBtn = within(usageSummary).getByTestId("general-open-budgets");
+    expect(openBudgetsBtn.textContent).toContain("管理预算与用量明细");
     const bars = within(usageSummary).getAllByRole("progressbar");
     expect(bars).toHaveLength(2);
     for (const bar of bars) {
@@ -224,32 +228,97 @@ describe("Slice 1 — Settings Tab 1 (General) 1:1 Meta Muse parity", () => {
     expect(within(appearanceGroup).getByRole("heading", { name: "外观" })).toBeTruthy();
     expect(within(appearanceGroup).getByRole("separator")).toBeTruthy();
 
-    // 5-8. Self-hosted sections below remain immediately in DOM with flat Muse grammar
-    expect(screen.getByTestId("usage-dashboard")).toBeTruthy();
-    expect(screen.getByTestId("usage-budget-form")).toBeTruthy();
-    expect(screen.getByTestId("owner-timezone-card")).toBeTruthy();
-    expect(screen.getByTestId("owner-timezone-select").tagName).toBe("SELECT");
-    expect(screen.getByTestId("owner-timezone-current").textContent?.trim()).toBe("Asia/Shanghai");
-    expect(screen.getByTestId("search-settings-card")).toBeTruthy();
-    expect(screen.getByTestId("search-provider").tagName).toBe("SELECT");
+    // 5. Compact 2-row Self-hosted instance group with live summary values & ZERO expanded forms on root
+    const tzRow = screen.getByTestId("general-open-timezone");
+    expect(tzRow.textContent).toContain("主人时区");
+    await waitFor(() =>
+      expect(screen.getByTestId("owner-timezone-current").textContent?.trim()).toBe(
+        "Asia/Shanghai",
+      ),
+    );
+    const searchRow = screen.getByTestId("general-open-search");
+    expect(searchRow.textContent).toContain("联网搜索");
+    expect(searchRow.textContent).toContain("DuckDuckGo");
 
-    const passkeyPanel = screen.getByTestId("passkey-settings-panel");
-    expect(passkeyPanel.className).not.toContain("mt-10");
-    const passkeyHeading = within(passkeyPanel).getByRole("heading", { level: 2 });
-    expect(passkeyHeading.className).not.toContain("uppercase");
+    expect(screen.queryByTestId("usage-budget-form")).toBeNull();
+    expect(screen.queryByTestId("owner-timezone-card")).toBeNull();
+    expect(screen.queryByTestId("search-settings-card")).toBeNull();
+    expect(screen.queryByTestId("passkey-settings-panel")).toBeNull();
 
-    // Zero shadow-sm or uppercase dev headings across the entire General tab
+    // Zero shadow-sm or uppercase dev headings across root view
     expect(panel.querySelector(".shadow-sm")).toBeNull();
     expect(panel.querySelector(".uppercase")).toBeNull();
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
 
+    // Drill into Security (Passkeys) subview and back
+    fireEvent.click(ownerRow);
+    const passkeyPanel = await screen.findByTestId("passkey-settings-panel");
+    await screen.findByTestId("passkey-card");
+    expect(passkeyPanel.className).not.toContain("mt-10");
+    const passkeyHeading = within(passkeyPanel).getByRole("heading", { level: 2 });
+    expect(passkeyHeading.className).not.toContain("uppercase");
+    expect(screen.queryByTestId("usage-summary")).toBeNull();
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("usage-summary");
+
+    // Drill into Budgets subview and back
+    fireEvent.click(screen.getByTestId("general-open-budgets"));
+    expect(await screen.findByTestId("usage-dashboard")).toBeTruthy();
+    expect(screen.getByTestId("usage-budget-form")).toBeTruthy();
+    expect(screen.getByTestId("budget-daily")).toBeTruthy();
+    expect(screen.getByTestId("budget-save")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("usage-summary");
+
+    // Drill into Owner timezone subview and back
+    fireEvent.click(screen.getByTestId("general-open-timezone"));
+    expect(await screen.findByTestId("owner-timezone-card")).toBeTruthy();
+    expect(screen.getByTestId("owner-timezone-select").tagName).toBe("SELECT");
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("general-open-timezone");
+
+    // Drill into Web search subview and back
+    fireEvent.click(screen.getByTestId("general-open-search"));
+    expect(await screen.findByTestId("search-settings-card")).toBeTruthy();
+    expect(screen.getByTestId("search-provider").tagName).toBe("SELECT");
+    fireEvent.click(screen.getByTestId("general-subpage-back"));
+    await screen.findByTestId("general-open-search");
+
     // Switch to English and confirm Owner & security copy has zero forbidden "Account"
     fireEvent.click(screen.getByTestId("settings-language-en"));
     await waitFor(() => {
-      expect(ownerRow.textContent).toContain("Owner & security");
-      expect(ownerRow.textContent).toContain("Passkeys, security & personal details");
-      expect(ownerRow.textContent).not.toContain("Account");
+      const enOwnerRow = screen.getByTestId("general-owner-account-jump");
+      expect(enOwnerRow.textContent).toContain("Owner & security");
+      expect(enOwnerRow.textContent).toContain("Passkeys, security & personal details");
+      expect(enOwnerRow.textContent).not.toContain("Account");
+      expect(screen.getByTestId("general-open-budgets").textContent).toContain(
+        "Manage budgets & breakdown",
+      );
     });
+  });
+
+  it("opens budgets subview directly when navigated from Wallet Open usage & budget", async () => {
+    await page.viewport(1280, 900);
+    stubGeneralFetch();
+
+    render(
+      <LocaleProvider>
+        <SettingsModal
+          onClose={() => undefined}
+          theme="light"
+          onSetTheme={() => undefined}
+          accent="blue"
+          onSetAccent={() => undefined}
+          initialTab="wallet"
+          onSignOut={() => undefined}
+        />
+      </LocaleProvider>,
+    );
+
+    const openUsageBtn = await screen.findByTestId("wallet-open-usage");
+    fireEvent.click(openUsageBtn);
+    await screen.findByTestId("usage-budget-form");
+    expect(screen.getByTestId("general-subpage-back")).toBeTruthy();
   });
 });
 
@@ -317,7 +386,7 @@ const MODEL_SETTINGS_FIXTURE = {
 };
 
 describe("Slice 2 — Settings Tab 2 (Models & providers) Muse parity and 495px route layout fix", () => {
-  it("eliminates top mt-9 gap, uppercase headings, shadow-sm walls, and 495px route dropdown crush", async () => {
+  it("renders 3 calm root summary groups and drills into model routing, built-in providers, and custom provider form subviews", async () => {
     await page.viewport(1280, 900);
     vi.stubGlobal(
       "fetch",
@@ -344,38 +413,79 @@ describe("Slice 2 — Settings Tab 2 (Models & providers) Muse parity and 495px 
     );
 
     const modal = screen.getByTestId("settings-modal");
-    const anthropicCard = await screen.findByTestId("provider-card-anthropic");
-    const builtinSection = anthropicCard.closest("section")!;
-    expect(builtinSection.className).not.toContain("mt-9");
-    expect(within(builtinSection).getByRole("heading", { name: "内置服务商" })).toBeTruthy();
-    expect(within(builtinSection).getByRole("separator")).toBeTruthy();
+    const openRoutes = await screen.findByTestId("models-open-routes");
+    const openBuiltin = screen.getByTestId("models-open-builtin");
+    const openCustomAdd = screen.getByTestId("custom-provider-open-add");
 
-    // Custom providers form + list immediately visible with glass card & h3 label contract
-    const customForm = screen.getByTestId("custom-provider-form");
-    expect(customForm.className).toContain("rounded-2xl");
-    expect(customForm.className).toContain("backdrop-blur");
-    expect(customForm.className).toContain("text-text-primary");
-    const headersTextarea = screen.getByTestId("custom-provider-headers");
-    expect(headersTextarea.className).not.toContain("border-fill-divider");
+    // Root view shows 3 crisp summary sections and ZERO permanently expanded forms/API key inputs
+    expect(screen.queryByTestId("model-route-reasoning")).toBeNull();
+    expect(screen.queryByTestId("provider-card-anthropic")).toBeNull();
+    expect(screen.queryByTestId("custom-provider-form")).toBeNull();
+
+    expect(modal.textContent).toContain("claude-sonnet-4-5");
+    expect(modal.textContent).toContain("sk-ant-***99");
+    expect(modal.textContent).toContain("未配置");
 
     const customCard = screen.getByTestId("custom-provider-card");
     expect(customCard.getAttribute("data-provider-id")).toBe("custom_gw");
     expect(customCard.querySelector("h3")?.textContent?.trim()).toBe("My Gateway");
 
-    // 495px layout crush fix: Provider & Model selects stay readable (>= 180px wide) inside 800px modal!
-    const reasoningRoute = screen.getByTestId("model-route-reasoning");
+    // Zero shadow-sm or uppercase headings on root
+    expect(modal.querySelector(".shadow-sm")).toBeNull();
+    expect(modal.querySelector(".uppercase")).toBeNull();
+    const scrollPane = openRoutes.closest(".muse-scrollbar") as HTMLElement;
+    expect(scrollPane.scrollWidth).toBeLessThanOrEqual(scrollPane.clientWidth + 1);
+
+    // 1. Drill into Model routing and verify 495px layout crush fix (>= 180px selects)
+    fireEvent.click(openRoutes);
+    const reasoningRoute = await screen.findByTestId("model-route-reasoning");
     const providerSelect = within(reasoningRoute).getByLabelText("推理服务商");
     const modelSelect = within(reasoningRoute).getByLabelText("推理模型");
     await waitFor(() => {
       expect(providerSelect.getBoundingClientRect().width).toBeGreaterThanOrEqual(180);
       expect(modelSelect.getBoundingClientRect().width).toBeGreaterThanOrEqual(180);
     });
+    expect(screen.queryByTestId("custom-provider-card")).toBeNull();
+    fireEvent.click(screen.getByTestId("models-subpage-back"));
+    await screen.findByTestId("models-open-builtin");
 
-    // Zero shadow-sm or uppercase headings anywhere in the Models tab body
-    expect(modal.querySelector(".shadow-sm")).toBeNull();
-    expect(modal.querySelector(".uppercase")).toBeNull();
-    const scrollPane = anthropicCard.closest(".muse-scrollbar") as HTMLElement;
-    expect(scrollPane.scrollWidth).toBeLessThanOrEqual(scrollPane.clientWidth + 1);
+    // 2. Drill into Built-in providers
+    fireEvent.click(screen.getByTestId("models-open-builtin"));
+    const anthropicCard = await screen.findByTestId("provider-card-anthropic");
+    const builtinSection = anthropicCard.closest("section")!;
+    expect(builtinSection.className).not.toContain("mt-9");
+    expect(within(builtinSection).getByRole("separator")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("models-subpage-back"));
+    await screen.findByTestId("custom-provider-open-add");
+
+    // 3. Drill into Add custom provider subpage and back
+    fireEvent.click(screen.getByTestId("custom-provider-open-add"));
+    const customForm = await screen.findByTestId("custom-provider-form");
+    expect(customForm.getAttribute("data-editing")).toBe("false");
+    expect(customForm.className).toContain("rounded-2xl");
+    expect(customForm.className).toContain("backdrop-blur");
+    expect(customForm.className).toContain("text-text-primary");
+    const headersTextarea = screen.getByTestId("custom-provider-headers");
+    expect(headersTextarea.className).not.toContain("border-fill-divider");
+    fireEvent.click(screen.getByTestId("custom-provider-subpage-back"));
+    await screen.findByTestId("custom-provider-card");
+
+    // 4. Clicking Edit on a custom provider opens edit subpage, Cancel returns to root
+    fireEvent.click(screen.getByTestId("custom-provider-edit"));
+    const editForm = await screen.findByTestId("custom-provider-form");
+    expect(editForm.getAttribute("data-editing")).toBe("true");
+    fireEvent.click(screen.getByTestId("custom-provider-edit-cancel"));
+    await screen.findByTestId("custom-provider-card");
+    expect(screen.queryByTestId("custom-provider-form")).toBeNull();
+
+    // 5. Clicking individual summary rows also drills into routes and built-in subviews
+    fireEvent.click(screen.getByTestId("models-route-summary-reasoning"));
+    await screen.findByTestId("model-route-reasoning");
+    fireEvent.click(screen.getByTestId("models-subpage-back"));
+    fireEvent.click(await screen.findByTestId("models-builtin-summary-anthropic"));
+    await screen.findByTestId("provider-card-anthropic");
+    fireEvent.click(screen.getByTestId("models-subpage-back"));
+    await screen.findByTestId("models-open-routes");
   });
 });
 

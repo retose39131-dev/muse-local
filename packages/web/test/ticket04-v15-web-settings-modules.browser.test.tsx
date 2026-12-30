@@ -177,11 +177,14 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     );
 
     expect(container.textContent ?? "").not.toMatch(CJK_RE);
-    const form = screen.getByTestId("custom-provider-form");
+    expect(screen.queryByTestId("custom-provider-form")).toBeNull();
+
+    // 1. Open Add subpage & create provider with busy aria-busy + Spinner
+    fireEvent.click(screen.getByTestId("custom-provider-open-add"));
+    const form = await screen.findByTestId("custom-provider-form");
     expect(form.getAttribute("data-editing")).toBe("false");
     expect(form.getAttribute("aria-busy")).toBe("false");
 
-    // 1. Create provider with busy aria-busy + Spinner
     fireEvent.change(screen.getByTestId("custom-provider-name"), {
       target: { value: "New Proxy" },
     });
@@ -210,7 +213,9 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     ).toContain("animate-spin");
 
     pendingCreate.resolve(jsonResponse({ provider: CUSTOM_PROVIDER }, 201));
-    await waitFor(() => expect(form.getAttribute("aria-busy")).toBe("false"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("custom-provider-form")).toBeNull(),
+    );
     expect(requests[0]).toEqual({
       method: "POST",
       url: "/api/settings/models/providers",
@@ -223,7 +228,7 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
       },
     });
 
-    // 2. Edit -> cancel resets form
+    // 2. Edit -> cancel returns to list and resets form
     const card = screen.getByTestId("custom-provider-card");
     expect(card.getAttribute("data-provider-id")).toBe("custom_1");
     expect(card.getAttribute("data-configured")).toBe("true");
@@ -232,50 +237,49 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     );
 
     fireEvent.click(within(card).getByTestId("custom-provider-edit"));
-    expect(form.getAttribute("data-editing")).toBe("true");
+    expect(screen.getByTestId("custom-provider-form").getAttribute("data-editing")).toBe("true");
     expect(
       await screen.findByText(
         /Saved Vault headers: X-Api-Key, X-Trace — leave blank to keep them\./,
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByTestId("custom-provider-edit-cancel"));
-    expect(form.getAttribute("data-editing")).toBe("false");
-    expect(screen.queryByTestId("custom-provider-clear-headers")).toBeNull();
+    expect(screen.queryByTestId("custom-provider-form")).toBeNull();
 
-    // 3. Edit -> blank header rename preserves headers
-    fireEvent.click(within(card).getByTestId("custom-provider-edit"));
+    // 3. Edit -> blank header rename preserves headers and closes back to list
+    fireEvent.click(within(screen.getByTestId("custom-provider-card")).getByTestId("custom-provider-edit"));
     fireEvent.change(screen.getByTestId("custom-provider-name"), {
       target: { value: "Renamed" },
     });
-    fireEvent.submit(form);
+    fireEvent.submit(screen.getByTestId("custom-provider-form"));
     await waitFor(() =>
       expect(requests.filter((r) => r.method === "PUT")).toHaveLength(1),
     );
     const put1 = requests.filter((r) => r.method === "PUT")[0]!;
     expect(put1.body).not.toHaveProperty("headers");
     await waitFor(() =>
-      expect(screen.queryByTestId("custom-provider-clear-headers")).toBeNull(),
+      expect(screen.queryByTestId("custom-provider-form")).toBeNull(),
     );
 
-    // 4. Edit -> clear checkbox sends headers: null
-    fireEvent.click(within(card).getByTestId("custom-provider-edit"));
+    // 4. Edit -> clear checkbox sends headers: null and closes back to list
+    fireEvent.click(within(screen.getByTestId("custom-provider-card")).getByTestId("custom-provider-edit"));
     const clearBox = await screen.findByTestId("custom-provider-clear-headers");
     fireEvent.click(clearBox);
     await waitFor(() =>
       expect(clearBox.getAttribute("aria-checked")).toBe("true"),
     );
-    fireEvent.submit(form);
+    fireEvent.submit(screen.getByTestId("custom-provider-form"));
     await waitFor(() =>
       expect(requests.filter((r) => r.method === "PUT")).toHaveLength(2),
     );
     const put2 = requests.filter((r) => r.method === "PUT")[1]!;
     expect(put2.body).toMatchObject({ headers: null });
     await waitFor(() =>
-      expect(screen.queryByTestId("custom-provider-clear-headers")).toBeNull(),
+      expect(screen.queryByTestId("custom-provider-form")).toBeNull(),
     );
 
     // 5. Edit -> typing new header unchecks & disables clear checkbox and sends map
-    fireEvent.click(within(card).getByTestId("custom-provider-edit"));
+    fireEvent.click(within(screen.getByTestId("custom-provider-card")).getByTestId("custom-provider-edit"));
     const clearBox2 = await screen.findByTestId("custom-provider-clear-headers");
     fireEvent.click(clearBox2);
     await waitFor(() =>
@@ -288,18 +292,19 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
       expect(clearBox2.getAttribute("aria-checked")).toBe("false");
       expect(clearBox2.hasAttribute("disabled")).toBe(true);
     });
-    fireEvent.submit(form);
+    fireEvent.submit(screen.getByTestId("custom-provider-form"));
     await waitFor(() =>
       expect(requests.filter((r) => r.method === "PUT")).toHaveLength(3),
     );
     const put3 = requests.filter((r) => r.method === "PUT")[2]!;
     expect(put3.body).toMatchObject({ headers: { "X-Replaced": "42" } });
     await waitFor(() =>
-      expect(screen.queryByTestId("custom-provider-clear-headers")).toBeNull(),
+      expect(screen.queryByTestId("custom-provider-form")).toBeNull(),
     );
 
     // 6. Card actions: test (with busy spinner), fetch models, add/remove model, delete
-    const testBtn = within(card).getByTestId("custom-provider-test");
+    const listCard = screen.getByTestId("custom-provider-card");
+    const testBtn = within(listCard).getByTestId("custom-provider-test");
     fireEvent.click(testBtn);
     await waitFor(() => expect(testBtn.getAttribute("aria-busy")).toBe("true"));
     expect(
@@ -310,22 +315,22 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     pendingTest.resolve(jsonResponse({ ok: true, model: "gpt-4o" }));
     await waitFor(() => expect(testBtn.getAttribute("aria-busy")).toBe("false"));
 
-    fireEvent.click(within(card).getByTestId("custom-provider-fetch-models"));
+    fireEvent.click(within(listCard).getByTestId("custom-provider-fetch-models"));
     await waitFor(() =>
       expect(requests.some((r) => r.url.endsWith("/models/fetch"))).toBe(true),
     );
     await waitFor(() =>
       expect(
-        within(card)
+        within(listCard)
           .getByTestId("custom-provider-model-input")
           .hasAttribute("disabled"),
       ).toBe(false),
     );
 
-    fireEvent.change(within(card).getByTestId("custom-provider-model-input"), {
+    fireEvent.change(within(listCard).getByTestId("custom-provider-model-input"), {
       target: { value: "gpt-4.1" },
     });
-    const addModelBtn = within(card).getByTestId("custom-provider-model-add");
+    const addModelBtn = within(listCard).getByTestId("custom-provider-model-add");
     await waitFor(() => expect(addModelBtn.hasAttribute("disabled")).toBe(false));
     fireEvent.click(addModelBtn);
     await waitFor(() =>
@@ -340,15 +345,15 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     );
     await waitFor(() =>
       expect(
-        within(card)
+        within(listCard)
           .getByTestId("custom-provider-model-remove")
           .hasAttribute("disabled"),
       ).toBe(false),
     );
 
-    const modelBadge = within(card).getByTestId("custom-provider-model");
+    const modelBadge = within(listCard).getByTestId("custom-provider-model");
     expect(modelBadge.textContent).toContain("gpt-4o");
-    fireEvent.click(within(card).getByTestId("custom-provider-model-remove"));
+    fireEvent.click(within(listCard).getByTestId("custom-provider-model-remove"));
     await waitFor(() =>
       expect(
         requests.some(
@@ -361,13 +366,13 @@ describe("Ticket 04 v15 CustomProvidersPanel decomposition", () => {
     );
     await waitFor(() =>
       expect(
-        within(card)
+        within(listCard)
           .getByTestId("custom-provider-delete")
           .hasAttribute("disabled"),
       ).toBe(false),
     );
 
-    fireEvent.click(within(card).getByTestId("custom-provider-delete"));
+    fireEvent.click(within(listCard).getByTestId("custom-provider-delete"));
     await waitFor(() =>
       expect(
         requests.some(
@@ -801,8 +806,10 @@ describe("Ticket 04 v15 settings-panels decomposition", () => {
       "2 Vault secrets",
     );
     expect(container.textContent ?? "").not.toMatch(CJK_RE);
+    expect(screen.queryByTestId("standin-token-form")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("standin-label-input"), {
+    fireEvent.click(screen.getByTestId("standin-open-add"));
+    fireEvent.change(await screen.findByTestId("standin-label-input"), {
       target: { value: "GitHub PAT" },
     });
     fireEvent.change(screen.getByTestId("standin-hosts-input"), {

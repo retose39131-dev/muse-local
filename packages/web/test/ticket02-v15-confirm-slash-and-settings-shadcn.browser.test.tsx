@@ -460,6 +460,7 @@ describe("Ticket 02 v15 BrowserSettingsPanel and VaultSettingsPanel shadcn/ui co
       </LocaleProvider>,
     );
 
+    fireEvent.click(await screen.findByTestId("standin-open-add"));
     const form = await screen.findByTestId("standin-token-form");
     const inputIds = [
       "standin-label-input",
@@ -529,6 +530,8 @@ describe("Ticket 02 v15 BrowserSettingsPanel and VaultSettingsPanel shadcn/ui co
     );
     expect(deletedIds).toEqual(["st-1"]);
 
+    fireEvent.click(screen.getByTestId("standin-open-add"));
+    const retryForm = await screen.findByTestId("standin-token-form");
     fireEvent.change(screen.getByTestId("standin-label-input"), {
       target: { value: "Bad token" },
     });
@@ -541,7 +544,7 @@ describe("Ticket 02 v15 BrowserSettingsPanel and VaultSettingsPanel shadcn/ui co
     fireEvent.change(screen.getByTestId("standin-name-input"), {
       target: { value: "bad_secret" },
     });
-    fireEvent.submit(form);
+    fireEvent.submit(retryForm);
 
     await waitFor(() =>
       expect(screen.getByTestId("vault-notice").textContent).toContain(

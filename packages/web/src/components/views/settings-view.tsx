@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useModelProviders } from "../../hooks/use-model-providers";
 import { useI18n } from "../../lib/i18n";
@@ -7,6 +8,10 @@ import { BuiltinProviderKeysPanel } from "../settings/builtin-provider-keys-pane
 import { CustomProvidersPanel } from "../settings/custom-providers-panel";
 import { ModelRoutesPanel } from "../settings/model-routes-panel";
 import { ModelSettingsAppearancePanel } from "../settings/model-settings-appearance-panel";
+import {
+  ModelsSettingsEmbedded,
+  type ModelsSubpage,
+} from "../settings/models-settings-subviews";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
 import { Spinner } from "../ui/spinner";
@@ -29,18 +34,9 @@ export function SettingsView({
   modelsOnly = false,
 }: SettingsViewProps) {
   const { t } = useI18n();
+  const [subpage, setSubpage] = useState<ModelsSubpage | null>(null);
   const controller = useModelProviders();
-  const {
-    settings, routeDrafts, customModelDrafts, setCustomModelDrafts,
-    keyDrafts, setKeyDrafts, loading, busyProvider, busyRoute, notice,
-    editingProviderId, customName, setCustomName, customProtocol, setCustomProtocol,
-    customBaseUrl, setCustomBaseUrl, customApiKey, setCustomApiKey,
-    customHeaders, setCustomHeaders, editingHeaderNames, clearCustomHeaders,
-    setClearCustomHeaders, customBusy, modelDrafts, setModelDrafts,
-    handleLocale, handleSaveKey, handleDeleteKey, handleSaveRoute,
-    resetCustomForm, beginEditCustom, handleCustomSubmit, handleCustomTest,
-    handleCustomFetchModels, handleCustomDelete, handleAddModel, handleRemoveModel,
-  } = controller;
+  const { settings, routeDrafts, loading, notice } = controller;
 
   if (loading) {
     return (
@@ -109,70 +105,56 @@ export function SettingsView({
           </AlertBanner>
         ) : null}
 
-        {!modelsOnly ? (
-          <ModelSettingsAppearancePanel
-            theme={theme}
-            onSetTheme={onSetTheme}
-            onSelectLocale={handleLocale}
+        {embedded && modelsOnly ? (
+          <ModelsSettingsEmbedded
+            subpage={subpage}
+            onSelectSubpage={setSubpage}
+            settings={settings}
+            builtinProviders={builtinProviders}
+            customProviders={customProviders}
+            controller={controller}
           />
-        ) : null}
-
-        <BuiltinProviderKeysPanel
-          builtinProviders={builtinProviders}
-          keyDrafts={keyDrafts}
-          setKeyDrafts={setKeyDrafts}
-          busyProvider={busyProvider}
-          handleSaveKey={handleSaveKey}
-          handleDeleteKey={handleDeleteKey}
-        />
-
-        <CustomProvidersPanel
-          customProviders={customProviders}
-          editingProviderId={editingProviderId}
-          customName={customName}
-          setCustomName={setCustomName}
-          customProtocol={customProtocol}
-          setCustomProtocol={setCustomProtocol}
-          customBaseUrl={customBaseUrl}
-          setCustomBaseUrl={setCustomBaseUrl}
-          customApiKey={customApiKey}
-          setCustomApiKey={setCustomApiKey}
-          customHeaders={customHeaders}
-          setCustomHeaders={setCustomHeaders}
-          editingHeaderNames={editingHeaderNames}
-          clearCustomHeaders={clearCustomHeaders}
-          setClearCustomHeaders={setClearCustomHeaders}
-          customBusy={customBusy}
-          modelDrafts={modelDrafts}
-          setModelDrafts={setModelDrafts}
-          resetCustomForm={resetCustomForm}
-          beginEditCustom={beginEditCustom}
-          handleCustomSubmit={handleCustomSubmit}
-          handleCustomTest={handleCustomTest}
-          handleCustomFetchModels={handleCustomFetchModels}
-          handleCustomDelete={handleCustomDelete}
-          handleAddModel={handleAddModel}
-          handleRemoveModel={handleRemoveModel}
-        />
-
-        <ModelRoutesPanel
-          settings={settings}
-          routeDrafts={routeDrafts}
-          customModelDrafts={customModelDrafts}
-          setRouteDrafts={controller.setRouteDrafts}
-          setCustomModelDrafts={setCustomModelDrafts}
-          busyRoute={busyRoute}
-          handleSaveRoute={handleSaveRoute}
-        />
-
-        {!modelsOnly ? (
+        ) : (
           <>
-            <PasskeySettingsPanel />
-            <MemorySettingsPanel />
-            <NotificationSettingsPanel />
-            <SandboxResetPanel />
+            {!modelsOnly ? (
+              <ModelSettingsAppearancePanel
+                theme={theme}
+                onSetTheme={onSetTheme}
+                onSelectLocale={controller.handleLocale}
+              />
+            ) : null}
+            <BuiltinProviderKeysPanel
+              builtinProviders={builtinProviders}
+              keyDrafts={controller.keyDrafts}
+              setKeyDrafts={controller.setKeyDrafts}
+              busyProvider={controller.busyProvider}
+              handleSaveKey={controller.handleSaveKey}
+              handleDeleteKey={controller.handleDeleteKey}
+            />
+            <CustomProvidersPanel
+              view="all"
+              customProviders={customProviders}
+              {...controller}
+            />
+            <ModelRoutesPanel
+              settings={settings}
+              routeDrafts={routeDrafts}
+              customModelDrafts={controller.customModelDrafts}
+              setRouteDrafts={controller.setRouteDrafts}
+              setCustomModelDrafts={controller.setCustomModelDrafts}
+              busyRoute={controller.busyRoute}
+              handleSaveRoute={controller.handleSaveRoute}
+            />
+            {!modelsOnly ? (
+              <>
+                <PasskeySettingsPanel />
+                <MemorySettingsPanel />
+                <NotificationSettingsPanel />
+                <SandboxResetPanel />
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </div>
     </div>
   );

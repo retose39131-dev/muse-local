@@ -483,7 +483,11 @@ describe("Ticket 34 unified Connectors catalog", () => {
     fireEvent.click(screen.getByTestId("connectors-tab-available"));
     await waitFor(() => expect(screen.getByTestId("connector-featured-gmail")).toBeTruthy());
     expect(screen.getByTestId("connector-catalog-row").textContent).toContain("Google Workspace");
-    const edit = screen.getAllByTestId("mcp-server-edit")[0]!;
+    expect(screen.queryByTestId("mcp-server-form")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("connectors-tab-connected"));
+    fireEvent.click(screen.getByTestId("connector-featured-mcp"));
+    const edit = (await screen.findAllByTestId("mcp-server-edit"))[0]!;
     fireEvent.click(edit);
     await waitFor(() =>
       expect(screen.getByTestId("mcp-server-form").getAttribute("data-editing")).toBe("true"),
@@ -497,6 +501,8 @@ describe("Ticket 34 unified Connectors catalog", () => {
         calls.some((call) => call.method === "PUT" && call.url === "/api/connectors/mcp/s1"),
       ).toBe(true),
     );
+    fireEvent.click(screen.getByTestId("connectors-subpage-back"));
+    await waitFor(() => expect(screen.getByTestId("connector-catalog")).toBeTruthy());
   });
 });
 

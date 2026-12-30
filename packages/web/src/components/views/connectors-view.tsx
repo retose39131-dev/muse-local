@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plug, RefreshCw } from "lucide-react";
+import { SettingsSubpageHeader } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -17,28 +18,20 @@ import { GoogleConnectorCard, GoogleOAuthGuide } from "../connectors/google-oaut
 import { GooglePermissionsCard } from "../connectors/google-permissions-card";
 import { McpConnectorPanel } from "../connectors/mcp-connector-panel";
 
+type ConnectorsSubpage = "google" | "mcp";
+
 export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const {
-    data,
-    loading,
-    clientId,
-    setClientId,
-    clientSecret,
-    setClientSecret,
-    redirectUri,
-    setRedirectUri,
-    busy,
-    notice,
-    load,
-    handleSaveCredentials,
-    handleDisconnect,
-    handlePermissionChange,
+    data, loading, clientId, setClientId, clientSecret, setClientSecret,
+    redirectUri, setRedirectUri, busy, notice, load,
+    handleSaveCredentials, handleDisconnect, handlePermissionChange,
   } = useConnectors();
   const mcp = useMcpConnectors();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<ConnectorDirectoryTab>("available");
   const [showAll, setShowAll] = useState(false);
+  const [subpage, setSubpage] = useState<ConnectorsSubpage | null>(null);
 
   const connector = data?.connectors[0] ?? null;
   const permissions = data?.permissions ?? null;
@@ -53,7 +46,9 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
     [integrations, search, showAll, tab],
   );
 
-  const scrollToTarget = (target: string) => {
+  const handleSelectTarget = (target: string) => {
+    if (embedded && target.startsWith("google-connector")) return setSubpage("google");
+    if (embedded && target.startsWith("mcp-connector")) return setSubpage("mcp");
     document
       .querySelector(`[data-testid="${target}"]`)
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -67,6 +62,10 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
       </div>
     );
   }
+
+  const showDirectory = !embedded || subpage === null;
+  const showGoogle = !embedded || subpage === "google";
+  const showMcp = !embedded || subpage === "mcp";
 
   return (
     <div
@@ -89,9 +88,7 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
                 {t("Connectors")}
               </h1>
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
+                type="button" variant="outline" size="sm"
                 aria-label={t("Refresh connectors")}
                 disabled={busy !== null}
                 onClick={() => void load()}
@@ -109,59 +106,54 @@ export function ConnectorsView({ embedded = false }: { embedded?: boolean } = {}
           </div>
         ) : null}
 
+        {embedded && subpage ? (
+          <SettingsSubpageHeader
+            title={t(subpage === "google" ? "Google Workspace" : "MCP Server")}
+            backLabel={t("Back")}
+            backTestId="connectors-subpage-back"
+            onBack={() => setSubpage(null)}
+          />
+        ) : null}
+
         {notice ? (
           <AlertBanner tone={notice.kind} testId="connector-notice">
             {notice.text}
           </AlertBanner>
         ) : null}
 
-        <ConnectorDirectory
-          search={search}
-          onSearchChange={setSearch}
-          tab={tab}
-          onTabChange={setTab}
-          showAll={showAll}
-          onToggleShowAll={() => setShowAll((value) => !value)}
-          busy={busy !== null}
-          onRefresh={() => {
-            void load();
-            void mcp.load();
-          }}
-          directory={directory}
-          onScrollToTarget={scrollToTarget}
-        />
-
-        {connector ? (
-          <GoogleConnectorCard
-            connector={connector}
-            busy={busy}
-            onDisconnect={() => void handleDisconnect()}
+        {showDirectory ? (
+          <ConnectorDirectory
+            search={search} onSearchChange={setSearch}
+            tab={tab} onTabChange={setTab}
+            showAll={showAll} onToggleShowAll={() => setShowAll((value) => !value)}
+            busy={busy !== null}
+            onRefresh={() => { void load(); void mcp.load(); }}
+            directory={directory}
+            onScrollToTarget={handleSelectTarget}
           />
         ) : null}
 
-        <GoogleOAuthGuide
-          connector={connector}
-          redirectUri={redirectUri}
-          clientId={clientId}
-          clientSecret={clientSecret}
-          busy={busy}
-          onClientIdChange={setClientId}
-          onClientSecretChange={setClientSecret}
-          onRedirectUriChange={setRedirectUri}
-          onSubmit={handleSaveCredentials}
-        />
-
-        {permissions ? (
-          <GooglePermissionsCard
-            permissions={permissions}
-            busy={busy}
-            onPermissionChange={(service, access, effect) =>
-              void handlePermissionChange(service, access, effect)
-            }
-          />
+        {showGoogle ? (
+          <>
+            {connector ? (
+              <GoogleConnectorCard connector={connector} busy={busy} onDisconnect={() => void handleDisconnect()} />
+            ) : null}
+            <GoogleOAuthGuide
+              connector={connector} redirectUri={redirectUri}
+              clientId={clientId} clientSecret={clientSecret} busy={busy}
+              onClientIdChange={setClientId} onClientSecretChange={setClientSecret}
+              onRedirectUriChange={setRedirectUri} onSubmit={handleSaveCredentials}
+            />
+            {permissions ? (
+              <GooglePermissionsCard
+                permissions={permissions} busy={busy}
+                onPermissionChange={(service, access, effect) => void handlePermissionChange(service, access, effect)}
+              />
+            ) : null}
+          </>
         ) : null}
 
-        <McpConnectorPanel controller={mcp} />
+        {showMcp ? <McpConnectorPanel controller={mcp} /> : null}
       </div>
     </div>
   );

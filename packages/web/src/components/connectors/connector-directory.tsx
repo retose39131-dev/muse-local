@@ -2,7 +2,6 @@ import { ChevronRight, Plug, RefreshCw, Search } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { SettingRow, SettingsGroup } from "../common/setting-row";
-import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { IconButton } from "../ui/icon-button";
 import {
@@ -14,7 +13,6 @@ import { SegmentedControl } from "../ui/segmented-control";
 import type {
   ConnectorDirectoryState,
   ConnectorDirectoryTab,
-  IntegrationRow,
 } from "./connector-view-model";
 
 export function ConnectorDirectory({
@@ -44,17 +42,6 @@ export function ConnectorDirectory({
   const { featured, visibleRows, groupedVisible, nonFeaturedCount } = directory;
   const groupedEntries = [...groupedVisible.entries()];
   const emptyCategoryLabel = groupedEntries[0]?.[0] ?? t("Productivity");
-
-  const renderRowAction = (item: IntegrationRow) => (
-    <Button
-      type="button"
-      variant="link"
-      size="sm"
-      onClick={() => onScrollToTarget(item.target)}
-    >
-      {item.connected ? t("Connected") : t("Connect")}
-    </Button>
-  );
 
   const viewAllAction =
     nonFeaturedCount > 1 ? (
@@ -196,6 +183,7 @@ export function ConnectorDirectory({
                   data-connected={row.connected ? "true" : "false"}
                 >
                   <SettingRow
+                    testId={`connector-catalog-open-${row.id}`}
                     icon={
                       <span
                         className={cn(
@@ -207,7 +195,13 @@ export function ConnectorDirectory({
                       </span>
                     }
                     label={row.name}
-                    control={renderRowAction(row)}
+                    control={
+                      <span className="text-subheadline-medium text-accent">
+                        {row.connected ? t("Connected") : t("Connect")}
+                      </span>
+                    }
+                    disclosure="chevron"
+                    onClick={() => onScrollToTarget(row.target)}
                   />
                 </div>
               );
