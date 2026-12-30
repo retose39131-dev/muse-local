@@ -1,6 +1,6 @@
 # Ticket #02: `useUsage` Concurrency/Unmount Guards, `UsageBudgetCard` `<Skeleton />`/Failure Recovery & `FeedService` Hygiene
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -34,8 +34,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `useUsage` enforces `mountedRef`, `loadSeqRef`, `busyRef`, and reload-guarded save notices without regressing existing `useUsage` tests.
-- [ ] `UsageBudgetCard` renders `<Skeleton />` while loading, `<EmptyState testId="usage-budget-unavailable">` when `!overview`, and shows `usage-notice` even on load failure (`usage-budget-card.tsx <= 295` lines).
-- [ ] `FeedService.updateSettings()` uses atomic `onConflictDoUpdate` and `provenance()` uses canonical `"常规任务"` copy (`feed/service.ts <= 294` lines).
-- [ ] `[usage-hook-and-budget-card-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] Unit + `@vitest/browser-playwright` tests and full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass.
+- [x] `useUsage` enforces `mountedRef`, `loadSeqRef`, `busyRef`, and reload-guarded save notices without regressing existing `useUsage` tests.
+- [x] `UsageBudgetCard` renders `<Skeleton />` while loading, `<EmptyState testId="usage-budget-unavailable">` when `!overview`, and shows `usage-notice` even on load failure (`usage-budget-card.tsx <= 295` lines).
+- [x] `FeedService.updateSettings()` uses atomic `onConflictDoUpdate` and `provenance()` uses canonical `"常规任务"` copy (`feed/service.ts <= 294` lines).
+- [x] `[usage-hook-and-budget-card-hygiene]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] Unit + `@vitest/browser-playwright` tests and full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass.
+
+## Resolution
+- [2026-12-30T06:23:42.277Z] Integrated at 1d05d1f via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
