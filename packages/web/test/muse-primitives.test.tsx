@@ -98,11 +98,31 @@ describe("upgraded Muse UI primitives", () => {
     );
     const active = screen.getByRole("radio", { name: /执行某些操作前询问/ });
     expect(active.getAttribute("aria-checked")).toBe("true");
+    expect(active.className).toContain("items-center");
+    expect(active.className).toContain("min-h-16");
     fireEvent.click(screen.getByRole("radio", { name: "始终询问" }));
     expect(onChange).toHaveBeenCalledWith("always");
   });
 
-  it("picks a ColorSwatch and marks the selected swatch", () => {
+  it("renders inset Separator dividers in RadioCardGroup when divided is enabled", () => {
+    render(
+      <RadioCardGroup
+        ariaLabel="网络访问"
+        divided
+        value="partial"
+        onValueChange={() => undefined}
+        options={[
+          { value: "partial", title: "部分操作前询问", description: "默认" },
+          { value: "always", title: "始终询问" },
+        ]}
+      />,
+    );
+    const separators = screen.getAllByRole("separator");
+    expect(separators).toHaveLength(1);
+    expect(separators[0]!.className).toContain("mx-3");
+  });
+
+  it("picks a ColorSwatch and marks the selected swatch with a corner check badge", () => {
     const onChange = vi.fn();
     render(
       <ColorSwatchPicker
@@ -115,7 +135,12 @@ describe("upgraded Muse UI primitives", () => {
         ]}
       />,
     );
-    expect(screen.getByTestId("swatch-cream").getAttribute("aria-checked")).toBe("true");
+    const selected = screen.getByTestId("swatch-cream");
+    expect(selected.getAttribute("aria-checked")).toBe("true");
+    expect(selected.className).not.toContain("ring-offset-2");
+    expect(selected.querySelector("svg")?.getAttribute("class") ?? "").not.toContain(
+      "mix-blend-difference",
+    );
     fireEvent.click(screen.getByTestId("swatch-blue"));
     expect(onChange).toHaveBeenCalledWith("blue");
   });
@@ -200,7 +225,7 @@ describe("Muse composite components", () => {
       />,
     );
     const form = screen.getByTestId("chat-composer-form");
-    expect(form.className).toContain("rounded-[32px]");
+    expect(form.className).toMatch(/rounded-(?:32|\[32px\])/);
     expect(form.className).toContain("bg-fill-blur-thick");
     fireEvent.submit(form);
     expect(onSubmit).toHaveBeenCalledTimes(1);

@@ -1,19 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { useI18n } from "../../../lib/i18n";
 import { Button } from "../button";
 import { CodeBlock } from "../code-block";
+
+export interface CodeFenceProps {
+  code: string;
+  language: string;
+  copyLabel?: string;
+  copiedLabel?: string;
+}
+
+function defaultCodeFenceLabels(): { copy: string; copied: string } {
+  const lang =
+    typeof document !== "undefined"
+      ? document.documentElement.lang.trim().toLowerCase()
+      : "";
+  if (lang.startsWith("en")) {
+    return { copy: "Copy", copied: "Copied" };
+  }
+  return { copy: "复制", copied: "已复制" };
+}
 
 export function CodeFence({
   code,
   language,
-}: {
-  code: string;
-  language: string;
-}) {
-  const { t } = useI18n();
+  copyLabel,
+  copiedLabel,
+}: CodeFenceProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const defaults = defaultCodeFenceLabels();
+  const resolvedCopyLabel = copyLabel ?? defaults.copy;
+  const resolvedCopiedLabel = copiedLabel ?? defaults.copied;
 
   useEffect(() => {
     return () => {
@@ -50,7 +68,7 @@ export function CodeFence({
           variant="ghost"
           size="sm"
           data-testid="markdown-code-copy"
-          aria-label={copied ? t("Copied") : t("Copy")}
+          aria-label={copied ? resolvedCopiedLabel : resolvedCopyLabel}
           onClick={handleCopy}
           className="ml-auto h-7 rounded-full px-2 text-caption-1"
         >
@@ -59,7 +77,7 @@ export function CodeFence({
           ) : (
             <Copy data-icon="inline-start" aria-hidden />
           )}
-          <span>{copied ? t("Copied") : t("Copy")}</span>
+          <span>{copied ? resolvedCopiedLabel : resolvedCopyLabel}</span>
         </Button>
       </div>
       <CodeBlock

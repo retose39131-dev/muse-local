@@ -856,7 +856,7 @@ describe("Ticket 02 v21 hook-boundary single-translated notices", () => {
       });
       expect(permissionsHook.result.current.notice?.text).toBe(
         locale === "zh-CN"
-          ? "已恢复默认审批设定。"
+          ? "已恢复默认审批设置。"
           : "Approval defaults restored.",
       );
 

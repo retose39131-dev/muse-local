@@ -2,6 +2,7 @@ import * as SwitchPrimitive from "@radix-ui/react-switch";
 import { cn } from "@/lib/utils";
 
 export interface SwitchProps {
+  id?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -12,6 +13,7 @@ export interface SwitchProps {
 }
 
 export function Switch({
+  id,
   checked,
   onCheckedChange,
   disabled = false,
@@ -23,6 +25,7 @@ export function Switch({
   const compact = size === "sm";
   return (
     <SwitchPrimitive.Root
+      id={id}
       checked={checked}
       onCheckedChange={onCheckedChange}
       disabled={disabled}
@@ -30,7 +33,7 @@ export function Switch({
       data-testid={testId}
       className={cn(
         "relative inline-flex shrink-0 items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
-        compact ? "h-4 w-7" : "h-6 w-11",
+        compact ? "h-4 w-7" : "h-[26px] w-11",
         checked ? "bg-text-primary" : "bg-fill-secondary-elevated-pressed",
         className,
       )}
@@ -39,8 +42,8 @@ export function Switch({
         aria-hidden="true"
         className={cn(
           "inline-block rounded-full bg-fill-primary shadow-elevation-1 transition-transform duration-150",
-          compact ? "size-3" : "size-5",
-          checked ? (compact ? "translate-x-3.5" : "translate-x-[22px]") : "translate-x-0.5",
+          compact ? "size-3" : "size-[22px]",
+          checked ? (compact ? "translate-x-3.5" : "translate-x-5") : "translate-x-0.5",
         )}
       />
     </SwitchPrimitive.Root>

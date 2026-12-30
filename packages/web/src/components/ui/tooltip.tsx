@@ -33,15 +33,16 @@ export interface TooltipProps {
 export function Tooltip({ content, side = "top", children, className, testId }: TooltipProps) {
   return (
     <TooltipPrimitive.Root>
-      <span className={cn("relative inline-flex", className)}>
-        <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      </span>
+      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           side={side}
           sideOffset={8}
           data-testid={testId}
-          className="pointer-events-none inline-flex h-7 max-w-[240px] items-center whitespace-nowrap rounded-10 bg-fill-blur-thick px-2.5 text-caption-1 font-medium text-text-primary opacity-0 shadow-elevation-1 backdrop-blur-[36px] transition-opacity duration-150 data-[state=delayed-open]:opacity-100 data-[state=instant-open]:opacity-100"
+          className={cn(
+            "pointer-events-none inline-flex h-7 max-w-[240px] items-center whitespace-nowrap rounded-10 bg-fill-blur-thick px-2.5 text-caption-1 font-medium text-text-primary opacity-0 shadow-elevation-1 backdrop-blur-[36px] transition-opacity duration-150 data-[state=delayed-open]:opacity-100 data-[state=instant-open]:opacity-100",
+            className,
+          )}
         >
           {content}
         </TooltipPrimitive.Content>

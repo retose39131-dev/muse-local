@@ -42,6 +42,21 @@ export function menuPositionFromTrigger(
   return { x, y: rect.bottom + 4 };
 }
 
+function splitMenuGroups(items: FloatingMenuItem[]): FloatingMenuItem[][] {
+  const groups: FloatingMenuItem[][] = [];
+  for (const item of items) {
+    if (
+      groups.length === 0 ||
+      (item.separatorBefore && groups[groups.length - 1]!.length > 0)
+    ) {
+      groups.push([item]);
+    } else {
+      groups[groups.length - 1]!.push(item);
+    }
+  }
+  return groups;
+}
+
 export function FloatingMenu({
   position,
   items,
@@ -62,6 +77,7 @@ export function FloatingMenu({
 
   if (!position) return null;
 
+  const groups = splitMenuGroups(items);
   const triggerAnchor = (
     <DropdownMenu.Trigger asChild>
       <span
@@ -108,50 +124,53 @@ export function FloatingMenu({
           onEscapeKeyDown={(event) => event.stopPropagation()}
           className="muse-backdrop-in flex flex-col rounded-16 bg-fill-blur-thick p-1.5 text-text-primary shadow-elevation-3 outline-none backdrop-blur-[36px]"
         >
-          <DropdownMenu.Group>
-            {items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Fragment key={item.id}>
-                  {item.separatorBefore ? (
-                    <DropdownMenu.Separator className="my-1 h-px bg-fill-divider" />
-                  ) : null}
-                  <DropdownMenu.Item
-                    asChild
-                    disabled={item.disabled}
-                    onSelect={() => onSelect(item.id)}
-                    className={cn(
-                      "flex h-9 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-body-muse outline-none transition-colors duration-150 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-fill-secondary-elevated",
-                      item.danger
-                        ? "text-text-destructive data-[highlighted]:bg-[color-mix(in_srgb,var(--text-destructive)_8%,transparent)]"
-                        : "text-text-primary",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      data-testid={item.testId ?? `floating-menu-${item.id}`}
+          {groups.map((group, groupIndex) => (
+            <Fragment key={group[0]?.id ?? groupIndex}>
+              {groupIndex > 0 ? (
+                <DropdownMenu.Separator className="my-1 h-px bg-fill-divider" />
+              ) : null}
+              <DropdownMenu.Group>
+                {group.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <DropdownMenu.Item
+                      key={item.id}
+                      asChild
                       disabled={item.disabled}
+                      onSelect={() => onSelect(item.id)}
+                      className={cn(
+                        "flex h-9 w-full items-center gap-2 rounded-12 px-2 py-1.5 text-left text-body-muse outline-none transition-colors duration-150 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-fill-secondary-elevated [&_svg]:size-4 [&_svg]:shrink-0",
+                        item.danger
+                          ? "text-text-destructive data-[highlighted]:bg-[color-mix(in_srgb,var(--text-destructive)_8%,transparent)]"
+                          : "text-text-primary",
+                      )}
                     >
-                      {Icon ? <Icon className="size-[15px] shrink-0" aria-hidden /> : null}
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {item.checked ? (
-                        <Check
-                          className="size-4 shrink-0 text-text-primary"
-                          strokeWidth={1.8}
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      {item.shortcut ? (
-                        <span className="shrink-0 text-caption-1 text-text-secondary">
-                          {item.shortcut}
-                        </span>
-                      ) : null}
-                    </button>
-                  </DropdownMenu.Item>
-                </Fragment>
-              );
-            })}
-          </DropdownMenu.Group>
+                      <button
+                        type="button"
+                        data-testid={item.testId ?? `floating-menu-${item.id}`}
+                        disabled={item.disabled}
+                      >
+                        {Icon ? <Icon aria-hidden /> : null}
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.checked ? (
+                          <Check
+                            className="text-text-primary"
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        {item.shortcut ? (
+                          <span className="shrink-0 text-caption-1 text-text-secondary">
+                            {item.shortcut}
+                          </span>
+                        ) : null}
+                      </button>
+                    </DropdownMenu.Item>
+                  );
+                })}
+              </DropdownMenu.Group>
+            </Fragment>
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

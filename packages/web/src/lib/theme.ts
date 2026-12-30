@@ -177,11 +177,13 @@ export function applyAccent(accent: AccentColor): void {
   root.style.setProperty("--accent-hover", option.hover);
   root.style.setProperty("--accent-action", option.action);
   root.style.setProperty("--accent-soft", option.soft);
-  // Tailwind v4 semantic tokens consumed by text-accent / bg-accent / etc.
+  root.style.setProperty("--ring", option.main);
+  // Tailwind v4 semantic tokens consumed by text-accent / bg-accent / ring-ring / etc.
   root.style.setProperty("--color-accent", option.main);
   root.style.setProperty("--color-accent-hover", option.hover);
   root.style.setProperty("--color-accent-action", option.action);
   root.style.setProperty("--color-accent-soft", option.soft);
+  root.style.setProperty("--color-ring", option.main);
 }
 
 export function persistAccent(accent: AccentColor): void {

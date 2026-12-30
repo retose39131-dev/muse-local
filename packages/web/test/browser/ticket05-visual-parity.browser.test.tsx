@@ -931,7 +931,7 @@ describe("Ticket 05 Right Status Drawer, Task Detail and mobile parity", () => {
     });
     expect(
       Number.parseFloat(getComputedStyle(panel).borderTopLeftRadius),
-    ).toBe(32);
+    ).toBe(38);
     const timeline = screen.getByTestId("task-timeline");
     const pane = screen.getByTestId("task-detail-pane");
     const timelineRect = timeline.getBoundingClientRect();

@@ -27,7 +27,7 @@ export function ColorSwatchPicker({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={cn("inline-flex items-center gap-1.5", className)}
+      className={cn("inline-flex items-center gap-2", className)}
     >
       {colors.map((swatch) => {
         const selected = swatch.value === value;
@@ -42,17 +42,15 @@ export function ColorSwatchPicker({
             data-testid={swatch.testId}
             onClick={() => onValueChange(swatch.value)}
             style={{ backgroundColor: swatch.color }}
-            className={cn(
-              "inline-flex size-6 shrink-0 items-center justify-center rounded-full transition-transform duration-150 hover:scale-105",
-              selected && "ring-2 ring-text-primary ring-offset-2 ring-offset-bg-primary",
-            )}
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-fill-divider transition-transform duration-150 hover:scale-105"
           >
             {selected ? (
-              <Check
-                aria-hidden
-                className="size-3.5 text-white mix-blend-difference"
-                strokeWidth={2.6}
-              />
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-0.5 -right-0.5 inline-flex size-3.5 items-center justify-center rounded-full bg-fill-primary text-text-primary shadow-elevation-1"
+              >
+                <Check className="size-2.5" strokeWidth={2.5} />
+              </span>
             ) : null}
           </button>
         );

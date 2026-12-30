@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Inbox } from "lucide-react";
+import { Inbox, Search } from "lucide-react";
 import { AlertBanner } from "../src/components/ui/alert-banner";
 import { Badge } from "../src/components/ui/badge";
 import {
@@ -16,9 +16,25 @@ import { Spinner } from "../src/components/ui/spinner";
 import { SectionCard } from "../src/components/ui/card";
 import { ConfirmBar } from "../src/components/ui/confirm-bar";
 import { EmptyState } from "../src/components/ui/empty-state";
-import { FormField } from "../src/components/ui/form-field";
+import {
+  Field,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+  FormField,
+  SectionLabel,
+} from "../src/components/ui/form-field";
 import { Input } from "../src/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupTextarea,
+} from "../src/components/ui/input-group";
+import { CodeFence } from "../src/components/ui/markdown/code-fence";
 import { ModalDialog } from "../src/components/ui/modal-dialog";
+import { PasswordInput } from "../src/components/ui/password-input";
 import { SegmentedControl } from "../src/components/ui/segmented-control";
 import { Separator } from "../src/components/ui/separator";
 import { Skeleton } from "../src/components/ui/skeleton";
@@ -106,18 +122,38 @@ describe("SectionCard and Badge", () => {
     expect(screen.getByRole("button", { name: "Open" })).toBeTruthy();
   });
 
-  it("renders a select with options and emits changes", () => {
+  it("renders a select with options, default outline variant, inline variant, and emits changes", () => {
     const onChange = vi.fn();
     render(
-      <Select aria-label="模式" defaultValue="light" onChange={onChange}>
-        <option value="light">浅色</option>
-        <option value="dark">深色</option>
-      </Select>,
+      <>
+        <Select aria-label="模式" defaultValue="light" onChange={onChange}>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </Select>
+        <Select
+          aria-label="访问权限"
+          variant="inline"
+          defaultValue="ask"
+          onChange={onChange}
+          data-testid="inline-select"
+        >
+          <option value="allow">允许</option>
+          <option value="ask">请求</option>
+        </Select>
+      </>,
     );
     const select = screen.getByLabelText("模式");
+    expect(select.tagName).toBe("SELECT");
+    expect(select.className).toContain("border-fill-divider");
     fireEvent.change(select, { target: { value: "dark" } });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("option", { name: "深色" })).toBeTruthy();
+
+    const inlineSelect = screen.getByTestId("inline-select");
+    expect(inlineSelect.tagName).toBe("SELECT");
+    expect(inlineSelect.className).toContain("appearance-none");
+    expect(inlineSelect.className).toContain("bg-transparent");
+    expect(inlineSelect.parentElement?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("marks the spinner as decorative", () => {
@@ -216,13 +252,99 @@ describe("FormField and form controls", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("toggles the switch and tracks aria-checked", () => {
+  it("toggles the switch, forwards id to the button, and tracks aria-checked", () => {
     const onCheckedChange = vi.fn();
-    render(<Switch checked={false} onCheckedChange={onCheckedChange} ariaLabel="启用" />);
+    render(
+      <div>
+        <FieldLabel htmlFor="feature-toggle">启用</FieldLabel>
+        <Switch
+          id="feature-toggle"
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          ariaLabel="启用"
+        />
+      </div>,
+    );
     const toggle = screen.getByRole("switch", { name: "启用" });
+    expect(toggle.id).toBe("feature-toggle");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.className).toContain("h-[26px]");
     fireEvent.click(toggle);
     expect(onCheckedChange).toHaveBeenCalledWith(true);
+  });
+
+  it("exposes FieldSet, FieldLegend, FieldTitle, upgraded SectionLabel, and invalid Field styling", () => {
+    render(
+      <FieldSet data-testid="fieldset">
+        <FieldLegend>Preferences</FieldLegend>
+        <SectionLabel data-testid="section-label">Appearance</SectionLabel>
+        <Field invalid data-testid="invalid-field">
+          <FieldTitle>Title</FieldTitle>
+          <FieldLabel htmlFor="bad-input">Email</FieldLabel>
+          <Input id="bad-input" aria-invalid />
+        </Field>
+      </FieldSet>,
+    );
+    expect(screen.getByTestId("fieldset").tagName).toBe("FIELDSET");
+    expect(screen.getByText("Preferences").tagName).toBe("LEGEND");
+    expect(screen.getByTestId("section-label").className).toContain(
+      "text-subheadline-emphasized",
+    );
+    expect(screen.getByTestId("invalid-field").getAttribute("data-invalid")).toBe("true");
+    expect(screen.getByTestId("invalid-field").className).toContain("data-[invalid=true]:");
+  });
+
+  it("supports InputGroup search variant, start/end addons without hardcoded pr-11, InputGroupTextarea, and PasswordInput", () => {
+    const onToggle = vi.fn();
+    render(
+      <>
+        <InputGroup variant="search" data-testid="search-group">
+          <InputGroupAddon align="start">
+            <Search aria-hidden="true" className="size-4" />
+          </InputGroupAddon>
+          <InputGroupInput placeholder="Search connectors" data-testid="search-input" />
+        </InputGroup>
+        <InputGroup data-testid="textarea-group">
+          <InputGroupTextarea placeholder="Notes" data-testid="group-textarea" />
+        </InputGroup>
+        <PasswordInput
+          value="secret"
+          onChange={() => undefined}
+          show={false}
+          onToggleShow={onToggle}
+          showLabel="Show"
+          hideLabel="Hide"
+          toggleTestId="pw-toggle"
+        />
+      </>,
+    );
+    expect(screen.getByTestId("search-group").className).toContain("rounded-full");
+    expect(screen.getByTestId("search-group").className).toContain("h-10");
+    expect(screen.getByTestId("search-input").className).not.toContain("pr-11");
+    expect(screen.getByTestId("group-textarea").tagName).toBe("TEXTAREA");
+    fireEvent.click(screen.getByTestId("pw-toggle"));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders pure CodeFence with explicit copyLabel and copiedLabel props", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(
+      <CodeFence
+        code="const x = 1;"
+        language="ts"
+        copyLabel="Copy snippet"
+        copiedLabel="Snippet copied"
+      />,
+    );
+    const btn = screen.getByTestId("markdown-code-copy");
+    expect(btn.textContent).toContain("Copy snippet");
+    fireEvent.click(btn);
+    expect(writeText).toHaveBeenCalledWith("const x = 1;");
+    expect(await screen.findByText("Snippet copied")).toBeTruthy();
   });
 
   it("renders separator and skeleton semantics", () => {

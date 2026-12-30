@@ -353,7 +353,7 @@ describe("Ticket 30 real browser Task Detail modal geometry and live detail", ()
     expect(Math.abs(rect.width - 960)).toBeLessThanOrEqual(2);
     expect(Math.abs(rect.height - 646)).toBeLessThanOrEqual(2);
     const panelStyle = getComputedStyle(panel);
-    expect(Number.parseFloat(panelStyle.borderTopLeftRadius)).toBe(32);
+    expect(Number.parseFloat(panelStyle.borderTopLeftRadius)).toBe(38);
 
     const timeline = screen.getByTestId("task-timeline");
     expect(timeline.textContent).toContain("搜索网页：Apple Pay 礼品卡");

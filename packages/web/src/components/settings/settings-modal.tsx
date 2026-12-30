@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import {
   CircleHelp,
   Cog,
-  Database,
   Globe,
   Hand,
+  KeyRound,
   Lock,
-  MessageSquare,
+  MessageCircle,
   MonitorSmartphone,
   Plug,
   Route,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
+import { IconButton } from "../ui/icon-button";
 import { ModalDialog } from "../ui/modal-dialog";
 import type { AccentColor, Theme } from "../../lib/theme";
 import { cn } from "../../lib/utils";
@@ -49,21 +50,26 @@ export type SettingsTab =
 const TAB_META: Array<{
   id: SettingsTab;
   label: string;
-  zhLabel: string;
+  paneTitle?: string;
   icon: LucideIcon;
 }> = [
-  { id: "general", label: "General", zhLabel: "通用", icon: Cog },
-  { id: "models", label: "Models & providers", zhLabel: "模型与服务商", icon: Route },
-  { id: "browser", label: "Browser", zhLabel: "浏览器", icon: Globe },
-  { id: "connectors", label: "Connectors", zhLabel: "连接器", icon: Plug },
-  { id: "wallet", label: "Wallet", zhLabel: "钱包", icon: Wallet },
-  { id: "vault", label: "Secure Store", zhLabel: "安全存储", icon: Lock },
-  { id: "permissions", label: "Permissions & security", zhLabel: "权限", icon: Hand },
-  { id: "notifications", label: "Notifications & routines", zhLabel: "消息渠道", icon: MessageSquare },
-  { id: "devices", label: "Devices", zhLabel: "设备", icon: MonitorSmartphone },
-  { id: "data", label: "Data controls", zhLabel: "数据控制", icon: Database },
-  { id: "help", label: "Help & support", zhLabel: "帮助与支持", icon: CircleHelp },
-  { id: "legal", label: "Legal", zhLabel: "法律信息", icon: ShieldCheck },
+  { id: "general", label: "General", icon: Cog },
+  { id: "models", label: "Models & providers", icon: Route },
+  { id: "browser", label: "Browser", icon: Globe },
+  { id: "connectors", label: "Connectors", icon: Plug },
+  { id: "wallet", label: "Wallet", icon: Wallet },
+  {
+    id: "vault",
+    label: "Secure Store",
+    paneTitle: "Secure credential storage",
+    icon: KeyRound,
+  },
+  { id: "permissions", label: "Permissions", icon: Hand },
+  { id: "notifications", label: "Channels", icon: MessageCircle },
+  { id: "devices", label: "Devices", icon: MonitorSmartphone },
+  { id: "data", label: "Data controls", icon: Lock },
+  { id: "help", label: "Help & support", icon: CircleHelp },
+  { id: "legal", label: "Legal", icon: ShieldCheck },
 ];
 
 export function SettingsModal({
@@ -89,7 +95,7 @@ export function SettingsModal({
   onOpenLibrary?: () => void;
   onSignOut: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [usageFocusSignal, setUsageFocusSignal] = useState(0);
 
@@ -98,8 +104,7 @@ export function SettingsModal({
   }, [initialTab]);
 
   const activeMeta = TAB_META.find((item) => item.id === tab) ?? TAB_META[0]!;
-  const labelFor = (item: (typeof TAB_META)[number]) =>
-    locale === "zh-CN" ? item.zhLabel : item.label;
+  const ActiveIcon = activeMeta.icon;
   const openUsageAndBudget = () => {
     setTab("general");
     setUsageFocusSignal((value) => value + 1);
@@ -111,13 +116,13 @@ export function SettingsModal({
       size="lg"
       onClose={onClose}
       testId="settings-modal"
-      panelClassName="flex h-[min(600px,90vh)] max-w-[800px] overflow-hidden rounded-[24px] p-0"
+      panelClassName="flex h-[min(600px,90vh)] max-w-[800px] overflow-hidden p-0"
     >
       <SettingsNav
         title={t("Settings")}
         items={TAB_META.map((item) => ({
           id: item.id,
-          label: labelFor(item),
+          label: t(item.label),
           icon: item.icon,
         }))}
         activeId={tab}
@@ -127,25 +132,22 @@ export function SettingsModal({
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4 sm:px-7">
+        <header className="flex shrink-0 items-center gap-3 px-5 pb-2 pt-[17px] sm:pl-8 sm:pr-4">
           <span className="inline-flex size-8 items-center justify-center rounded-full bg-fill-secondary text-text-secondary sm:hidden">
-            {(() => {
-              const Icon = activeMeta.icon;
-              return <Icon className="size-4" />;
-            })()}
+            <ActiveIcon className="size-4" aria-hidden="true" />
           </span>
-          <h3 className="min-w-0 flex-1 truncate text-title-3-emphasized text-text-primary">
-            {labelFor(activeMeta)}
-          </h3>
-          <button
-            type="button"
-            data-testid="settings-close"
-            aria-label={t("Close")}
+          <h2 className="min-w-0 flex-1 truncate text-title-3-emphasized text-text-primary">
+            {t(activeMeta.paneTitle ?? activeMeta.label)}
+          </h2>
+          <IconButton
+            icon={X}
+            size={28}
+            variant="elevated"
+            testId="settings-close"
+            label={t("Close")}
             onClick={onClose}
-            className="inline-flex size-7 items-center justify-center rounded-full bg-fill-blur-thick text-text-primary shadow-elevation-1 backdrop-blur-[36px] transition-colors duration-150 hover:bg-fill-primary"
-          >
-            <X className="size-4" />
-          </button>
+            className="bg-fill-primary"
+          />
         </header>
 
         <div className="flex gap-1 overflow-x-auto border-b border-fill-divider px-4 pb-2 sm:hidden">
@@ -162,12 +164,12 @@ export function SettingsModal({
                   : "bg-fill-secondary text-text-secondary",
               )}
             >
-              {labelFor(item)}
+              {t(item.label)}
             </button>
           ))}
         </div>
 
-        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-2.5 sm:px-7">
+        <div className="muse-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-2 sm:pl-8 sm:pr-6">
           {tab === "general" ? (
             <GeneralSettingsPanel
               theme={theme}

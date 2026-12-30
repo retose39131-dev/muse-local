@@ -112,7 +112,7 @@ export function ModalDialog({
           <section
             tabIndex={-1}
             className={cn(
-              "muse-modal-card relative w-full rounded-32 bg-bg-primary text-text-primary shadow-elevation-3 outline-none",
+              "muse-modal-card relative w-full squircle-32 bg-bg-primary text-text-primary shadow-elevation-3 outline-none",
               sizeClasses[size],
               panelClassName,
             )}

@@ -1,4 +1,9 @@
-import type { HTMLAttributes, LabelHTMLAttributes, ReactNode } from "react";
+import type {
+  FieldsetHTMLAttributes,
+  HTMLAttributes,
+  LabelHTMLAttributes,
+  ReactNode,
+} from "react";
 import { cn } from "../../lib/utils";
 
 export function SectionLabel({
@@ -8,9 +13,60 @@ export function SectionLabel({
   return (
     <h3
       className={cn(
-        "px-1 text-subheadline text-text-secondary",
+        "text-subheadline-emphasized text-text-secondary",
         className,
       )}
+      {...props}
+    />
+  );
+}
+
+export function FieldSet({
+  className,
+  ...props
+}: FieldsetHTMLAttributes<HTMLFieldSetElement>) {
+  return (
+    <fieldset
+      data-slot="field-set"
+      className={cn("m-0 flex min-w-0 flex-col gap-3 border-0 p-0", className)}
+      {...props}
+    />
+  );
+}
+
+export interface FieldLegendProps extends HTMLAttributes<HTMLLegendElement> {
+  variant?: "legend" | "label";
+}
+
+export function FieldLegend({
+  className,
+  variant = "legend",
+  ...props
+}: FieldLegendProps) {
+  return (
+    <legend
+      data-slot="field-legend"
+      data-variant={variant}
+      className={cn(
+        "mb-1.5",
+        variant === "label"
+          ? "text-footnote-medium text-text-primary"
+          : "text-subheadline-emphasized text-text-secondary",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function FieldTitle({
+  className,
+  ...props
+}: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      data-slot="field-title"
+      className={cn("block text-footnote-medium text-text-primary", className)}
       {...props}
     />
   );
@@ -27,6 +83,7 @@ export function FieldGroup({
 }: FieldGroupProps) {
   return (
     <div
+      data-slot="field-group"
       className={cn(
         columns === 2 ? "grid gap-3 sm:grid-cols-2" : "flex flex-col gap-4",
         className,
@@ -47,18 +104,26 @@ export function Field({
   disabled?: boolean;
   orientation?: "vertical" | "horizontal";
 }) {
+  const rawInvalid = (props as Record<string, unknown>)["data-invalid"];
+  const isInvalid =
+    invalid ?? (rawInvalid !== undefined && rawInvalid !== false && rawInvalid !== "false");
+  const rawDisabled = (props as Record<string, unknown>)["data-disabled"];
+  const isDisabled =
+    disabled ?? (rawDisabled !== undefined && rawDisabled !== false && rawDisabled !== "false");
   return (
     <div
-      data-invalid={invalid ? "true" : undefined}
-      data-disabled={disabled ? "true" : undefined}
+      {...props}
+      data-slot="field"
+      data-invalid={isInvalid ? "true" : undefined}
+      data-disabled={isDisabled ? "true" : undefined}
       data-orientation={orientation}
       className={cn(
         orientation === "horizontal"
           ? "flex flex-row items-center gap-2"
           : "flex flex-col gap-1.5",
+        "data-[disabled=true]:opacity-60 data-[invalid=true]:[&_input]:border-text-destructive data-[invalid=true]:[&_label]:text-text-destructive data-[invalid=true]:[&_select]:border-text-destructive data-[invalid=true]:[&_textarea]:border-text-destructive",
         className,
       )}
-      {...props}
     />
   );
 }
@@ -69,6 +134,7 @@ export function FieldLabel({
 }: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label
+      data-slot="field-label"
       className={cn(
         "block text-footnote-medium text-text-primary",
         className,
@@ -84,6 +150,7 @@ export function FieldDescription({
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
+      data-slot="field-description"
       className={cn("text-caption-1 text-text-secondary", className)}
       {...props}
     />
@@ -99,6 +166,7 @@ export function FieldError({
   return (
     <p
       role="alert"
+      data-slot="field-error"
       className={cn("text-caption-1 text-text-destructive", className)}
       {...props}
     >

@@ -76,11 +76,12 @@
   --radius-16: 16px;
   --radius-22: 22px;
   --radius-32: 32px;
+  --radius-squircle-32: 38px;
 
   --shadow-elevation-1:
     0 2px 8px rgba(17, 17, 18, 0.08), 0 2px 16px rgba(17, 17, 18, 0.04);
   --shadow-elevation-2:
-    0 4px 12px rgba(17, 17, 18, 0.12), 0 4px 24px rgba(17, 17, 18, 0.08);
+    0 4px 12px rgba(17, 17, 18, 0.12), 0 6px 24px rgba(17, 17, 18, 0.08);
   --shadow-elevation-3:
     0 6px 16px rgba(17, 17, 18, 0.16), 0 8px 32px rgba(17, 17, 18, 0.12);
 
@@ -110,7 +111,7 @@
   --destructive-foreground: #ffffff;
   --border: rgba(0, 0, 0, 0.1);
   --input: rgba(0, 0, 0, 0.1);
-  --ring: #0064d4;
+  --ring: var(--accent);
   --radius: 16px;
 
   --accent: #0064d4;
@@ -172,7 +173,7 @@ html.dark {
   --destructive-foreground: #111112;
   --border: rgba(255, 255, 255, 0.1);
   --input: rgba(255, 255, 255, 0.1);
-  --ring: #0064d4;
+  --ring: var(--accent);
   --radius: 16px;
 
   --bg-primary: #111112;
@@ -385,6 +386,21 @@ html.dark .muse-scrollbar::-webkit-scrollbar-thumb {
     line-height: 20px;
     font-weight: 500;
   }
+  .text-subheadline-emphasized {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .text-subheadline-large {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 400;
+  }
+  .text-subheadline-large-medium {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
+  }
   .text-footnote {
     font-size: 13px;
     line-height: 18px;
@@ -410,6 +426,11 @@ html.dark .muse-scrollbar::-webkit-scrollbar-thumb {
     line-height: 22px;
     font-weight: 600;
   }
+  .text-body-status {
+    font-size: 17px;
+    line-height: 22px;
+    font-weight: 400;
+  }
   .text-response {
     font-size: 16px;
     line-height: 26px;
@@ -419,6 +440,11 @@ html.dark .muse-scrollbar::-webkit-scrollbar-thumb {
     font-size: 12px;
     line-height: 16px;
     font-weight: 400;
+  }
+  .text-caption-1-emphasized {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
   }
   .text-caption-2 {
     font-size: 11px;
@@ -430,18 +456,21 @@ html.dark .muse-scrollbar::-webkit-scrollbar-thumb {
     line-height: 40px;
     font-weight: 600;
   }
+  .squircle-32 {
+    border-radius: var(--radius-squircle-32, 38px);
+  }
   .muse-squircle {
-    border-radius: 32px;
+    border-radius: var(--radius-squircle-32, 38px);
   }
   .muse-chat-bubble {
     border-radius: min(22px, 60%);
   }
   .muse-glass {
-    background-color: rgba(255, 255, 255, 0.76);
+    background-color: var(--fill-blur-thick);
     backdrop-filter: blur(36px);
   }
   .muse-glass-strong {
-    background-color: rgba(255, 255, 255, 0.9);
+    background-color: color-mix(in srgb, var(--fill-primary) 90%, transparent);
     backdrop-filter: blur(36px);
   }
 }
