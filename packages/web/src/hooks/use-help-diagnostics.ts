@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SystemOverviewResponse } from "@muse/shared";
 import { api } from "../lib/api";
+import { copyTextToClipboard } from "../lib/clipboard";
 import { useI18n } from "../lib/i18n";
 
 export interface DiagnosticsBundle {
@@ -14,36 +15,6 @@ export interface DiagnosticsBundle {
 export interface HelpDiagnosticsNotice {
   kind: "ok" | "error";
   text: string;
-}
-
-async function copyTextToClipboard(payload: string): Promise<void> {
-  if (
-    typeof navigator !== "undefined" &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.writeText === "function"
-  ) {
-    await navigator.clipboard.writeText(payload);
-    return;
-  }
-  if (typeof window !== "undefined" && typeof document !== "undefined") {
-    const textarea = document.createElement("textarea");
-    textarea.value = payload;
-    textarea.setAttribute("readonly", "true");
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    try {
-      textarea.select();
-      const copied =
-        typeof document.execCommand === "function" &&
-        document.execCommand("copy");
-      if (!copied) throw new Error("Clipboard copy failed");
-      return;
-    } finally {
-      textarea.remove();
-    }
-  }
-  throw new Error("Clipboard unavailable");
 }
 
 export function useHelpDiagnostics() {

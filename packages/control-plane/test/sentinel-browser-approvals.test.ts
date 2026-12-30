@@ -147,13 +147,9 @@ describe("Slice 1: Browser background CORS telemetry and anti-bot filtering", ()
       browserCorsPost("www.example.com", "/api/v2/heartbeat", {
         site: "same-origin",
       }),
-      browserCorsPost("www.example.com", "/api/feature-flags/evaluate", {
-        site: "same-origin",
-      }),
       browserCorsPost("api.bilibili.com", "/x/web-interface/wbi/nav/stat", {
         site: "same-site",
       }),
-      browserCorsPost("api.example.com", "/v1/abtest", { site: "same-origin" }),
     ];
 
     for (const action of allowedActions) {
@@ -244,6 +240,36 @@ describe("Slice 1: Browser background CORS telemetry and anti-bot filtering", ()
       [
         "two-label apex domain starting with data.",
         browserCorsPost("data.com", "/api/items", { site: "same-origin" }),
+      ],
+      [
+        "generic data subdomain GraphQL mutation",
+        browserCorsPost("data.example.com", "/graphql", { site: "same-site" }),
+      ],
+      [
+        "camelCase mutation on data subdomain",
+        browserCorsPost("data.example.com", "/api/deleteItem", { site: "same-site" }),
+      ],
+      [
+        "generic business /api/events POST",
+        browserCorsPost("api.example.com", "/api/events", { site: "same-origin" }),
+      ],
+      [
+        "generic business /api/reports POST",
+        browserCorsPost("api.example.com", "/api/reports", { site: "same-origin" }),
+      ],
+      [
+        "no-cors sendBeacon to sensitive /api/transfer path",
+        browserCorsPost("bank.example.com", "/api/transfer", {
+          mode: "no-cors",
+          site: "same-origin",
+        }),
+      ],
+      [
+        "no-cors POST to sensitive /api/checkout path",
+        browserCorsPost("shop.example.com", "/api/checkout", {
+          mode: "no-cors",
+          site: "same-origin",
+        }),
       ],
     ];
 
@@ -390,7 +416,8 @@ describe("Slice 2: In-flight HTTP proxy approval coalescing and orphan TTL cap",
 
     const pending = sentinel.approvals.list({ status: "pending" });
     expect(pending).toHaveLength(1);
-    expect(auditCount).toBe(1);
+    // Every coalesced request must still emit an immutable Sentinel audit entry.
+    expect(auditCount).toBe(5);
     expect(events.filter((e) => e.type === "approval.created")).toHaveLength(1);
 
     const approvalId = pending[0]!.id;
@@ -699,6 +726,16 @@ describe("Slice 3: Scope cascade auto-resolution", () => {
     cp.chat.decideApproval(otherSite.id, { action: "approve", scope: "once" });
     expect(cp.sentinel.approvals.get(anotherOnOther.id)?.status).toBe("pending");
 
+    // Unrelated pre-existing allow policy must NEVER cause cross-rule cascade when approving another site
+    const unrelatedSite = createPendingProxyApproval("preallowed.example.com", "POST", "/x");
+    cp.sentinel.policies.create({
+      name: "Pre-existing allow rule for preallowed.example.com",
+      effect: "allow",
+      host: "preallowed.example.com",
+      method: "POST",
+      enabled: true,
+    });
+
     events.length = 0;
     const decided = cp.chat.decideApproval(first.id, {
       action: "approve",
@@ -707,6 +744,7 @@ describe("Slice 3: Scope cascade auto-resolution", () => {
     expect(decided.status).toBe("approved");
     expect(decided.decisionScope).toBe("site");
     expect(cp.sentinel.approvals.get(sameSite.id)?.status).toBe("approved");
+    expect(cp.sentinel.approvals.get(unrelatedSite.id)?.status).toBe("pending");
 
     const cascaded = await siblingWait;
     expect(cascaded?.status).toBe("approved");

@@ -208,10 +208,10 @@ describe("Slice 1 — Batch Deny-All UI, Drawer Tab 1 Cleanup, and Global Tray <
     fireEvent.click(within(batchBar).getByTestId("drawer-approval-batch-bar-open-console"));
     expect(onOpenSettings).toHaveBeenCalledWith("permissions");
 
-    // Empty history uses EmptyState subtle variant
+    // Empty history uses EmptyState card variant
     const historyEmpty = screen.getByTestId("drawer-approval-history-empty");
     expect(historyEmpty.getAttribute("data-slot")).toBe("empty-state");
-    expect(historyEmpty.getAttribute("data-variant")).toBe("subtle");
+    expect(historyEmpty.getAttribute("data-variant")).toBe("card");
 
     // Deny all triggers POST /api/approvals/deny-all and clears pending list
     fireEvent.click(within(batchBar).getByTestId("drawer-approval-batch-bar-deny-all"));
@@ -672,9 +672,9 @@ describe("Slice 3 — Drawer Tab 0, Permissions Drill-Downs, and Help Feedback P
     );
 
     const row = await screen.findByTestId("drawer-routine-item");
-    // Empty activity section renders EmptyState subtle variant
+    // Empty activity section renders EmptyState card variant
     const emptyAct = screen.getByTestId("drawer-activity-empty");
-    expect(emptyAct.querySelector('[data-slot="empty-state"][data-variant="subtle"]')).toBeTruthy();
+    expect(emptyAct.querySelector('[data-slot="empty-state"][data-variant="card"]')).toBeTruthy();
 
     fireEvent.click(row);
     expect(peekRoutineEditDraft()).toBe("rt-morning");
@@ -1333,7 +1333,7 @@ describe("Slice 4 — Views, Live Browser, ⌘K, Task Detail, and Library Rename
     );
 
     expect(screen.getByTestId("task-step-empty").getAttribute("data-slot")).toBe("empty-state");
-    expect(screen.getByTestId("task-step-empty").getAttribute("data-variant")).toBe("subtle");
+    expect(screen.getByTestId("task-step-empty").getAttribute("data-variant")).toBe("compact-dashed");
     expect(screen.getByTestId("goal-quick-error").getAttribute("role")).toBe("alert");
     expect(screen.getByTestId("goal-quick-error").querySelector("svg")).toBeTruthy();
     expect(container.querySelector('[role="separator"]')).toBeTruthy();

@@ -31,11 +31,13 @@ export function useSentinelApprovals({
   mountedRef,
   setNotice,
   loadAudit,
+  loadPolicies,
   t,
 }: {
   mountedRef: MutableRefObject<boolean>;
   setNotice: (notice: SentinelNotice | null) => void;
   loadAudit: () => Promise<void>;
+  loadPolicies?: () => Promise<void>;
   t: Translate;
 }) {
   const approvalSeqRef = useRef(0);
@@ -102,6 +104,12 @@ export function useSentinelApprovals({
             ]),
           );
         }
+        const broadScope =
+          request.action !== "deny" &&
+          (request.remember === true ||
+            request.scope === "site" ||
+            request.scope === "always" ||
+            request.scope === "task");
         setNotice({
           kind: "ok",
           text: t("Approval {status} for {target}.", {
@@ -109,7 +117,12 @@ export function useSentinelApprovals({
             target: result.approval.target,
           }),
         });
-        await loadAudit();
+        await Promise.all([
+          loadAudit(),
+          ...(broadScope
+            ? [loadApprovals(), ...(loadPolicies ? [loadPolicies()] : [])]
+            : []),
+        ]);
         return true;
       } catch (error) {
         if (mountedRef.current) {
@@ -121,7 +134,7 @@ export function useSentinelApprovals({
         if (mountedRef.current) setApprovalPendingId(null);
       }
     },
-    [loadAudit, mountedRef, setNotice, t],
+    [loadApprovals, loadAudit, loadPolicies, mountedRef, setNotice, t],
   );
 
   const handleRevokeApproval = useCallback(
@@ -145,7 +158,11 @@ export function useSentinelApprovals({
             target: result.approval.target,
           }),
         });
-        await loadAudit();
+        await Promise.all([
+          loadAudit(),
+          loadApprovals(),
+          ...(loadPolicies ? [loadPolicies()] : []),
+        ]);
         return true;
       } catch (error) {
         if (mountedRef.current) {
@@ -157,7 +174,7 @@ export function useSentinelApprovals({
         if (mountedRef.current) setRevokingApprovalId(null);
       }
     },
-    [loadAudit, mountedRef, setNotice, t],
+    [loadApprovals, loadAudit, loadPolicies, mountedRef, setNotice, t],
   );
 
   const denyAllPending = useCallback(async (): Promise<boolean> => {

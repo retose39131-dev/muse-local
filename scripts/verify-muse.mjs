@@ -682,6 +682,18 @@ function startFixtureSite() {
         res.end(fakeOpenAiStream(reply));
         return;
       }
+      if (
+        req.method === "POST" &&
+        (requestUrl.pathname === "/v2/log/web" ||
+          requestUrl.pathname === "/x/internal/gaia-gateway/ExClimbWuzhi" ||
+          requestUrl.pathname === "/api/v1/verify-coalesce" ||
+          requestUrl.pathname === "/api/v1/verify-batch-item")
+      ) {
+        await readRequestText(req);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: true, path: requestUrl.pathname }));
+        return;
+      }
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("not found");
     } catch (error) {
@@ -731,16 +743,31 @@ function flattenNodes(nodes) {
   return out;
 }
 
-function sendHttpViaProxy(proxyPort, targetUrl, extraHeaders = {}) {
+function sendHttpViaProxy(
+  proxyPort,
+  targetUrl,
+  extraHeaders = {},
+  options = {},
+) {
   const target = new URL(targetUrl);
+  const method = options.method ?? "GET";
+  const bodyBuffer =
+    options.body !== undefined ? Buffer.from(String(options.body), "utf8") : null;
+  const headers = {
+    host: target.host,
+    ...(bodyBuffer !== null
+      ? { "content-length": String(bodyBuffer.byteLength) }
+      : {}),
+    ...extraHeaders,
+  };
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
         host: "127.0.0.1",
         port: proxyPort,
-        method: "GET",
+        method,
         path: targetUrl,
-        headers: { host: target.host, ...extraHeaders },
+        headers,
       },
       (res) => {
         const chunks = [];
@@ -755,6 +782,7 @@ function sendHttpViaProxy(proxyPort, targetUrl, extraHeaders = {}) {
       },
     );
     req.on("error", reject);
+    if (bodyBuffer !== null) req.write(bodyBuffer);
     req.end();
   });
 }
@@ -5359,7 +5387,7 @@ async function main() {
           systemFilesSurface.rowCount > 0 &&
           commandPaletteSurface.groupLabels.includes("System Files") &&
           commandPaletteSurface.placeholder ===
-            "Search threads, Artifacts, Goals, System Files, Memory and Routines" &&
+            "Search threads, Artifacts, Feed, Ideas, Goals, System Files, Memory and Routines" &&
           documentSurface.title === "HEARTBEAT.md" &&
           wordStatsVisible &&
           saveStatusVisible &&
@@ -17486,6 +17514,246 @@ async function main() {
       );
     }
 
+    // 62. Sentinel browser CORS telemetry auto-allow, x-goog-api-key redaction,
+    // concurrent proxy approval coalescing, global Tray <-> Drawer sync, and batch Deny-All.
+    {
+      const syntheticGoogApiKey = "AIzaSyVerifyLiveRedactionKey000111222333";
+      sensitiveVerifySecrets.push({
+        label: "sentinel_telemetry_goog_api_key",
+        value: syntheticGoogApiKey,
+      });
+      const browserCorsHeaders = {
+        "user-agent":
+          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+        "content-type": "application/json",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-site",
+        "sec-fetch-dest": "empty",
+      };
+      let telemetryCapture = null;
+      let coalesceCapture = null;
+      let trayAndBatchCapture = null;
+      try {
+        // Ensure clean pending queue before probing.
+        await context.request.post(`${baseUrl}/api/approvals/deny-all`, {
+          data: { feedback: "reset before check 62" },
+        });
+
+        // Part A: Same-site browser CORS telemetry POSTs pass immediately with 0 pending approvals + x-goog-api-key redacted in audit.
+        const logRes = await sendHttpViaProxy(
+          sentinelPort,
+          `${fixtureSite.url}/v2/log/web`,
+          { ...browserCorsHeaders, "x-goog-api-key": syntheticGoogApiKey },
+          { method: "POST", body: JSON.stringify({ event: "exposure" }) },
+        );
+        const gaiaRes = await sendHttpViaProxy(
+          sentinelPort,
+          `${fixtureSite.url}/x/internal/gaia-gateway/ExClimbWuzhi`,
+          browserCorsHeaders,
+          { method: "POST", body: JSON.stringify({ probe: "fp" }) },
+        );
+        const pendingAfterTelemetry =
+          (
+            await (
+              await context.request.get(`${baseUrl}/api/approvals?status=pending`)
+            ).json()
+          )?.approvals ?? [];
+        const auditAfterTelemetry =
+          (
+            await (
+              await context.request.get(`${baseUrl}/api/sentinel/audit?limit=30`)
+            ).json()
+          )?.entries ?? [];
+        const logAudit = auditAfterTelemetry.find(
+          (entry) =>
+            entry.path === "/v2/log/web" &&
+            entry.reasonCode === "browser_telemetry_allowed",
+        );
+        const gaiaAudit = auditAfterTelemetry.find(
+          (entry) =>
+            entry.path === "/x/internal/gaia-gateway/ExClimbWuzhi" &&
+            entry.reasonCode === "browser_telemetry_allowed",
+        );
+        const logAuditHeaders = logAudit?.params?.headers ?? {};
+        telemetryCapture = {
+          logStatus: logRes.status,
+          gaiaStatus: gaiaRes.status,
+          pendingAfterTelemetry: pendingAfterTelemetry.length,
+          logAuditMatched: Boolean(logAudit),
+          gaiaAuditMatched: Boolean(gaiaAudit),
+          googKeyRedacted: logAuditHeaders["x-goog-api-key"] === "[redacted]",
+          auditZeroLeak: !JSON.stringify(auditAfterTelemetry).includes(
+            syntheticGoogApiKey,
+          ),
+        };
+
+        // Part B: 2 concurrent non-telemetry POSTs to same endpoint coalesce into 1 pending approval.
+        const pCoalesceA = sendHttpViaProxy(
+          sentinelPort,
+          `${fixtureSite.url}/api/v1/verify-coalesce`,
+          browserCorsHeaders,
+          { method: "POST", body: JSON.stringify({ seq: 1 }) },
+        );
+        const pCoalesceB = sendHttpViaProxy(
+          sentinelPort,
+          `${fixtureSite.url}/api/v1/verify-coalesce`,
+          browserCorsHeaders,
+          { method: "POST", body: JSON.stringify({ seq: 2 }) },
+        );
+        let coalescedPending = [];
+        const coalDeadline = Date.now() + 8_000;
+        while (Date.now() < coalDeadline) {
+          const body = await (
+            await context.request.get(`${baseUrl}/api/approvals?status=pending`)
+          ).json();
+          coalescedPending = body?.approvals ?? [];
+          if (coalescedPending.length >= 1) break;
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        await new Promise((r) => setTimeout(r, 200));
+        const coalescedPendingStable =
+          (
+            await (
+              await context.request.get(`${baseUrl}/api/approvals?status=pending`)
+            ).json()
+          )?.approvals ?? [];
+        coalesceCapture = {
+          pendingCountForTwoConcurrent: coalescedPendingStable.length,
+          targetPath: coalescedPendingStable[0]?.path ?? null,
+        };
+
+        // Part C: Add a second distinct pending proxy POST -> 2 pending approvals; verify global Tray <-> Drawer sync and batch Deny-All UI.
+        const pSecond = sendHttpViaProxy(
+          sentinelPort,
+          `${fixtureSite.url}/api/v1/verify-batch-item`,
+          browserCorsHeaders,
+          { method: "POST", body: JSON.stringify({ seq: 3 }) },
+        );
+        const twoDeadline = Date.now() + 8_000;
+        let twoPending = [];
+        while (Date.now() < twoDeadline) {
+          const body = await (
+            await context.request.get(`${baseUrl}/api/approvals?status=pending`)
+          ).json();
+          twoPending = body?.approvals ?? [];
+          if (twoPending.length >= 2) break;
+          await new Promise((r) => setTimeout(r, 80));
+        }
+
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="approval-tray-label"]', {
+          timeout: 10_000,
+        });
+        await page.waitForFunction(
+          () =>
+            (
+              document.querySelector('[data-testid="approval-tray-label"]')
+                ?.textContent ?? ""
+            ).includes("2"),
+          null,
+          { timeout: 8_000 },
+        );
+        const trayText = (
+          await page.locator('[data-testid="approval-tray-label"]').textContent()
+        )?.trim();
+
+        await page.locator('[data-testid="approval-tray-review"]').click();
+        await page.waitForSelector('[data-testid="drawer-approval-batch-bar"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="drawer-approval-batch-bar-deny-all"]', {
+          timeout: 8_000,
+        });
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "60-sentinel-telemetry-coalesce-batch.png",
+          ),
+        });
+
+        const [denyAllRes] = await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              res.url().includes("/api/approvals/deny-all") &&
+              res.request().method() === "POST",
+            { timeout: 10_000 },
+          ),
+          page.locator('[data-testid="drawer-approval-batch-bar-deny-all"]').click(),
+        ]);
+        const denyAllBody = await denyAllRes.json().catch(() => null);
+        const [resA, resB, resSecond] = await Promise.all([
+          pCoalesceA,
+          pCoalesceB,
+          pSecond,
+        ]);
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[data-testid="drawer-approval-batch-bar"]') ===
+            null,
+          null,
+          { timeout: 8_000 },
+        );
+        const remainingPending =
+          (
+            await (
+              await context.request.get(`${baseUrl}/api/approvals?status=pending`)
+            ).json()
+          )?.approvals ?? [];
+        await page.locator('[data-testid="assistant-drawer-close"]').click().catch(() => {});
+
+        trayAndBatchCapture = {
+          twoPendingCount: twoPending.length,
+          trayText,
+          denyAllStatus: denyAllRes.status(),
+          denyAllNoStore: String(
+            denyAllRes.headers()["cache-control"] ?? "",
+          )
+            .toLowerCase()
+            .includes("no-store"),
+          denyAllCount: denyAllBody?.count ?? null,
+          proxyStatuses: [resA.status, resB.status, resSecond.status],
+          remainingPendingCount: remainingPending.length,
+        };
+      } finally {
+        await context.request
+          .post(`${baseUrl}/api/approvals/deny-all`, {
+            data: { feedback: "cleanup check 62" },
+            timeout: 5_000,
+          })
+          .catch(() => null);
+      }
+
+      evidence.sentinelBrowserTelemetryAndCoalesce = {
+        telemetry: telemetryCapture,
+        coalesce: coalesceCapture,
+        trayAndBatch: trayAndBatchCapture,
+        screenshot: "screenshots/60-sentinel-telemetry-coalesce-batch.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.sentinel_browser_telemetry_and_coalesce",
+        telemetryCapture?.logStatus === 200 &&
+          telemetryCapture?.gaiaStatus === 200 &&
+          telemetryCapture?.pendingAfterTelemetry === 0 &&
+          telemetryCapture?.logAuditMatched === true &&
+          telemetryCapture?.gaiaAuditMatched === true &&
+          telemetryCapture?.googKeyRedacted === true &&
+          telemetryCapture?.auditZeroLeak === true &&
+          coalesceCapture?.pendingCountForTwoConcurrent === 1 &&
+          trayAndBatchCapture?.twoPendingCount === 2 &&
+          Boolean(trayAndBatchCapture?.trayText?.includes("2")) &&
+          trayAndBatchCapture?.denyAllStatus === 200 &&
+          trayAndBatchCapture?.denyAllNoStore === true &&
+          trayAndBatchCapture?.denyAllCount === 2 &&
+          trayAndBatchCapture?.proxyStatuses?.every((s) => s === 403) === true &&
+          trayAndBatchCapture?.remainingPendingCount === 0 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.sentinelBrowserTelemetryAndCoalesce),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
@@ -17533,6 +17801,8 @@ async function main() {
           "feature.proxy_audit_redaction_and_attachment_lifecycle",
         proxy_redaction_url_pass_secret:
           "feature.proxy_audit_redaction_and_attachment_lifecycle",
+        sentinel_telemetry_goog_api_key:
+          "feature.sentinel_browser_telemetry_and_coalesce",
       };
       for (const label of leakedSecrets) {
         const targetCheckId = secretLabelToCheckId[label];

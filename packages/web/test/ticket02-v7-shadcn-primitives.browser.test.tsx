@@ -438,10 +438,6 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
           }}
           approvalBusyId={null}
           revokingId={null}
-          policies={[
-            policyFixture("allow-1", "allow"),
-            policyFixture("ask-1", "ask"),
-          ]}
           decideApproval={decideApproval}
           revokeApproval={() => undefined}
         />

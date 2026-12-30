@@ -77,56 +77,66 @@ export function useSpaceActions({
     if (!busyRef.current) setDeleteTarget(null);
   }, []);
 
-  const confirmRename = useCallback(
-    (nextTitle: string) => {
-      const target = renameTarget;
-      if (!target || !onRename || busyRef.current) return;
+  const runDialogAction = useCallback(
+    <T,>(
+      action: () => Promise<T>,
+      onSuccess: (result: T) => void,
+    ) => {
+      if (busyRef.current) return;
       busyRef.current = true;
       setDialogBusy(true);
-      void onRename(target.id, nextTitle)
-        .then((updated) => {
-          if (mountedRef.current && updated) setRenameTarget(null);
+      void Promise.resolve()
+        .then(action)
+        .then((result) => {
+          if (mountedRef.current) onSuccess(result);
         })
+        .catch(() => undefined)
         .finally(() => {
           busyRef.current = false;
           if (mountedRef.current) setDialogBusy(false);
         });
     },
-    [onRename, renameTarget],
+    [],
+  );
+
+  const confirmRename = useCallback(
+    (nextTitle: string) => {
+      const target = renameTarget;
+      if (!target || !onRename) return;
+      runDialogAction(
+        () => onRename(target.id, nextTitle),
+        (updated) => {
+          if (updated) setRenameTarget(null);
+        },
+      );
+    },
+    [onRename, renameTarget, runDialogAction],
   );
 
   const confirmChangeIcon = useCallback(
     (nextIcon: SpaceIconId) => {
       const target = iconTarget;
-      if (!target || !onChangeIcon || busyRef.current) return;
-      busyRef.current = true;
-      setDialogBusy(true);
-      void onChangeIcon(target.id, nextIcon)
-        .then((updated) => {
-          if (mountedRef.current && updated) setIconTarget(null);
-        })
-        .finally(() => {
-          busyRef.current = false;
-          if (mountedRef.current) setDialogBusy(false);
-        });
+      if (!target || !onChangeIcon) return;
+      runDialogAction(
+        () => onChangeIcon(target.id, nextIcon),
+        (updated) => {
+          if (updated) setIconTarget(null);
+        },
+      );
     },
-    [iconTarget, onChangeIcon],
+    [iconTarget, onChangeIcon, runDialogAction],
   );
 
   const confirmDelete = useCallback(() => {
     const target = deleteTarget;
-    if (!target || !onDelete || busyRef.current) return;
-    busyRef.current = true;
-    setDialogBusy(true);
-    void onDelete(target.id)
-      .then((ok) => {
-        if (mountedRef.current && ok) setDeleteTarget(null);
-      })
-      .finally(() => {
-        busyRef.current = false;
-        if (mountedRef.current) setDialogBusy(false);
-      });
-  }, [deleteTarget, onDelete]);
+    if (!target || !onDelete) return;
+    runDialogAction(
+      () => onDelete(target.id),
+      (ok) => {
+        if (ok) setDeleteTarget(null);
+      },
+    );
+  }, [deleteTarget, onDelete, runDialogAction]);
 
   return {
     renameTarget,

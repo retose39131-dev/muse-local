@@ -34,6 +34,7 @@ export function useSentinel() {
     mountedRef,
     setNotice,
     loadAudit: auditState.loadAudit,
+    loadPolicies: policyState.loadPolicies,
     t,
   });
   const { beginPolicyRequest, applyInitialPolicies } = policyState;

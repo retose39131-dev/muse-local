@@ -157,14 +157,13 @@ export function TaskDetailStepDetail({
                       !(detailStep.detail?.trim() &&
                         !detailStep.detail.trim().startsWith("{")) ? (
                         <EmptyState
-                          variant="subtle"
+                          variant="compact-dashed"
                           testId="task-step-empty"
                           description={
                             detailStep.isEmptyModelTurn
                               ? t("Internal scheduling turn with no visible output")
                               : t("No output for this step.")
                           }
-                          className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
                         />
                       ) : null}
                     </div>
@@ -193,9 +192,9 @@ export function TaskDetailStepDetail({
                           </pre>
                         ) : (
                           <EmptyState
-                            variant="subtle"
+                            variant="compact-dashed"
                             description={t("No output for this step.")}
-                            className="mt-2 rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
+                            className="mt-2"
                           />
                         )}
                       </div>

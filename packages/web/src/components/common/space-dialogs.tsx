@@ -6,23 +6,26 @@ import { DialogHeader } from "../ui/dialog-header";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { ModalDialog } from "../ui/modal-dialog";
-import { SpaceIconPicker, inferSpaceIconId } from "../common/space-icon";
+import { SpaceIconPicker, inferSpaceIconId } from "./space-icon";
 
 export function RenameSpaceDialog({
   open,
   initialTitle,
+  heading,
   busy = false,
   onClose,
   onConfirm,
 }: {
   open: boolean;
   initialTitle: string;
+  heading?: string;
   busy?: boolean;
   onClose: () => void;
   onConfirm: (nextTitle: string) => void;
 }) {
   const { t } = useI18n();
   const [title, setTitle] = useState(initialTitle);
+  const dialogHeading = heading ?? t("Rename space");
 
   useEffect(() => {
     if (open) setTitle(initialTitle);
@@ -38,7 +41,7 @@ export function RenameSpaceDialog({
 
   return (
     <ModalDialog
-      title={t("Rename space")}
+      title={dialogHeading}
       size="sm"
       onClose={onClose}
       testId="rename-space-dialog"
@@ -46,7 +49,7 @@ export function RenameSpaceDialog({
     >
       <div className="flex flex-col gap-4">
         <DialogHeader
-          title={t("Rename space")}
+          title={dialogHeading}
           onClose={onClose}
           closeLabel={t("Close")}
           closeTestId="rename-space-close"

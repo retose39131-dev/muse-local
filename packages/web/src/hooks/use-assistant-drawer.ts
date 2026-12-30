@@ -37,6 +37,7 @@ interface AssistantDrawerOptions {
   onStatusChange?: (status: AssistantStatusResponse | null) => void;
   onOpenSettings?: (tab?: DrawerSettingsTab) => void;
   onSendPrompt?: (prompt: string) => void;
+  onApprovalsChanged?: () => void;
 }
 
 export function useAssistantDrawer({
@@ -44,6 +45,7 @@ export function useAssistantDrawer({
   onStatusChange,
   onOpenSettings,
   onSendPrompt,
+  onApprovalsChanged,
 }: AssistantDrawerOptions) {
   const { t } = useI18n();
   const [tab, setTab] = useState<DrawerTab>(0);
@@ -205,6 +207,7 @@ export function useAssistantDrawer({
       const ok = await approvalHistory.decide(approvalId, request);
       if (!mountedRef.current) return ok;
       if (!ok) { setDrawerError(t("Unable to record approval decision")); return false; }
+      onApprovalsChanged?.();
       await loadCore();
       return true;
     } catch (error) {
@@ -222,6 +225,7 @@ export function useAssistantDrawer({
       const ok = await approvalHistory.revoke(approvalId);
       if (!mountedRef.current) return;
       if (!ok) setDrawerError(t("Unable to revoke approval"));
+      else onApprovalsChanged?.();
     } catch (error) {
       if (mountedRef.current) setDrawerError(errorMessage(error));
     } finally {
@@ -236,6 +240,7 @@ export function useAssistantDrawer({
     try {
       await api.denyAllApprovals();
       if (!mountedRef.current) return true;
+      onApprovalsChanged?.();
       await Promise.all([approvalHistory.refresh(), loadCore()]);
       setDrawerError(null);
       return true;

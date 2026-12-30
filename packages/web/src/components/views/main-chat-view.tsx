@@ -112,13 +112,13 @@ export function MainChatView({
     if (typeof window === "undefined") return;
     const focusApprovalId = new URLSearchParams(window.location.search).get("approval");
     if (!focusApprovalId) return;
-    if (onOpenApprovals && pendingApprovals.length > 0) { onOpenApprovals(); return; }
+    if (onOpenApprovals && effectivePendingCount > 0) { onOpenApprovals(); return; }
     const element = document.querySelector(`[data-approval-id="${focusApprovalId}"]`);
     if (element instanceof HTMLElement) {
       element.setAttribute("data-focused", "true");
       element.scrollIntoView?.({ block: "center" });
     }
-  }, [onOpenApprovals, pendingApprovals.length]);
+  }, [effectivePendingCount, onOpenApprovals]);
 
   const connectionLabel =
     chat.connection === "online" ? "Live" : chat.connection === "connecting" ? "Connecting…" : "Reconnecting…";

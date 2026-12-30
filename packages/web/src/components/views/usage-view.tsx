@@ -4,8 +4,8 @@ import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Card } from "../ui/card";
 import { Spinner } from "../ui/spinner";
+import { UsageBudgetForm } from "../common/usage-budget-form";
 import { UsageBreakdownCard } from "../usage/usage-breakdown-card";
-import { UsageBudgetForm } from "../usage/usage-budget-form";
 import { formatTokens, formatUsd } from "../usage/usage-format";
 import { UsageProgressCard } from "../usage/usage-progress-card";
 
@@ -112,13 +112,7 @@ export function UsageView() {
           })}
         </section>
 
-        <UsageBudgetForm
-          draft={draft}
-          saving={saving}
-          onDraftChange={setDraft}
-          onSubmit={handleSaveBudgets}
-          onRefresh={() => void load()}
-        />
+        <UsageBudgetForm variant="card" draft={draft} saving={saving} onDraftChange={setDraft} onSaveBudgets={handleSaveBudgets} onRefresh={() => void load()} />
 
         <section className="mt-9 grid gap-4 lg:grid-cols-2" aria-label={t("Usage breakdowns")}>
           <UsageBreakdownCard

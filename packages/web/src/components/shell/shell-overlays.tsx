@@ -18,6 +18,7 @@ export interface ShellOverlaysProps {
   onDrawerActiveTabChange?: (tab: 0 | 1 | 2 | 3) => void;
   onCloseAssistant: () => void;
   onStatusChange: (status: AssistantStatusResponse | null) => void;
+  onApprovalsChanged?: () => void;
   onOpenThread: (threadId: string) => void;
   onOpenSettings: (tab?: SettingsTab) => void;
   onOpenSystemFile: (path: string) => void;
@@ -62,6 +63,7 @@ export function ShellOverlays({
   onDrawerActiveTabChange,
   onCloseAssistant,
   onStatusChange,
+  onApprovalsChanged,
   onOpenThread,
   onOpenSettings,
   onOpenSystemFile,
@@ -104,6 +106,7 @@ export function ShellOverlays({
         onOpenThread={onOpenThread}
         onOpenSettings={(tab) => onOpenSettings(tab ?? "general")}
         onStatusChange={onStatusChange}
+        onApprovalsChanged={onApprovalsChanged}
         onOpenSystemFile={onOpenSystemFile}
         onSendPrompt={onSendPrompt}
       />

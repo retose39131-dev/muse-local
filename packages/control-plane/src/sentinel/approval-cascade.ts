@@ -61,14 +61,21 @@ export function cascadeApproveMatchingSiblings(
     }
 
     const decision = sentinel.evaluate(action, { runId: sibling.runId });
-    if (decision.effect !== "allow" || decision.source !== "rule") continue;
+    if (
+      decision.effect !== "allow" ||
+      decision.source !== "rule" ||
+      !decided.policyId ||
+      decision.policyId !== decided.policyId
+    ) {
+      continue;
+    }
     resolved.push(
       sentinel.approvals.decide(sibling.id, {
         status: "approved",
         feedback: null,
         remember: true,
         decisionScope: scope,
-        policyId: decision.policyId ?? decided.policyId,
+        policyId: decided.policyId,
         decidedAt: now,
       }),
     );

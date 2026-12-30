@@ -1,4 +1,4 @@
-import type { ApprovalDecisionRequest, PolicyDto } from "@muse/shared";
+import type { ApprovalDecisionRequest } from "@muse/shared";
 import type { ApprovalHistoryController } from "../../hooks/use-approval-history";
 import { useI18n } from "../../lib/i18n";
 import { ApprovalCard } from "../approval-card";
@@ -16,8 +16,6 @@ export interface DrawerSentinelTabProps {
   approvalBusyId: string | null;
   revokingId: string | null;
   denyAllBusy?: boolean;
-  /** @deprecated No longer rendered; kept optional for legacy callers. */
-  policies?: PolicyDto[];
   decideApproval: (
     approvalId: string,
     request: ApprovalDecisionRequest,
@@ -113,10 +111,9 @@ export function DrawerSentinelTab({
           </div>
         ) : approvalHistory.history.length === 0 ? (
           <EmptyState
-            variant="subtle"
+            variant="card"
             testId="drawer-approval-history-empty"
             description={t("No approval history yet")}
-            className="rounded-12 bg-fill-secondary px-3 py-4"
           />
         ) : (
           <div data-testid="approval-history-list" className="flex flex-col">

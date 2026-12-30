@@ -18,11 +18,11 @@ import { buildArtifactCardMenuItems } from "../../src/components/library/artifac
 import { ArtifactDocumentStage } from "../../src/components/library/artifact-document-stage";
 import { ArtifactGridCard } from "../../src/components/library/artifact-grid-card";
 import { LibraryToolbar } from "../../src/components/library/library-toolbar";
-import { RenameSpaceDialog } from "../../src/components/library/space-dialogs";
+import { RenameSpaceDialog } from "../../src/components/common/space-dialogs";
+import { UsageBudgetForm } from "../../src/components/common/usage-budget-form";
 import { SentinelPolicyForm } from "../../src/components/sentinel/sentinel-policy-form";
 import { BrowserSettingsPanel } from "../../src/components/settings/browser-settings-panel";
 import { PermissionsConnectorItemDetail } from "../../src/components/settings/permissions/permissions-connector-item-detail";
-import { UsageBudgetForm as SettingsUsageBudgetForm } from "../../src/components/settings/usage-budget-form";
 import { UsageBreakdownList } from "../../src/components/settings/usage-breakdown-list";
 import { VaultStoredCredentialsGroup } from "../../src/components/settings/vault-subviews";
 import { ShellMobileHeader } from "../../src/components/shell/shell-mobile-chrome";
@@ -32,7 +32,6 @@ import { SidebarMainNav } from "../../src/components/sidebar/sidebar-main-nav";
 import { Button } from "../../src/components/ui/button";
 import { EmptyState } from "../../src/components/ui/empty-state";
 import { SelectionToolbar } from "../../src/components/ui/selection-toolbar";
-import { UsageBudgetForm as ViewUsageBudgetForm } from "../../src/components/usage/usage-budget-form";
 import { useSpaceActions } from "../../src/hooks/use-space-actions";
 import { useTransientToast } from "../../src/hooks/use-transient-toast";
 import { LocaleProvider } from "../../src/lib/i18n";
@@ -486,7 +485,7 @@ describe("Slice 4: Forms, Icons & Controls shadcn compliance", () => {
     );
     const icon = screen
       .getByTestId("main-active-run")
-      .querySelector("svg[data-icon='inline-start']");
+      .querySelector("svg[data-icon='inline-end']");
     expect(icon).toBeTruthy();
     expect(icon?.getAttribute("class") ?? "").not.toContain("size-3.5");
   });
@@ -734,7 +733,7 @@ describe("Slice 5: Shared PolicyEffectSelect, DockedDiscussionLayout, ApprovalBa
 
     const { rerender } = render(
       <LocaleProvider>
-        <SettingsUsageBudgetForm
+        <UsageBudgetForm
           draft={draft}
           saving={false}
           onDraftChange={() => undefined}
@@ -750,11 +749,12 @@ describe("Slice 5: Shared PolicyEffectSelect, DockedDiscussionLayout, ApprovalBa
 
     rerender(
       <LocaleProvider>
-        <ViewUsageBudgetForm
+        <UsageBudgetForm
+          variant="card"
           draft={draft}
           saving={false}
           onDraftChange={() => undefined}
-          onSubmit={onSave}
+          onSaveBudgets={onSave}
           onRefresh={onRefresh}
         />
       </LocaleProvider>,

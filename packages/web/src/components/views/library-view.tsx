@@ -95,11 +95,7 @@ export function LibraryView({
   const allSelected = sortedVisible.length > 0 && selectedTargets.length === sortedVisible.length;
 
   if (filter === "system") {
-    return (
-      <div data-testid="library-view" className="relative min-h-full">
-        <SystemFilesWorkspace {...systemFiles} />
-      </div>
-    );
+    return (<div data-testid="library-view" className="relative min-h-full"><SystemFilesWorkspace {...systemFiles} /></div>);
   }
 
   if (editingDocument) {
@@ -178,7 +174,10 @@ export function LibraryView({
               onIterateSpace={onIterateSpace}
               onToggleSelect={toggleSelected}
               onDeleteArtifact={(artifact) => void handleDelete(artifact)}
-              onRenameSpace={onRenameSpace ? wrapSpaceMutation(onRenameSpace) : handleRename}
+              onRenameSpace={(artifactId, title) => {
+                const hit = sortedVisible.find((i) => i.id === artifactId);
+                return hit && isHtmlArtifact(hit) && onRenameSpace ? wrapSpaceMutation(onRenameSpace)!(artifactId, title) : handleRename(artifactId, title);
+              }}
               onChangeSpaceIcon={wrapSpaceMutation(onChangeSpaceIcon)}
               onTogglePinSpace={wrapSpaceMutation(onTogglePinSpace)}
             />

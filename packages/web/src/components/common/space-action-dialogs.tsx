@@ -1,10 +1,11 @@
 import type { ArtifactDto, SpaceIconId } from "@muse/shared";
+import { isHtmlArtifact } from "../../lib/artifacts";
 import { useI18n } from "../../lib/i18n";
+import { ConfirmDialog } from "../ui/confirm-dialog";
 import {
   ChangeSpaceIconDialog,
   RenameSpaceDialog,
-} from "../library/space-dialogs";
-import { ConfirmDialog } from "../ui/confirm-dialog";
+} from "./space-dialogs";
 
 export interface SpaceActionDialogsProps {
   renameTarget: ArtifactDto | null;
@@ -44,6 +45,11 @@ export function SpaceActionDialogs({
       <RenameSpaceDialog
         open={renameTarget !== null}
         initialTitle={renameTarget?.title ?? ""}
+        heading={
+          renameTarget && !isHtmlArtifact(renameTarget)
+            ? t("Rename artifact")
+            : t("Rename space")
+        }
         busy={busy}
         onClose={onCloseRename}
         onConfirm={onConfirmRename}

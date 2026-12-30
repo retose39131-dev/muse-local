@@ -69,7 +69,7 @@ export interface RunQueueManagerOptions {
     "notifyBudgetExceeded" | "track"
   >;
   sentinel: Pick<SentinelService, "revokeRunProxyToken">;
-  approvals: Pick<ApprovalCoordinator, "cancelPendingForRun">;
+  approvals: Pick<ApprovalCoordinator, "cancelPendingForRun" | "cancelPendingProxyForRun">;
   takeover: Pick<TakeoverController, "onRunStopped">;
   getRunRow: (runId: string) => RunRow | undefined;
   getActiveRunRow: (threadId: string) => RunRow | undefined;

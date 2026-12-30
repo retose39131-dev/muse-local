@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { usePermissionsSettings } from "../../hooks/use-settings-panels";
 import { useI18n } from "../../lib/i18n";
+import { queueRoutineEditDraft } from "../../lib/routine-edit-draft";
 import type { SettingsTab } from "./settings-modal";
 import { PermissionsConnectorDrilldown } from "./permissions/permissions-connector-drilldown";
 import { PermissionsPanelFrame } from "./permissions/permissions-detail-page";
@@ -77,10 +78,7 @@ export function PermissionsSettingsPanel({
     setSelectedConnector(null);
     setDetail(id);
   };
-  const closePolicyEditor = () => {
-    setEditor(null);
-    void refreshOverview();
-  };
+  const closePolicyEditor = () => { setEditor(null); void refreshOverview(); };
 
   if (editor) {
     return (
@@ -107,6 +105,7 @@ export function PermissionsSettingsPanel({
   if (detail) {
     const callbacks: PermissionsDetailCallbacks = {
       onBack: () => selectDetail(null), onOpenTab, onOpenLibrary, onOpenSpaceById,
+      onEditRoutine: (routineId) => { queueRoutineEditDraft(routineId); onOpenTab("notifications"); },
       onSelectConnector: setSelectedConnector, onOpenPolicyEditor: openPolicyEditor,
       onDomainDraftChange: permissions.setDomainDraft,
       onDomainDescriptionDraftChange: permissions.setDomainDescriptionDraft,

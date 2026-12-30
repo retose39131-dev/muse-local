@@ -127,10 +127,9 @@ export function DrawerActivityTab({
                 >
                   {routines.length === 0 ? (
                     <EmptyState
-                      variant="subtle"
+                      variant="card"
                       testId="drawer-routines-empty"
                       description={t("No scheduled routines yet")}
-                      className="items-center rounded-12 bg-fill-secondary px-3 py-4 text-center"
                       action={
                         onOpenSettings ? (
                           <Button
@@ -283,9 +282,9 @@ export function DrawerActivityTab({
                     testId="drawer-activity-empty-header"
                   />
                   <EmptyState
-                    variant="subtle"
+                    variant="card"
                     description={t("No activity yet")}
-                    className="items-center rounded-12 bg-fill-secondary px-3 py-5 text-center"
+                    className="py-5"
                   />
                 </section>
               ) : null}

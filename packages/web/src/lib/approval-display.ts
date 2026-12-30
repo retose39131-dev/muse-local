@@ -14,47 +14,20 @@ const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
 export function statusStyle(status: ApprovalDto["status"]): {
   label: string;
   tone: BadgeTone;
-  className: string;
 } {
   switch (status) {
     case "pending":
-      return {
-        label: "Pending approval",
-        tone: "warning",
-        className:
-          "border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] text-text-warning",
-      };
+      return { label: "Pending approval", tone: "warning" };
     case "approved":
-      return {
-        label: "Approved",
-        tone: "success",
-        className: "border-transparent bg-status-success-tint text-text-success",
-      };
+      return { label: "Approved", tone: "success" };
     case "edited":
-      return {
-        label: "Edited & approved",
-        tone: "success",
-        className: "border-transparent bg-status-success-tint text-text-success",
-      };
+      return { label: "Edited & approved", tone: "success" };
     case "denied":
-      return {
-        label: "Denied",
-        tone: "danger",
-        className:
-          "border-[color-mix(in_srgb,var(--text-destructive)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-destructive)_10%,transparent)] text-text-destructive",
-      };
+      return { label: "Denied", tone: "danger" };
     case "expired":
-      return {
-        label: "Expired",
-        tone: "neutral",
-        className: "border-fill-divider bg-fill-secondary text-text-secondary",
-      };
+      return { label: "Expired", tone: "neutral" };
     case "cancelled":
-      return {
-        label: "Cancelled",
-        tone: "neutral",
-        className: "border-fill-divider bg-fill-secondary text-text-secondary",
-      };
+      return { label: "Cancelled", tone: "neutral" };
   }
 }
 
@@ -178,39 +151,63 @@ export function resolveApprovalDescription(
   const params = approval.editedParams ?? approval.params;
   const method = approval.method.toLowerCase();
   if (approval.actionKind === "http") {
-    return `Muse wants to send a ${approval.method} request to ${approval.target}${approval.path ?? ""}.`;
+    return t("Muse wants to send a {method} request to {target}{path}.", {
+      method: approval.method,
+      target: approval.target,
+      path: approval.path ?? "",
+    });
   }
   if (approval.iconKind === "gmail") {
     const to = readParamString(params, "to") ?? readParamString(params, "recipient");
     const subject = readParamString(params, "subject");
-    const details = [to ? `to ${to}` : null, subject ? `subject "${subject}"` : null]
-      .filter(Boolean)
-      .join(", ");
-    return details
-      ? `Muse wants to use Gmail (${approval.method}) ${details}.`
-      : `Muse wants to use Gmail (${approval.method}).`;
+    if (to && subject) {
+      return t("Muse wants to use Gmail ({method}) to {to}, subject \"{subject}\".", {
+        method: approval.method,
+        to,
+        subject,
+      });
+    }
+    if (to) {
+      return t("Muse wants to use Gmail ({method}) to {to}.", {
+        method: approval.method,
+        to,
+      });
+    }
+    if (subject) {
+      return t("Muse wants to use Gmail ({method}), subject \"{subject}\".", {
+        method: approval.method,
+        subject,
+      });
+    }
+    return t("Muse wants to use Gmail ({method}).", { method: approval.method });
   }
   if (approval.iconKind === "calendar") {
     const summary = readParamString(params, "summary") ?? readParamString(params, "title");
     return summary
-      ? `Muse wants to use Calendar (${approval.method}) for "${summary}".`
-      : `Muse wants to use Calendar (${approval.method}).`;
+      ? t("Muse wants to use Calendar ({method}) for \"{summary}\".", {
+          method: approval.method,
+          summary,
+        })
+      : t("Muse wants to use Calendar ({method}).", { method: approval.method });
   }
   if (approval.toolName === "browser_fill_credential" || method === "browser_fill_credential") {
     const host =
       readParamString(params, "credentialHost") ??
       approval.site ??
       approval.target;
-    return `Muse wants to fill saved login credentials for ${host}. Passwords stay outside the model context and Sandbox files.`;
+    return t(
+      "Muse wants to fill saved login credentials for {host}. Passwords stay outside the model context and Sandbox files.",
+      { host },
+    );
   }
   if (method === "browser_download") {
     const savePath = readParamString(params, "savePath");
     return savePath
-      ? `Muse wants to download a file via the browser to ${savePath}.`
-      : "Muse wants to download a file via the browser into Sandbox downloads/.";
+      ? t("Muse wants to download a file via the browser to {savePath}.", { savePath })
+      : t("Muse wants to download a file via the browser into Sandbox downloads/.");
   }
   if (method === "browser_upload") {
-    return "Muse wants to upload workspace files via the browser.";
+    return t("Muse wants to upload workspace files via the browser.");
   }
   if (
     approval.toolName === "update_system_file" ||
@@ -221,21 +218,32 @@ export function resolveApprovalDescription(
       readParamString(params, "name") ??
       approval.path ??
       approval.toolName;
-    return `Muse wants to modify core System File ${filePath}. Changes take effect immediately for future Runs.`;
+    return t(
+      "Muse wants to modify core System File {path}. Changes take effect immediately for future Runs.",
+      { path: filePath },
+    );
   }
   if (approval.iconKind === "shell") {
     const command = readParamString(params, "command");
     return command
-      ? `Muse wants to run a Sandbox terminal command: ${command}.`
-      : "Muse wants to run a command in the Sandbox terminal.";
+      ? t("Muse wants to run a Sandbox terminal command: {command}.", { command })
+      : t("Muse wants to run a command in the Sandbox terminal.");
   }
   if (approval.iconKind === "mcp") {
-    return `Muse wants to invoke MCP tool ${approval.toolName || approval.method}.`;
+    return t("Muse wants to invoke MCP tool {tool}.", {
+      tool: approval.toolName || approval.method,
+    });
   }
   if (approval.actionKind === "connector") {
-    return `Muse wants to use connector ${approval.target} (${approval.method}).`;
+    return t("Muse wants to use connector {target} ({method}).", {
+      target: approval.target,
+      method: approval.method,
+    });
   }
-  return `${localizedActionTitle(approval, t)} (${approval.target}).`;
+  return t("{title} ({target}).", {
+    title: localizedActionTitle(approval, t),
+    target: approval.target,
+  });
 }
 
 export function compactApprovalSummary(

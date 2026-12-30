@@ -7,8 +7,8 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 1131,
-      "targetLines": 1131,
+      "maxLines": 1130,
+      "targetLines": 1130,
       "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/subagent-executor.ts": {
@@ -42,13 +42,13 @@
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
-      "maxLines": 295,
+      "maxLines": 292,
       "targetLines": 650,
       "ownerTicket": "04"
     },
     "packages/web/src/components/shell.tsx": {
-      "maxLines": 552,
-      "targetLines": 552,
+      "maxLines": 551,
+      "targetLines": 551,
       "ownerTicket": "04"
     },
     "packages/web/src/lib/api.ts": {
@@ -67,13 +67,13 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/approval-card.tsx": {
-      "maxLines": 366,
-      "targetLines": 366,
+      "maxLines": 358,
+      "targetLines": 358,
       "ownerTicket": "04"
     },
     "packages/web/src/components/assistant-drawer.tsx": {
-      "maxLines": 249,
-      "targetLines": 249,
+      "maxLines": 226,
+      "targetLines": 226,
       "ownerTicket": "04"
     },
     "packages/web/src/components/task-detail-modal.tsx": {
@@ -97,8 +97,8 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 139,
-      "targetLines": 139,
+      "maxLines": 137,
+      "targetLines": 137,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
@@ -112,8 +112,8 @@
       "ownerTicket": "04"
     },
     "packages/web/src/components/views/sentinel-view.tsx": {
-      "maxLines": 149,
-      "targetLines": 149,
+      "maxLines": 148,
+      "targetLines": 148,
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
@@ -177,8 +177,8 @@
       "ownerTicket": "09"
     },
     "packages/control-plane/src/sentinel/approval-service.ts": {
-      "maxLines": 332,
-      "targetLines": 332,
+      "maxLines": 329,
+      "targetLines": 329,
       "ownerTicket": "09"
     },
     "packages/web/src/components/artifact-preview.tsx": {
@@ -217,8 +217,8 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/views/library-view.tsx": {
-      "maxLines": 217,
-      "targetLines": 217,
+      "maxLines": 216,
+      "targetLines": 216,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/tools.ts": {
@@ -232,8 +232,8 @@
       "ownerTicket": "10"
     },
     "packages/web/src/components/sidebar.tsx": {
-      "maxLines": 227,
-      "targetLines": 227,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "10"
     },
     "packages/control-plane/src/connectors/google-oauth.ts": {
@@ -267,8 +267,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/usage-view.tsx": {
-      "maxLines": 217,
-      "targetLines": 217,
+      "maxLines": 211,
+      "targetLines": 211,
       "ownerTicket": "11"
     },
     "packages/web/src/hooks/use-notifications.ts": {
@@ -277,8 +277,8 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
-      "maxLines": 342,
-      "targetLines": 342,
+      "maxLines": 341,
+      "targetLines": 341,
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-model-providers.ts": {
@@ -292,8 +292,8 @@
       "ownerTicket": "12"
     },
     "packages/web/src/components/views/goals-view.tsx": {
-      "maxLines": 242,
-      "targetLines": 242,
+      "maxLines": 232,
+      "targetLines": 232,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/chat/tool-call-coordinator.ts": {
@@ -337,8 +337,8 @@
       "ownerTicket": "13"
     },
     "packages/web/src/hooks/use-assistant-drawer.ts": {
-      "maxLines": 284,
-      "targetLines": 284,
+      "maxLines": 276,
+      "targetLines": 276,
       "ownerTicket": "13"
     },
     "packages/web/src/lib/i18n.tsx": {
@@ -362,13 +362,13 @@
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-sentinel.ts": {
-      "maxLines": 223,
-      "targetLines": 223,
+      "maxLines": 118,
+      "targetLines": 118,
       "ownerTicket": "14"
     },
     "packages/web/src/components/views/system-files-workspace.tsx": {
-      "maxLines": 242,
-      "targetLines": 242,
+      "maxLines": 236,
+      "targetLines": 236,
       "ownerTicket": "14"
     },
     "packages/web/src/hooks/use-mcp-connectors.ts": {
@@ -397,8 +397,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/http/routes/sentinel-routes.ts": {
-      "maxLines": 128,
-      "targetLines": 128,
+      "maxLines": 127,
+      "targetLines": 127,
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
@@ -567,8 +567,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/components/sentinel/sentinel-audit-panel.tsx": {
-      "maxLines": 152,
-      "targetLines": 152,
+      "maxLines": 148,
+      "targetLines": 148,
       "ownerTicket": "19"
     },
     "packages/control-plane/src/http/routes/sandbox-routes.ts": {
@@ -587,8 +587,8 @@
       "ownerTicket": "19"
     },
     "packages/web/src/components/views/feed-view.tsx": {
-      "maxLines": 200,
-      "targetLines": 200,
+      "maxLines": 181,
+      "targetLines": 181,
       "ownerTicket": "19"
     },
     "packages/web/src/hooks/use-custom-model-providers.ts": {
@@ -732,8 +732,8 @@
       "ownerTicket": "23"
     },
     "packages/shared/src/sentinel-types.ts": {
-      "maxLines": 240,
-      "targetLines": 240,
+      "maxLines": 216,
+      "targetLines": 216,
       "ownerTicket": "23"
     },
     "packages/web/src/components/views/main-chat/chat-message-bubble.tsx": {
@@ -852,7 +852,7 @@
       "ownerTicket": "26"
     },
     "packages/web/src/components/views/live-browser-panel.tsx": {
-      "maxLines": 290,
+      "maxLines": 276,
       "targetLines": 260,
       "ownerTicket": "26"
     },

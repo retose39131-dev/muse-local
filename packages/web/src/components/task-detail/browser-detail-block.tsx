@@ -31,9 +31,8 @@ export function BrowserDetailBlock({
   if (!browser && !snapshot) {
     return (
       <EmptyState
-        variant="subtle"
+        variant="compact-dashed"
         description={t("This step did not use the Live Browser.")}
-        className="rounded-xl border border-dashed border-fill-divider px-3.5 py-4"
       />
     );
   }

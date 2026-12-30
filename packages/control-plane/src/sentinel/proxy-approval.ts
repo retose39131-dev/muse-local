@@ -171,10 +171,21 @@ const ORPHAN_PROXY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 interface InFlightProxyApproval {
   key: string;
   approvalId: string;
+  primaryUrl: string;
+  primaryBody: string;
   waiters: number;
   sharedAbort: AbortController;
   decisionPromise: Promise<ApprovalDto | null>;
   settled: boolean;
+}
+
+function actionPayloadIdentity(action: SentinelAction): {
+  url: string;
+  body: string;
+} {
+  const url = typeof action.params?.url === "string" ? action.params.url : "";
+  const body = typeof action.params?.body === "string" ? action.params.body : "";
+  return { url, body };
 }
 
 function proxyApprovalCoalesceKey(
@@ -292,8 +303,8 @@ export class ProxyApprovalGate {
     const approvalRunId =
       input.runId && resolvedThreadId !== undefined ? input.runId : null;
     const approvalThreadId = resolvedThreadId ?? null;
-    const coalesceRunId = approvalRunId ?? (input.runId?.trim() || null);
-    const key = proxyApprovalCoalesceKey(coalesceRunId, input.action);
+    const key = proxyApprovalCoalesceKey(approvalRunId, input.action);
+    const identity = actionPayloadIdentity(input.action);
 
     const existing = this.inFlight.get(key);
     if (existing) {
@@ -301,7 +312,20 @@ export class ProxyApprovalGate {
         !existing.settled &&
         this.sentinel.approvals.get(existing.approvalId)?.status === "pending"
       ) {
-        return this.waitForEntry(existing, input.signal);
+        this.appendAudit(input.auditAction, input.decision, {
+          approvalId: existing.approvalId,
+          runId: input.runId,
+        });
+        const sharedDecision = await this.waitForEntry(existing, input.signal);
+        if (
+          sharedDecision?.status === "edited" &&
+          (identity.url !== existing.primaryUrl ||
+            identity.body !== existing.primaryBody)
+        ) {
+          // Never overwrite a coalesced waiter's distinct payload with the primary request's edited params.
+          return this.createAndWaitForApproval(input);
+        }
+        return sharedDecision;
       }
       this.releaseEntry(existing);
     }
@@ -351,6 +375,8 @@ export class ProxyApprovalGate {
     const entry: InFlightProxyApproval = {
       key,
       approvalId: approval.id,
+      primaryUrl: identity.url,
+      primaryBody: identity.body,
       waiters: 0,
       sharedAbort,
       decisionPromise,

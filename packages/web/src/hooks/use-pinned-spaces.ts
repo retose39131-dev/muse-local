@@ -16,6 +16,7 @@ function withDefaultPinned(artifact: ArtifactDto): ArtifactDto {
  */
 export function usePinnedSpaces() {
   const [spaces, setSpaces] = useState<ArtifactDto[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const mountedRef = useRef(true);
   const seqRef = useRef(0);
 
@@ -35,6 +36,8 @@ export function usePinnedSpaces() {
       setSpaces(result.artifacts.filter(isHtmlArtifact).map(withDefaultPinned));
     } catch {
       // Optional sidebar shortcut hydration.
+    } finally {
+      if (mountedRef.current && seq === seqRef.current) setLoaded(true);
     }
   }, []);
 
@@ -110,6 +113,7 @@ export function usePinnedSpaces() {
   return {
     spaces,
     pinnedSpaces,
+    loaded,
     refresh,
     updateSpace,
     recordSpaceOpen,

@@ -19,7 +19,7 @@ import {
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { WebsiteCredentialService } from "../../credentials/service.js";
 import type { SentinelService } from "../../sentinel/service.js";
-import { apiError, readValidatedBody, type MuseAppEnv } from "../context.js";
+import { apiError, readOptionalValidatedBody, readValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
 import { registerSentinelAuditRoutes } from "./sentinel-audit-routes.js";
 import { registerSentinelSecurityRoutes } from "./sentinel-security-routes.js";
@@ -58,7 +58,7 @@ export function registerSentinelRoutes(
   });
 
   app.post("/api/approvals/deny-all", async (c) => {
-    const parsed = await readValidatedBody(c, approvalDenyAllRequestSchema);
+    const parsed = await readOptionalValidatedBody(c, approvalDenyAllRequestSchema);
     if (!parsed.ok) return parsed.response;
     const body: ApprovalDenyAllResponse = chat.denyAllPendingApprovals(parsed.data);
     return c.json(body, 200);

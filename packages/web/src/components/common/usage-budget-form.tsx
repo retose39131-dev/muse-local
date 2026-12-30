@@ -29,8 +29,7 @@ export interface UsageBudgetFormProps {
   draft: UsageBudgetDraft;
   saving: boolean;
   onDraftChange: (next: UsageBudgetDraft) => void;
-  onSaveBudgets?: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
-  onSubmit?: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
+  onSaveBudgets: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onRefresh?: () => void;
   variant?: "compact" | "card";
 }
@@ -44,21 +43,17 @@ export function UsageBudgetForm({
   saving,
   onDraftChange,
   onSaveBudgets,
-  onSubmit,
   onRefresh,
   variant = "compact",
 }: UsageBudgetFormProps) {
   const { t } = useI18n();
   const isCard = variant === "card";
-  const handleFormSubmit = onSaveBudgets ?? onSubmit;
 
   const formElement = (
     <form
       data-testid="usage-budget-form"
       data-variant={variant}
-      onSubmit={(event) => {
-        if (handleFormSubmit) void handleFormSubmit(event);
-      }}
+      onSubmit={(event) => void onSaveBudgets(event)}
       className={cn("flex flex-col gap-3", !isCard && "px-3 py-3")}
     >
       <FieldGroup columns={2} className={cn(isCard && "gap-3 sm:grid-cols-4")}>
@@ -81,11 +76,7 @@ export function UsageBudgetForm({
                     [field.key]: event.target.value,
                   })
                 }
-                className={
-                  isCard
-                    ? "h-10 rounded-xl font-mono text-[13px]"
-                    : "bg-fill-primary font-mono"
-                }
+                className="font-mono"
               />
             </FormField>
           );

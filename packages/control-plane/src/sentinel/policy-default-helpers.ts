@@ -85,7 +85,6 @@ const CHROMIUM_INTERNAL_TELEMETRY_HOSTS = new Set([
 ]);
 
 const TELEMETRY_SUBDOMAIN_LABELS = new Set([
-  "data",
   "log",
   "logs",
   "logger",
@@ -95,29 +94,87 @@ const TELEMETRY_SUBDOMAIN_LABELS = new Set([
   "analytics",
   "beacon",
   "collect",
-  "events",
-  "event",
-  "stats",
-  "stat",
-  "track",
   "tracker",
   "tracking",
   "apm",
   "rum",
-  "monitor",
   "sentry",
-  "report",
-  "reports",
   "ping",
   "perf",
   "trace",
 ]);
 
 const BACKGROUND_TELEMETRY_PATH_RE =
-  /\/(?:v\d+\/)?(?:log|logs|logger|telemetry|metrics|metric|beacon|collect|analytics|report|reports|heartbeat|ping|rum|apm|trace|track|tracking|stat|stats|events|event|expose|exposure|monitor|perf|gaia|gaia-gateway|risk|fingerprint|fp|buvid|wbi|abtest|experiment|feature-flags?)(?:\/|$)/i;
+  /\/(?:v\d+\/)?(?:log|logs|logger|telemetry|metrics|metric|beacon|collect|analytics|heartbeat|ping|rum|apm|trace|expose|exposure|gaia|gaia-gateway|fingerprint|buvid|wbi|web-log|log-web)(?:\/|$)/i;
 
-const SENSITIVE_OR_MUTATION_PATH_RE =
-  /\/(?:login|signin|sign-in|signup|sign-up|auth|oauth|token|password|passwd|credential|checkout|pay|payment|order|orders|purchase|billing|comment|comments|reply|post|publish|message|messages|send|mail|email|delete|remove|upload|submit|profile|settings|account|transfer|withdraw)(?:\/|$)/i;
+const SENSITIVE_OR_MUTATION_WORDS = new Set([
+  "login",
+  "signin",
+  "signup",
+  "auth",
+  "oauth",
+  "token",
+  "password",
+  "passwd",
+  "credential",
+  "credentials",
+  "checkout",
+  "pay",
+  "payment",
+  "order",
+  "orders",
+  "purchase",
+  "billing",
+  "comment",
+  "comments",
+  "reply",
+  "post",
+  "publish",
+  "message",
+  "messages",
+  "send",
+  "mail",
+  "email",
+  "delete",
+  "remove",
+  "upload",
+  "submit",
+  "profile",
+  "settings",
+  "account",
+  "transfer",
+  "withdraw",
+  "create",
+  "update",
+  "edit",
+  "add",
+  "save",
+  "write",
+  "invite",
+  "share",
+  "revoke",
+  "approve",
+  "cancel",
+  "book",
+  "register",
+  "verify",
+  "graphql",
+  "mutate",
+]);
+
+function hasSensitiveOrMutationSegment(rawPath: string): boolean {
+  const pathname = rawPath.split(/[?#]/, 1)[0] ?? "";
+  for (const seg of pathname.split("/").filter(Boolean)) {
+    const normalized = seg
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .toLowerCase();
+    if (SENSITIVE_OR_MUTATION_WORDS.has(normalized)) return true;
+    for (const token of normalized.split(/[-_.]+/)) {
+      if (SENSITIVE_OR_MUTATION_WORDS.has(token)) return true;
+    }
+  }
+  return false;
+}
 
 function isTelemetrySubdomainHost(host: string | null): boolean {
   if (!host) return false;
@@ -155,12 +212,14 @@ export function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean 
   ) {
     return true;
   }
+  const rawPath = action.path ?? "";
   if (
+    method === "POST" &&
     mode === "no-cors" &&
     dest === "empty" &&
     (site === "none" || site === "same-site" || site === "same-origin")
   ) {
-    return true;
+    return !hasSensitiveOrMutationSegment(rawPath);
   }
   if (
     method === "POST" &&
@@ -168,8 +227,8 @@ export function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean 
     dest === "empty" &&
     (site === "same-site" || site === "same-origin")
   ) {
-    const pathname = (action.path ?? "").split(/[?#]/, 1)[0]!.toLowerCase();
-    if (SENSITIVE_OR_MUTATION_PATH_RE.test(pathname)) return false;
+    if (hasSensitiveOrMutationSegment(rawPath)) return false;
+    const pathname = rawPath.split(/[?#]/, 1)[0]!.toLowerCase();
     return (
       isTelemetrySubdomainHost(action.host) ||
       BACKGROUND_TELEMETRY_PATH_RE.test(pathname)

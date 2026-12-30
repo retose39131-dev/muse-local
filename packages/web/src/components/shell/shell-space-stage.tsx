@@ -4,6 +4,7 @@ import { useArtifactPreview } from "../../hooks/use-artifact-preview";
 import { useSpaceActions } from "../../hooks/use-space-actions";
 import { useSpaceState } from "../../hooks/use-space-state";
 import { useTransientToast } from "../../hooks/use-transient-toast";
+import { copyTextToClipboard } from "../../lib/clipboard";
 import { triggerDownload } from "../../lib/download";
 import { useI18n } from "../../lib/i18n";
 import { injectSpaceRuntimeBridge } from "../../lib/space-bridge";
@@ -59,18 +60,16 @@ export function ShellSpaceStage({
     return injectSpaceRuntimeBridge(text, artifact.id, initialState);
   }, [artifact.id, initialState, stateReady, text]);
 
+  const showToast = toast.show;
   const handleShare = useCallback(() => {
     const url =
       typeof window !== "undefined"
         ? `${window.location.origin}/?space=${encodeURIComponent(artifact.id)}`
         : `/?space=${encodeURIComponent(artifact.id)}`;
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard
-        .writeText(url)
-        .then(() => toast.show(t("Link copied")))
-        .catch(() => undefined);
-    }
-  }, [artifact.id, t, toast]);
+    void copyTextToClipboard(url)
+      .then(() => showToast(t("Link copied")))
+      .catch(() => undefined);
+  }, [artifact.id, showToast, t]);
 
   const handleDownload = useCallback(() => {
     triggerDownload(artifactContentUrl(artifact.id, true), artifact.fileName);

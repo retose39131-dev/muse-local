@@ -48,6 +48,7 @@ interface AssistantDrawerProps {
   onOpenSystemFile?: (path: string) => void;
   onSendPrompt?: (prompt: string) => void;
   onStatusChange?: (status: AssistantStatusResponse | null) => void;
+  onApprovalsChanged?: () => void;
 }
 
 export function AssistantDrawer({
@@ -61,6 +62,7 @@ export function AssistantDrawer({
   onOpenSystemFile,
   onSendPrompt,
   onStatusChange,
+  onApprovalsChanged,
 }: AssistantDrawerProps) {
   const { t, locale } = useI18n();
   const {
@@ -74,7 +76,7 @@ export function AssistantDrawer({
     handleNameSubmit, handleAvatarFile, saveProfile, statusKind, statusLabel,
     sandboxOnline, handleStopActivity, decideApproval, revokeApproval,
     denyAllPending, runningActivity, requestRoutineEdit,
-  } = useAssistantDrawer({ open, onStatusChange, onOpenSettings, onSendPrompt });
+  } = useAssistantDrawer({ open, onStatusChange, onOpenSettings, onSendPrompt, onApprovalsChanged });
   const [scheduledTasksOpen, setScheduledTasksOpen] = useState(false);
   useEffect(() => { if (tabRequest) setTab(tabRequest.tab); }, [tabRequest?.nonce, tabRequest?.tab, setTab]);
   useEffect(() => { onActiveTabChange?.(tab); }, [onActiveTabChange, tab]);

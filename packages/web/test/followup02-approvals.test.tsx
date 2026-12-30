@@ -461,11 +461,14 @@ describe("Followup v3 Ticket 02 Sentinel policy target and approval history", ()
           url === "/api/approvals/approval-site/revoke" &&
           method === "POST"
         ) {
+          const idx = approvals.findIndex((item) => item.id === "approval-site");
+          const updated = {
+            ...approvals[idx]!,
+            policyRevoked: true,
+          };
+          approvals[idx] = updated;
           return jsonResponse({
-            approval: {
-              ...approvals.find((item) => item.id === "approval-site")!,
-              policyRevoked: true,
-            },
+            approval: updated,
             policyId: "policy-site",
             revoked: true,
           });

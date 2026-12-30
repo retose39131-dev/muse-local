@@ -1,7 +1,12 @@
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
-export type EmptyStateVariant = "default" | "dashed" | "subtle";
+export type EmptyStateVariant =
+  | "default"
+  | "dashed"
+  | "subtle"
+  | "card"
+  | "compact-dashed";
 
 export interface EmptyStateProps {
   icon?: ComponentType<{ className?: string }>;
@@ -18,6 +23,9 @@ const variantClasses: Record<EmptyStateVariant, string> = {
   dashed:
     "items-center justify-center gap-2 rounded-2xl border border-dashed border-fill-divider px-6 py-8 text-center",
   subtle: "items-start gap-1 px-3 py-2.5 text-left",
+  card: "items-center gap-1 rounded-12 bg-fill-secondary px-3 py-4 text-center",
+  "compact-dashed":
+    "items-start gap-1 rounded-xl border border-dashed border-fill-divider px-3.5 py-4 text-left",
 };
 
 export function EmptyState({
@@ -29,7 +37,8 @@ export function EmptyState({
   testId,
   className,
 }: EmptyStateProps) {
-  const isSubtle = variant === "subtle";
+  const isCompact =
+    variant === "subtle" || variant === "card" || variant === "compact-dashed";
   return (
     <div
       data-slot="empty-state"
@@ -49,7 +58,7 @@ export function EmptyState({
         <p
           className={cn(
             "text-footnote text-text-secondary",
-            !isSubtle && "max-w-sm",
+            !isCompact && "max-w-sm",
           )}
         >
           {description}

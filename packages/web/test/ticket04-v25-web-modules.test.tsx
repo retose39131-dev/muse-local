@@ -33,7 +33,7 @@ import { UsageBreakdownList as DirectUsageBreakdownList } from "../src/component
 import {
   UsageBudgetForm as DirectUsageBudgetForm,
   BUDGET_FIELDS,
-} from "../src/components/settings/usage-budget-form";
+} from "../src/components/common/usage-budget-form";
 import {
   UsageBreakdownList,
   UsageBudgetCard,

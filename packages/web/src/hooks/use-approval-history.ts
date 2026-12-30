@@ -82,13 +82,20 @@ export function useApprovalHistory(): ApprovalHistoryController {
             : [...current, result.approval],
         ),
       );
+      const broadScope =
+        request.action !== "deny" &&
+        (request.remember === true ||
+          request.scope === "site" ||
+          request.scope === "always" ||
+          request.scope === "task");
+      if (broadScope) void refresh();
       return true;
     } catch (caught) {
       if (!mountedRef.current) return false;
       setError(errorMessage(caught, "Unable to decide approval"));
       return false;
     }
-  }, []);
+  }, [refresh]);
 
   const revoke = useCallback(async (approvalId: string): Promise<boolean> => {
     try {
@@ -100,13 +107,14 @@ export function useApprovalHistory(): ApprovalHistoryController {
           item.id === approvalId ? result.approval : item,
         ),
       );
+      void refresh();
       return true;
     } catch (caught) {
       if (!mountedRef.current) return false;
       setError(errorMessage(caught, "Unable to revoke approval"));
       return false;
     }
-  }, []);
+  }, [refresh]);
 
   const pending = useMemo(
     () => approvals.filter((item) => item.status === "pending"),

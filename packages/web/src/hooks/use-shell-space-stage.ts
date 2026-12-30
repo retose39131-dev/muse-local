@@ -77,8 +77,13 @@ export function useShellSpaceStage({
   useEffect(() => {
     if (!activeSpaceId) return;
     const found = pinned.spaces.find((item) => item.id === activeSpaceId);
-    if (found) setFallbackSpace(found);
-  }, [activeSpaceId, pinned.spaces]);
+    if (found) {
+      setFallbackSpace(found);
+    } else if (pinned.loaded && !fallbackSpace) {
+      setActiveSpaceId(null);
+      syncWindowSpaceQuery(null);
+    }
+  }, [activeSpaceId, fallbackSpace, pinned.loaded, pinned.spaces]);
 
   useRealtimeEvents(["artifact.deleted"], (event) => {
     const deletedId =

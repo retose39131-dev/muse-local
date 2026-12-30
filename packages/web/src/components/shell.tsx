@@ -101,7 +101,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
     onCloseMenu: closeMenu,
   });
 
-  const { pendingCount, activeRuns } = useApprovalAlerts();
+  const { pendingCount, activeRuns, refresh: refreshApprovalAlerts } = useApprovalAlerts();
   const activeThread = threads.threads.find((thread) => thread.id === activeThreadId);
   useActiveThreadRead({
     active: activeView === "main" && !spaceStage.activeSpace,
@@ -343,7 +343,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           onDeleteThread={handleDeleteThread}
         />
 
-        {isMobile && mobileSidebarOpen ? (
+        {isMobile && showContextSidebar ? (
           <button
             type="button"
             data-print-hidden
@@ -493,7 +493,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           drawerTabRequest={drawerTabRequest}
           onDrawerActiveTabChange={setDrawerActiveTab}
           onCloseAssistant={closeAssistant}
-          onStatusChange={setAssistantStatus}
+          onStatusChange={setAssistantStatus} onApprovalsChanged={() => void refreshApprovalAlerts()}
           onOpenThread={navigateThread}
           onOpenSettings={(tab) => openSettings(tab ?? "general")}
           onOpenSystemFile={(path) => {
