@@ -3,9 +3,11 @@ import {
   APPROVAL_HISTORY_FILTERS,
   APPROVAL_STATUSES,
   approvalDecisionRequestSchema,
+  approvalDenyAllRequestSchema,
   policyCreateRequestSchema,
   policyReorderRequestSchema,
   policyUpdateRequestSchema,
+  type ApprovalDenyAllResponse,
   type ApprovalHistoryFilter,
   type ApprovalListResponse,
   type ApprovalResponse,
@@ -39,17 +41,9 @@ export function registerSentinelRoutes(
     const statusRaw = c.req.query("status");
     let status: ApprovalStatus | ApprovalHistoryFilter | undefined;
     if (statusRaw) {
-      const allowed = new Set<string>([
-        ...APPROVAL_HISTORY_FILTERS,
-        ...APPROVAL_STATUSES,
-      ]);
+      const allowed = new Set<string>([...APPROVAL_HISTORY_FILTERS, ...APPROVAL_STATUSES]);
       if (!allowed.has(statusRaw)) {
-        return apiError(
-          c,
-          400,
-          "VALIDATION_ERROR",
-          `Unsupported approval status: ${statusRaw}`,
-        );
+        return apiError(c, 400, "VALIDATION_ERROR", `Unsupported approval status: ${statusRaw}`);
       }
       status = statusRaw as ApprovalStatus | ApprovalHistoryFilter;
     }
@@ -63,11 +57,16 @@ export function registerSentinelRoutes(
     return c.json(body, 200);
   });
 
+  app.post("/api/approvals/deny-all", async (c) => {
+    const parsed = await readValidatedBody(c, approvalDenyAllRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: ApprovalDenyAllResponse = chat.denyAllPendingApprovals(parsed.data);
+    return c.json(body, 200);
+  });
+
   app.get("/api/approvals/:approvalId", (c) => {
     const approval = sentinel.approvals.get(c.req.param("approvalId"));
-    if (!approval) {
-      return apiError(c, 404, "APPROVAL_NOT_FOUND", "Approval was not found");
-    }
+    if (!approval) return apiError(c, 404, "APPROVAL_NOT_FOUND", "Approval was not found");
     const body: ApprovalResponse = { approval };
     return c.json(body, 200);
   });

@@ -166,13 +166,38 @@ export function resolveEditedProxyRequest(
   };
 }
 
-/** Owns creating, waiting on and cancelling Sentinel proxy Approvals. */
+const ORPHAN_PROXY_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+interface InFlightProxyApproval {
+  key: string;
+  approvalId: string;
+  waiters: number;
+  sharedAbort: AbortController;
+  decisionPromise: Promise<ApprovalDto | null>;
+  settled: boolean;
+}
+
+function proxyApprovalCoalesceKey(
+  runId: string | null,
+  action: SentinelAction,
+): string {
+  return JSON.stringify([
+    runId ?? "global",
+    action.kind,
+    action.target.toLowerCase(),
+    action.method.toUpperCase(),
+    action.path ?? "/",
+  ]);
+}
+
+/** Owns creating, coalescing, waiting on and cancelling Sentinel proxy Approvals. */
 export class ProxyApprovalGate {
   private readonly sentinel: SentinelService;
   private readonly realtime?: RealtimeHub;
   private readonly clock: () => Date;
   private readonly approvalTimeoutMs: number;
   private readonly appendAudit: ProxyApprovalGateOptions["appendAudit"];
+  private readonly inFlight = new Map<string, InFlightProxyApproval>();
 
   constructor(options: ProxyApprovalGateOptions) {
     this.sentinel = options.sentinel;
@@ -186,6 +211,73 @@ export class ProxyApprovalGate {
     return this.clock().getTime();
   }
 
+  private releaseEntry(entry: InFlightProxyApproval): void {
+    if (this.inFlight.get(entry.key) === entry) {
+      this.inFlight.delete(entry.key);
+    }
+  }
+
+  private waitForEntry(
+    entry: InFlightProxyApproval,
+    signal: AbortSignal,
+  ): Promise<ApprovalDto | null> {
+    if (signal.aborted) {
+      const current = this.sentinel.approvals.get(entry.approvalId);
+      if (current && current.status !== "pending") return Promise.resolve(current);
+      return Promise.resolve(null);
+    }
+    entry.waiters += 1;
+    return new Promise<ApprovalDto | null>((resolve) => {
+      let done = false;
+      const cleanup = () => {
+        signal.removeEventListener("abort", onAbort);
+      };
+      const releaseWaiter = (cancelIfLast: boolean) => {
+        entry.waiters = Math.max(0, entry.waiters - 1);
+        if (cancelIfLast && entry.waiters === 0 && !entry.settled) {
+          this.releaseEntry(entry);
+          entry.sharedAbort.abort();
+          const current = this.sentinel.approvals.get(entry.approvalId);
+          if (current?.status === "pending") {
+            const cancelled = this.sentinel.approvals.cancel(
+              entry.approvalId,
+              this.nowMs(),
+            );
+            if (cancelled && cancelled.status === "cancelled") {
+              this.realtime?.broadcast({
+                type: "approval.updated",
+                threadId: cancelled.threadId,
+                runId: cancelled.runId,
+                approval: cancelled,
+              });
+            }
+          }
+        }
+      };
+      const onAbort = () => {
+        if (done) return;
+        done = true;
+        cleanup();
+        const current = this.sentinel.approvals.get(entry.approvalId);
+        if (current && current.status !== "pending") {
+          releaseWaiter(false);
+          resolve(current);
+          return;
+        }
+        releaseWaiter(true);
+        resolve(null);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      void entry.decisionPromise.then((decided) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        releaseWaiter(false);
+        resolve(decided);
+      });
+    });
+  }
+
   async createAndWaitForApproval(input: {
     action: SentinelAction;
     auditAction: SentinelAction;
@@ -194,13 +286,31 @@ export class ProxyApprovalGate {
     runId: string | null;
   }): Promise<ApprovalDto | null> {
     if (input.signal.aborted) return null;
-    const createdAt = this.nowMs();
     const resolvedThreadId = input.runId
       ? this.sentinel.runThreadId(input.runId)
       : undefined;
     const approvalRunId =
       input.runId && resolvedThreadId !== undefined ? input.runId : null;
     const approvalThreadId = resolvedThreadId ?? null;
+    const coalesceRunId = approvalRunId ?? (input.runId?.trim() || null);
+    const key = proxyApprovalCoalesceKey(coalesceRunId, input.action);
+
+    const existing = this.inFlight.get(key);
+    if (existing) {
+      if (
+        !existing.settled &&
+        this.sentinel.approvals.get(existing.approvalId)?.status === "pending"
+      ) {
+        return this.waitForEntry(existing, input.signal);
+      }
+      this.releaseEntry(existing);
+    }
+
+    const createdAt = this.nowMs();
+    const ttlMs =
+      approvalRunId === null
+        ? Math.min(this.approvalTimeoutMs, ORPHAN_PROXY_APPROVAL_TTL_MS)
+        : this.approvalTimeoutMs;
     const approvalParams: Record<string, unknown> = {
       ...(input.auditAction.params ?? {}),
     };
@@ -221,7 +331,7 @@ export class ProxyApprovalGate {
       toolName: SENTINEL_PROXY_TOOL_NAME,
       action: approvalAction,
       createdAt,
-      expiresAt: createdAt + this.approvalTimeoutMs,
+      expiresAt: createdAt + ttlMs,
     });
     this.appendAudit(input.auditAction, input.decision, {
       approvalId: approval.id,
@@ -233,13 +343,24 @@ export class ProxyApprovalGate {
       runId: approvalRunId,
       approval,
     });
-    const decided = await this.sentinel.approvals.waitForDecision(approval.id, {
-      signal: input.signal,
+    const sharedAbort = new AbortController();
+    const decisionPromise = this.sentinel.approvals.waitForDecision(
+      approval.id,
+      { signal: sharedAbort.signal },
+    );
+    const entry: InFlightProxyApproval = {
+      key,
+      approvalId: approval.id,
+      waiters: 0,
+      sharedAbort,
+      decisionPromise,
+      settled: false,
+    };
+    this.inFlight.set(key, entry);
+    void decisionPromise.finally(() => {
+      entry.settled = true;
+      this.releaseEntry(entry);
     });
-    if (input.signal.aborted && (!decided || decided.status === "pending")) {
-      this.sentinel.approvals.cancel(approval.id, this.nowMs());
-      return null;
-    }
-    return decided;
+    return this.waitForEntry(entry, input.signal);
   }
 }

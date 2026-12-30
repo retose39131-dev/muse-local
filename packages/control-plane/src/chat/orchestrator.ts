@@ -3,6 +3,8 @@ import {
   type ActiveRunSummary,
   type ActivitiesResponse,
   type ApprovalDecisionRequest,
+  type ApprovalDenyAllRequest,
+  type ApprovalDenyAllResponse,
   type ApprovalDto,
   type BrowserReleaseResponse,
   type BrowserTakeoverResponse,
@@ -540,11 +542,12 @@ export class ChatOrchestrator {
     this.takeoverController.close();
   }
 
-  decideApproval(
-    approvalId: string,
-    request: ApprovalDecisionRequest,
-  ): ApprovalDto {
+  decideApproval(approvalId: string, request: ApprovalDecisionRequest): ApprovalDto {
     return this.approvalCoordinator.decideApproval(approvalId, request);
+  }
+
+  denyAllPendingApprovals(request?: ApprovalDenyAllRequest): ApprovalDenyAllResponse {
+    return this.approvalCoordinator.denyAllPendingApprovals(request);
   }
 
   /**
@@ -1069,13 +1072,8 @@ export class ChatOrchestrator {
       const finalRow = this.getRunRow(runId);
       if (finalRow && finalRow.status === "running") {
         const completedAt = this.nowMs();
-        const {
-          rawSummary,
-          summary,
-          ownerContent,
-          fallbackTitle,
-          activitySummary,
-        } = this.activitySummarizer.completionFor(runId, finalRow);
+        const { rawSummary, summary, ownerContent, fallbackTitle, activitySummary } =
+          this.activitySummarizer.completionFor(runId, finalRow);
         const result = this.db
           .update(runs)
           .set({
@@ -1090,6 +1088,7 @@ export class ChatOrchestrator {
         this.activity.emitRunUpdated(runId);
         this.activity.emitActivityUpdated(runId);
         if (result.changes > 0) {
+          this.approvalCoordinator.cancelPendingProxyForRun(runId, completedAt);
           this.runStepLedger.clear(runId);
           this.activitySummarizer.scheduleRunSummaryRefinement({
             runId,

@@ -81,7 +81,49 @@ const CHROMIUM_INTERNAL_TELEMETRY_HOSTS = new Set([
   "safebrowsing.googleapis.com",
   "optimizationguide-pa.googleapis.com",
   "clientservices.googleapis.com",
+  "content-autofill.googleapis.com",
 ]);
+
+const TELEMETRY_SUBDOMAIN_LABELS = new Set([
+  "data",
+  "log",
+  "logs",
+  "logger",
+  "metrics",
+  "metric",
+  "telemetry",
+  "analytics",
+  "beacon",
+  "collect",
+  "events",
+  "event",
+  "stats",
+  "stat",
+  "track",
+  "tracker",
+  "tracking",
+  "apm",
+  "rum",
+  "monitor",
+  "sentry",
+  "report",
+  "reports",
+  "ping",
+  "perf",
+  "trace",
+]);
+
+const BACKGROUND_TELEMETRY_PATH_RE =
+  /\/(?:v\d+\/)?(?:log|logs|logger|telemetry|metrics|metric|beacon|collect|analytics|report|reports|heartbeat|ping|rum|apm|trace|track|tracking|stat|stats|events|event|expose|exposure|monitor|perf|gaia|gaia-gateway|risk|fingerprint|fp|buvid|wbi|abtest|experiment|feature-flags?)(?:\/|$)/i;
+
+const SENSITIVE_OR_MUTATION_PATH_RE =
+  /\/(?:login|signin|sign-in|signup|sign-up|auth|oauth|token|password|passwd|credential|checkout|pay|payment|order|orders|purchase|billing|comment|comments|reply|post|publish|message|messages|send|mail|email|delete|remove|upload|submit|profile|settings|account|transfer|withdraw)(?:\/|$)/i;
+
+function isTelemetrySubdomainHost(host: string | null): boolean {
+  if (!host) return false;
+  const labels = host.trim().toLowerCase().split(".").filter(Boolean);
+  return labels.length >= 3 && TELEMETRY_SUBDOMAIN_LABELS.has(labels[0]!);
+}
 
 function isKnownBrowserServiceTelemetry(
   host: string | null,
@@ -113,11 +155,27 @@ export function isBrowserBackgroundTelemetry(action: NormalizedAction): boolean 
   ) {
     return true;
   }
-  return (
+  if (
     mode === "no-cors" &&
     dest === "empty" &&
     (site === "none" || site === "same-site" || site === "same-origin")
-  );
+  ) {
+    return true;
+  }
+  if (
+    method === "POST" &&
+    mode === "cors" &&
+    dest === "empty" &&
+    (site === "same-site" || site === "same-origin")
+  ) {
+    const pathname = (action.path ?? "").split(/[?#]/, 1)[0]!.toLowerCase();
+    if (SENSITIVE_OR_MUTATION_PATH_RE.test(pathname)) return false;
+    return (
+      isTelemetrySubdomainHost(action.host) ||
+      BACKGROUND_TELEMETRY_PATH_RE.test(pathname)
+    );
+  }
+  return false;
 }
 
 export function isLoopbackIpv4Literal(host: string): boolean {

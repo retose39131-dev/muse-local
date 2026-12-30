@@ -43,7 +43,8 @@ export interface RunLifecycleOptions {
     "notifyBudgetExceeded" | "track"
   >;
   sentinel: Pick<SentinelService, "revokeRunProxyToken">;
-  approvals: Pick<ApprovalCoordinator, "cancelPendingForRun">;
+  approvals: Pick<ApprovalCoordinator, "cancelPendingForRun"> &
+    Partial<Pick<ApprovalCoordinator, "cancelPendingProxyForRun">>;
   takeover: Pick<TakeoverController, "onRunStopped">;
   getRunRow: (runId: string) => RunRow | undefined;
   getRunDto: (runId: string) => RunDto;
@@ -238,6 +239,7 @@ export function createRunLifecycleOps(
         .run();
       options.emitRunUpdated(runId);
       if (result.changes > 0) {
+        options.approvals.cancelPendingProxyForRun?.(runId, now);
         options.runSteps.clear(runId);
         callbacks.emitRunTerminal(runId, { status: "failed" });
       }

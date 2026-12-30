@@ -97,76 +97,41 @@ export interface PolicyResponse {
 }
 
 export const APPROVAL_STATUSES = [
-  "pending",
-  "approved",
-  "edited",
-  "denied",
-  "expired",
-  "cancelled",
+  "pending", "approved", "edited", "denied", "expired", "cancelled",
 ] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
 export const APPROVAL_HISTORY_FILTERS = [
-  "all",
-  "pending",
-  "resolved",
-  "approved_once",
-  "approved_task",
-  "approved_site",
-  "approved_always",
-  "denied",
-  "expired",
-  "cancelled",
+  "all", "pending", "resolved", "approved_once", "approved_task",
+  "approved_site", "approved_always", "denied", "expired", "cancelled",
 ] as const;
-export type ApprovalHistoryFilter =
-  (typeof APPROVAL_HISTORY_FILTERS)[number];
+export type ApprovalHistoryFilter = (typeof APPROVAL_HISTORY_FILTERS)[number];
 
 export const APPROVAL_DECISION_KINDS = [
-  "pending",
-  "approved_once",
-  "approved_task",
-  "approved_site",
-  "approved_always",
-  "denied",
-  "expired",
-  "cancelled",
+  "pending", "approved_once", "approved_task", "approved_site",
+  "approved_always", "denied", "expired", "cancelled",
 ] as const;
 export type ApprovalDecisionKind = (typeof APPROVAL_DECISION_KINDS)[number];
 
 export const APPROVAL_ICON_KINDS = [
-  "web",
-  "gmail",
-  "calendar",
-  "mcp",
-  "shell",
-  "connector",
-  "tool",
+  "web", "gmail", "calendar", "mcp", "shell", "connector", "tool",
 ] as const;
 export type ApprovalIconKind = (typeof APPROVAL_ICON_KINDS)[number];
 
 export const APPROVAL_DECISIONS = ["approve", "edit_approve", "deny"] as const;
 export type ApprovalDecisionAction = (typeof APPROVAL_DECISIONS)[number];
 
-export const APPROVAL_DECISION_SCOPES = [
-  "once",
-  "task",
-  "site",
-  "always",
-] as const;
+export const APPROVAL_DECISION_SCOPES = ["once", "task", "site", "always"] as const;
 export type ApprovalDecisionScope = (typeof APPROVAL_DECISION_SCOPES)[number];
 
 export const APPROVAL_RISK_LEVELS = ["normal", "sensitive_write"] as const;
 export type ApprovalRiskLevel = (typeof APPROVAL_RISK_LEVELS)[number];
 
 export const SENSITIVE_WRITE_CATEGORIES = [
-  "credential_fill",
-  "protected_system_file",
-  "email_send",
-  "destructive_delete",
-  "payment_submit",
+  "credential_fill", "protected_system_file", "email_send",
+  "destructive_delete", "payment_submit",
 ] as const;
-export type SensitiveWriteCategory =
-  (typeof SENSITIVE_WRITE_CATEGORIES)[number];
+export type SensitiveWriteCategory = (typeof SENSITIVE_WRITE_CATEGORIES)[number];
 
 export const approvalDecisionRequestSchema = z.discriminatedUnion("action", [
   z.object({
@@ -189,6 +154,12 @@ export const approvalDecisionRequestSchema = z.discriminatedUnion("action", [
 export type ApprovalDecisionRequest = z.infer<
   typeof approvalDecisionRequestSchema
 >;
+
+export const approvalDenyAllRequestSchema = z.object({
+  feedback: z.string().trim().min(1).max(2_000).optional(),
+  threadId: z.string().trim().min(1).max(200).optional(),
+});
+export type ApprovalDenyAllRequest = z.infer<typeof approvalDenyAllRequestSchema>;
 
 export interface ApprovalDto {
   id: string;
@@ -234,6 +205,11 @@ export interface ApprovalRevokeResponse {
   approval: ApprovalDto;
   policyId: string;
   revoked: boolean;
+}
+
+export interface ApprovalDenyAllResponse {
+  denied: ApprovalDto[];
+  count: number;
 }
 
 export * from "./sentinel-proxy-types.js";

@@ -12,12 +12,15 @@ import {
   SENSITIVE_WRITE_CATEGORIES,
   SENTINEL_ACTION_KINDS,
   approvalDecisionRequestSchema as indexApprovalDecisionRequestSchema,
+  approvalDenyAllRequestSchema as indexApprovalDenyAllRequestSchema,
   passthroughDomainCreateRequestSchema as indexPassthroughCreateSchema,
   passthroughDomainUpdateRequestSchema as indexPassthroughUpdateSchema,
   policyCreateRequestSchema as indexPolicyCreateSchema,
   policyReorderRequestSchema as indexPolicyReorderSchema,
   policyUpdateRequestSchema as indexPolicyUpdateSchema,
   standInTokenCreateRequestSchema as indexStandInCreateSchema,
+  type ApprovalDenyAllRequest as IndexApprovalDenyAllRequest,
+  type ApprovalDenyAllResponse as IndexApprovalDenyAllResponse,
   type ApprovalDto as IndexApprovalDto,
   type PassthroughDomainDto as IndexPassthroughDomainDto,
   type PolicyDto as IndexPolicyDto,
@@ -34,12 +37,15 @@ import {
 } from "../src/sentinel-proxy-types.js";
 import {
   approvalDecisionRequestSchema,
+  approvalDenyAllRequestSchema,
   passthroughDomainCreateRequestSchema,
   passthroughDomainUpdateRequestSchema,
   policyCreateRequestSchema,
   policyReorderRequestSchema,
   policyUpdateRequestSchema,
   standInTokenCreateRequestSchema,
+  type ApprovalDenyAllRequest,
+  type ApprovalDenyAllResponse,
   type ApprovalDto,
   type PassthroughDomainDto,
   type PolicyDto,
@@ -67,6 +73,9 @@ describe("Ticket 03 v23 sentinel-types decomposition", () => {
     expect(policyReorderRequestSchema).toBe(indexPolicyReorderSchema);
     expect(approvalDecisionRequestSchema).toBe(
       indexApprovalDecisionRequestSchema,
+    );
+    expect(approvalDenyAllRequestSchema).toBe(
+      indexApprovalDenyAllRequestSchema,
     );
   });
 
@@ -322,6 +331,26 @@ describe("Ticket 03 v23 sentinel-types decomposition", () => {
         feedback: "   ",
       }).success,
     ).toBe(false);
+
+    const emptyDenyAll: ApprovalDenyAllRequest =
+      approvalDenyAllRequestSchema.parse({});
+    const indexEmptyDenyAll: IndexApprovalDenyAllRequest = emptyDenyAll;
+    expect(indexEmptyDenyAll).toEqual({});
+    expect(
+      approvalDenyAllRequestSchema.parse({
+        feedback: "  Too noisy  ",
+        threadId: "  side-1  ",
+      }),
+    ).toEqual({ feedback: "Too noisy", threadId: "side-1" });
+    expect(
+      approvalDenyAllRequestSchema.safeParse({ feedback: "   " }).success,
+    ).toBe(false);
+    expect(
+      approvalDenyAllRequestSchema.safeParse({ threadId: "   " }).success,
+    ).toBe(false);
+    const denyAllResp: ApprovalDenyAllResponse = { denied: [], count: 0 };
+    const indexDenyAllResp: IndexApprovalDenyAllResponse = denyAllResp;
+    expect(indexDenyAllResp.count).toBe(0);
   });
 
   it("validates Passthrough domain and Stand-in Token request schemas", () => {

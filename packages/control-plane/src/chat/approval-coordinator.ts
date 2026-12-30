@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import type {
   ApprovalDecisionRequest,
+  ApprovalDenyAllRequest,
+  ApprovalDenyAllResponse,
   ApprovalDto,
   ApprovalRevokeResponse,
   BudgetRelaxRequest,
@@ -11,6 +13,11 @@ import type { MuseDatabase } from "../db/client.js";
 import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
+import type { SentinelAction } from "../sentinel/policy.js";
+import {
+  cascadeApproveMatchingSiblings,
+  denyPendingApprovals,
+} from "../sentinel/approval-cascade.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type {
   BudgetExceededKind,
@@ -18,6 +25,8 @@ import type {
 } from "../usage/service.js";
 import {
   applyBudgetRelaxation,
+  approvalToAction,
+  isProxyApprovalRecord,
   resolveApprovalDecision,
   revokeApprovalPolicyEffects,
 } from "./approval-decision-effects.js";
@@ -160,45 +169,67 @@ export class ApprovalCoordinator {
     this.resolveWaiter(approval.id, approval);
   }
 
+  private resolveApprovalAction(approval: ApprovalDto): SentinelAction {
+    if (!isProxyApprovalRecord(approval)) {
+      const tool = this.tools.get(approval.toolName);
+      if (tool) {
+        try {
+          return tool.buildAction(approval.editedParams ?? approval.params);
+        } catch {
+          // Fall back to stored summary action below.
+        }
+      }
+    }
+    return approvalToAction(approval);
+  }
+
   decideApproval(
     approvalId: string,
     request: ApprovalDecisionRequest,
   ): ApprovalDto {
     const existing = this.sentinel.approvals.get(approvalId);
     if (!existing) {
-      throw new AppError(
-        404,
-        "APPROVAL_NOT_FOUND",
-        `Approval ${approvalId} was not found`,
-      );
+      throw new AppError(404, "APPROVAL_NOT_FOUND", `Approval ${approvalId} was not found`);
     }
     if (existing.status !== "pending") {
-      throw new AppError(
-        409,
-        "APPROVAL_NOT_PENDING",
-        `Approval ${approvalId} is already ${existing.status}`,
-      );
+      throw new AppError(409, "APPROVAL_NOT_PENDING", `Approval ${approvalId} is already ${existing.status}`);
     }
     const now = this.nowMs();
     if (new Date(existing.expiresAt).getTime() <= now) {
       this.expireDueApprovals();
-      throw new AppError(
-        409,
-        "APPROVAL_EXPIRED",
-        `Approval ${approvalId} has expired`,
-      );
+      throw new AppError(409, "APPROVAL_EXPIRED", `Approval ${approvalId} has expired`);
     }
-    const updated = this.db.transaction(() => {
+    const { updated, cascaded } = this.db.transaction(() => {
       const patch = resolveApprovalDecision({
         sentinel: this.sentinel,
         tools: this.tools,
         approval: existing,
         request,
       });
-      return this.sentinel.approvals.decide(approvalId, { ...patch, decidedAt: now });
+      const decided = this.sentinel.approvals.decide(approvalId, { ...patch, decidedAt: now });
+      const siblings = cascadeApproveMatchingSiblings({
+        sentinel: this.sentinel,
+        decided,
+        now,
+        resolveAction: (approval) => this.resolveApprovalAction(approval),
+      });
+      return { updated: decided, cascaded: siblings };
     });
     this.publishApprovalDecision(updated);
+    for (const sibling of cascaded) this.publishApprovalDecision(sibling);
     return updated;
+  }
+
+  denyAllPendingApprovals(
+    request: ApprovalDenyAllRequest = {},
+  ): ApprovalDenyAllResponse {
+    this.expireDueApprovals();
+    const now = this.nowMs();
+    const denied = this.db.transaction(() =>
+      denyPendingApprovals({ sentinel: this.sentinel, request, now }),
+    );
+    for (const approval of denied) this.publishApprovalDecision(approval);
+    return { denied, count: denied.length };
   }
 
   /**
@@ -208,18 +239,10 @@ export class ApprovalCoordinator {
   revokeApprovalPolicy(approvalId: string): ApprovalRevokeResponse {
     const approval = this.sentinel.approvals.get(approvalId);
     if (!approval) {
-      throw new AppError(
-        404,
-        "APPROVAL_NOT_FOUND",
-        `Approval ${approvalId} was not found`,
-      );
+      throw new AppError(404, "APPROVAL_NOT_FOUND", `Approval ${approvalId} was not found`);
     }
     if (!approval.policyId) {
-      throw new AppError(
-        409,
-        "NO_REVOCABLE_POLICY",
-        `Approval ${approvalId} did not create a persistent Policy`,
-      );
+      throw new AppError(409, "NO_REVOCABLE_POLICY", `Approval ${approvalId} did not create a persistent Policy`);
     }
     const policyId = approval.policyId;
     const { revoked } = revokeApprovalPolicyEffects({
@@ -235,11 +258,7 @@ export class ApprovalCoordinator {
       runId: refreshed.runId,
       approval: refreshed,
     });
-    return {
-      approval: refreshed,
-      policyId,
-      revoked,
-    };
+    return { approval: refreshed, policyId, revoked };
   }
 
   /**
@@ -265,15 +284,8 @@ export class ApprovalCoordinator {
           .run();
         cancelledRun = result.changes > 0;
       }
-      this.realtime.broadcast({
-        type: "approval.updated",
-        threadId: approval.threadId,
-        runId: approval.runId,
-        approval,
-      });
-      const updatedRun = approval.runId
-        ? this.getRunRow(approval.runId)
-        : undefined;
+      this.publishApprovalDecision(approval);
+      const updatedRun = approval.runId ? this.getRunRow(approval.runId) : undefined;
       if (updatedRun) {
         this.realtime.broadcast({
           type: "run.updated",
@@ -284,7 +296,6 @@ export class ApprovalCoordinator {
       if (cancelledRun && approval.runId) {
         this.emitRunTerminal(approval.runId, { status: "cancelled" });
       }
-      this.resolveWaiter(approval.id, approval);
     }
     return expired;
   }
@@ -301,34 +312,22 @@ export class ApprovalCoordinator {
         `Run ${runId} is ${row.status} and does not need a budget relaxation`,
       );
     }
-    applyBudgetRelaxation({
-      db: this.db,
-      usage: this.usage,
-      clock: this.clock,
-      runId,
-      request,
-    });
+    applyBudgetRelaxation({ db: this.db, usage: this.usage, clock: this.clock, runId, request });
     const run = this.toRunDto(this.getRunRow(runId) ?? row);
-    this.realtime.broadcast({
-      type: "run.updated",
-      threadId: row.threadId,
-      run,
-    });
+    this.realtime.broadcast({ type: "run.updated", threadId: row.threadId, run });
     this.scheduleRun(runId);
     return run;
   }
 
   cancelPendingForRun(runId: string, now: number): ApprovalDto[] {
     const cancelled = this.sentinel.approvals.cancelPendingForRun(runId, now);
-    for (const approval of cancelled) {
-      this.realtime.broadcast({
-        type: "approval.updated",
-        threadId: approval.threadId,
-        runId: approval.runId,
-        approval,
-      });
-      this.resolveWaiter(approval.id, approval);
-    }
+    for (const approval of cancelled) this.publishApprovalDecision(approval);
+    return cancelled;
+  }
+
+  cancelPendingProxyForRun(runId: string, now: number): ApprovalDto[] {
+    const cancelled = this.sentinel.approvals.cancelPendingProxyForRun(runId, now);
+    for (const approval of cancelled) this.publishApprovalDecision(approval);
     return cancelled;
   }
 

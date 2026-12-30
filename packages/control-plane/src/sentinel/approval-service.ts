@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lte, ne, type SQL } from "drizzle-orm";
 import {
   MCP_MANAGED_POLICY_DESCRIPTION,
+  SENTINEL_PROXY_TOOL_NAME,
   type ApprovalDecisionScope,
   type ApprovalDto,
   type ApprovalHistoryFilter,
@@ -80,18 +81,11 @@ export class ApprovalService {
     };
   }
 
-  private emitUpdated(approval: ApprovalDto): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener(approval);
-      } catch {
-        // Listeners must not break approval persistence.
-      }
-    }
-  }
-
-  private emitCreated(approval: ApprovalDto): void {
-    for (const listener of [...this.createdListeners]) {
+  private emit(
+    listeners: Set<(approval: ApprovalDto) => void>,
+    approval: ApprovalDto,
+  ): void {
+    for (const listener of [...listeners]) {
       try {
         listener(approval);
       } catch {
@@ -124,7 +118,7 @@ export class ApprovalService {
     };
     this.db.insert(sentinelApprovals).values(row).run();
     const dto = this.toDto(row);
-    this.emitCreated(dto);
+    this.emit(this.createdListeners, dto);
     return dto;
   }
 
@@ -226,7 +220,7 @@ export class ApprovalService {
       );
     }
     const updated = this.get(id)!;
-    this.emitUpdated(updated);
+    this.emit(this.listeners, updated);
     return updated;
   }
 
@@ -246,7 +240,7 @@ export class ApprovalService {
       .run();
     if (result.changes === 0) return this.get(id) ?? null;
     const updated = this.get(id)!;
-    this.emitUpdated(updated);
+    this.emit(this.listeners, updated);
     return updated;
   }
 
@@ -308,22 +302,25 @@ export class ApprovalService {
       const dto = updated.changes > 0 ? this.get(row.id) : null;
       if (!dto) continue;
       closed.push(dto);
-      this.emitUpdated(dto);
+      this.emit(this.listeners, dto);
     }
     return closed;
   }
 
   expireDue(now: number): ApprovalDto[] {
-    return this.closePending(
-      lte(sentinelApprovals.expiresAt, now),
-      "expired",
-      now,
-    );
+    return this.closePending(lte(sentinelApprovals.expiresAt, now), "expired", now);
   }
 
   cancelPendingForRun(runId: string, now: number): ApprovalDto[] {
+    return this.closePending(eq(sentinelApprovals.runId, runId), "cancelled", now);
+  }
+
+  cancelPendingProxyForRun(runId: string, now: number): ApprovalDto[] {
     return this.closePending(
-      eq(sentinelApprovals.runId, runId),
+      and(
+        eq(sentinelApprovals.runId, runId),
+        eq(sentinelApprovals.toolName, SENTINEL_PROXY_TOOL_NAME),
+      )!,
       "cancelled",
       now,
     );

@@ -1,5 +1,7 @@
 import type {
   ApprovalDecisionRequest,
+  ApprovalDenyAllRequest,
+  ApprovalDenyAllResponse,
   ApprovalListResponse,
   ApprovalResponse,
   ApprovalRevokeResponse,
@@ -61,6 +63,15 @@ export function exportSentinelAudit(
   );
 }
 
+export function denyAllApprovals(
+  body?: ApprovalDenyAllRequest,
+): Promise<ApprovalDenyAllResponse> {
+  return request<ApprovalDenyAllResponse>("/api/approvals/deny-all", {
+    method: "POST",
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
 export const sentinelApi = {
   approvals: (params: { status?: ApprovalStatus | ApprovalHistoryFilter; threadId?: string; runId?: string } = {}) => {
     const query = new URLSearchParams();
@@ -83,6 +94,7 @@ export const sentinelApi = {
       `/api/approvals/${encodeURIComponent(approvalId)}/revoke`,
       { method: "POST" },
     ),
+  denyAllApprovals,
   sentinelPolicies: () =>
     request<PolicyListResponse>("/api/sentinel/policies"),
   passthroughDomains: () =>

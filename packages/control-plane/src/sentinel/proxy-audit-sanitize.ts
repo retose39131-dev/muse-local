@@ -24,6 +24,8 @@ export const SENSITIVE_HEADERS = new Set([
   "set-cookie",
   "x-api-key",
   "api-key",
+  "x-goog-api-key",
+  "x-google-api-key",
   "x-auth-token",
   "x-csrf-token",
   "x-xsrf-token",
