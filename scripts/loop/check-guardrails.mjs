@@ -5407,6 +5407,48 @@ function checkSharedNoStoreRegistration(
 // 4a-ter-duodevicies. Data Controls export Feed URL sanitization and post-reset
 // Routine schedule refresh (principle-encode-lessons-in-structure).
 {
+  const dataControlsBuildersPath = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src/data-controls/export-builders.ts",
+  );
+  if (!existsSync(dataControlsBuildersPath)) {
+    violations.push(
+      "[data-controls-export-and-reset] Missing packages/control-plane/src/data-controls/export-builders.ts.",
+    );
+  } else {
+    const builderSource = stripSourceComments(
+      readFileSync(dataControlsBuildersPath, "utf8"),
+    );
+    const hasSafeFeedUrlImport =
+      /\bimport\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        builderSource,
+      ) &&
+      !/\bimport\s+type\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+        builderSource,
+      ) &&
+      !/\btype\s+normalizeSafeFeedUrl\b/.test(builderSource);
+    if (!hasSafeFeedUrlImport) {
+      violations.push(
+        '[data-controls-export-and-reset] packages/control-plane/src/data-controls/export-builders.ts must import normalizeSafeFeedUrl from "@muse/shared".',
+      );
+    }
+
+    const exportFeedBody = extractMethodBody(
+      builderSource,
+      /export\s+function\s+exportFeed\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+    );
+    if (
+      !exportFeedBody ||
+      !/\burl\s*:\s*normalizeSafeFeedUrl\(\s*row\.url\s*\)/.test(
+        exportFeedBody,
+      )
+    ) {
+      violations.push(
+        "[data-controls-export-and-reset] exportFeed() in packages/control-plane/src/data-controls/export-builders.ts must sanitize row.url via normalizeSafeFeedUrl(row.url).",
+      );
+    }
+  }
+
   const dataControlsServicePath = path.join(
     REPO_ROOT,
     "packages/control-plane/src/data-controls/service.ts",
@@ -5419,32 +5461,30 @@ function checkSharedNoStoreRegistration(
     const source = stripSourceComments(
       readFileSync(dataControlsServicePath, "utf8"),
     );
-    const hasSafeFeedUrlImport =
-      /\bimport\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+    const hasExportFeedImport =
+      /\bimport\s*\{[^}]*\bexportFeed\b[^}]*\}\s*from\s*["']\.\/export-builders\.js["']/.test(
         source,
       ) &&
-      !/\bimport\s+type\s*\{[^}]*\bnormalizeSafeFeedUrl\b[^}]*\}\s*from\s*["']@muse\/shared["']/.test(
+      !/\bimport\s+type\s*\{[^}]*\bexportFeed\b[^}]*\}\s*from\s*["']\.\/export-builders\.js["']/.test(
         source,
       ) &&
-      !/\btype\s+normalizeSafeFeedUrl\b/.test(source);
-    if (!hasSafeFeedUrlImport) {
+      !/\btype\s+exportFeed\b/.test(source);
+    if (!hasExportFeedImport) {
       violations.push(
-        '[data-controls-export-and-reset] packages/control-plane/src/data-controls/service.ts must import normalizeSafeFeedUrl from "@muse/shared".',
+        '[data-controls-export-and-reset] packages/control-plane/src/data-controls/service.ts must import exportFeed from "./export-builders.js".',
       );
     }
 
-    const exportFeedBody = extractMethodBody(
+    const buildExportBody = extractMethodBody(
       source,
-      /(?:private\s+)?exportFeed\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
+      /async\s+buildExport\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{/,
     );
     if (
-      !exportFeedBody ||
-      !/\burl\s*:\s*normalizeSafeFeedUrl\(\s*row\.url\s*\)/.test(
-        exportFeedBody,
-      )
+      !buildExportBody ||
+      !/\bfeed\s*:\s*exportFeed\(\s*this\.db\s*\)/.test(buildExportBody)
     ) {
       violations.push(
-        "[data-controls-export-and-reset] DataControlsService.exportFeed() in packages/control-plane/src/data-controls/service.ts must sanitize row.url via normalizeSafeFeedUrl(row.url).",
+        "[data-controls-export-and-reset] DataControlsService.buildExport() in packages/control-plane/src/data-controls/service.ts must compose feed: exportFeed(this.db).",
       );
     }
 
