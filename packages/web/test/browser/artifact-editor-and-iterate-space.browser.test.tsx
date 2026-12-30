@@ -93,11 +93,21 @@ const INITIAL_DOC_MD = "# Q1 Roadmap\n\n## Goals\n\nShip live Markdown editor.\n
 const SAMPLE_SPACE_HTML =
   "<!doctype html><html><body><h1>Release Tracker</h1></body></html>";
 
-function createShellHarness() {
+function createShellHarness(options: { failDelete?: boolean } = {}) {
   let docArtifact = { ...DOC_ARTIFACT };
   let docMarkdown = INITIAL_DOC_MD;
   const savedPayloads: Array<{ id: string; content: string }> = [];
   const createdThreads: ThreadDto[] = [];
+  const soulFile = {
+    path: "SOUL.md",
+    name: "SOUL.md",
+    kind: "file" as const,
+    size: 24,
+    updatedAt: NOW,
+    editable: true,
+    isCore: true,
+    description: "Core persona",
+  };
 
   vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
   vi.stubGlobal(
@@ -108,6 +118,15 @@ function createShellHarness() {
 
       if (url === "/api/artifacts" || url.startsWith("/api/artifacts?")) {
         return jsonResponse({ artifacts: [docArtifact, SPACE_ARTIFACT] });
+      }
+      if (url === `/api/artifacts/${docArtifact.id}` && method === "DELETE") {
+        if (options.failDelete) {
+          return jsonResponse(
+            { error: { code: "DELETE_FAILED", message: "Delete blocked by server" } },
+            500,
+          );
+        }
+        return new Response(null, { status: 204 });
       }
       if (url === `/api/artifacts/${docArtifact.id}/content` && method === "GET") {
         return new Response(docMarkdown, {
@@ -222,7 +241,28 @@ function createShellHarness() {
       if (url === "/api/assistant/soul") {
         return jsonResponse({ soulMarkdown: "# SOUL", updatedAt: NOW });
       }
-      if (url === "/api/system-files") return jsonResponse({ files: [] });
+      if (url.startsWith("/api/system-files/content") && method === "GET") {
+        return jsonResponse({
+          file: soulFile,
+          content: "# SOUL\n\nIdentity file.\n",
+          readOnly: false,
+        });
+      }
+      if (url === "/api/system-files" || url.startsWith("/api/system-files?")) {
+        return jsonResponse({ files: [soulFile] });
+      }
+      if (url === "/api/goals" || url.startsWith("/api/goals?")) {
+        return jsonResponse({ goals: [] });
+      }
+      if (url === "/api/feed" || url.startsWith("/api/feed?")) {
+        return jsonResponse({ posts: [] });
+      }
+      if (url === "/api/ideas" || url.startsWith("/api/ideas?")) {
+        return jsonResponse({ ideas: [] });
+      }
+      if (url === "/api/memories" || url.startsWith("/api/memories?")) {
+        return jsonResponse({ memories: [] });
+      }
       if (url === "/api/routines") return jsonResponse({ routines: [] });
       if (url.startsWith("/api/activities")) return jsonResponse({ groups: [] });
       if (url.startsWith("/api/approvals")) return jsonResponse({ approvals: [] });
@@ -238,6 +278,13 @@ function createShellHarness() {
   return {
     savedPayloads,
     getDocMarkdown: () => docMarkdown,
+    getDocArtifact: () => docArtifact,
+    emitWsEvent: (payload: Record<string, unknown>) => {
+      const data = JSON.stringify(payload);
+      for (const socket of FakeWebSocket.instances) {
+        socket.onmessage?.({ data });
+      }
+    },
   };
 }
 
@@ -344,6 +391,118 @@ describe("Library Markdown DocumentEditor and Safe preview", () => {
     await screen.findByTestId("document-editor");
     expect(screen.getByTestId("document-editor-content").textContent).toContain(
       "Live save verified via Cmd+S.",
+    );
+  });
+
+  it("keeps DocumentEditor mounted on WS artifact.updated echoes and keeps editor open with error when delete fails", async () => {
+    await page.viewport(1440, 900);
+    window.localStorage.setItem("muse.locale", "en");
+    const harness = createShellHarness({ failDelete: true });
+
+    render(
+      <LocaleProvider>
+        <Shell
+          session={{ authenticated: true, owner: { id: 1, createdAt: NOW } }}
+          onSignOut={async () => undefined}
+        />
+      </LocaleProvider>,
+    );
+
+    await screen.findByTestId("chat-composer");
+    fireEvent.click(screen.getByTestId("rail-library"));
+    fireEvent.click(await screen.findByTestId("library-filter-documents"));
+    const docCard = await screen.findByTestId("library-artifact-card");
+    fireEvent.click(within(docCard).getByTestId("library-artifact-card-open"));
+    await screen.findByTestId("document-editor");
+
+    // Switch to source mode, edit, save, then emit WS artifact.updated echo.
+    fireEvent.click(screen.getByTestId("document-more-menu"));
+    fireEvent.click(await screen.findByTestId("document-menu-source"));
+    const source = (await screen.findByTestId("document-source")) as HTMLTextAreaElement;
+    const updatedMd = "# Q1 Roadmap\n\nSilent WS echo test.\n";
+    fireEvent.change(source, { target: { value: updatedMd } });
+    fireEvent.click(screen.getByTestId("document-save-button"));
+    await waitFor(() => expect(harness.savedPayloads).toHaveLength(1));
+
+    // Emit realtime artifact.updated echo — DocumentEditor & source mode must stay mounted with zero loading flash.
+    harness.emitWsEvent({
+      type: "artifact.updated",
+      artifact: harness.getDocArtifact(),
+    });
+    expect(screen.queryByTestId("artifact-document-loading")).toBeNull();
+    expect((screen.getByTestId("document-source") as HTMLTextAreaElement).value).toBe(
+      updatedMd,
+    );
+
+    // Attempt Delete when backend returns 500 — must stay in DocumentEditor and show error.
+    fireEvent.click(screen.getByTestId("document-more-menu"));
+    fireEvent.click(await screen.findByTestId("document-menu-delete"));
+    const dialog = await screen.findByTestId("artifact-document-delete-dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("artifact-document-delete-dialog")).toBeNull(),
+    );
+    expect(screen.getByTestId("document-editor")).toBeTruthy();
+    expect(screen.getByTestId("document-editor").textContent).toContain(
+      "Delete blocked by server",
+    );
+  });
+
+  it("closes active Space when opening a Markdown Artifact from Cmd+K and opens side chat when iterating a Space from a System File", async () => {
+    await page.viewport(1440, 900);
+    window.localStorage.setItem("muse.locale", "en");
+    createShellHarness();
+
+    render(
+      <LocaleProvider>
+        <Shell
+          session={{ authenticated: true, owner: { id: 1, createdAt: NOW } }}
+          onSignOut={async () => undefined}
+        />
+      </LocaleProvider>,
+    );
+
+    await screen.findByTestId("chat-composer");
+
+    // 1. Open Space from Left Rail, then open Cmd+K and pick Q1 Roadmap -> Space closes & DocumentEditor opens.
+    fireEvent.click(await screen.findByTestId("rail-pinned-space"));
+    await screen.findByTestId("space-workspace");
+    fireEvent.click(screen.getByTestId("rail-search"));
+    const paletteInput = await screen.findByTestId("command-palette-input");
+    fireEvent.change(paletteInput, { target: { value: "Q1 Roadmap" } });
+    const result = await waitFor(() => {
+      const items = screen.getAllByTestId("command-palette-result");
+      const match = items.find((el) => el.textContent?.includes("Q1 Roadmap"));
+      expect(match).toBeTruthy();
+      return match!;
+    });
+    fireEvent.click(result);
+    await waitFor(() => expect(screen.queryByTestId("space-workspace")).toBeNull());
+    await screen.findByTestId("document-editor");
+    expect(screen.getByTestId("document-title").textContent).toBe("Q1 Roadmap");
+
+    // 2. Open System File (SOUL.md) in fullscreen editor, then right-click rail Space -> Edit with Muse -> side chat opens!
+    fireEvent.click(screen.getByTestId("document-back"));
+    fireEvent.click(await screen.findByTestId("library-system-files"));
+    const fileRow = await screen.findByTestId("system-file-row");
+    fireEvent.click(fileRow);
+    await screen.findByTestId("document-editor");
+
+    const pinnedBtn = await screen.findByTestId("rail-pinned-space");
+    fireEvent.contextMenu(pinnedBtn, { clientX: 40, clientY: 480 });
+    const railMenu = await screen.findByTestId("rail-pinned-space-menu");
+    fireEvent.click(within(railMenu).getByTestId("rail-space-menu-iterate"));
+
+    await screen.findByTestId("space-workspace");
+    const sideChat = await screen.findByTestId("side-by-side-chat");
+    expect(Math.abs(sideChat.getBoundingClientRect().width - 411)).toBeLessThanOrEqual(2);
+    const composer = (await within(sideChat).findByTestId(
+      "chat-composer",
+    )) as HTMLTextAreaElement;
+    await waitFor(() =>
+      expect(composer.value).toBe(
+        `Update the Space "${SPACE_ARTIFACT.title}" (ID: ${SPACE_ARTIFACT.id}) in my Library: `,
+      ),
     );
   });
 });

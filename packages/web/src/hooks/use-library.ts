@@ -179,22 +179,24 @@ export function useLibrary(filter: LibraryFilter, searchQuery?: string) {
   }, []);
 
   const handleDelete = useCallback(
-    async (artifact: ArtifactDto) => {
-      if (busyId) return;
+    async (artifact: ArtifactDto): Promise<boolean> => {
+      if (busyId) return false;
       setBusyId(artifact.id);
       setNotice(null);
       try {
         await api.deleteArtifact(artifact.id);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return false;
         loadSeqRef.current += 1;
         forgetArtifacts(new Set([artifact.id]));
         setNotice({
           kind: "ok",
           text: t("Deleted {title}.", { title: artifact.title }),
         });
+        return true;
       } catch (error) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return false;
         setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+        return false;
       } finally {
         if (mountedRef.current) setBusyId(null);
       }

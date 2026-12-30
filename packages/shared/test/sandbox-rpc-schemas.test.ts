@@ -201,6 +201,20 @@ describe("sandbox RPC schemas facade", () => {
         timeoutMs: 60_001,
       }).success,
     ).toBe(false);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        url: "http://127.0.0.1/ok.txt",
+        ref: "e12",
+      }).success,
+    ).toBe(false);
+    expect(
+      sandboxBrowserDownloadRequestSchema.safeParse({
+        method: "browser.download",
+        url: "http://127.0.0.1/ok.txt",
+        selector: "#dl",
+      }).success,
+    ).toBe(false);
 
     expect(
       sandboxBrowserDownloadResultSchema.safeParse({

@@ -47,6 +47,9 @@ export const sandboxBrowserDownloadRequestSchema = z
   })
   .refine((value) => Boolean(value.ref || value.selector || value.url), {
     message: "At least one of ref, selector, or url is required",
+  })
+  .refine((value) => !(value.url && (value.ref || value.selector)), {
+    message: "Provide either url or ref/selector, not both",
   });
 
 export type SandboxBrowserDownloadRequest = z.infer<

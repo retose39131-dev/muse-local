@@ -16,7 +16,8 @@ export interface ArtifactDocumentStageProps {
   artifact: ArtifactDto;
   onBack: () => void;
   onArtifactUpdated?: (artifact: ArtifactDto) => void;
-  onDeleteArtifact?: (artifact: ArtifactDto) => Promise<void> | void;
+  onDeleteArtifact?: (artifact: ArtifactDto) => Promise<boolean | void> | boolean | void;
+  deleteError?: string | null;
   onDocumentOpenChange?: (open: boolean) => void;
 }
 
@@ -30,6 +31,7 @@ export function ArtifactDocumentStage({
   onBack,
   onArtifactUpdated,
   onDeleteArtifact,
+  deleteError = null,
   onDocumentOpenChange,
 }: ArtifactDocumentStageProps) {
   const { t } = useI18n();
@@ -123,10 +125,10 @@ export function ArtifactDocumentStage({
     deleteBusyRef.current = true;
     setDeleting(true);
     try {
-      await onDeleteArtifact(artifact);
+      const deleted = await onDeleteArtifact(artifact);
       if (mountedRef.current) {
         setDeleteOpen(false);
-        onBack();
+        if (deleted !== false) onBack();
       }
     } finally {
       deleteBusyRef.current = false;
@@ -165,7 +167,7 @@ export function ArtifactDocumentStage({
             saving={doc.saving}
             readOnly={false}
             canDelete={Boolean(onDeleteArtifact)}
-            error={doc.error}
+            error={doc.error ?? deleteError}
             sideChatOpen={sideChatOpen}
             onChange={doc.setContent}
             onSave={() => void doc.save()}

@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import {
   artifactMetadataUpdateRequestSchema,
+  MAX_ARTIFACT_TITLE_LENGTH,
   spaceStateUpdateRequestSchema,
   type ArtifactResponse,
 } from "@muse/shared";
@@ -10,9 +11,11 @@ import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
 import { readValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
 
+const MAX_EDITABLE_ARTIFACT_CONTENT_CHARS = 1_048_576;
+
 const artifactContentUpdateRequestSchema = z.object({
-  content: z.string().min(1),
-  title: z.string().trim().min(1).max(160).optional(),
+  content: z.string().min(1).max(MAX_EDITABLE_ARTIFACT_CONTENT_CHARS),
+  title: z.string().trim().min(1).max(MAX_ARTIFACT_TITLE_LENGTH).optional(),
 });
 
 export function registerSpaceStateRoutes(

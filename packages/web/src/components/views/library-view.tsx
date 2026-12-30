@@ -110,7 +110,7 @@ export function LibraryView({
           artifact={editingDocument}
           onBack={() => setEditingDocument(null)}
           onArtifactUpdated={(updated) => { upsertArtifact(updated); setEditingDocument(updated); }}
-          onDeleteArtifact={(artifact) => handleDelete(artifact)}
+          onDeleteArtifact={handleDelete} deleteError={notice?.kind === "error" ? notice.text : null}
           onDocumentOpenChange={onDocumentOpenChange}
         />
       </div>

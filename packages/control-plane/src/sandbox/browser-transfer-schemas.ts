@@ -35,6 +35,7 @@ const transferPathSchema = z
 export const httpUrlSchema = z
   .string()
   .trim()
+  .max(2_048, "URL is too long")
   .url("URL must be valid")
   .refine((value) => {
     try {
@@ -55,6 +56,9 @@ export const downloadArgsSchema = z
   })
   .refine((value) => Boolean(value.ref || value.selector || value.url), {
     message: "At least one of ref, selector, or url is required",
+  })
+  .refine((value) => !(value.url && (value.ref || value.selector)), {
+    message: "Provide either url or ref/selector, not both",
   });
 
 export const uploadArgsSchema = z

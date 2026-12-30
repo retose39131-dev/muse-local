@@ -216,7 +216,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
   const profile = assistantStatus?.profile ?? null;
   const profileName = profile?.name ?? "Phoenix";
   const statusLabel = formatAssistantStatusLabel(t, assistantStatus, liveStatusPhrase);
-  const fullDocOpen = systemFileOpen || (activeView === "library" && artifactDocOpen);
+  const fullDocOpen = !spaceStage.activeSpace && (systemFileOpen || (activeView === "library" && artifactDocOpen));
   const showSideChat =
     !fullDocOpen && spaceStage.sideChatOpen && (activeView !== "main" || Boolean(spaceStage.activeSpace));
   const showContextSidebar = spaceStage.activeSpace
@@ -524,7 +524,7 @@ export function Shell({ session, onSignOut }: ShellProps) {
           onClosePalette={() => setPaletteOpen(false)}
           threads={threads.threads}
           onOpenSpace={spaceStage.openSpace}
-          onOpenArtifactFromPalette={openArtifactFromPalette}
+          onOpenArtifactFromPalette={(artifact) => { spaceStage.closeSpace(); openArtifactFromPalette(artifact); }}
           onOpenGoal={(goalId) => {
             setPendingGoal(goalId);
             navigateView("goals");

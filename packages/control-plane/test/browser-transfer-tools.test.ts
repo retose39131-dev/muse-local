@@ -209,6 +209,23 @@ describe("Browser transfer agent tools (browser_download & browser_upload)", () 
     ).toBe(false);
     expect(
       downloadTool.paramsSchema.safeParse({
+        url: "http://127.0.0.1/ok.txt",
+        ref: "e12",
+      }).success,
+    ).toBe(false);
+    expect(
+      downloadTool.paramsSchema.safeParse({
+        url: "http://127.0.0.1/ok.txt",
+        selector: "#dl",
+      }).success,
+    ).toBe(false);
+    expect(
+      downloadTool.paramsSchema.safeParse({
+        url: `https://example.com/${"a".repeat(2_050)}`,
+      }).success,
+    ).toBe(false);
+    expect(
+      downloadTool.paramsSchema.safeParse({
         url: "https://example.com/a.pdf",
         timeoutMs: 500,
       }).success,
@@ -404,6 +421,17 @@ describe("Sentinel 5-key Browser Permission Matrix & security boundaries for tra
       effect: "ask",
       reasonCode: "tainted_egress_requires_approval",
       reasonParams: { host: "external.example.com" },
+    });
+
+    // Click-triggered browser_download (ref/selector without explicit url) must also escalate on tainted Runs.
+    const dlByRef = cp!.sentinel.evaluate(
+      downloadTool.buildAction({ ref: "e12" }),
+      { runId: "run-tainted" },
+    );
+    expect(dlByRef).toMatchObject({
+      effect: "ask",
+      reasonCode: "tainted_egress_requires_approval",
+      reasonParams: { host: "browser" },
     });
 
     const upTainted = cp!.sentinel.evaluate(

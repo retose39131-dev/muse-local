@@ -173,7 +173,7 @@ export function AssistantDrawer({
       >
         {drawerError ? (
           <AlertBanner tone="error" className="mb-3">
-            {t(drawerError)}
+            {drawerError}
           </AlertBanner>
         ) : null}
 

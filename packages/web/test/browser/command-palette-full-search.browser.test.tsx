@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Lightbulb, Newspaper } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   FeedPostDto,
@@ -365,7 +366,7 @@ describe("Enhanced ⌘K Global Search (real browser)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("CommandPaletteDialog falls back to Newspaper and Lightbulb icons for feed and idea kinds", () => {
+  it("CommandPaletteDialog renders caller-supplied icon components and falls back to neutral Search icon", () => {
     render(
       <CommandPaletteDialog
         open
@@ -386,6 +387,7 @@ describe("Enhanced ⌘K Global Search (real browser)", () => {
                 kind: "feed",
                 title: "Daily Digest",
                 subtitle: "Summary",
+                icon: Newspaper,
                 action: () => undefined,
               },
             ],
@@ -399,6 +401,20 @@ describe("Enhanced ⌘K Global Search (real browser)", () => {
                 kind: "idea",
                 title: "Smart Digest Idea",
                 subtitle: "Idea description",
+                icon: Lightbulb,
+                action: () => undefined,
+              },
+            ],
+          },
+          {
+            id: "fallback",
+            label: "Other",
+            items: [
+              {
+                id: "other-1",
+                kind: "custom",
+                title: "Generic Result",
+                subtitle: "No explicit icon",
                 action: () => undefined,
               },
             ],
@@ -410,5 +426,6 @@ describe("Enhanced ⌘K Global Search (real browser)", () => {
     const rows = screen.getAllByTestId("command-palette-result");
     expect(rows[0]?.querySelector(".lucide-newspaper")).toBeTruthy();
     expect(rows[1]?.querySelector(".lucide-lightbulb")).toBeTruthy();
+    expect(rows[2]?.querySelector(".lucide-search")).toBeTruthy();
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { translateError, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 
 export interface UseArtifactDocumentOptions {
@@ -18,7 +18,7 @@ export interface ArtifactDocumentController {
   saving: boolean;
   error: string | null;
   lastSavedAt: string | null;
-  reload: () => Promise<void>;
+  reload: (options?: { silent?: boolean }) => Promise<void>;
   save: (nextContent?: string) => Promise<ArtifactDto | null>;
   revert: () => void;
 }
@@ -63,23 +63,32 @@ export function useArtifactDocument(
     };
   }, []);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
     const seq = ++loadSeqRef.current;
     const targetId = artifact.id;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const text = await api.artifactText(targetId);
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      if (silent && dirtyRef.current) return;
+      if (silent && text === contentRef.current) {
+        setSavedContent(text);
+        setError(null);
+        return;
+      }
       setContentState(text);
       setSavedContent(text);
       setRevision((value) => value + 1);
       setError(null);
     } catch (error) {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
-      setError(translateError(errorMessage(error)));
+      setError(errorMessage(error));
     } finally {
-      if (mountedRef.current && seq === loadSeqRef.current) {
+      if (!silent && mountedRef.current && seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
@@ -99,8 +108,9 @@ export function useArtifactDocument(
         ? (event.artifact as ArtifactDto)
         : null;
     if (!updated || updated.id !== artifactIdRef.current) return;
+    if (updated.updatedAt) setLastSavedAt(updated.updatedAt);
     if (dirtyRef.current || busyRef.current) return;
-    void reload();
+    void reload({ silent: true });
   });
 
   const setContent = useCallback((next: string) => {
@@ -145,7 +155,7 @@ export function useArtifactDocument(
         if (!mountedRef.current || artifactIdRef.current !== targetId) {
           return null;
         }
-        setError(translateError(errorMessage(error)));
+        setError(errorMessage(error));
         return null;
       } finally {
         busyRef.current = false;

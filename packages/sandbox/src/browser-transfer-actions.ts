@@ -170,8 +170,20 @@ async function triggerUrlDownload(
     const message =
       settled.error instanceof Error ? settled.error.message : String(settled.error);
     if (/download is starting|err_aborted/i.test(message)) {
-      const download = await downloadPromise;
-      return { download, response: null };
+      try {
+        const download = await downloadPromise;
+        return { download, response: null };
+      } catch (downloadError) {
+        const dlMessage =
+          downloadError instanceof Error
+            ? downloadError.message
+            : String(downloadError);
+        throw new SandboxBrowserError(
+          "DOWNLOAD_FAILED",
+          `Failed to download from ${url}: ${dlMessage}`,
+          502,
+        );
+      }
     }
     throw new SandboxBrowserError(
       "DOWNLOAD_FAILED",
@@ -181,10 +193,15 @@ async function triggerUrlDownload(
   }
 
   // Some servers emit the download event slightly after commit resolves.
+  let delayTimer: ReturnType<typeof setTimeout> | undefined;
   const delayed = await Promise.race([
     downloadPromise.then((download) => download),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 200)),
-  ]);
+    new Promise<null>((resolve) => {
+      delayTimer = setTimeout(() => resolve(null), 200);
+    }),
+  ]).finally(() => {
+    if (delayTimer !== undefined) clearTimeout(delayTimer);
+  });
   if (delayed) {
     return { download: delayed, response: null };
   }
@@ -231,12 +248,8 @@ export async function downloadFile(
     if (input.ref || input.selector) {
       const target = resolveTarget(page, input);
       const downloadPromise = page.waitForEvent("download", { timeout });
-      try {
-        await target.click({ timeout });
-      } catch (error) {
-        downloadPromise.catch(() => undefined);
-        throw error;
-      }
+      downloadPromise.catch(() => undefined);
+      await target.click({ timeout });
       download = await downloadPromise;
     } else if (input.url) {
       const outcome = await triggerUrlDownload(page, input.url, timeout);
@@ -424,12 +437,8 @@ export async function uploadFiles(
     await target.setInputFiles(absolutePaths, { timeout });
   } else {
     const chooserPromise = page.waitForEvent("filechooser", { timeout });
-    try {
-      await target.click({ timeout });
-    } catch (error) {
-      chooserPromise.catch(() => undefined);
-      throw error;
-    }
+    chooserPromise.catch(() => undefined);
+    await target.click({ timeout });
     const fileChooser = await chooserPromise;
     await fileChooser.setFiles(absolutePaths);
   }
