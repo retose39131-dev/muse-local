@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MODEL_ROLE_LABELS, type ModelRole, type ModelSettingsResponse } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { defaultRouteDrafts, resolveRouteSelection, type RouteDraft } from "../lib/model-providers-draft";
 import { useCustomModelProviders, type ModelSettingsNotice } from "./use-custom-model-providers";
 
@@ -43,7 +43,7 @@ export function useModelProviders() {
       return true;
     } catch (error) {
       if (mountedRef.current && seq === loadSeqRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
       return false;
     } finally {
@@ -92,7 +92,7 @@ export function useModelProviders() {
           });
         }
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         if (mountedRef.current) setBusyProvider(null);
       }
@@ -115,7 +115,7 @@ export function useModelProviders() {
           });
         }
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         if (mountedRef.current) setBusyProvider(null);
       }
@@ -145,7 +145,7 @@ export function useModelProviders() {
           });
         }
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         if (mountedRef.current) setBusyRoute(null);
       }

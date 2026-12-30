@@ -8,7 +8,7 @@ import type {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 const SERVICE_TITLES: Record<ConnectorServiceId, string> = {
   gmail: "Gmail",
@@ -42,7 +42,7 @@ export function useConnectors() {
       setData(next);
       setRedirectUri(next.connectors[0]?.redirectUri ?? "");
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       setLoading(false);
     }
@@ -107,7 +107,7 @@ export function useConnectors() {
           text: t("Google OAuth client credentials encrypted into the Vault."),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }
@@ -130,7 +130,7 @@ export function useConnectors() {
         text: t("Google Workspace disconnected and stored tokens revoked."),
       });
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       setBusy(null);
     }
@@ -162,7 +162,7 @@ export function useConnectors() {
           }),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }

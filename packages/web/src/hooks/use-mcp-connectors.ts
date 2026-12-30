@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { McpServerDto, McpTransportKind } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import {
   buildMcpServerCreateRequest,
   buildMcpServerUpdateRequest,
@@ -78,7 +78,7 @@ export function useMcpConnectors() {
       setServers(result.servers);
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) setLoading(false);
     }
@@ -128,7 +128,7 @@ export function useMcpConnectors() {
         await task();
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = null;

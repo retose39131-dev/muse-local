@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { DEFAULT_OWNER_TIMEZONE, type RoutineDto, type ThreadDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import {
   clearRoutineEditDraft,
   consumeRoutineEditDraft,
@@ -64,7 +64,7 @@ export function useRoutines() {
       return true;
     } catch (error) {
       if (mountedRef.current && seq === loadSeqRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
       return false;
     } finally {
@@ -123,7 +123,7 @@ export function useRoutines() {
           ),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }
@@ -155,7 +155,7 @@ export function useRoutines() {
         drafts.cancelEdit();
         setNotice({ kind: "ok", text: t("Routine updated.") });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }
@@ -186,7 +186,7 @@ export function useRoutines() {
           ),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }
@@ -211,7 +211,7 @@ export function useRoutines() {
           text: t("Test Run started in the target Thread."),
         });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }
@@ -232,7 +232,7 @@ export function useRoutines() {
         if (drafts.edit.editingId === routine.id) drafts.cancelEdit();
         setNotice({ kind: "ok", text: t("Routine deleted.") });
       } catch (error) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         setBusy(null);
       }

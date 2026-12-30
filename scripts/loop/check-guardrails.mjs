@@ -11103,6 +11103,597 @@ function scanAllAuthenticatedRoutesNoStore({
   }
 }
 
+// 4f-novies. Repo-wide Web hook error-localization AST guardrail:
+// notice objects ({ kind: "error", text: ... }) and set*Notice/reportNotice calls
+// under packages/web/src/hooks/*.ts must never pass raw errorMessage(),
+// instanceof Error ? error.message : ..., raw caught .message, tracked raw
+// variables, or unwrapped local helpers without wrapping in translateError()/t()/tr()/translateText()
+// (principle-encode-lessons-in-structure).
+function scanRawHookNoticeErrors(source, fileName = "hook.ts") {
+  const issues = [];
+  const sf = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+
+  const rawErrorMessageFns = new Set(["errorMessage"]);
+  const rawErrorNamespaces = new Set();
+  const safeTranslateFns = new Set([
+    "translateError",
+    "t",
+    "tr",
+    "translateText",
+  ]);
+  const unsafeLocalHelpers = new Set();
+
+  for (const stmt of sf.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier) ||
+      !stmt.importClause ||
+      stmt.importClause.isTypeOnly
+    ) {
+      continue;
+    }
+    const spec = stmt.moduleSpecifier.text;
+    const namedBindings = stmt.importClause.namedBindings;
+    if (!namedBindings) continue;
+    if (ts.isNamespaceImport(namedBindings) && /errors(?:\.[jt]s)?$/.test(spec)) {
+      rawErrorNamespaces.add(namedBindings.name.text);
+    } else if (ts.isNamedImports(namedBindings)) {
+      for (const el of namedBindings.elements) {
+        if (el.isTypeOnly) continue;
+        const imported = el.propertyName ? el.propertyName.text : el.name.text;
+        const local = el.name.text;
+        if (imported === "errorMessage") {
+          rawErrorMessageFns.add(local);
+        }
+        if (
+          spec.includes("i18n") &&
+          (imported === "translateError" ||
+            imported === "tr" ||
+            imported === "translateText")
+        ) {
+          safeTranslateFns.add(local);
+        }
+      }
+    }
+  }
+
+  const isSafeTranslateCallee = (expr) => {
+    const callee = unwrapTsExpression(expr);
+    if (ts.isIdentifier(callee)) return safeTranslateFns.has(callee.text);
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === "i18n" &&
+      (callee.name.text === "t" || callee.name.text === "tr")
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isRawErrorMessageCallee = (expr) => {
+    const callee = unwrapTsExpression(expr);
+    if (ts.isIdentifier(callee)) return rawErrorMessageFns.has(callee.text);
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      rawErrorNamespaces.has(callee.expression.text) &&
+      callee.name.text === "errorMessage"
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isInstanceofErrorCheck = (expr) => {
+    const cur = unwrapTsExpression(expr);
+    if (ts.isBinaryExpression(cur)) {
+      if (cur.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) {
+        const right = unwrapTsExpression(cur.right);
+        return (
+          ts.isIdentifier(right) &&
+          (right.text === "Error" ||
+            right.text === "ApiError" ||
+            right.text === "DOMException")
+        );
+      }
+      if (
+        cur.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        cur.operatorToken.kind === ts.SyntaxKind.BarBarToken
+      ) {
+        return (
+          isInstanceofErrorCheck(cur.left) || isInstanceofErrorCheck(cur.right)
+        );
+      }
+    }
+    if (
+      ts.isPrefixUnaryExpression(cur) &&
+      cur.operator === ts.SyntaxKind.ExclamationToken
+    ) {
+      return isInstanceofErrorCheck(cur.operand);
+    }
+    return false;
+  };
+
+  const hasRawMessageAccess = (expr) => {
+    const cur = unwrapTsExpression(expr);
+    if (ts.isCallExpression(cur) && isSafeTranslateCallee(cur.expression)) {
+      return false;
+    }
+    if (ts.isPropertyAccessExpression(cur) && cur.name.text === "message") {
+      return true;
+    }
+    if (
+      ts.isCallExpression(cur) &&
+      ts.isPropertyAccessExpression(cur.expression) &&
+      hasRawMessageAccess(cur.expression.expression)
+    ) {
+      return true;
+    }
+    if (ts.isConditionalExpression(cur)) {
+      return (
+        hasRawMessageAccess(cur.whenTrue) || hasRawMessageAccess(cur.whenFalse)
+      );
+    }
+    if (ts.isBinaryExpression(cur)) {
+      const kind = cur.operatorToken.kind;
+      if (
+        kind === ts.SyntaxKind.QuestionQuestionToken ||
+        kind === ts.SyntaxKind.BarBarToken ||
+        kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        kind === ts.SyntaxKind.PlusToken
+      ) {
+        return hasRawMessageAccess(cur.left) || hasRawMessageAccess(cur.right);
+      }
+    }
+    if (ts.isTemplateExpression(cur)) {
+      return cur.templateSpans.some((span) =>
+        hasRawMessageAccess(span.expression),
+      );
+    }
+    return false;
+  };
+
+  const lookupScope = (scopes, name) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].has(name)) return { scope: scopes[i], entry: scopes[i].get(name) };
+    }
+    return null;
+  };
+
+  const findRawErrorExpr = (expr, scopes, allowUnsafeHelpers = true) => {
+    const cur = unwrapTsExpression(expr);
+    if (ts.isCallExpression(cur)) {
+      if (isSafeTranslateCallee(cur.expression)) return null;
+      if (isRawErrorMessageCallee(cur.expression)) {
+        return `raw errorMessage() call (${cur.getText(sf).replace(/\s+/g, " ")})`;
+      }
+      if (allowUnsafeHelpers && ts.isIdentifier(cur.expression)) {
+        const hit = lookupScope(scopes, cur.expression.text);
+        const shadowedSafe = hit && hit.entry?.kind === "safe";
+        if (unsafeLocalHelpers.has(cur.expression.text) && !shadowedSafe) {
+          return `helper ${cur.expression.text}() returns unwrapped raw error`;
+        }
+      }
+      return null;
+    }
+    if (ts.isConditionalExpression(cur)) {
+      if (
+        isInstanceofErrorCheck(cur.condition) &&
+        (hasRawMessageAccess(cur.whenTrue) || hasRawMessageAccess(cur.whenFalse))
+      ) {
+        return `raw instanceof Error .message expression (${cur.getText(sf).replace(/\s+/g, " ")})`;
+      }
+      return (
+        findRawErrorExpr(cur.whenTrue, scopes, allowUnsafeHelpers) ??
+        findRawErrorExpr(cur.whenFalse, scopes, allowUnsafeHelpers)
+      );
+    }
+    if (
+      ts.isPropertyAccessExpression(cur) &&
+      cur.name.text === "message" &&
+      ts.isIdentifier(cur.expression)
+    ) {
+      const hit = lookupScope(scopes, cur.expression.text);
+      if (hit?.entry?.kind === "catch-error") {
+        return `raw caught error message (${cur.getText(sf)})`;
+      }
+      return null;
+    }
+    if (ts.isCallExpression(cur) === false && ts.isBinaryExpression(cur)) {
+      const kind = cur.operatorToken.kind;
+      if (
+        kind === ts.SyntaxKind.QuestionQuestionToken ||
+        kind === ts.SyntaxKind.BarBarToken ||
+        kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        kind === ts.SyntaxKind.PlusToken
+      ) {
+        return (
+          findRawErrorExpr(cur.left, scopes, allowUnsafeHelpers) ??
+          findRawErrorExpr(cur.right, scopes, allowUnsafeHelpers)
+        );
+      }
+    }
+    if (ts.isTemplateExpression(cur)) {
+      for (const span of cur.templateSpans) {
+        const hit = findRawErrorExpr(span.expression, scopes, allowUnsafeHelpers);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (ts.isIdentifier(cur)) {
+      const hit = lookupScope(scopes, cur.text);
+      if (hit?.entry?.kind === "raw-error") {
+        return `variable "${cur.text}" holds ${hit.entry.detail}`;
+      }
+      return null;
+    }
+    return null;
+  };
+
+  const findRawErrorExprWithMethodTrim = (expr, scopes, allowUnsafeHelpers = true) => {
+    const cur = unwrapTsExpression(expr);
+    if (
+      ts.isCallExpression(cur) &&
+      !isSafeTranslateCallee(cur.expression) &&
+      !isRawErrorMessageCallee(cur.expression) &&
+      ts.isPropertyAccessExpression(cur.expression)
+    ) {
+      const base = findRawErrorExprWithMethodTrim(
+        cur.expression.expression,
+        scopes,
+        allowUnsafeHelpers,
+      );
+      if (base) return base;
+    }
+    return findRawErrorExpr(expr, scopes, allowUnsafeHelpers);
+  };
+
+  const checkFunctionReturnsRawError = (fnNode) => {
+    if (!fnNode.body) return false;
+    const paramScope = new Map();
+    for (const param of fnNode.parameters) {
+      const names = new Set();
+      collectBindingNames(param.name, names);
+      for (const name of names) {
+        paramScope.set(name, { kind: "catch-error" });
+      }
+    }
+    const scopes = [paramScope];
+    if (!ts.isBlock(fnNode.body)) {
+      return Boolean(findRawErrorExprWithMethodTrim(fnNode.body, scopes, false));
+    }
+    let found = false;
+    const walkReturns = (node) => {
+      if (found) return;
+      if (node !== fnNode.body && ts.isFunctionLike(node)) return;
+      if (ts.isReturnStatement(node) && node.expression) {
+        if (findRawErrorExprWithMethodTrim(node.expression, scopes, false)) {
+          found = true;
+          return;
+        }
+      }
+      ts.forEachChild(node, walkReturns);
+    };
+    walkReturns(fnNode.body);
+    return found;
+  };
+
+  // Pre-scan module-level and inner local helper functions.
+  const prescanHelpers = (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name) {
+      if (checkFunctionReturnsRawError(node)) {
+        unsafeLocalHelpers.add(node.name.text);
+      }
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      (ts.isArrowFunction(node.initializer) ||
+        ts.isFunctionExpression(node.initializer))
+    ) {
+      if (checkFunctionReturnsRawError(node.initializer)) {
+        unsafeLocalHelpers.add(node.name.text);
+      }
+    }
+    ts.forEachChild(node, prescanHelpers);
+  };
+  prescanHelpers(sf);
+
+  const isScopeNode = (node) =>
+    ts.isBlock(node) ||
+    ts.isCaseBlock(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isCatchClause(node) ||
+    ts.isFunctionLike(node);
+
+  const isNoticeSetterCall = (expr) => {
+    const callee = unwrapTsExpression(expr);
+    if (ts.isIdentifier(callee)) {
+      return /^(?:set|report)[A-Za-z0-9]*Notice$/.test(callee.text);
+    }
+    if (ts.isPropertyAccessExpression(callee)) {
+      return /^(?:set|report)[A-Za-z0-9]*Notice$/.test(callee.name.text);
+    }
+    return false;
+  };
+
+  const visit = (node, scopes) => {
+    // Sink 1: { kind: "error", text: ... } notice object literal
+    if (ts.isObjectLiteralExpression(node)) {
+      let isErrorKind = false;
+      let textExpr = null;
+      for (const prop of node.properties) {
+        if (ts.isPropertyAssignment(prop)) {
+          const propName =
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+              ? prop.name.text
+              : null;
+          if (
+            propName === "kind" &&
+            ts.isStringLiteral(unwrapTsExpression(prop.initializer)) &&
+            unwrapTsExpression(prop.initializer).text === "error"
+          ) {
+            isErrorKind = true;
+          }
+          if (propName === "text") {
+            textExpr = prop.initializer;
+          }
+        } else if (
+          ts.isShorthandPropertyAssignment(prop) &&
+          prop.name.text === "text"
+        ) {
+          textExpr = prop.name;
+        }
+      }
+      if (isErrorKind && textExpr) {
+        const detail = findRawErrorExprWithMethodTrim(textExpr, scopes);
+        if (detail) {
+          issues.push({
+            line:
+              sf.getLineAndCharacterOfPosition(textExpr.getStart(sf)).line + 1,
+            reason: `error notice text passes ${detail} without translateError()/t().`,
+          });
+        }
+      }
+    }
+
+    // Sink 2: set*Notice(<non-object>) / report*Notice(<non-object>)
+    if (
+      ts.isCallExpression(node) &&
+      isNoticeSetterCall(node.expression) &&
+      node.arguments.length > 0
+    ) {
+      const arg0 = unwrapTsExpression(node.arguments[0]);
+      if (
+        arg0.kind !== ts.SyntaxKind.NullKeyword &&
+        !(ts.isIdentifier(arg0) && arg0.text === "undefined") &&
+        !ts.isObjectLiteralExpression(arg0)
+      ) {
+        const detail = findRawErrorExprWithMethodTrim(arg0, scopes);
+        if (detail) {
+          issues.push({
+            line:
+              sf.getLineAndCharacterOfPosition(arg0.getStart(sf)).line + 1,
+            reason: `${node.expression.getText(sf)}() passes ${detail} without translateError()/t().`,
+          });
+        }
+      }
+    }
+
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken ||
+        node.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken) &&
+      ts.isIdentifier(node.left)
+    ) {
+      const detail = findRawErrorExprWithMethodTrim(node.right, scopes);
+      if (detail) {
+        const hit = lookupScope(scopes, node.left.text);
+        const targetScope = hit ? hit.scope : scopes[scopes.length - 1];
+        targetScope.set(node.left.text, { kind: "raw-error", detail });
+      }
+      ts.forEachChild(node, (child) => visit(child, scopes));
+      return;
+    }
+
+    if (ts.isVariableDeclaration(node)) {
+      if (node.initializer) visit(node.initializer, scopes);
+      const currentScope = scopes[scopes.length - 1];
+      if (ts.isIdentifier(node.name)) {
+        const initUnwrapped = node.initializer
+          ? unwrapTsExpression(node.initializer)
+          : null;
+        const isUnsafeFnInit =
+          initUnwrapped &&
+          (ts.isArrowFunction(initUnwrapped) ||
+            ts.isFunctionExpression(initUnwrapped)) &&
+          checkFunctionReturnsRawError(initUnwrapped);
+        if (isUnsafeFnInit) {
+          currentScope.set(node.name.text, { kind: "unsafe-helper" });
+        } else {
+          const detail = node.initializer
+            ? findRawErrorExprWithMethodTrim(node.initializer, scopes)
+            : null;
+          if (detail) {
+            currentScope.set(node.name.text, { kind: "raw-error", detail });
+          } else {
+            currentScope.set(node.name.text, { kind: "safe" });
+          }
+        }
+      } else {
+        const names = new Set();
+        collectBindingNames(node.name, names);
+        for (const name of names) {
+          currentScope.set(name, { kind: "safe" });
+        }
+      }
+      return;
+    }
+
+    if (isScopeNode(node)) {
+      const nextScope = new Map();
+      if (ts.isFunctionLike(node)) {
+        for (const param of node.parameters) {
+          const names = new Set();
+          collectBindingNames(param.name, names);
+          for (const name of names) {
+            nextScope.set(name, { kind: "safe" });
+          }
+        }
+      } else if (ts.isCatchClause(node)) {
+        if (node.variableDeclaration) {
+          const names = new Set();
+          collectBindingNames(node.variableDeclaration.name, names);
+          for (const name of names) {
+            nextScope.set(name, { kind: "catch-error" });
+          }
+        }
+        visit(node.block, [...scopes, nextScope]);
+        return;
+      }
+      const nextScopes = [...scopes, nextScope];
+      ts.forEachChild(node, (child) => visit(child, nextScopes));
+      return;
+    }
+
+    ts.forEachChild(node, (child) => visit(child, scopes));
+  };
+
+  visit(sf, [new Map()]);
+  return issues;
+}
+
+{
+  const rawHookNoticeFixtures = [
+    {
+      name: "catches direct setNotice errorMessage(error)",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX() { try {} catch (error) { setNotice({ kind: "error", text: errorMessage(error) }); } }',
+      expectCount: 1,
+      expectSubstrings: ["errorMessage"],
+    },
+    {
+      name: "catches reportNotice and returned error notice object",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX(error: unknown) { reportNotice({ kind: "error", text: errorMessage(error) }); return { kind: "error", text: errorMessage(error) }; }',
+      expectCount: 2,
+      expectSubstrings: ["errorMessage"],
+    },
+    {
+      name: "catches aliased and namespace errorMessage imports",
+      source:
+        'import { errorMessage as rawErr } from "../lib/errors"; import * as errUtil from "../lib/errors"; export function useX(error: unknown) { setNotice({ kind: "error", text: rawErr(error) }); setNotice({ kind: "error", text: errUtil.errorMessage(error) }); }',
+      expectCount: 2,
+      expectSubstrings: ["rawErr", "errUtil.errorMessage"],
+    },
+    {
+      name: "catches raw instanceof Error ternary",
+      source:
+        'export function useX(error: unknown) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "Failed" }); }',
+      expectCount: 1,
+      expectSubstrings: ["instanceof"],
+    },
+    {
+      name: "catches raw caught error .message",
+      source:
+        'export function useX() { try {} catch (caught) { setNotice({ kind: "error", text: caught.message }); } }',
+      expectCount: 1,
+      expectSubstrings: ["caught.message"],
+    },
+    {
+      name: "catches tracked reassigned local error variable",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX() { let firstError: string | null = null; try {} catch (e) { firstError = errorMessage(e); } if (firstError) setNotice({ kind: "error", text: firstError }); }',
+      expectCount: 1,
+      expectSubstrings: ["firstError"],
+    },
+    {
+      name: "catches string-notice setter setProfileNotice(errorMessage(error))",
+      source:
+        'import { errorMessage } from "../lib/errors"; export function useX(error: unknown) { setProfileNotice(errorMessage(error)); }',
+      expectCount: 1,
+      expectSubstrings: ["errorMessage"],
+    },
+    {
+      name: "catches unwrapped local helper functions",
+      source:
+        'import { errorMessage } from "../lib/errors"; function formatRawA(e: unknown) { return errorMessage(e); } const formatRawB = (e: unknown) => (e instanceof Error ? e.message : "Failed"); export function useX(error: unknown) { setNotice({ kind: "error", text: formatRawA(error) }); setNotice({ kind: "error", text: formatRawB(error) }); }',
+      expectCount: 2,
+      expectSubstrings: ["formatRawA", "formatRawB"],
+    },
+    {
+      name: "allows translateError(errorMessage(error)) in object and string setters",
+      source:
+        'import { errorMessage } from "../lib/errors"; import { translateError } from "../lib/i18n"; export function useX(error: unknown) { setNotice({ kind: "error", text: translateError(errorMessage(error)) }); setProfileNotice(translateError(errorMessage(error))); }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows t(), tr(), translateText(), and interpolated t()",
+      source:
+        'import { errorMessage } from "../lib/errors"; import { tr, translateText } from "../lib/i18n"; export function useX(t: any, locale: any, e: unknown) { setNotice({ kind: "error", text: t("Literal") }); setNotice({ kind: "error", text: tr("Literal") }); setNotice({ kind: "error", text: translateText(locale, errorMessage(e)) }); setNotice({ kind: "error", text: t("Export failed: {error}", { error: errorMessage(e) }) }); }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows translation-backed local and imported helpers",
+      source:
+        'import { translateError } from "../lib/i18n"; import { formatNotificationError } from "../lib/notification-settings-draft"; function formatMemoryError(error: unknown) { if (error instanceof Error && error.message.trim().length > 0) return translateError(error.message); return translateError("Something went wrong"); } function passkeyErrorMessage(error: unknown, t: any) { if (error instanceof Error) return t(error.message); return t("Something went wrong"); } export function useX(error: unknown, t: any) { setNotice({ kind: "error", text: formatMemoryError(error) }); setNotice({ kind: "error", text: passkeyErrorMessage(error, t) }); setNotice({ kind: "error", text: formatNotificationError(error, t) }); }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "ignores comments, strings, templates, and shadowed safe variables",
+      source:
+        '/* setNotice({ kind: "error", text: errorMessage(e) }) */\nexport function useX(t: any, errorMessage: string) { const s = "setNotice({ kind: \'error\', text: errorMessage(e) })"; const tpl = `errorMessage(e)`; const msg = t("ok"); setNotice({ kind: "error", text: msg }); return s + tpl + errorMessage; }',
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+  ];
+  for (const fixture of rawHookNoticeFixtures) {
+    const found = scanRawHookNoticeErrors(fixture.source);
+    const missingSub = fixture.expectSubstrings.find(
+      (sub) => !found.some((issue) => issue.reason.includes(sub)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[no-raw-hook-notice-error] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const hooksDir = path.join(REPO_ROOT, "packages/web/src/hooks");
+  const hookFiles = walkFiles(
+    hooksDir,
+    (p) => /\.(ts|tsx)$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.endsWith(".d.ts"),
+  ).sort();
+  if (hookFiles.length < 40) {
+    violations.push(
+      `[no-raw-hook-notice-error] Expected at least 40 hook files under packages/web/src/hooks, found ${hookFiles.length}.`,
+    );
+  } else {
+    for (const absPath of hookFiles) {
+      const fileRel = rel(absPath);
+      const found = scanRawHookNoticeErrors(readFileSync(absPath, "utf8"), fileRel);
+      for (const issue of found) {
+        violations.push(
+          `[no-raw-hook-notice-error] ${fileRel}:${issue.line} ${issue.reason}`,
+        );
+      }
+    }
+  }
+}
+
 // 4g. Every guard identifier emitted by a violation stays documented in the
 // loop skill's Hard Guards section so an operator seeing `[guard-id]` can find
 // the rule and its remedy (principle-encode-lessons-in-structure).

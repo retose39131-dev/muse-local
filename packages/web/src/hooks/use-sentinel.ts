@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 import { useSentinelAudit } from "./use-sentinel-audit";
 import {
@@ -75,7 +75,7 @@ export function useSentinel() {
       setApprovalHistory(history);
     } catch (error) {
       if (!mountedRef.current || requestId !== approvalSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     }
   }, []);
 
@@ -105,7 +105,7 @@ export function useSentinel() {
         }
       } catch (error) {
         if (cancelled || !mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         if (!cancelled && mountedRef.current) setLoading(false);
       }
@@ -142,7 +142,7 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         return false;
       } finally {
         approvalPendingRef.current = null;
@@ -174,7 +174,7 @@ export function useSentinel() {
         await loadAudit();
         return true;
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         return false;
       } finally {
         revokingApprovalRef.current = null;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { CustomProviderProtocol, ProviderStatus } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import {
   EMPTY_CUSTOM_PROVIDER_FORM,
   applyCustomHeadersInput,
@@ -64,7 +64,7 @@ export function useCustomModelProviders({
       try {
         await action();
       } catch (error) {
-        if (mountedRef.current) setNotice({ kind: "error", text: errorMessage(error) });
+        if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = null;
         if (mountedRef.current) setCustomBusy(null);

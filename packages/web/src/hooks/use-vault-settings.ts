@@ -7,7 +7,7 @@ import type {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export function useVaultSettings() {
   const { t } = useI18n();
@@ -69,7 +69,7 @@ export function useVaultSettings() {
       ) {
         return;
       }
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     }
   }, []);
 
@@ -129,7 +129,7 @@ export function useVaultSettings() {
         });
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusy(false);
@@ -157,7 +157,7 @@ export function useVaultSettings() {
         setNotice({ kind: "ok", text: t("Stand-in Token removed.") });
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) {

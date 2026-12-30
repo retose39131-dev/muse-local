@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PassthroughDomainDto } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export interface PassthroughNotice {
   kind: "ok" | "error";
@@ -64,7 +64,7 @@ export function usePassthroughDomains(
       setDomainDescriptionDraft("");
       await onMutated?.();
     } catch (error) {
-      reportNotice({ kind: "error", text: errorMessage(error) });
+      reportNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       busyRef.current = false;
       if (mountedRef.current) {
@@ -100,7 +100,7 @@ export function usePassthroughDomains(
         });
         await onMutated?.();
       } catch (error) {
-        reportNotice({ kind: "error", text: errorMessage(error) });
+        reportNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusy(false);
@@ -121,7 +121,7 @@ export function usePassthroughDomains(
         setDomains((current) => current.filter((item) => item.id !== id));
         await onMutated?.();
       } catch (error) {
-        reportNotice({ kind: "error", text: errorMessage(error) });
+        reportNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusy(false);

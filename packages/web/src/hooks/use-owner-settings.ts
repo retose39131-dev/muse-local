@@ -5,7 +5,7 @@ import {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export function useOwnerSettings() {
   const { t } = useI18n();
@@ -30,7 +30,7 @@ export function useOwnerSettings() {
       setTimezoneDraft(result.timezone);
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
         setLoading(false);
@@ -74,7 +74,7 @@ export function useOwnerSettings() {
         });
       } catch (error) {
         if (mountedRef.current) {
-          setNotice({ kind: "error", text: errorMessage(error) });
+          setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         }
       } finally {
         busyRef.current = false;

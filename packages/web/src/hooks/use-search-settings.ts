@@ -6,7 +6,7 @@ import type {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import {
   buildSearchSettingsUpdateRequest,
   isSearchSettingsDraftDirty,
@@ -62,7 +62,7 @@ export function useSearchSettings(): SearchSettingsController {
       setNotice(null);
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
         setLoading(false);
@@ -120,7 +120,7 @@ export function useSearchSettings(): SearchSettingsController {
       setNotice({ kind: "ok", text: t("Search settings saved.") });
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = null;
@@ -167,7 +167,7 @@ export function useSearchSettings(): SearchSettingsController {
       }
     } catch (error) {
       if (mountedRef.current) {
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     } finally {
       busyRef.current = null;

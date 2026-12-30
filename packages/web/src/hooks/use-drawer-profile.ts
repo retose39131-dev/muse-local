@@ -13,7 +13,7 @@ import type {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 
 export interface DrawerProfileController {
   profile: AssistantProfileDto | null;
@@ -86,7 +86,7 @@ export function useDrawerProfile({
       setProfileNotice(t("Saved"));
       return true;
     } catch (error) {
-      if (mountedRef.current) setProfileNotice(errorMessage(error));
+      if (mountedRef.current) setProfileNotice(translateError(errorMessage(error)));
       return false;
     } finally {
       busyRef.current = false;

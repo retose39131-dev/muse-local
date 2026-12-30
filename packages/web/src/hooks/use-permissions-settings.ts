@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PermissionOverviewGroup, PermissionPresetValue } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { usePassthroughDomains } from "./use-passthrough-domains";
 
 export function usePermissionsSettings() {
@@ -39,7 +39,7 @@ export function usePermissionsSettings() {
       setGroups(result.groups);
     } catch (error) {
       if (!mountedRef.current || seq !== overviewSeqRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     }
   }, []);
 
@@ -86,7 +86,7 @@ export function usePermissionsSettings() {
         ) {
           return;
         }
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         if (mountedRef.current && loadSeq === loadSeqRef.current) {
           setLoading(false);
@@ -151,7 +151,7 @@ export function usePermissionsSettings() {
         rolledBackSeqRef.current = seq;
         setPresetState(committedRef.current);
         setLoading(false);
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       }
     },
     [loadOverview],
@@ -198,7 +198,7 @@ export function usePermissionsSettings() {
       setNotice({ kind: "ok", text: t("Approval defaults restored.") });
     } catch (error) {
       if (!mountedRef.current) return;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
     } finally {
       busyRef.current = false;
       if (mountedRef.current) {

@@ -16,7 +16,7 @@ import {
 } from "@muse/shared";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
-import { useI18n } from "../lib/i18n";
+import { translateError, useI18n } from "../lib/i18n";
 import { useRealtimeEvents } from "./use-realtime-events";
 
 export interface GoalFormState {
@@ -75,7 +75,7 @@ export function useGoals() {
       return true;
     } catch (error) {
       if (!mountedRef.current || requestId !== loadSeqRef.current) return false;
-      setNotice({ kind: "error", text: errorMessage(error) });
+      setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       return false;
     } finally {
       if (mountedRef.current && requestId === loadSeqRef.current) {
@@ -151,7 +151,7 @@ export function useGoals() {
         return result.goal;
       } catch (error) {
         if (!mountedRef.current) return null;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
         return null;
       } finally {
         busyRef.current = false;
@@ -185,7 +185,7 @@ export function useGoals() {
         await load();
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusyId(null);
@@ -208,7 +208,7 @@ export function useGoals() {
         await load();
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusyId(null);
@@ -230,7 +230,7 @@ export function useGoals() {
         await load();
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusyId(null);
@@ -261,7 +261,7 @@ export function useGoals() {
         });
       } catch (error) {
         if (!mountedRef.current) return;
-        setNotice({ kind: "error", text: errorMessage(error) });
+        setNotice({ kind: "error", text: translateError(errorMessage(error)) });
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusyId(null);
