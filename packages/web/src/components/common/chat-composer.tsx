@@ -1,7 +1,8 @@
 import type { FormEvent, ReactNode, RefObject } from "react";
-import { ArrowUp, Mic, Plus, Square, X } from "lucide-react";
+import { ArrowUp, Plus, Square, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useAutogrowTextarea } from "../../hooks/use-autogrow-textarea";
+import { IconButton } from "../ui/icon-button";
 import { Spinner } from "../ui/spinner";
 
 export interface SlashMenuBinding {
@@ -116,7 +117,7 @@ export function ChatComposer({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
-        "relative rounded-[32px] bg-fill-blur-thick p-3 shadow-elevation-1 backdrop-blur-[36px] transition-colors duration-150 focus-within:shadow-elevation-2",
+        "relative rounded-32 bg-fill-blur-thick p-3 shadow-elevation-1 backdrop-blur-[36px] transition-colors duration-150 focus-within:shadow-elevation-2",
         dragging &&
           "bg-fill-primary ring-4 ring-[color-mix(in_srgb,var(--accent)_12%,transparent)]",
         className,
@@ -141,17 +142,15 @@ export function ChatComposer({
         </div>
       ) : null}
       <div className="flex items-end gap-1.5">
-        <button
-          type="button"
-          data-testid={attachTestId}
-          aria-label={attachLabel}
-          title={attachLabel}
+        <IconButton
+          icon={Plus}
+          label={attachLabel}
+          size={32}
+          variant="plain"
+          testId={attachTestId}
           disabled={uploading || disabled}
           onClick={onAttach}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary disabled:opacity-40"
-        >
-          <Plus className="size-[18px]" strokeWidth={2} />
-        </button>
+        />
         <label htmlFor={inputId} className="sr-only">
           {placeholder}
         </label>
@@ -226,20 +225,19 @@ export function ChatComposer({
           type="submit"
           data-testid={sendTestId}
           aria-label={sendLabel}
+          title={sendLabel}
           disabled={!canSend}
           className={cn(
-            "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed",
+            "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed",
             hasText
               ? "bg-text-primary text-fill-primary hover:bg-fill-inverted disabled:opacity-40"
-              : "text-text-secondary hover:bg-fill-secondary-elevated disabled:opacity-70",
+              : "bg-fill-secondary-elevated text-text-tertiary disabled:opacity-60",
           )}
         >
           {sending && hasText ? (
-            <Spinner className="size-4" />
-          ) : hasText ? (
-            <ArrowUp className="size-4" strokeWidth={2.2} />
+            <Spinner />
           ) : (
-            <Mic className="size-[18px]" strokeWidth={1.7} />
+            <ArrowUp className="size-4" strokeWidth={2.2} aria-hidden="true" />
           )}
         </button>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, type ComponentType, type KeyboardEvent, type RefObject } from "react";
 import { Search, X } from "lucide-react";
+import { IconButton } from "../ui/icon-button";
 import { ModalDialog } from "../ui/modal-dialog";
 import { cn } from "../../lib/utils";
 
@@ -37,8 +38,8 @@ export interface CommandPaletteDialogProps {
 }
 
 /**
- * 512px-wide quick search dialog: 64px input header, 48px rows with 36px
- * circular icons, 13/18 secondary group labels and frosted Muse surface.
+ * 512px-wide quick search dialog: 64px input header, 48px rows with plain 20px
+ * icons inside a 32px slot, 13/18 secondary group labels and frosted Muse surface.
  */
 export function CommandPaletteDialog({
   open,
@@ -79,7 +80,10 @@ export function CommandPaletteDialog({
       panelClassName="max-w-[512px] overflow-hidden p-0"
     >
       <div className="flex h-16 items-center gap-1 px-4 pt-4">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-text-secondary">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-text-secondary"
+        >
           <Search className="size-4" />
         </span>
         <input
@@ -96,14 +100,14 @@ export function CommandPaletteDialog({
           className="min-w-0 flex-1 bg-transparent px-1 text-[17px] leading-[22px] text-text-primary outline-none placeholder:text-text-tertiary"
         />
         {query ? (
-          <button
-            type="button"
-            aria-label={closeLabel}
+          <IconButton
+            icon={X}
+            label={closeLabel}
+            size={28}
+            variant="filled"
+            testId="command-palette-clear"
             onClick={() => onQueryChange("")}
-            className="inline-flex size-7 items-center justify-center rounded-full bg-fill-secondary text-text-secondary hover:text-text-primary"
-          >
-            <X className="size-4" />
-          </button>
+          />
         ) : null}
       </div>
       <div
@@ -152,8 +156,11 @@ export function CommandPaletteDialog({
                           isActive ? "bg-fill-secondary" : "hover:bg-fill-secondary",
                         )}
                       >
-                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-secondary text-text-primary">
-                          <Icon className="size-[18px]" />
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex size-8 shrink-0 items-center justify-center text-text-primary"
+                        >
+                          <Icon className="size-5" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-subheadline-medium text-text-primary">

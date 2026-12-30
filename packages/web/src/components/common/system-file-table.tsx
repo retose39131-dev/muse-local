@@ -1,10 +1,12 @@
-import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, FolderOpen, Plus, RefreshCw } from "lucide-react";
 import type { SystemFileEntryDto } from "@muse/shared";
 import { useI18n } from "../../lib/i18n";
 import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
-import { SystemFileRow } from "./system-file-row";
+import { EmptyState } from "../ui/empty-state";
 import { IconButton } from "../ui/icon-button";
+import { Skeleton } from "../ui/skeleton";
+import { SystemFileRow } from "./system-file-row";
 
 interface SystemFileTableProps {
   entries: SystemFileEntryDto[];
@@ -84,27 +86,58 @@ export function SystemFileTable({
 
       <div className="w-full flex-1 px-4 pb-20 pt-1 lg:px-12">
         {loading ? (
-          <p className="px-6 py-10 text-footnote text-text-secondary">
-            {t("Loading…")}
-          </p>
+          <div
+            data-testid="system-files-loading"
+            role="status"
+            aria-label={t("Loading…")}
+            className="flex flex-col gap-1 px-4 py-3"
+          >
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex min-h-12 items-center gap-3 border-b border-fill-divider py-2.5"
+              >
+                <Skeleton className="size-8 shrink-0 rounded-8" />
+                <Skeleton className="h-4 w-44 rounded-8" />
+                <Skeleton className="ml-auto h-3.5 w-14 rounded-8" />
+                <Skeleton className="h-3.5 w-20 rounded-8" />
+                <Skeleton className="h-3.5 w-12 rounded-8" />
+              </div>
+            ))}
+          </div>
         ) : entries.length === 0 ? (
-          <p className="px-6 py-16 text-center text-footnote text-text-secondary">
-            {t("This folder is empty.")}
-          </p>
+          <EmptyState
+            icon={FolderOpen}
+            title={t("This folder is empty.")}
+            testId="system-files-empty"
+            className="py-16"
+          />
         ) : (
-          <table className="w-full table-fixed border-collapse text-left">
+          <table className="w-full table-fixed border-separate border-spacing-0 text-left">
             <thead>
-              <tr className="text-subheadline-medium text-text-primary">
-                <th scope="col" className="py-2.5 pl-4 pr-3 font-semibold">
+              <tr className="text-subheadline-medium text-text-secondary">
+                <th
+                  scope="col"
+                  className="border-b border-fill-divider py-2.5 pl-4 pr-3 text-subheadline-medium text-text-secondary"
+                >
                   {t("Name")}
                 </th>
-                <th scope="col" className="px-3 py-2.5 font-semibold">
+                <th
+                  scope="col"
+                  className="border-b border-fill-divider px-3 py-2.5 text-subheadline-medium text-text-secondary"
+                >
                   {t("Type")}
                 </th>
-                <th scope="col" className="px-3 py-2.5 font-semibold">
+                <th
+                  scope="col"
+                  className="border-b border-fill-divider px-3 py-2.5 text-subheadline-medium text-text-secondary"
+                >
                   {t("Last modified")}
                 </th>
-                <th scope="col" className="py-2.5 pl-3 pr-4 text-right font-semibold">
+                <th
+                  scope="col"
+                  className="border-b border-fill-divider py-2.5 pl-3 pr-4 text-right text-subheadline-medium text-text-secondary"
+                >
                   {t("Size")}
                 </th>
               </tr>

@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { MessageCircle } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
+import { MessageCircle, MoreHorizontal } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Checkbox } from "../ui/checkbox";
+import { IconButton } from "../ui/icon-button";
 
 export interface GoalTrackingRowProps {
   id: string;
@@ -16,6 +17,8 @@ export interface GoalTrackingRowProps {
   actions?: ReactNode;
   onDiscuss?: () => void;
   discussLabel?: string;
+  onMore?: (event: MouseEvent<HTMLButtonElement>) => void;
+  moreLabel?: string;
   onToggle: () => void;
   onOpen?: () => void;
 }
@@ -33,6 +36,8 @@ export function GoalTrackingRow({
   actions,
   onDiscuss,
   discussLabel = "Discuss",
+  onMore,
+  moreLabel = "More options",
   onToggle,
   onOpen,
 }: GoalTrackingRowProps) {
@@ -77,21 +82,30 @@ export function GoalTrackingRow({
         ) : null}
       </button>
       {onDiscuss ? (
-        <button
-          type="button"
-          data-testid="goal-discuss"
-          aria-label={discussLabel}
-          title={discussLabel}
+        <IconButton
+          icon={MessageCircle}
+          label={discussLabel}
+          size={28}
+          variant="plain"
+          testId="goal-discuss"
           onClick={onDiscuss}
-          className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-opacity duration-150 hover:bg-fill-secondary-elevated hover:text-text-primary focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-        >
-          <MessageCircle className="size-4" strokeWidth={1.7} aria-hidden />
-        </button>
+          className="mt-0.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+        />
       ) : null}
       {actions ? (
         <div className="flex shrink-0 items-center gap-0.5 transition-opacity duration-150 focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
           {actions}
         </div>
+      ) : onMore ? (
+        <IconButton
+          icon={MoreHorizontal}
+          label={moreLabel}
+          size={24}
+          variant="plain"
+          testId="goal-more"
+          onClick={(event) => onMore(event)}
+          className="mt-0.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+        />
       ) : null}
     </article>
   );

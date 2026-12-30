@@ -56,7 +56,7 @@ export function AttachmentGallery({
                   loading="lazy"
                   className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                 />
-                <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/65 to-transparent px-2 pb-1 pt-4 text-caption-2 text-white">
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-fill-blur-thick px-2 py-1 text-caption-2 text-text-primary backdrop-blur-sm">
                   {attachment.name}
                 </span>
               </button>
@@ -70,7 +70,7 @@ export function AttachmentGallery({
                 data-attachment-id={attachment.id}
                 data-attachment-kind="audio"
                 data-workspace-path={attachment.workspacePath}
-                className="w-[min(340px,100%)] rounded-14 border border-fill-divider bg-fill-primary/85 p-2"
+                className="w-[min(340px,100%)] rounded-12 border border-fill-divider bg-fill-primary/85 p-2"
               >
                 <div className="mb-1 flex items-center gap-1.5 text-caption-1 font-medium text-text-primary">
                   <Music2 className="size-3.5 shrink-0 text-text-secondary" />
@@ -97,14 +97,14 @@ export function AttachmentGallery({
                 data-attachment-id={attachment.id}
                 data-attachment-kind="video"
                 data-workspace-path={attachment.workspacePath}
-                className="w-[min(420px,100%)] overflow-hidden rounded-14 border border-fill-divider bg-fill-primary/85"
+                className="w-[min(420px,100%)] overflow-hidden rounded-12 border border-fill-divider bg-fill-primary/85"
               >
                 <video
                   data-testid="message-attachment-video"
                   controls
                   preload="metadata"
                   src={attachmentRawUrl(attachment.id)}
-                  className="max-h-[320px] w-full bg-black"
+                  className="max-h-[320px] w-full bg-fill-secondary"
                 />
                 <div className="flex items-center gap-1.5 px-2 py-1.5 text-caption-1 font-medium text-text-primary">
                   <Film className="size-3.5 shrink-0 text-text-secondary" />
@@ -146,7 +146,7 @@ export function AttachmentGallery({
           size="xl"
           overlayClassName="bg-fill-dialog-overlay backdrop-blur-sm"
           className="p-4"
-          panelClassName="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden rounded-3xl border border-fill-divider bg-bg-primary"
+          panelClassName="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden bg-bg-primary"
         >
           <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-4 py-3">
             <DialogHeader
