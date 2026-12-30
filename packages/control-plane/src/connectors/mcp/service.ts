@@ -397,25 +397,21 @@ export class McpConnectorService {
     }
   }
 
-  async setToolPolicy(
-    serverId: string,
-    toolRef: string,
-    effect: PolicyEffect,
-  ): Promise<McpToolPolicyResponse> {
+  async setToolPolicy(serverId: string, toolRef: string, effect: PolicyEffect): Promise<McpToolPolicyResponse> {
     await this.startPromise;
     const toolId = this.toolBridge.setToolPolicy(serverId, toolRef, effect);
     const server = this.requireServer(serverId);
-    const updatedTool: McpToolDto | undefined = server.tools.find(
-      (item) => item.id === toolId,
-    );
+    const updatedTool: McpToolDto | undefined = server.tools.find((item) => item.id === toolId);
     if (!updatedTool) {
-      throw new AppError(
-        404,
-        "MCP_TOOL_NOT_FOUND",
-        `MCP tool ${toolRef} was not found`,
-      );
+      throw new AppError(404, "MCP_TOOL_NOT_FOUND", `MCP tool ${toolRef} was not found`);
     }
     return { server, tool: updatedTool };
+  }
+
+  async setServerPolicy(serverId: string, effect: PolicyEffect): Promise<McpServerDto> {
+    await this.startPromise;
+    this.toolBridge.setServerPolicy(serverId, effect);
+    return this.requireServer(serverId);
   }
 
   async callTool(

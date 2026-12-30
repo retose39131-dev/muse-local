@@ -97,8 +97,8 @@
       "ownerTicket": "07"
     },
     "packages/web/src/components/settings/permissions-settings-panel.tsx": {
-      "maxLines": 149,
-      "targetLines": 149,
+      "maxLines": 146,
+      "targetLines": 146,
       "ownerTicket": "07"
     },
     "packages/web/src/hooks/use-thread-chat.ts": {
@@ -117,7 +117,7 @@
       "ownerTicket": "04"
     },
     "packages/control-plane/src/connectors/mcp/service.ts": {
-      "maxLines": 437,
+      "maxLines": 433,
       "targetLines": 600,
       "ownerTicket": "08"
     },
@@ -712,8 +712,8 @@
       "ownerTicket": "22"
     },
     "packages/control-plane/src/sentinel/security-overview-builder.ts": {
-      "maxLines": 109,
-      "targetLines": 109,
+      "maxLines": 96,
+      "targetLines": 96,
       "ownerTicket": "22"
     },
     "packages/web/src/lib/command-palette-results.ts": {
@@ -792,8 +792,8 @@
       "ownerTicket": "24"
     },
     "packages/control-plane/src/connectors/mcp/mcp-tool-bridge.ts": {
-      "maxLines": 225,
-      "targetLines": 225,
+      "maxLines": 205,
+      "targetLines": 205,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/sentinel/proxy-headers.ts": {
@@ -842,8 +842,8 @@
       "ownerTicket": "26"
     },
     "packages/control-plane/src/sentinel/security-overview-helpers.ts": {
-      "maxLines": 291,
-      "targetLines": 260,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "26"
     },
     "packages/control-plane/src/assistant/assistant-avatar.ts": {

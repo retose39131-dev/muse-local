@@ -692,7 +692,7 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
     expect(direct.count).toBe(1);
     expect(direct.items[0]?.name).toBe("direct.example.com");
     const connectors = overview.body.groups.find((g) => g.id === "connectors")!;
-    expect(connectors.count).toBeGreaterThanOrEqual(4);
+    expect(connectors.count).toBeGreaterThanOrEqual(1);
     const browser = overview.body.groups.find(
       (g) => g.id === "browser_permissions",
     )!;
@@ -768,20 +768,8 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
       presetValue: "partial",
       detail: "Ask before some actions",
     });
-    expect(group("connectors").count).toBe(4);
-    expect(
-      group("connectors").items.map((item) => [
-        item.id,
-        item.effect,
-        item.kind,
-        item.navigateTab,
-      ]),
-    ).toEqual([
-      ["gmail:read", "allow", "connector", "connectors"],
-      ["gmail:write", "ask", "connector", "connectors"],
-      ["calendar:read", "allow", "connector", "connectors"],
-      ["calendar:write", "ask", "connector", "connectors"],
-    ]);
+    expect(group("connectors").count).toBe(0);
+    expect(group("connectors").items).toEqual([]);
     expect(group("tool_policies").count).toBe(0);
     expect(group("websites").count).toBe(0);
     expect(group("spaces").count).toBe(0);
@@ -811,11 +799,12 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
       (item) => item.id === "connectors",
     )!;
     expect(
-      connectorsWithOverride.items.find((item) => item.id === "gmail:read"),
-    ).toMatchObject({ effect: "ask", detail: "Custom override" });
-    expect(
-      connectorsWithOverride.items.find((item) => item.id === "calendar:read"),
-    ).toMatchObject({ effect: "allow", detail: "Default permission" });
+      connectorsWithOverride.items.find((item) => item.id === "connector:gmail"),
+    ).toMatchObject({
+      name: "Gmail",
+      effect: "ask",
+      detail: "Read: Ask · Write: Ask",
+    });
 
     await jsonFetch<PermissionPresetsResponse>(
       harness,
@@ -958,33 +947,22 @@ describe("Ticket 27 persisted browser permissions, presets and real HITL scopes"
     );
     const populatedConnectors = populatedGroup("connectors");
     expect(
-      populatedConnectors.items
-        .filter((item) => item.id.includes(":"))
-        .filter((item) => item.id.startsWith("gmail:") || item.id.startsWith("calendar:")),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: "gmail:read",
-          effect: "ask",
-          detail: "Preset: Always ask",
-        }),
-        expect.objectContaining({
-          id: "calendar:write",
-          effect: "ask",
-          detail: "Preset: Always ask",
-        }),
-      ]),
-    );
+      populatedConnectors.items.find((item) => item.id === "connector:gmail"),
+    ).toMatchObject({
+      id: "connector:gmail",
+      name: "Gmail",
+      effect: "ask",
+      detail: "Preset: Always ask",
+    });
     expect(
       populatedConnectors.items.find((item) => item.id === "mcp:mcp-1"),
     ).toMatchObject({
       kind: "mcp",
       referenceId: "mcp-1",
       navigateTab: "connectors",
+      effect: "ask",
+      detail: "Connected · 1 tool · All ask",
     });
-    expect(
-      populatedConnectors.items.find((item) => item.id === "mcp:mcp-1")?.detail,
-    ).toContain("http · connected · 1 tool");
     expect(
       populatedConnectors.items.find(
         (item) => item.id === connectorPolicy.body.policy.id,

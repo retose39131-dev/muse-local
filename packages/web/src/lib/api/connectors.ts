@@ -149,6 +149,17 @@ export const connectorsApi = {
       `/api/connectors/mcp/${encodeURIComponent(serverId)}/refresh`,
       { method: "POST" },
     ),
+  updateMcpServerPolicy: (
+    serverId: string,
+    effect: "allow" | "ask" | "deny",
+  ) =>
+    request<McpServerResponse>(
+      `/api/connectors/mcp/${encodeURIComponent(serverId)}/policy`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ effect }),
+      },
+    ),
   updateMcpToolPolicy: (
     serverId: string,
     toolRef: string,

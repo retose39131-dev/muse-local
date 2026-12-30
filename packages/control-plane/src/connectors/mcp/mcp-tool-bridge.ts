@@ -4,23 +4,18 @@ import type { PolicyEffect } from "@muse/shared";
 import type { AgentToolRegistry } from "../../agent/tools.js";
 import type { MuseDatabase } from "../../db/client.js";
 import { connectorMcpTools } from "../../db/schema.js";
-import { AppError } from "../../errors.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import type { McpToolDefinition } from "./client.js";
 import {
   listMcpToolRows,
-  policyConnectorFor,
-  requireMcpServerRow,
   type McpServerRow,
   type McpToolRow,
 } from "./mcp-store.js";
 import {
-  MCP_MANAGED_POLICY_DESCRIPTION,
-  findMcpToolRow,
-  formatManagedMcpPolicyName,
+  applyManagedMcpServerPolicy,
+  applyManagedMcpToolPolicy,
   generateAgentToolName,
   normalizeDiscoveredMcpTool,
-  resolveMcpToolPolicy,
   syncManagedMcpToolPolicy,
 } from "./mcp-tool-bridge-helpers.js";
 import { createMcpAgentTool, type McpToolCaller } from "./tools.js";
@@ -187,38 +182,23 @@ export class McpToolBridge {
     toolRef: string,
     effect: PolicyEffect,
   ): string {
-    const row = requireMcpServerRow(this.db, serverId);
-    const tool = findMcpToolRow(listMcpToolRows(this.db, serverId), toolRef);
-    if (!tool) {
-      throw new AppError(
-        404,
-        "MCP_TOOL_NOT_FOUND",
-        `MCP tool ${toolRef} was not found`,
-      );
-    }
-    const existingPolicy = resolveMcpToolPolicy(
+    return applyManagedMcpToolPolicy(
+      this.db,
       this.sentinel.policies,
-      row.id,
-      tool.name,
-      tool.policyId,
+      serverId,
+      toolRef,
+      effect,
+      this.nowMs(),
     );
-    const policy = existingPolicy
-      ? this.sentinel.policies.update(existingPolicy.id, {
-          effect,
-          enabled: true,
-        })
-      : this.sentinel.policies.create({
-          name: formatManagedMcpPolicyName(row.name, tool.name),
-          effect,
-          connector: policyConnectorFor(row.id),
-          action: tool.name.toLowerCase(),
-          description: MCP_MANAGED_POLICY_DESCRIPTION,
-        });
-    this.db
-      .update(connectorMcpTools)
-      .set({ policyId: policy.id, updatedAt: this.nowMs() })
-      .where(eq(connectorMcpTools.id, tool.id))
-      .run();
-    return tool.id;
+  }
+
+  setServerPolicy(serverId: string, effect: PolicyEffect): void {
+    applyManagedMcpServerPolicy(
+      this.db,
+      this.sentinel.policies,
+      serverId,
+      effect,
+      this.nowMs(),
+    );
   }
 }

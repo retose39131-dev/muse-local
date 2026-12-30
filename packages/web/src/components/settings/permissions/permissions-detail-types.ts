@@ -5,6 +5,7 @@ import type {
 } from "@muse/shared";
 import type { SettingsTab } from "../settings-modal";
 import type {
+  ConnectorPermissionTarget,
   PermissionNotice,
   PolicyEditorTarget,
 } from "./permissions-view-model";
@@ -28,6 +29,7 @@ export interface PermissionsDetailCallbacks {
   onBack: () => void;
   onOpenTab: (tab: SettingsTab) => void;
   onOpenLibrary: () => void;
+  onSelectConnector?: (target: ConnectorPermissionTarget) => void;
   onOpenPolicyEditor: (
     target: PolicyEditorTarget,
     mode: "edit" | "new",

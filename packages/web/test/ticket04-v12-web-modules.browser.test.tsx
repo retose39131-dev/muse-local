@@ -254,9 +254,7 @@ describe("Ticket 04 v12 decomposed PermissionsDetailView", () => {
     );
     fireEvent.click(screen.getByTestId("permissions-empty-action-connectors"));
     expect(emptyCallbacks.onOpenTab).toHaveBeenCalledWith("connectors");
-    fireEvent.click(
-      screen.getByTestId("permissions-empty-action-tool_policies"),
-    );
+    fireEvent.click(screen.getByTestId("permissions-new-tool-policy"));
     expect(emptyCallbacks.onOpenPolicyEditor).toHaveBeenCalledWith(
       "connectors",
       "new",

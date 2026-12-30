@@ -78,6 +78,18 @@ export function registerMcpConnectorRoutes(
     return c.json(body, 200);
   });
 
+  app.put("/api/connectors/mcp/:serverId/policy", async (c) => {
+    const parsed = await readValidatedBody(c, mcpToolPolicyUpdateRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body: McpServerResponse = {
+      server: await mcp.setServerPolicy(
+        c.req.param("serverId"),
+        parsed.data.effect,
+      ),
+    };
+    return c.json(body, 200);
+  });
+
   app.put("/api/connectors/mcp/:serverId/tools/:toolRef/policy", async (c) => {
     const parsed = await readValidatedBody(c, mcpToolPolicyUpdateRequestSchema);
     if (!parsed.ok) return parsed.response;

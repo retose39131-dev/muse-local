@@ -8,6 +8,7 @@ import type {
 import type { MuseDatabase } from "../db/client.js";
 import {
   artifacts,
+  connectorConnections,
   connectorMcpServers,
   connectorMcpTools,
   connectorPermissionSettings,
@@ -15,9 +16,9 @@ import {
   sentinelPassthroughDomains,
   sentinelPolicies,
 } from "../db/schema.js";
+import { buildConnectorOverviewItems } from "./security-overview-connectors.js";
 import {
   buildBrowserPermissionItems,
-  buildConnectorOverviewItems,
   buildDirectNetworkOverviewItems,
   buildPermissionPresetItems,
   buildPolicyOverviewSections,
@@ -43,6 +44,7 @@ export function buildSecurityOverview(
   const presetItems = buildPermissionPresetItems(presets);
 
   const overrides = db.select().from(connectorPermissionSettings).all();
+  const connections = db.select().from(connectorConnections).all();
   const mcpTools = db.select().from(connectorMcpTools).all();
   const mcpServers = db
     .select()
@@ -57,6 +59,7 @@ export function buildSecurityOverview(
 
   const connectorItems = buildConnectorOverviewItems({
     presets,
+    connections,
     overrides,
     mcpServers,
     mcpTools,
@@ -79,30 +82,14 @@ export function buildSecurityOverview(
   );
 
   const groups: PermissionOverviewGroup[] = [
-    {
-      id: "browser_permissions",
-      count: browserItems.length,
-      items: browserItems,
-    },
-    {
-      id: "permission_presets",
-      count: presetItems.length,
-      items: presetItems,
-    },
+    { id: "browser_permissions", count: browserItems.length, items: browserItems },
+    { id: "permission_presets", count: presetItems.length, items: presetItems },
     { id: "connectors", count: connectorItems.length, items: connectorItems },
-    {
-      id: "tool_policies",
-      count: toolPolicyItems.length,
-      items: toolPolicyItems,
-    },
+    { id: "tool_policies", count: toolPolicyItems.length, items: toolPolicyItems },
     { id: "websites", count: websiteItems.length, items: websiteItems },
     { id: "spaces", count: spaceItems.length, items: spaceItems },
     { id: "routines", count: routineItems.length, items: routineItems },
-    {
-      id: "direct_network",
-      count: directNetworkItems.length,
-      items: directNetworkItems,
-    },
+    { id: "direct_network", count: directNetworkItems.length, items: directNetworkItems },
   ];
   return { groups };
 }

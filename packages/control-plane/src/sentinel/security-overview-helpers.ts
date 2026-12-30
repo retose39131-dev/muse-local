@@ -1,7 +1,5 @@
 import {
   BROWSER_PERMISSION_KEYS,
-  CONNECTOR_ACCESSES,
-  CONNECTOR_SERVICES,
   type BrowserPermissionEffect,
   type BrowserPermissionKey,
   type BrowserPermissionMatrix,
@@ -11,6 +9,7 @@ import {
 } from "@muse/shared";
 import type {
   artifacts,
+  connectorConnections,
   connectorMcpServers,
   connectorMcpTools,
   connectorPermissionSettings,
@@ -20,6 +19,8 @@ import type {
 } from "../db/schema.js";
 
 export type PolicyOverviewRow = typeof sentinelPolicies.$inferSelect;
+export type ConnectorConnectionOverviewRow =
+  typeof connectorConnections.$inferSelect;
 export type ConnectorPermissionOverrideRow =
   typeof connectorPermissionSettings.$inferSelect;
 export type McpServerOverviewRow = typeof connectorMcpServers.$inferSelect;
@@ -133,79 +134,6 @@ export function buildPermissionPresetItems(
       presetValue: presets.networkDefault,
     },
   ];
-}
-
-export function buildConnectorOverviewItems(input: {
-  presets: PermissionPresetsDto;
-  overrides: readonly ConnectorPermissionOverrideRow[];
-  mcpServers: readonly McpServerOverviewRow[];
-  mcpTools: readonly McpToolOverviewRow[];
-  policies: readonly PolicyOverviewRow[];
-}): PermissionOverviewItem[] {
-  const items: PermissionOverviewItem[] = [];
-  for (const service of CONNECTOR_SERVICES) {
-    for (const access of CONNECTOR_ACCESSES) {
-      const override = input.overrides.find(
-        (row) => row.connector === service && row.access === access,
-      );
-      const fallback: BrowserPermissionEffect =
-        access === "read" ? "allow" : "ask";
-      const effective: BrowserPermissionEffect =
-        input.presets.connectorDefault === "always"
-          ? "ask"
-          : override
-            ? permissionEffect(override.effect)
-            : fallback;
-      const detail =
-        input.presets.connectorDefault === "always"
-          ? "Preset: Always ask"
-          : override
-            ? "Custom override"
-            : "Default permission";
-      items.push({
-        id: `${service}:${access}`,
-        name: `${service} (${access})`,
-        detail,
-        effect: effective,
-        kind: "connector",
-        referenceId: `${service}:${access}`,
-        navigateTab: "connectors",
-      });
-    }
-  }
-
-  for (const row of input.mcpServers) {
-    const toolCount = input.mcpTools.filter(
-      (tool) => tool.serverId === row.id,
-    ).length;
-    const suffix =
-      toolCount > 0
-        ? ` · ${toolCount} ${toolCount === 1 ? "tool" : "tools"}`
-        : "";
-    items.push({
-      id: `mcp:${row.id}`,
-      name: `MCP · ${row.name}`,
-      detail: `${row.transport} · ${row.status}${suffix}`,
-      effect: null,
-      kind: "mcp",
-      referenceId: row.id,
-      navigateTab: "connectors",
-    });
-  }
-
-  for (const policy of input.policies.filter(isConnectorPolicy)) {
-    items.push({
-      id: policy.id,
-      name: policy.name,
-      detail: policyMatchDetail(policy),
-      effect: permissionEffect(policy.effect),
-      kind: "connector",
-      referenceId: policy.id,
-      navigateTab: "connectors",
-    });
-  }
-
-  return items;
 }
 
 export function buildPolicyOverviewSections(

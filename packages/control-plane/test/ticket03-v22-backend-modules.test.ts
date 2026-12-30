@@ -38,9 +38,9 @@ import {
   buildSecurityOverview,
   permissionEffect,
 } from "../src/sentinel/security-overview-builder.js";
+import { buildConnectorOverviewItems } from "../src/sentinel/security-overview-connectors.js";
 import {
   buildBrowserPermissionItems,
-  buildConnectorOverviewItems,
   buildDirectNetworkOverviewItems,
   buildPermissionPresetItems,
   buildPolicyOverviewSections,
@@ -624,18 +624,19 @@ describe("Ticket 03 v22 security overview helpers and builder", () => {
       mcpTools,
       policies,
     });
-    expect(partialConnectors.find((i) => i.id === "gmail:read")).toMatchObject({
-      effect: "deny",
-      detail: "Custom override",
+    expect(partialConnectors.find((i) => i.id === "connector:gmail")).toMatchObject({
+      name: "Gmail",
+      effect: null,
+      detail: "Read: Deny · Write: Ask",
     });
     expect(partialConnectors.find((i) => i.id === "mcp:srv-0")?.detail).toBe(
-      "http · disconnected",
+      "Disconnected",
     );
     expect(partialConnectors.find((i) => i.id === "mcp:srv-1")?.detail).toBe(
-      "stdio · connected · 1 tool",
+      "Connected · 1 tool · All allow",
     );
     expect(partialConnectors.find((i) => i.id === "mcp:srv-2")?.detail).toBe(
-      "http · connected · 2 tools",
+      "Connected · 2 tools · All allow",
     );
     expect(partialConnectors.find((i) => i.id === "p-conn")).toMatchObject({
       effect: "deny",
@@ -649,7 +650,7 @@ describe("Ticket 03 v22 security overview helpers and builder", () => {
       mcpTools: [],
       policies: [],
     });
-    expect(alwaysConnectors.find((i) => i.id === "gmail:read")).toMatchObject({
+    expect(alwaysConnectors.find((i) => i.id === "connector:gmail")).toMatchObject({
       effect: "ask",
       detail: "Preset: Always ask",
     });
@@ -1018,7 +1019,7 @@ describe("Ticket 03 v22 security overview helpers and builder", () => {
           ?.items.some(
             (item) =>
               item.id === "mcp:mcp-1" &&
-              item.detail === "http · connected · 1 tool",
+              item.detail === "Connected · 1 tool · All ask",
           ),
       ).toBe(true);
       expect(

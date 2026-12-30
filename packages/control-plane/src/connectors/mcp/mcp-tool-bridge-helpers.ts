@@ -1,20 +1,27 @@
-import type {
-  McpToolAnnotations,
-  PolicyDto,
-  PolicyEffect,
+import { eq } from "drizzle-orm";
+import {
+  MCP_MANAGED_POLICY_DESCRIPTION,
+  type McpToolAnnotations,
+  type PolicyDto,
+  type PolicyEffect,
 } from "@muse/shared";
+import type { MuseDatabase } from "../../db/client.js";
+import { connectorMcpTools } from "../../db/schema.js";
+import { AppError } from "../../errors.js";
 import type { SentinelService } from "../../sentinel/service.js";
 import type { McpToolDefinition } from "./client.js";
 import {
+  listMcpToolRows,
   isRecord,
   policyConnectorFor,
+  requireMcpServerRow,
   slugify,
   type McpServerRow,
   type McpToolRow,
 } from "./mcp-store.js";
 import { McpTransportError } from "./protocol.js";
 
-export const MCP_MANAGED_POLICY_DESCRIPTION = "Auto-managed by MCP Connector";
+export { MCP_MANAGED_POLICY_DESCRIPTION };
 
 export interface NormalizedMcpTool {
   name: string;
@@ -161,4 +168,108 @@ export function syncManagedMcpToolPolicy(
     return policies.update(policy.id, patch);
   }
   return policy;
+}
+
+interface PolicyLookupIndex {
+  byId: ReadonlyMap<string, PolicyDto>;
+  byAction: ReadonlyMap<string, PolicyDto>;
+}
+
+function buildPolicyLookup(
+  allPolicies: readonly PolicyDto[],
+  connector: string,
+): PolicyLookupIndex {
+  const byId = new Map<string, PolicyDto>();
+  const byAction = new Map<string, PolicyDto>();
+  const connectorLower = connector.toLowerCase();
+  for (const candidate of allPolicies) {
+    byId.set(candidate.id, candidate);
+    if (
+      candidate.connector?.toLowerCase() === connectorLower &&
+      candidate.action
+    ) {
+      const actionKey = candidate.action.toLowerCase();
+      if (!byAction.has(actionKey)) {
+        byAction.set(actionKey, candidate);
+      }
+    }
+  }
+  return { byId, byAction };
+}
+
+function upsertManagedMcpToolPolicy(
+  db: MuseDatabase,
+  policies: SentinelService["policies"],
+  row: Pick<McpServerRow, "id" | "name">,
+  tool: Pick<McpToolRow, "id" | "name" | "policyId">,
+  effect: PolicyEffect,
+  nowMs: number,
+  index?: PolicyLookupIndex,
+): void {
+  const connector = policyConnectorFor(row.id);
+  const action = tool.name.toLowerCase();
+  const existingPolicy = index
+    ? (tool.policyId ? index.byId.get(tool.policyId) : undefined) ??
+      index.byAction.get(action) ??
+      null
+    : resolveMcpToolPolicy(policies, row.id, tool.name, tool.policyId);
+
+  const policy = existingPolicy
+    ? policies.update(existingPolicy.id, { effect, enabled: true })
+    : policies.create({
+        name: formatManagedMcpPolicyName(row.name, tool.name),
+        effect,
+        connector,
+        action,
+        description: MCP_MANAGED_POLICY_DESCRIPTION,
+      });
+
+  db.update(connectorMcpTools)
+    .set({ policyId: policy.id, updatedAt: nowMs })
+    .where(eq(connectorMcpTools.id, tool.id))
+    .run();
+}
+
+export function applyManagedMcpToolPolicy(
+  db: MuseDatabase,
+  policies: SentinelService["policies"],
+  serverId: string,
+  toolRef: string,
+  effect: PolicyEffect,
+  nowMs: number,
+): string {
+  return db.transaction(() => {
+    const row = requireMcpServerRow(db, serverId);
+    const tool = findMcpToolRow(listMcpToolRows(db, serverId), toolRef);
+    if (!tool) {
+      throw new AppError(
+        404,
+        "MCP_TOOL_NOT_FOUND",
+        `MCP tool ${toolRef} was not found`,
+      );
+    }
+    upsertManagedMcpToolPolicy(db, policies, row, tool, effect, nowMs);
+    return tool.id;
+  });
+}
+
+export function applyManagedMcpServerPolicy(
+  db: MuseDatabase,
+  policies: SentinelService["policies"],
+  serverId: string,
+  effect: PolicyEffect,
+  nowMs: number,
+): void {
+  db.transaction(() => {
+    const row = requireMcpServerRow(db, serverId);
+    const tools = listMcpToolRows(db, serverId);
+    if (tools.length === 0) return;
+    const index = buildPolicyLookup(
+      policies.list(),
+      policyConnectorFor(row.id),
+    );
+    for (const tool of tools) {
+      upsertManagedMcpToolPolicy(db, policies, row, tool, effect, nowMs, index);
+    }
+  });
 }

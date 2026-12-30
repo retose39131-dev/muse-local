@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { usePermissionsSettings } from "../../hooks/use-settings-panels";
 import { useI18n } from "../../lib/i18n";
 import type { SettingsTab } from "./settings-modal";
+import { PermissionsConnectorDrilldown } from "./permissions/permissions-connector-drilldown";
 import { PermissionsPanelFrame } from "./permissions/permissions-detail-page";
 import {
   PermissionsDetailView,
@@ -12,6 +13,7 @@ import { PermissionsOverview } from "./permissions/permissions-overview";
 import { PermissionsPolicyEditorPage } from "./permissions/permissions-policy-editor-page";
 import {
   buildManagementRows,
+  type ConnectorPermissionTarget,
   type PermissionDetailId,
   type PolicyEditorState,
   type PolicyEditorTarget,
@@ -28,6 +30,8 @@ export function PermissionsSettingsPanel({
   const permissions = usePermissionsSettings();
   const { connectorDefault, networkDefault, groups, loading, notice, setConnector, setNetwork, refreshOverview } = permissions;
   const [detail, setDetail] = useState<PermissionDetailId | null>(null);
+  const [selectedConnector, setSelectedConnector] =
+    useState<ConnectorPermissionTarget | null>(null);
   const [editor, setEditor] = useState<PolicyEditorState | null>(null);
   const prefillNonceRef = useRef(0);
   const domainInputRef = useRef<HTMLInputElement | null>(null);
@@ -62,27 +66,18 @@ export function PermissionsSettingsPanel({
     directNetwork: directNetworkGroup?.count ?? 0,
   });
 
-  const openPolicyEditor = (
-    target: PolicyEditorTarget,
-    mode: "edit" | "new",
-    policyId?: string,
-  ) => {
+  const openPolicyEditor = (target: PolicyEditorTarget, mode: "edit" | "new", policyId?: string) => {
     prefillNonceRef.current += 1;
-    setEditor({
-      target,
-      prefill: {
-        nonce: prefillNonceRef.current,
-        mode,
-        ...(policyId ? { policyId } : {}),
-      },
-    });
+    setEditor({ target, prefill: { nonce: prefillNonceRef.current, mode, ...(policyId ? { policyId } : {}) } });
   };
   const openDetail = (id: PermissionDetailId) => {
     setEditor(null);
+    setSelectedConnector(null);
     setDetail(id);
   };
   const closeDetail = () => {
     setEditor(null);
+    setSelectedConnector(null);
     setDetail(null);
   };
   const closePolicyEditor = () => {
@@ -91,18 +86,23 @@ export function PermissionsSettingsPanel({
   };
 
   if (editor) {
-    const title =
-      editor.prefill.mode === "edit"
-        ? t("Edit policy")
-        : editor.target === "websites"
-          ? t("New website policy")
-          : t("New tool policy");
+    const title = editor.prefill.mode === "edit" ? t("Edit policy") : editor.target === "websites" ? t("New website policy") : t("New tool policy");
     return (
       <PermissionsPanelFrame>
-        <PermissionsPolicyEditorPage
-          title={title}
-          prefill={editor.prefill}
-          onClose={closePolicyEditor}
+        <PermissionsPolicyEditorPage title={title} prefill={editor.prefill} onClose={closePolicyEditor} />
+      </PermissionsPanelFrame>
+    );
+  }
+
+  if (selectedConnector) {
+    return (
+      <PermissionsPanelFrame>
+        <PermissionsConnectorDrilldown
+          target={selectedConnector}
+          connectorDefault={connectorDefault}
+          onMutated={refreshOverview}
+          onBack={() => setSelectedConnector(null)}
+          onManageConnectors={() => onOpenTab("connectors")}
         />
       </PermissionsPanelFrame>
     );
@@ -113,6 +113,7 @@ export function PermissionsSettingsPanel({
       onBack: closeDetail,
       onOpenTab,
       onOpenLibrary,
+      onSelectConnector: setSelectedConnector,
       onOpenPolicyEditor: openPolicyEditor,
       onDomainDraftChange: permissions.setDomainDraft,
       onDomainDescriptionDraftChange: permissions.setDomainDescriptionDraft,
@@ -122,11 +123,7 @@ export function PermissionsSettingsPanel({
     };
     return (
       <PermissionsPanelFrame>
-        <PermissionsDetailView
-          detail={detail}
-          data={detailData}
-          callbacks={callbacks}
-        />
+        <PermissionsDetailView detail={detail} data={detailData} callbacks={callbacks} />
       </PermissionsPanelFrame>
     );
   }

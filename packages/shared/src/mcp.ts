@@ -4,6 +4,8 @@ import { POLICY_EFFECTS, type PolicyEffect } from "./sentinel.js";
 export const MCP_TRANSPORTS = ["http", "sse", "stdio"] as const;
 export type McpTransportKind = (typeof MCP_TRANSPORTS)[number];
 
+export const MCP_MANAGED_POLICY_DESCRIPTION = "Auto-managed by MCP Connector";
+
 export const MCP_SERVER_STATUSES = [
   "connected",
   "disconnected",

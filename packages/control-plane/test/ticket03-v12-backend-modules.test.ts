@@ -1068,12 +1068,11 @@ describe("Ticket 03 v12 SecuritySettingsService overview builder", () => {
       );
 
       const connectors = byId.get("connectors")!;
-      expect(connectors.count).toBe(
-        CONNECTOR_SERVICES.length * CONNECTOR_ACCESSES.length + 1 + 1,
-      );
+      expect(connectors.count).toBe(3);
       expect(connectors.items).toContainEqual(
         expect.objectContaining({
-          id: "gmail:write",
+          id: "connector:gmail",
+          name: "Gmail",
           detail: "Preset: Always ask",
           effect: "ask",
           kind: "connector",
@@ -1082,10 +1081,10 @@ describe("Ticket 03 v12 SecuritySettingsService overview builder", () => {
       expect(connectors.items).toContainEqual(
         expect.objectContaining({
           id: "mcp:srv-1",
-          name: "MCP · Notes",
-          detail: "http · connected · 2 tools",
+          name: "Notes",
+          detail: "Connected · 2 tools · All ask",
           kind: "mcp",
-          effect: null,
+          effect: "ask",
         }),
       );
       expect(connectors.items).toContainEqual(

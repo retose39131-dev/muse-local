@@ -583,7 +583,7 @@ describe("Followup v4 Ticket 02 Muse permissions page in a real browser", () => 
     fireEvent.click(screen.getByTestId("permissions-group-connectors"));
     fireEvent.click(screen.getByTestId("permissions-empty-action-connectors"));
     expect(onOpenTab).toHaveBeenCalledWith("connectors");
-    fireEvent.click(screen.getByTestId("permissions-empty-action-tool_policies"));
+    fireEvent.click(screen.getByTestId("permissions-new-tool-policy"));
     await waitFor(() =>
       expect(
         (screen.getByTestId("policy-name-input") as HTMLInputElement).value,
