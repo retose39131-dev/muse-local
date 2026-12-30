@@ -1,6 +1,6 @@
 # Ticket #06: v25 Retrospective, `[no-unguarded-hook-async-effect]` AST Guardrail, Strict Ratchet Lock-In (174 Controlled Files) & v26 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Spec:** `.scratch/muse-bootstrap-v25/spec.md`
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,7 +25,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v25/retro.md` captures concrete evidence, findings, lessons, and audit trail checks with zero host-specific absolute paths.
-- [ ] `[no-unguarded-hook-async-effect]` AST guardrail with >= 10 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs`, documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`, and all surfaced unguarded hooks are fixed and verified in `packages/web/test/ticket06-v25-hook-unmount-cleanup.test.tsx`.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **174** controlled files (166 existing + 8 onboarded v26 targets) with `node scripts/loop/check-guardrails.mjs --strict-ratchet` exiting 0 with 0 violations and 0 notices.
-- [ ] Fresh **59/59** `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, zero secret leaks, and full `check:traceability` passes.
+- [x] `.scratch/muse-bootstrap-v25/retro.md` captures concrete evidence, findings, lessons, and audit trail checks with zero host-specific absolute paths.
+- [x] `[no-unguarded-hook-async-effect]` AST guardrail with >= 10 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs`, documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`, and all surfaced unguarded hooks are fixed and verified in `packages/web/test/ticket06-v25-hook-unmount-cleanup.test.tsx`.
+- [x] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **174** controlled files (166 existing + 8 onboarded v26 targets) with `node scripts/loop/check-guardrails.mjs --strict-ratchet` exiting 0 with 0 violations and 0 notices.
+- [x] Fresh **59/59** `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, zero secret leaks, and full `check:traceability` passes.
+
+## Resolution
+- [2026-12-30T08:53:55.527Z] Integrated at b0018c2 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
