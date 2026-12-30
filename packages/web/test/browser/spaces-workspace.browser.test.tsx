@@ -309,7 +309,7 @@ describe("Meta Muse Spaces workspace and side-by-side chat", () => {
   });
 
   it("pins HTML Spaces by default, places the Rail divider below Library, aligns card menu copy, and scrolls many pinned Spaces", async () => {
-    await page.viewport(1440, 820);
+    await page.viewport(1440, 710);
     const spaces: ArtifactDto[] = [
       {
         ...INITIAL_SPACE,

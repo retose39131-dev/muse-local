@@ -181,7 +181,7 @@ export function useShellSpaceStage({
   const togglePinSpace = useCallback(
     async (artifact: ArtifactDto) => {
       const updated = await pinned.updateSpace(artifact.id, {
-        pinned: !artifact.pinned,
+        pinned: artifact.pinned === false,
       });
       if (updated && activeSpaceIdRef.current === updated.id) {
         setFallbackSpace(updated);

@@ -242,8 +242,8 @@
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/notification-settings-panel.tsx": {
-      "maxLines": 130,
-      "targetLines": 130,
+      "maxLines": 124,
+      "targetLines": 124,
       "ownerTicket": "11"
     },
     "packages/web/src/components/views/memory-view.tsx": {
@@ -402,8 +402,8 @@
       "ownerTicket": "15"
     },
     "packages/web/src/components/settings/custom-providers-panel.tsx": {
-      "maxLines": 129,
-      "targetLines": 129,
+      "maxLines": 115,
+      "targetLines": 115,
       "ownerTicket": "15"
     },
     "packages/control-plane/src/sentinel/email-filter.ts": {
@@ -442,8 +442,8 @@
       "ownerTicket": "16"
     },
     "packages/web/src/components/settings/general-settings-panel.tsx": {
-      "maxLines": 106,
-      "targetLines": 106,
+      "maxLines": 103,
+      "targetLines": 103,
       "ownerTicket": "16"
     },
     "packages/web/src/hooks/use-system-files.ts": {
@@ -517,8 +517,8 @@
       "ownerTicket": "17"
     },
     "packages/web/src/hooks/use-website-credentials.ts": {
-      "maxLines": 260,
-      "targetLines": 260,
+      "maxLines": 259,
+      "targetLines": 259,
       "ownerTicket": "18"
     },
     "packages/control-plane/src/goals/service.ts": {
@@ -632,8 +632,8 @@
       "ownerTicket": "20"
     },
     "packages/web/src/components/settings/data-controls-panel.tsx": {
-      "maxLines": 145,
-      "targetLines": 145,
+      "maxLines": 137,
+      "targetLines": 137,
       "ownerTicket": "20"
     },
     "packages/web/src/components/common/calendar-agenda-panel.tsx": {

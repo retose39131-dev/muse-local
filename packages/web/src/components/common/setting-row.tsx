@@ -18,6 +18,9 @@ export interface SettingRowProps {
   external?: boolean;
   disabled?: boolean;
   testId?: string;
+  "data-testid"?: string;
+  "data-current"?: string;
+  "aria-busy"?: boolean;
   className?: string;
   danger?: boolean;
 }
@@ -33,9 +36,13 @@ export function SettingRow({
   external = false,
   disabled = false,
   testId,
+  "data-testid": dataTestId,
+  "data-current": dataCurrent,
+  "aria-busy": ariaBusy,
   className,
   danger = false,
 }: SettingRowProps) {
+  const resolvedTestId = testId ?? dataTestId;
   const heightClass = description ? "min-h-16" : "min-h-14";
   const baseClass = cn(
     "flex w-full items-center gap-3 rounded-12 px-3 py-2 text-left",
@@ -67,7 +74,16 @@ export function SettingRow({
 
   const content = (
     <>
-      {icon ? <span className="shrink-0">{icon}</span> : null}
+      {icon ? (
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center justify-center [&>svg]:size-4",
+            danger && "text-text-destructive",
+          )}
+        >
+          {icon}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
@@ -90,7 +106,9 @@ export function SettingRow({
   if (href) {
     return (
       <a
-        data-testid={testId}
+        data-testid={resolvedTestId}
+        data-current={dataCurrent}
+        aria-busy={ariaBusy}
         href={href}
         {...(external
           ? { target: "_blank", rel: "noreferrer noopener" }
@@ -105,7 +123,9 @@ export function SettingRow({
     return (
       <button
         type="button"
-        data-testid={testId}
+        data-testid={resolvedTestId}
+        data-current={dataCurrent}
+        aria-busy={ariaBusy}
         disabled={disabled}
         onClick={onClick}
         className={cn(interactiveClass, className)}
@@ -115,7 +135,12 @@ export function SettingRow({
     );
   }
   return (
-    <div data-testid={testId} className={cn(baseClass, className)}>
+    <div
+      data-testid={resolvedTestId}
+      data-current={dataCurrent}
+      aria-busy={ariaBusy}
+      className={cn(baseClass, className)}
+    >
       {content}
     </div>
   );

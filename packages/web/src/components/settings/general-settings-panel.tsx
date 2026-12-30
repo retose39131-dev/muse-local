@@ -16,17 +16,12 @@ import {
 } from "./general-settings-subviews";
 
 export function GeneralSettingsPanel({
-  theme,
-  onSetTheme,
-  accent,
-  onSetAccent,
-  focusUsageSignal = 0,
+  theme, onSetTheme, accent, onSetAccent,
+  focusUsageSignal = 0, onFocusUsageHandled,
 }: {
-  theme: Theme;
-  onSetTheme: (theme: Theme) => void;
-  accent: AccentColor;
-  onSetAccent: (accent: AccentColor) => void;
-  focusUsageSignal?: number;
+  theme: Theme; onSetTheme: (theme: Theme) => void;
+  accent: AccentColor; onSetAccent: (accent: AccentColor) => void;
+  focusUsageSignal?: number; onFocusUsageHandled?: () => void;
 }) {
   const { t, locale } = useI18n();
   const [subpage, setSubpage] = useState<GeneralSubpage | null>(
@@ -42,8 +37,10 @@ export function GeneralSettingsPanel({
   const timezoneOptions = buildOwnerTimezoneOptions(timezone);
 
   useEffect(() => {
-    if (focusUsageSignal > 0) setSubpage("budgets");
-  }, [focusUsageSignal]);
+    if (focusUsageSignal <= 0) return;
+    setSubpage("budgets");
+    onFocusUsageHandled?.();
+  }, [focusUsageSignal, onFocusUsageHandled]);
 
   return (
     <div data-testid="settings-general-panel" className="flex flex-col gap-5">

@@ -25,9 +25,6 @@ type VaultSubpage = "website-form" | "standin-form";
 export function VaultSettingsPanel() {
   const { t } = useI18n();
   const [subpage, setSubpage] = useState<VaultSubpage | null>(null);
-  const [tokenCountOnOpen, setTokenCountOnOpen] = useState(0);
-  const [standInSubmitted, setStandInSubmitted] = useState(false);
-  const [websitePendingClose, setWebsitePendingClose] = useState(false);
 
   const {
     connectors,
@@ -44,6 +41,7 @@ export function VaultSettingsPanel() {
     busy,
     deletingId,
     notice,
+    setNotice,
     createToken,
     deleteToken,
     maskedKeys,
@@ -51,65 +49,37 @@ export function VaultSettingsPanel() {
   const creating = busy && deletingId === null;
   const websiteCredentials = useWebsiteCredentials();
 
-  if (
-    subpage === "standin-form" &&
-    standInSubmitted &&
-    tokens.length > tokenCountOnOpen
-  ) {
-    setStandInSubmitted(false);
-    setSubpage(null);
-  }
-
-  if (
-    subpage === "website-form" &&
-    websitePendingClose &&
-    !websiteCredentials.busy &&
-    !websiteCredentials.editingId &&
-    !websiteCredentials.form.url &&
-    !websiteCredentials.form.name &&
-    !websiteCredentials.form.username &&
-    websiteCredentials.notice?.kind === "ok"
-  ) {
-    setWebsitePendingClose(false);
-    setSubpage(null);
-  }
-
   const openAddWebsite = () => {
-    setWebsitePendingClose(false);
     if (websiteCredentials.editingId) websiteCredentials.cancelEdit();
+    websiteCredentials.setNotice(null);
     setSubpage("website-form");
   };
 
   const openEditWebsite = (credential: WebsiteCredentialDto) => {
-    setWebsitePendingClose(false);
     websiteCredentials.startEdit(credential);
     setSubpage("website-form");
   };
 
   const closeWebsiteForm = () => {
-    setWebsitePendingClose(false);
     websiteCredentials.cancelEdit();
     setSubpage(null);
   };
 
   const handleWebsiteSubmit = (event: FormEvent<HTMLFormElement>) => {
-    const { url, name, username } = websiteCredentials.form;
-    setWebsitePendingClose(
-      url.trim().length > 0 && name.trim().length > 0 && username.trim().length > 0,
-    );
-    void websiteCredentials.submit(event);
+    void websiteCredentials.submit(event).then((saved) => {
+      if (saved) setSubpage(null);
+    });
   };
 
   const openStandInForm = () => {
-    setStandInSubmitted(false);
-    setTokenCountOnOpen(tokens.length);
+    setNotice(null);
     setSubpage("standin-form");
   };
 
   const handleStandInSubmit = (event: FormEvent<HTMLFormElement>) => {
-    setTokenCountOnOpen(tokens.length);
-    setStandInSubmitted(true);
-    void createToken(event);
+    void createToken(event).then((created) => {
+      if (created) setSubpage(null);
+    });
   };
 
   const credentialStorageProps = {
@@ -167,10 +137,7 @@ export function VaultSettingsPanel() {
           creating={creating}
           notice={notice}
           onSubmit={handleStandInSubmit}
-          onBack={() => {
-            setStandInSubmitted(false);
-            setSubpage(null);
-          }}
+          onBack={() => setSubpage(null)}
         />
       </div>
     );

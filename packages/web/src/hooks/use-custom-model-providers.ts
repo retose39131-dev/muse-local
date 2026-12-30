@@ -30,9 +30,7 @@ export function useCustomModelProviders({
   const testingRef = useRef<string | null>(null);
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
   const [form, setForm] = useState<CustomProviderFormState>(EMPTY_CUSTOM_PROVIDER_FORM);
@@ -56,15 +54,17 @@ export function useCustomModelProviders({
   );
 
   const runBusyAction = useCallback(
-    async (busyKey: string, action: () => Promise<void>) => {
-      if (busyRef.current) return;
+    async (busyKey: string, action: () => Promise<void>): Promise<boolean> => {
+      if (busyRef.current) return false;
       busyRef.current = busyKey;
       setCustomBusy(busyKey);
       setNotice(null);
       try {
         await action();
+        return true;
       } catch (error) {
         if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+        return false;
       } finally {
         busyRef.current = null;
         if (mountedRef.current) setCustomBusy(null);
@@ -74,15 +74,15 @@ export function useCustomModelProviders({
   );
 
   const handleCustomSubmit = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
+    async (event: FormEvent<HTMLFormElement>): Promise<boolean> => {
       event.preventDefault();
-      if (busyRef.current) return;
+      if (busyRef.current) return false;
       const validation = validateCustomProviderDraft(form, t);
       if (!validation.ok) {
         setNotice({ kind: "error", text: validation.errorText });
-        return;
+        return false;
       }
-      await runBusyAction("save", async () => {
+      return runBusyAction("save", async () => {
         const result = form.editingProviderId
           ? await api.updateCustomProvider(
               form.editingProviderId,

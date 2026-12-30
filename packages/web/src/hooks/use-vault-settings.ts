@@ -85,7 +85,7 @@ export function useVaultSettings() {
   const createToken = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (busyRef.current) return;
+      if (busyRef.current) return false;
       const allowedHosts = hosts
         .split(/[\n,]/)
         .map((value) => value.trim())
@@ -100,7 +100,7 @@ export function useVaultSettings() {
           kind: "error",
           text: t("Label, host, Vault scope and secret name are required."),
         });
-        return;
+        return false;
       }
       busyRef.current = true;
       setBusy(true);
@@ -112,7 +112,7 @@ export function useVaultSettings() {
           vaultScope: scope.trim(),
           vaultName: vaultName.trim(),
         });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return false;
         tokensSeqRef.current += 1;
         const { token: _secretToken, ...createdMeta } = result.standInToken;
         createdTokensRef.current = [...createdTokensRef.current, createdMeta];
@@ -127,9 +127,11 @@ export function useVaultSettings() {
             { prefix: result.standInToken.tokenPrefix },
           ),
         });
+        return true;
       } catch (error) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return false;
         setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+        return false;
       } finally {
         busyRef.current = false;
         if (mountedRef.current) setBusy(false);
@@ -194,6 +196,7 @@ export function useVaultSettings() {
     busy,
     deletingId,
     notice,
+    setNotice,
     createToken,
     deleteToken,
     maskedKeys,

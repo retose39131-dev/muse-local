@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Webhook } from "lucide-react";
 import { useHeartbeatSettings } from "../../hooks/use-heartbeat-settings";
 import { useNotifications } from "../../hooks/use-notifications";
 import { useI18n } from "../../lib/i18n";
+import {
+  onRoutineEditDraft,
+  peekRoutineEditDraft,
+} from "../../lib/routine-edit-draft";
 import {
   SettingRow,
   SettingsGroup,
@@ -189,7 +193,17 @@ function ChannelsOverview({
 /** Drill-down Channels, Notifications & Routines settings panel. */
 export function ChannelsSettingsPanel() {
   const { t } = useI18n();
-  const [subpage, setSubpage] = useState<ChannelsSubpage | null>(null);
+  const [subpage, setSubpage] = useState<ChannelsSubpage | null>(() =>
+    peekRoutineEditDraft() ? "routines" : null,
+  );
+
+  useEffect(
+    () =>
+      onRoutineEditDraft(() => {
+        if (peekRoutineEditDraft()) setSubpage("routines");
+      }),
+    [],
+  );
 
   return (
     <div

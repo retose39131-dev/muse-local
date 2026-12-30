@@ -474,4 +474,6 @@ export const zhBaseTranslations: Record<string, string> = {
   "Browser allow": "允许",
   "Browser ask": "请求",
   "Browser deny": "拒绝",
+  "Sandbox browser is not available right now.": "沙箱浏览器当前不可用。",
+  "Month · {month} · {spent} of {limit}": "{month} · 已用 {spent} / {limit}",
 };

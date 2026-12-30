@@ -89,18 +89,21 @@ export function ShellRail({
   const [deleteTarget, setDeleteTarget] = useState<ArtifactDto | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (menuOpen) setSpaceMenu(null);
-  }, [menuOpen]);
-
-  useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (menuOpen) setSpaceMenu(null);
+  }, [menuOpen]);
 
   const showInstallNotice = () => {
     setMenuNotice(t("Use your browser menu to install Muse Local as an app."));
@@ -314,13 +317,15 @@ export function ShellRail({
         }}
         onConfirm={(nextTitle) => {
           const target = renameTarget;
-          if (!target || !onRenameSpace) return;
+          if (!target || !onRenameSpace || dialogBusy) return;
           setDialogBusy(true);
           void onRenameSpace(target.id, nextTitle)
             .then((updated) => {
-              if (updated) setRenameTarget(null);
+              if (mountedRef.current && updated) setRenameTarget(null);
             })
-            .finally(() => setDialogBusy(false));
+            .finally(() => {
+              if (mountedRef.current) setDialogBusy(false);
+            });
         }}
       />
 
@@ -334,13 +339,15 @@ export function ShellRail({
         }}
         onConfirm={(nextIcon) => {
           const target = iconTarget;
-          if (!target || !onChangeSpaceIcon) return;
+          if (!target || !onChangeSpaceIcon || dialogBusy) return;
           setDialogBusy(true);
           void onChangeSpaceIcon(target.id, nextIcon)
             .then((updated) => {
-              if (updated) setIconTarget(null);
+              if (mountedRef.current && updated) setIconTarget(null);
             })
-            .finally(() => setDialogBusy(false));
+            .finally(() => {
+              if (mountedRef.current) setDialogBusy(false);
+            });
         }}
       />
 
@@ -359,13 +366,15 @@ export function ShellRail({
         }}
         onConfirm={() => {
           const target = deleteTarget;
-          if (!target || !onDeleteSpace) return;
+          if (!target || !onDeleteSpace || dialogBusy) return;
           setDialogBusy(true);
           void onDeleteSpace(target.id)
             .then((ok) => {
-              if (ok) setDeleteTarget(null);
+              if (mountedRef.current && ok) setDeleteTarget(null);
             })
-            .finally(() => setDialogBusy(false));
+            .finally(() => {
+              if (mountedRef.current) setDialogBusy(false);
+            });
         }}
       />
 

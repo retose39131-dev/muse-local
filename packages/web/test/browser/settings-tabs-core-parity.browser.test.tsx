@@ -319,6 +319,13 @@ describe("Slice 1 — Settings Tab 1 (General) 1:1 Meta Muse parity", () => {
     fireEvent.click(openUsageBtn);
     await screen.findByTestId("usage-budget-form");
     expect(screen.getByTestId("general-subpage-back")).toBeTruthy();
+
+    // Switching away and returning to General must land on the General root, not stay stuck on budgets.
+    fireEvent.click(screen.getByTestId("settings-nav-wallet"));
+    await screen.findByTestId("wallet-open-usage");
+    fireEvent.click(screen.getByTestId("settings-nav-general"));
+    await screen.findByTestId("general-owner-account-jump");
+    expect(screen.queryByTestId("usage-budget-form")).toBeNull();
   });
 });
 

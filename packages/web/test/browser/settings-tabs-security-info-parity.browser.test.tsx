@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuditLogEntryDto, PolicyDto } from "@muse/shared";
 import { LocaleProvider } from "../../src/lib/i18n";
+import { queueRoutineEditDraft } from "../../src/lib/routine-edit-draft";
 import { SettingsModal } from "../../src/components/settings/settings-modal";
 import { PermissionsPolicyEditorPage } from "../../src/components/settings/permissions/permissions-policy-editor-page";
 import { SentinelPoliciesPanel } from "../../src/components/sentinel/sentinel-policies-panel";
@@ -830,5 +831,62 @@ describe("Slice 5 — Tabs 11 & 12 Help & Support + Legal parity", () => {
     expect(docsLink.tagName).toBe("A");
     expect(docsLink.querySelectorAll("svg")).toHaveLength(1);
     expect(docsLink.querySelector("svg")?.getAttribute("class")).toContain("lucide-arrow-up-right");
+  });
+
+  it("drills directly into Channels -> Scheduled Routines when a Routine edit draft is queued from ⌘K or Drawer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/routines") {
+          return jsonResponse({
+            routines: [
+              {
+                id: "r-deep",
+                name: "Morning briefing",
+                description: "Daily digest",
+                prompt: "Summarize news",
+                schedule: "0 9 * * *",
+                scheduleKind: "cron",
+                timezone: "Asia/Shanghai",
+                enabled: true,
+                nextRunAt: "2026-12-31T01:00:00.000Z",
+                lastRunAt: null,
+                createdAt: "2026-12-30T00:00:00.000Z",
+                updatedAt: "2026-12-30T00:00:00.000Z",
+              },
+            ],
+          });
+        }
+        if (url.startsWith("/api/threads")) {
+          return jsonResponse({
+            threads: [{ id: "main", title: "Main chat", archived: false }],
+          });
+        }
+        if (url === "/api/settings/owner") {
+          return jsonResponse({ timezone: "Asia/Shanghai" });
+        }
+        return jsonResponse({});
+      }),
+    );
+
+    queueRoutineEditDraft("r-deep");
+    render(
+      <LocaleProvider>
+        <SettingsModal
+          onClose={() => undefined}
+          theme="light"
+          onSetTheme={() => undefined}
+          accent="blue"
+          onSetAccent={() => undefined}
+          initialTab="notifications"
+          onSignOut={() => undefined}
+        />
+      </LocaleProvider>,
+    );
+
+    await screen.findByTestId("channels-subpage-back");
+    await screen.findByTestId("routines-view");
+    expect(screen.queryByTestId("channels-open-routines")).toBeNull();
   });
 });

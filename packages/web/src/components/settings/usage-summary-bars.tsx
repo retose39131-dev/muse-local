@@ -69,16 +69,16 @@ export function UsageSummaryBars({ overview }: UsageSummaryBarsProps) {
             <Badge tone="warning">{t("Budget exceeded")}</Badge>
           ) : null}
           <span className="ml-auto text-subheadline text-text-secondary tabular-nums">
-            {t("Used {percent}% ({spent} of {limit})", {
-              percent: monthPercent,
-              spent: formatUsd(overview.month.costUsd),
-              limit: formatUsd(overview.month.limitUsd),
-            })}
+            {t("Used {percent}%", { percent: monthPercent })}
           </span>
         </div>
         <p className="text-footnote text-text-secondary">
-          {t("Month · {month}", { month: overview.month.month })} ·{" "}
-          {t("{count} calls", { count: overview.totals.calls })}
+          {t("Month · {month} · {spent} of {limit}", {
+            month: overview.month.month,
+            spent: formatUsd(overview.month.costUsd),
+            limit: formatUsd(overview.month.limitUsd),
+          })}{" "}
+          · {t("{count} calls", { count: overview.totals.calls })}
         </p>
         <Progress
           value={monthPercent}

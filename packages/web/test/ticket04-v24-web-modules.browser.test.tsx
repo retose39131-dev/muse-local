@@ -561,7 +561,7 @@ describe("Ticket 04 v24 browser: decomposed Web modules", () => {
     expect(bulkBtn.hasAttribute("disabled")).toBe(true);
     expect(bulkBtn.querySelector(".animate-spin")).not.toBeNull();
     for (const row of screen.getAllByTestId("session-row")) {
-      expect(row.querySelector("button")?.hasAttribute("disabled")).toBe(true);
+      expect(row.hasAttribute("disabled")).toBe(true);
     }
 
     pendingBulk.resolve(jsonResponse({ revoked: 1 }));

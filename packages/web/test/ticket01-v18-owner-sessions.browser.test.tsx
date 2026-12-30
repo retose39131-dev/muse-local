@@ -190,7 +190,7 @@ describe("Ticket 01 v18 DevicesPanel shadcn/ui and bulk revoke", () => {
     expect(bulkBtn.hasAttribute("disabled")).toBe(true);
     assertCleanInlineIcon(bulkBtn, { spinning: true });
     for (const row of screen.getAllByTestId("session-row")) {
-      expect(within(row).getByRole("button").hasAttribute("disabled")).toBe(true);
+      expect(row.hasAttribute("disabled")).toBe(true);
     }
 
     pendingBulk.resolve(jsonResponse({ revoked: 2 }));

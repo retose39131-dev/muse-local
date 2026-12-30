@@ -10,7 +10,6 @@ import {
 } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
 import { ConfirmBar } from "../ui/confirm-bar";
 import { EmptyState } from "../ui/empty-state";
 import { Skeleton } from "../ui/skeleton";
@@ -96,39 +95,31 @@ export function SessionRow({ session, disabled, onSelect }: SessionRowProps) {
   const DeviceIcon = mobile ? Smartphone : Monitor;
 
   return (
-    <div
+    <SettingRow
       data-testid="session-row"
       data-current={session.current ? "true" : "false"}
-      onClick={(event) => {
-        if (disabled) return;
-        if ((event.target as HTMLElement).closest("button")) return;
-        onSelect(session);
-      }}
-    >
-      <SettingRow
-        disabled={disabled}
-        disclosure="chevron"
-        onClick={() => onSelect(session)}
-        icon={
-          <span
-            data-testid="session-device-icon"
-            data-device-kind={mobile ? "mobile" : "desktop"}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-10 bg-fill-primary text-text-primary"
-          >
-            <DeviceIcon className="size-4" aria-hidden="true" />
-          </span>
-        }
-        label={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate">{deviceLabel(session, t)}</span>
-            {session.current ? (
-              <Badge tone="accent">{t("Current device")}</Badge>
-            ) : null}
-          </span>
-        }
-        description={sessionSubtitle(session)}
-      />
-    </div>
+      disabled={disabled}
+      disclosure="chevron"
+      onClick={() => onSelect(session)}
+      icon={
+        <span
+          data-testid="session-device-icon"
+          data-device-kind={mobile ? "mobile" : "desktop"}
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-10 bg-fill-primary text-text-primary"
+        >
+          <DeviceIcon className="size-4" aria-hidden="true" />
+        </span>
+      }
+      label={
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="truncate">{deviceLabel(session, t)}</span>
+          {session.current ? (
+            <Badge tone="accent">{t("Current device")}</Badge>
+          ) : null}
+        </span>
+      }
+      description={sessionSubtitle(session)}
+    />
   );
 }
 
@@ -223,12 +214,19 @@ function DeviceDetailView({
         />
       ) : (
         <SettingsGroup>
-          <Button
-            type="button"
-            variant="ghost-destructive"
+          <SettingRow
+            danger
             data-testid="session-revoke"
             aria-busy={revoking}
             disabled={disabled}
+            icon={
+              revoking ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <LogOut data-icon="inline-start" aria-hidden="true" />
+              )
+            }
+            label={revoking ? t("Revoking…") : t("Revoke")}
             onClick={() => {
               if (session.current) {
                 onRequestConfirm();
@@ -236,15 +234,7 @@ function DeviceDetailView({
                 void onRevoke(session);
               }
             }}
-            className="h-auto min-h-14 w-full justify-start rounded-12 px-3 text-body-muse font-normal"
-          >
-            {revoking ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <LogOut data-icon="inline-start" />
-            )}
-            {revoking ? t("Revoking…") : t("Revoke")}
-          </Button>
+          />
         </SettingsGroup>
       )}
     </>
@@ -355,24 +345,25 @@ export function DevicesPanel() {
           </SettingsGroup>
           {hasOtherSessions ? (
             <SettingsGroup>
-              <Button
-                type="button"
-                variant="ghost-destructive"
+              <SettingRow
+                danger
                 data-testid="sessions-revoke-others"
                 aria-busy={revokingOthers}
                 disabled={anyBusy}
+                icon={
+                  revokingOthers ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <LogOut data-icon="inline-start" aria-hidden="true" />
+                  )
+                }
+                label={
+                  revokingOthers
+                    ? t("Signing out other devices…")
+                    : t("Sign out other devices")
+                }
                 onClick={() => void revokeOthers()}
-                className="h-auto min-h-14 w-full justify-start rounded-12 px-3 text-body-muse font-normal"
-              >
-                {revokingOthers ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <LogOut data-icon="inline-start" />
-                )}
-                {revokingOthers
-                  ? t("Signing out other devices…")
-                  : t("Sign out other devices")}
-              </Button>
+              />
             </SettingsGroup>
           ) : null}
         </>

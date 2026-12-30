@@ -12,7 +12,6 @@ export interface AppRailItem {
   active?: boolean;
   badge?: boolean;
   dividerBefore?: boolean;
-  dividerAfter?: boolean;
   testId: string;
   onClick: () => void;
 }
@@ -118,7 +117,7 @@ export function AppRail({
       data-testid="icon-rail"
       data-print-hidden
       aria-label={ariaLabel}
-      className="hidden w-[72px] shrink-0 flex-col items-center border-r border-fill-divider bg-bg-primary py-3 text-text-primary md:flex"
+      className="hidden h-full min-h-0 w-[72px] shrink-0 flex-col items-center overflow-hidden border-r border-fill-divider bg-bg-primary py-3 text-text-primary md:flex"
     >
       <div className="flex h-14 w-[72px] shrink-0 items-center justify-center">
         {showAvatar ? (
@@ -137,11 +136,11 @@ export function AppRail({
         ) : null}
       </div>
 
-      <div className="my-auto flex flex-col items-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden">
         {items.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.testId} className="flex flex-col items-center">
+            <div key={item.testId} className="flex shrink-0 flex-col items-center">
               {item.dividerBefore ? (
                 <Separator className="my-2 w-6 shrink-0" />
               ) : null}
@@ -152,7 +151,7 @@ export function AppRail({
                   aria-label={item.label}
                   aria-current={item.active ? "page" : undefined}
                   onClick={item.onClick}
-                  className="group relative inline-flex h-[52px] w-[72px] items-center justify-center"
+                  className="group relative inline-flex h-[52px] w-[72px] shrink-0 items-center justify-center"
                 >
                   <span
                     className={cn(
@@ -172,16 +171,11 @@ export function AppRail({
                   </span>
                 </button>
               </Tooltip>
-              {item.dividerAfter ? (
-                <Separator className="my-2 w-6 shrink-0" />
-              ) : null}
             </div>
           );
         })}
 
-        {items.length > 0 &&
-        (pinnedItems.length > 0 || Boolean(onCreate)) &&
-        !items[items.length - 1]?.dividerAfter ? (
+        {items.length > 0 && (pinnedItems.length > 0 || Boolean(onCreate)) ? (
           <Separator
             data-testid="rail-spaces-divider"
             className="my-2 w-6 shrink-0"
@@ -191,7 +185,7 @@ export function AppRail({
         {pinnedItems.length > 0 ? (
           <div
             data-testid="rail-pinned-spaces-list"
-            className="muse-scrollbar flex max-h-[34vh] w-[72px] flex-col items-center overflow-x-hidden overflow-y-auto"
+            className="muse-scrollbar flex min-h-0 w-[72px] flex-initial flex-col items-center overflow-x-hidden overflow-y-auto"
           >
             {pinnedItems.map((pinned) => (
               <Tooltip key={pinned.id} content={pinned.label} side="right">
@@ -228,7 +222,7 @@ export function AppRail({
               data-testid={createTestId}
               aria-label={createLabel}
               onClick={onCreate}
-              className="inline-flex h-[52px] w-[72px] items-center justify-center"
+              className="inline-flex h-[52px] w-[72px] shrink-0 items-center justify-center"
             >
               <span className="inline-flex size-11 items-center justify-center rounded-full text-text-primary transition-colors duration-200 hover:bg-fill-secondary">
                 <svg
@@ -248,7 +242,7 @@ export function AppRail({
         ) : null}
       </div>
 
-      <div className="mt-auto flex flex-col items-center">
+      <div className="flex shrink-0 flex-col items-center">
         {footerSlot}
         <button
           type="button"

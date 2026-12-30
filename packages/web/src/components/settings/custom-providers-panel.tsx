@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import type { ProviderStatus } from "@muse/shared";
 import type { ModelProvidersController } from "../../hooks/use-model-providers";
@@ -31,49 +31,35 @@ export type CustomProvidersPanelProps = Pick<
 export function CustomProvidersPanel(props: CustomProvidersPanelProps) {
   const {
     customProviders, view = "drilldown", onOpenForm, onCloseForm,
-    editingProviderId, customName, customBaseUrl, customBusy,
+    editingProviderId, customBusy,
     modelDrafts, setModelDrafts, resetCustomForm, beginEditCustom,
     handleCustomSubmit, handleCustomTest, handleCustomFetchModels,
     handleCustomDelete, handleAddModel, handleRemoveModel,
   } = props;
   const { t } = useI18n();
   const [internalFormOpen, setInternalFormOpen] = useState(false);
-  const [pendingClose, setPendingClose] = useState(false);
-  const [closingExternal, setClosingExternal] = useState(false);
 
   const formActive = view === "form" || (view === "drilldown" && internalFormOpen);
-  if (formActive && pendingClose && customBusy === null && !editingProviderId && !customName && !customBaseUrl) {
-    setPendingClose(false);
-    if (view === "drilldown") setInternalFormOpen(false);
-    else setClosingExternal(true);
-  }
-
-  useEffect(() => {
-    if (!closingExternal) return;
-    setClosingExternal(false);
-    onCloseForm?.();
-  }, [closingExternal, onCloseForm]);
 
   const openForm = (provider?: ProviderStatus) => {
-    setPendingClose(false);
     if (provider) beginEditCustom(provider);
     else resetCustomForm();
     if (view === "drilldown") setInternalFormOpen(true);
     onOpenForm?.();
   };
   const cancelAndClose = () => {
-    setPendingClose(false);
     resetCustomForm();
     if (view === "drilldown") setInternalFormOpen(false);
     if (formActive) onCloseForm?.();
   };
-  const submitAndTrack = async (event: FormEvent<HTMLFormElement>) => {
-    setPendingClose(formActive && customName.trim().length > 0 && customBaseUrl.trim().length > 0);
-    await handleCustomSubmit(event);
+  const submitAndClose = async (event: FormEvent<HTMLFormElement>) => {
+    const saved = await handleCustomSubmit(event);
+    if (saved && formActive) { if (view === "drilldown") setInternalFormOpen(false); onCloseForm?.(); }
+    return saved;
   };
 
   const formNode = (
-    <CustomProviderForm {...props} resetCustomForm={cancelAndClose} handleCustomSubmit={submitAndTrack} />
+    <CustomProviderForm {...props} resetCustomForm={cancelAndClose} handleCustomSubmit={submitAndClose} />
   );
 
   if (formActive) {

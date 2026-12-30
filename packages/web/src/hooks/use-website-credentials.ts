@@ -101,20 +101,19 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
   }, []);
   const resetForm = useCallback(() => setEditor(INITIAL_CREDENTIAL_EDITOR_STATE), []);
   const toggleShowFormPassword = useCallback(() => {
-    setEditor((current) => ({
-      ...current,
-      showFormPassword: !current.showFormPassword,
-    }));
+    setEditor((current) => ({ ...current, showFormPassword: !current.showFormPassword }));
   }, []);
 
-  const runBusyAction = useCallback(async (action: () => Promise<void>) => {
+  const runBusyAction = useCallback(async (action: () => Promise<void>): Promise<boolean> => {
     busyRef.current = true;
     setBusy(true);
     setNotice(null);
     try {
       await action();
+      return true;
     } catch (error) {
       if (mountedRef.current) setNotice({ kind: "error", text: translateError(errorMessage(error)) });
+      return false;
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
@@ -132,9 +131,9 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
   );
 
   const submit = useCallback(
-    async (event?: FormEvent<HTMLFormElement>) => {
+    async (event?: FormEvent<HTMLFormElement>): Promise<boolean> => {
       event?.preventDefault();
-      if (busyRef.current) return;
+      if (busyRef.current) return false;
       const draft = buildWebsiteCredentialDraft(editor.form, editor.editingId);
       if (!draft.ok) {
         setNotice({
@@ -144,9 +143,9 @@ export function useWebsiteCredentials(options: UseWebsiteCredentialsOptions = {}
               ? t("Website URL, name and username are required.")
               : t("Password is required."),
         });
-        return;
+        return false;
       }
-      await runBusyAction(async () => {
+      return runBusyAction(async () => {
         const result =
           draft.mode === "update"
             ? await api.updateWebsiteCredential(draft.id, draft.payload)

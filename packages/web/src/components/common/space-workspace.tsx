@@ -238,10 +238,11 @@ export function SpaceWorkspace({
             ? [
                 {
                   id: "pin",
-                  label: artifact.pinned
-                    ? t("Move to Library")
-                    : t("Pin to sidebar"),
-                  icon: artifact.pinned ? LayoutGrid : Pin,
+                  label:
+                    artifact.pinned !== false
+                      ? t("Move to Library")
+                      : t("Pin to sidebar"),
+                  icon: artifact.pinned !== false ? LayoutGrid : Pin,
                   testId: "space-menu-pin",
                 },
               ]

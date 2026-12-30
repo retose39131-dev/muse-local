@@ -867,10 +867,11 @@ describe("Ticket 04 v24 Slice 4: DevicesPanel, SessionRow & WalletPanel", () => 
     );
 
     const otherRow = screen.getByTestId("session-row");
+    expect(otherRow.tagName).toBe("BUTTON");
     expect(otherRow.getAttribute("data-current")).toBe("false");
     expect(otherRow.textContent).toContain("Firefox · Linux");
     expect(otherRow.textContent).not.toContain("Current device");
-    expect(otherRow.querySelector("button")?.hasAttribute("disabled")).toBe(true);
+    expect(otherRow.hasAttribute("disabled")).toBe(true);
   });
 
   it("loads sessions, handles bulk revocation, and shows empty state in DevicesPanel", async () => {

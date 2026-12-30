@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { DATA_RESET_CONFIRMATIONS } from "@muse/shared";
 import { useDataControls } from "../../hooks/use-data-controls";
 import { useMemorySettings } from "../../hooks/use-memory-settings";
 import { useI18n } from "../../lib/i18n";
 import { SettingRow, SettingsGroup, SettingsSubpageHeader, SettingsToggleRow } from "../common/setting-row";
 import { AlertBanner } from "../ui/alert-banner";
-import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { SandboxResetPanel } from "../views/sandbox-reset-panel";
 import { DataMemoryManagerDialog, DataPrivacyCard, DataPrivacyDialog } from "./data-controls-subviews";
@@ -55,7 +53,7 @@ export function DataControlsPanel({
       ) : null}
 
       {notice ? <AlertBanner tone={notice.kind} testId="data-controls-notice">{notice.text}</AlertBanner> : null}
-      {subpage === null && memorySettings.settings && memorySettings.notice ? (
+      {subpage === null && memorySettings.notice ? (
         <AlertBanner tone={memorySettings.notice.kind} testId="data-auto-extract-notice">{memorySettings.notice.text}</AlertBanner>
       ) : null}
 
@@ -85,21 +83,15 @@ export function DataControlsPanel({
               />
             </div>
             <div data-testid="data-export-card">
-              <Button
-                type="button"
-                variant="ghost"
+              <SettingRow
                 data-testid="data-export-all"
                 aria-busy={busy === "export-all"}
                 disabled={busy !== null}
+                icon={busy === "export-all" ? <Spinner data-icon="inline-start" /> : undefined}
+                label={busy === "export-all" ? t("Exporting…") : t("Export all data")}
+                disclosure="chevron"
                 onClick={() => void exportAll()}
-                className="h-auto min-h-14 w-full justify-between rounded-12 px-3 py-2 text-left text-body-muse font-normal text-text-primary hover:bg-fill-secondary-elevated"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  {busy === "export-all" ? <Spinner data-icon="inline-start" /> : null}
-                  <span>{busy === "export-all" ? t("Exporting…") : t("Export all data")}</span>
-                </span>
-                <ChevronRight data-icon="inline-end" aria-hidden="true" className="text-text-tertiary" />
-              </Button>
+              />
             </div>
           </SettingsGroup>
           <SettingsGroup

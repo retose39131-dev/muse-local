@@ -105,6 +105,10 @@ export function SettingsModal({
 
   const activeMeta = TAB_META.find((item) => item.id === tab) ?? TAB_META[0]!;
   const ActiveIcon = activeMeta.icon;
+  const selectTab = (next: SettingsTab) => {
+    setUsageFocusSignal(0);
+    setTab(next);
+  };
   const openUsageAndBudget = () => {
     setTab("general");
     setUsageFocusSignal((value) => value + 1);
@@ -126,7 +130,7 @@ export function SettingsModal({
           icon: item.icon,
         }))}
         activeId={tab}
-        onSelect={(id) => setTab(id as SettingsTab)}
+        onSelect={(id) => selectTab(id as SettingsTab)}
         signOutLabel={t("Sign out")}
         onSignOut={onSignOut}
       />
@@ -156,7 +160,7 @@ export function SettingsModal({
               key={item.id}
               type="button"
               data-testid={`settings-mobile-tab-${item.id}`}
-              onClick={() => setTab(item.id)}
+              onClick={() => selectTab(item.id)}
               className={cn(
                 "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-caption-1 font-medium",
                 tab === item.id
@@ -177,6 +181,7 @@ export function SettingsModal({
               accent={accent}
               onSetAccent={onSetAccent}
               focusUsageSignal={usageFocusSignal}
+              onFocusUsageHandled={() => setUsageFocusSignal(0)}
             />
           ) : null}
           {tab === "models" ? (

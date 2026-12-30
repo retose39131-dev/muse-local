@@ -123,7 +123,7 @@ export function GeneralUsageSummaryCard({
           size="sm"
           data-testid="general-open-budgets"
           onClick={onOpenBudgets}
-          className="h-auto py-0.5 text-subheadline-medium"
+          className="h-auto py-0.5"
         >
           {t("Manage budgets & breakdown")}
         </Button>
