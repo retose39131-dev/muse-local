@@ -1,6 +1,6 @@
 # Ticket #06: v23 Retrospective, `[all-authenticated-routes-no-store]` Meta-Guardrail, Strict Ratchet Lock-In (158 Controlled Files) & v24 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 05
 **Spec:** `.scratch/muse-bootstrap-v23/spec.md`
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -24,8 +24,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v23/retro.md` is complete, factually accurate, uses portable repo-relative paths, and records all T01–T05 findings and dispositions.
-- [ ] `[all-authenticated-routes-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` with built-in valid/unprotected self-test fixtures and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices across all **158** controlled files.
-- [ ] Fresh 55/55 live proof passes with 0 pageErrors/consoleErrors and is logged in `.scratch/muse-bootstrap-v23/decisions.tsv`.
-- [ ] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v23 --base main` all pass.
+- [x] `.scratch/muse-bootstrap-v23/retro.md` is complete, factually accurate, uses portable repo-relative paths, and records all T01–T05 findings and dispositions.
+- [x] `[all-authenticated-routes-no-store]` is encoded in `scripts/loop/check-guardrails.mjs` with built-in valid/unprotected self-test fixtures and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices across all **158** controlled files.
+- [x] Fresh 55/55 live proof passes with 0 pageErrors/consoleErrors and is logged in `.scratch/muse-bootstrap-v23/decisions.tsv`.
+- [x] `pnpm --filter @muse/shared build && pnpm typecheck && pnpm build && pnpm test && pnpm test:browser && pnpm run check:guardrails && pnpm run check:traceability -- --feature muse-bootstrap-v23 --base main` all pass.
+
+## Resolution
+- [2026-12-30T01:20:10.588Z] Integrated at ef8e0f7 via antigravity-acp-cli/gemini-pro-orchestrator-neon (max); Brake 1 gates & Brake 2 dual-axis review passed.
