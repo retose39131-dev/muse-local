@@ -27,6 +27,7 @@ import { createGoalAgentTools } from "../goals/tools.js";
 import type { IdeasService } from "../ideas/service.js";
 import { createIdeaAgentTools } from "../ideas/tools.js";
 import type { LlmGateway } from "../llm/gateway.js";
+import type { LlmRetryPolicy } from "../llm/retry.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { MemoryService } from "../memory/service.js";
 import type { UsageService } from "../usage/service.js";
@@ -120,6 +121,7 @@ export function registerDomainAndDiscoveryTools(input: {
   models: ModelSettingsService;
   gateway: LlmGateway;
   usage: UsageService;
+  llmRetryPolicy?: Partial<LlmRetryPolicy>;
   clock?: () => Date;
 }): void {
   registerMissing(input.tools, [
@@ -141,6 +143,7 @@ export function registerDomainAndDiscoveryTools(input: {
       gateway: input.gateway,
       usage: input.usage,
       sandboxClient: input.sandboxClient,
+      llmRetryPolicy: input.llmRetryPolicy,
       clock: input.clock,
       spawnBackground: (spawnInput) =>
         input.backgroundSubagents.spawn({
@@ -155,6 +158,7 @@ export function registerDomainAndDiscoveryTools(input: {
               workerRunId: ctx.workerRunId,
               threadId: ctx.threadId,
               signal: ctx.signal,
+              proxyAuth: ctx.proxyAuth,
             }),
         }),
     }),

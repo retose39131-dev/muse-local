@@ -163,7 +163,7 @@ describe("Milestone 3 Control Plane end-to-end integration", () => {
           };
         })();
       }
-      // Run 2 reactive overflow test (check before handoff since earlier history contains handoff text)
+      // Run 2 reactive overflow test (check before historical messages!)
       const isRun2 = request.messages.some(
         (m) =>
           m.role === "user" &&
@@ -190,6 +190,16 @@ describe("Milestone 3 Control Plane end-to-end integration", () => {
       );
       if (isHandoff) {
         return streamText(["Handoff acknowledged."])(request);
+      }
+      // Foreground chat while background subagent is STILL running (proves non-blocking Run isolation!)
+      const isConcurrentFg = request.messages.some(
+        (m) =>
+          m.role === "user" &&
+          typeof m.content === "string" &&
+          m.content.includes("后台还在跑的时候先回答我"),
+      );
+      if (isConcurrentFg) {
+        return streamText(["前台对话完全不受后台子智能体阻塞，立刻回复你！"])(request);
       }
 
       // Run 1: Turn 1 throws 429 once -> retry returns tool calls -> Turn 2 sees screenshot PNG & subagent id
@@ -293,6 +303,25 @@ describe("Milestone 3 Control Plane end-to-end integration", () => {
     };
     expect(subagents.some((s) => s.id === spawnedSubagentId)).toBe(true);
 
+    // Proves foreground chat on the SAME Thread is NOT hijacked/steered while background sub-agent runs!
+    const threadWhileBgRes = await cp.app.request(`/api/threads/${MAIN_THREAD_ID}`, {
+      headers: { cookie },
+    });
+    expect(threadWhileBgRes.status).toBe(200);
+    const threadWhileBg = (await threadWhileBgRes.json()) as { activeRun: unknown };
+    expect(threadWhileBg.activeRun).toBeNull();
+
+    const fgRes = await cp.app.request(`/api/threads/${MAIN_THREAD_ID}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ content: "后台还在跑的时候先回答我" }),
+    });
+    expect(fgRes.status).toBe(201);
+    const fgBody = (await fgRes.json()) as { steering?: boolean; run: { id: string } };
+    expect(fgBody.steering).not.toBe(true);
+    const finalFgRun = await waitForTerminalRun(cp, fgBody.run.id);
+    expect(finalFgRun.status).toBe("completed");
+
     // Unblock background subagent -> completes -> triggers followup_run handoff!
     bgGate.resolve();
     const completedBg = await cp.backgroundSubagents.waitFor(spawnedSubagentId, 5_000);
@@ -329,5 +358,94 @@ describe("Milestone 3 Control Plane end-to-end integration", () => {
     const finalRun2 = await waitForTerminalRun(cp, run2.id);
     expect(overflowThrown).toBe(true);
     expect(finalRun2.status).toBe("completed");
+  });
+
+  it("propagates Sentinel taint across parent->worker->handoff and aborts running background sub-agents on DataControls.resetAll()", async () => {
+    const temp = await createTempDir("muse-m3-taint-reset-");
+    const sandboxDir = path.join(temp.dir, "sandbox");
+    await fs.mkdir(sandboxDir, { recursive: true });
+    const sandboxClient = createVisionSandbox(sandboxDir);
+    const hangGate = deferred<void>();
+
+    const gateway = new ScriptedLlmGateway((request) => {
+      const isBgWorker = request.messages.some(
+        (m) =>
+          m.role === "system" &&
+          typeof m.content === "string" &&
+          m.content.includes("background Sub-agent"),
+      );
+      if (isBgWorker) {
+        const isHanging = request.messages.some(
+          (m) => typeof m.content === "string" && m.content.includes("HANG_FOR_RESET"),
+        );
+        if (isHanging) {
+          return (async function* () {
+            await new Promise<void>((resolve) => {
+              if (request.signal?.aborted) return resolve();
+              request.signal?.addEventListener("abort", () => resolve(), { once: true });
+              void hangGate.promise.then(() => resolve());
+            });
+            if (request.signal?.aborted) {
+              throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+            }
+            yield { type: "text-delta", text: "Done" };
+            yield { type: "done", usage: { inputTokens: 1, outputTokens: 1 }, finishReason: "stop" };
+          })();
+        }
+        return streamText(["Worker read private context and finished."])(request);
+      }
+      return streamText(["Handoff completed safely."])(request);
+    });
+
+    const cp = createControlPlane({
+      dataDir: path.join(temp.dir, "data"),
+      masterKey: TEST_MASTER_KEY,
+      sandboxClient,
+      llmGateway: gateway,
+      routineSweepIntervalMs: 0,
+      eventHookSweepIntervalMs: 0,
+      heartbeatSweepIntervalMs: 0,
+      approvalSweepIntervalMs: 0,
+    });
+    cleanups.push(async () => {
+      hangGate.resolve();
+      cp.close();
+      await temp.cleanup();
+    });
+
+    await setupOwnerSession(cp);
+    cp.models.setProviderKey("openai", "sk-test-m3-taint-key");
+
+    // 1. Parent Run tainted -> spawn background sub-agent -> worker AND handoff run inherit taint
+    const parentRunId = "run-tainted-parent";
+    cp.sentinel.taint.mark(parentRunId, "private_memory");
+    const spawned = cp.backgroundSubagents.spawn({
+      threadId: MAIN_THREAD_ID,
+      parentRunId,
+      task: "Inspect sensitive summary",
+      label: "Tainted Worker",
+      handoffMode: "followup_run",
+    });
+    const doneBg = await cp.backgroundSubagents.waitFor(spawned.id, 5_000);
+    expect(doneBg.status).toBe("completed");
+    expect(doneBg.workerRunId).toBeTruthy();
+    expect(cp.sentinel.taint.sources(doneBg.workerRunId!)).toContain("private_memory");
+    expect(doneBg.handoffRunId).toBeTruthy();
+    const handoffRun = await waitForTerminalRun(cp, doneBg.handoffRunId!);
+    expect(handoffRun.status).toBe("completed");
+    expect(cp.sentinel.taint.sources(doneBg.handoffRunId!)).toContain("private_memory");
+
+    // 2. DataControls.resetAll() cancels live running background sub-agents and wipes table
+    const hanging = cp.backgroundSubagents.spawn({
+      threadId: MAIN_THREAD_ID,
+      task: "HANG_FOR_RESET long running job",
+      label: "Reset Victim",
+      handoffMode: "none",
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    const resetResult = await cp.dataControls.resetAll();
+    expect(resetResult.reset).toBe(true);
+    expect(cp.backgroundSubagents.list()).toHaveLength(0);
+    expect(() => cp.backgroundSubagents.get(hanging.id)).toThrow(/not found/i);
   });
 });

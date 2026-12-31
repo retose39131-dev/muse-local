@@ -249,12 +249,9 @@ export function createControlPlane(
       : {}),
     clock,
   });
-  const vncProxy = new VncWebSocketProxy({
-    auth,
-    resolveUpstream: () => browserSession.vncUpstreamUrl(),
-  });
+  const vncProxy = new VncWebSocketProxy({ auth, resolveUpstream: () => browserSession.vncUpstreamUrl() });
   const spaceStates = new SpaceStateStore(options.dataDir);
-  let spaceRuntimeRef: SpaceRuntimeService | null = null;
+  let spaceRuntimeRef: SpaceRuntimeService | null = null; let backgroundSubagentsRef: BackgroundSubagentService | null = null;
   const artifacts = new ArtifactService({
     db: handle.db, sandboxClient, realtime, clock, dataDir: options.dataDir,
     onDeleted: async (id) => {
@@ -328,6 +325,7 @@ export function createControlPlane(
     memory, tools, toolNamespaces, deferredToolLoading: options.deferredToolLoading,
     attachments, browserSession, notifications, artifacts, widgets, readSandboxFileBytes,
     autoCompactThresholdTokens: options.autoCompactThresholdTokens, llmRetryPolicy: options.llmRetryPolicy,
+    onCancelBackgroundByWorkerRunId: (id) => backgroundSubagentsRef?.cancelByWorkerRunId(id) ?? false, onCancelBackgroundForThread: (tid) => { backgroundSubagentsRef?.cancelForThread(tid); },
     soulProvider: () => assistant.getSoulMarkdown(),
     systemFilesProvider: () => systemFiles.getPromptFiles(),
     ownerTimezoneProvider: () => ownerSettings.getTimezone(),
@@ -335,13 +333,13 @@ export function createControlPlane(
     approvalTimeoutMs: options.approvalTimeoutMs, approvalSweepIntervalMs: options.approvalSweepIntervalMs,
   });
   const backgroundSubagents = new BackgroundSubagentService({
-    db: handle.db, clock, models, gateway: llmGateway, usage, tools, sentinel, realtime,
-    onHandoffFollowupRun: ({ threadId, subagent, prompt }) => ({
-      runId: chat.startSubagentHandoffRun({ subagentLabel: subagent.label, threadId, content: prompt }).id,
+    db: handle.db, clock, models, gateway: llmGateway, usage, tools, sentinel, realtime, llmRetryPolicy: options.llmRetryPolicy,
+    onHandoffFollowupRun: ({ threadId, subagent, prompt, taintSources }) => ({
+      runId: chat.startSubagentHandoffRun({ subagentLabel: subagent.label, threadId, content: prompt, initialTaintSources: taintSources }).id,
     }),
     onHandoffNotify: ({ threadId, content }) => { chat.appendMessageToThread({ threadId, role: "assistant", content }); },
   });
-  backgroundSubagents.recoverOrphans();
+  backgroundSubagentsRef = backgroundSubagents; backgroundSubagents.recoverOrphans();
   const sentinelProxy = new SentinelProxy({
     sentinel, vault, ca, realtime, clock,
     resolveActiveRunId: () =>
@@ -381,7 +379,7 @@ export function createControlPlane(
   registerDomainAndDiscoveryTools({
     tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, feed, ideas,
     systemFiles, artifacts, spaceRuntime, widgets, sandboxClient, searchSettings, sentinel, routines,
-    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp, backgroundSubagents, models, gateway: llmGateway, usage, clock,
+    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp, backgroundSubagents, models, gateway: llmGateway, usage, llmRetryPolicy: options.llmRetryPolicy, clock,
   });
   const heartbeat = new HeartbeatService({
     db: handle.db, clock, systemFiles, orchestrator: chat,
@@ -393,7 +391,7 @@ export function createControlPlane(
     db: handle.db, clock, serviceName: SERVICE_NAMES.controlPlane, version, chat, memory,
     goals, routines, eventHooks, artifacts, assistant, models, ownerSettings, notifications,
     searchSettings, sentinel, sandboxClient, realtime,
-    onResetCleanup: () => spaceRuntime.resetAllSpaceData(),
+    onBeforeReset: () => { backgroundSubagents.cancelAll(); }, onResetCleanup: () => spaceRuntime.resetAllSpaceData(),
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();

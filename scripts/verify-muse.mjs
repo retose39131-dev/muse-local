@@ -18242,7 +18242,7 @@ async function main() {
     }
 
     // -----------------------------------------------------------------------
-    // Check 63: Background Sub-agents + Multimodal Screenshot Vision +
+    // Check 65: Background Sub-agents + Multimodal Screenshot Vision +
     //           Prompt Cache Key + Sub-agent HTTP Routes (no-store).
     // -----------------------------------------------------------------------
     {

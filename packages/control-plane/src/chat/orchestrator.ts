@@ -71,10 +71,9 @@ export interface ChatOrchestratorOptions {
   artifacts?: ArtifactService;
   widgets?: Pick<ChatWidgetService, "list">;
   readSandboxFileBytes?: (workspacePath: string, signal?: AbortSignal) => Promise<Uint8Array>;
-  autoCompactThresholdTokens?: number;
-  llmRetryPolicy?: Partial<LlmRetryPolicy>;
-  approvalTimeoutMs?: number;
-  approvalSweepIntervalMs?: number;
+  autoCompactThresholdTokens?: number; llmRetryPolicy?: Partial<LlmRetryPolicy>;
+  onCancelBackgroundByWorkerRunId?: (workerRunId: string) => boolean; onCancelBackgroundForThread?: (threadId: string) => void;
+  approvalTimeoutMs?: number; approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
   systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
   ownerTimezoneProvider?: () => string;
@@ -318,6 +317,7 @@ export class ChatOrchestrator {
       getActiveRunRow: (threadId) => this.activity.getActiveRunRow(threadId),
       getRunDto: (runId) => this.activity.getRunDto(runId),
       emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
+      onCancelBackgroundByWorkerRunId: options.onCancelBackgroundByWorkerRunId, onCancelBackgroundForThread: options.onCancelBackgroundForThread,
       scheduleRun: (runId) =>
         queueMicrotask(() => {
           void this.processRun(runId);
@@ -488,7 +488,7 @@ export class ChatOrchestrator {
     return this.runQueue.startHeartbeatRun(input);
   }
 
-  startSubagentHandoffRun(input: { subagentLabel: string; threadId: string; content: string }): RunDto {
+  startSubagentHandoffRun(input: { subagentLabel: string; threadId: string; content: string; initialTaintSources?: readonly string[] }): RunDto {
     return this.runQueue.startSubagentHandoffRun(input);
   }
 
@@ -754,7 +754,7 @@ export class ChatOrchestrator {
             autoCompactor: this.autoCompactor,
             gateway: this.gateway,
             rebuildConversation: buildConversationForTurn,
-            onCompacting: () => this.runQueue.updateRunStatusPhrase(runId, "正在自动压缩较早对话上下文…"),
+            onCompacting: () => this.runQueue.updateRunStatusPhrase(runId, "正在自动压缩较早对话上下文…"), onCompacted: () => this.runQueue.updateRunStatusPhrase(runId, deriveModelStatusPhrase()),
             retryPolicy: this.llmRetryPolicy,
             request: {
               role: route.role, provider: route.provider, model: route.model, threadId, runId,

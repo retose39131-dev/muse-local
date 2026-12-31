@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 476,
-      "targetLines": 476,
+      "maxLines": 474,
+      "targetLines": 474,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -322,8 +322,8 @@
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/run-queue-manager.ts": {
-      "maxLines": 329,
-      "targetLines": 329,
+      "maxLines": 318,
+      "targetLines": 318,
       "ownerTicket": "13"
     },
     "packages/shared/src/sentinel.ts": {
@@ -757,8 +757,8 @@
       "ownerTicket": "23"
     },
     "packages/control-plane/src/data-controls/service.ts": {
-      "maxLines": 183,
-      "targetLines": 183,
+      "maxLines": 174,
+      "targetLines": 174,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/routines/cron.ts": {
@@ -827,8 +827,8 @@
       "ownerTicket": "25"
     },
     "packages/control-plane/src/chat/activity-projector.ts": {
-      "maxLines": 233,
-      "targetLines": 233,
+      "maxLines": 231,
+      "targetLines": 231,
       "ownerTicket": "25"
     },
     "packages/web/src/hooks/use-goals.ts": {
