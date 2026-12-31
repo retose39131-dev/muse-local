@@ -133,14 +133,13 @@ export function registerSandboxRoutes(
 
   app.get("/api/browser/thumbnail", async (c) => {
     if (typeof sandboxClient.browserThumbnail !== "function") {
-      return apiError(
-        c,
-        503,
-        "BROWSER_UNAVAILABLE",
-        "Sandbox browser control is not available",
-      );
+      return apiError(c, 503, "BROWSER_UNAVAILABLE", "Sandbox browser control is not available");
     }
-    const runId = c.req.query("runId") || undefined;
+    const rawRunId = c.req.query("runId");
+    const runId = rawRunId === undefined ? undefined : rawRunId.trim();
+    if (rawRunId !== undefined && !runId) {
+      return apiError(c, 400, "VALIDATION_ERROR", "runId must not be empty");
+    }
     try {
       const thumbnail = await browserSession.thumbnail(runId);
       const bytes = Buffer.from(thumbnail.base64, "base64");
@@ -153,12 +152,7 @@ export function registerSandboxRoutes(
         "x-browser-url": sanitizeHttpHeaderValue(thumbnail.url),
       });
     } catch (error) {
-      return apiError(
-        c,
-        404,
-        "BROWSER_THUMBNAIL_UNAVAILABLE",
-        error instanceof Error ? error.message : String(error),
-      );
+      return apiError(c, 404, "BROWSER_THUMBNAIL_UNAVAILABLE", error instanceof Error ? error.message : String(error));
     }
   });
 }

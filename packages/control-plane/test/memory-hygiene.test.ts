@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAIN_THREAD_ID } from "@muse/shared";
 import { exportSystemFiles } from "../src/data-controls/export-builders.js";
 import { openDatabase, type DatabaseHandle } from "../src/db/client.js";
-import { messages, routines, runs, threads } from "../src/db/schema.js";
+import { eventHooks, messages, routines, runs, threads } from "../src/db/schema.js";
 import { ModelSettingsService } from "../src/llm/settings.js";
 import {
   DISTILLATION_SYSTEM_PROMPT,
@@ -15,6 +15,7 @@ import {
   classifyMemoryCandidate,
   findMergeTarget,
   isNoisyDistilledCandidate,
+  normalizeMemoryContent,
   parseDistilledCandidates,
 } from "../src/memory/memory-distill-parser.js";
 import { MemoryService } from "../src/memory/service.js";
@@ -212,6 +213,48 @@ describe("Slice 2: prevent merge-to-longer memory bloat", () => {
       kind: "skip",
     });
     expect(findMergeTarget(existing, multiParagraph)).toBeUndefined();
+  });
+
+  it("strips CJK trailing punctuation and evaluates exact/subsumed skip across ALL entries before merge", () => {
+    expect(normalizeMemoryContent("主人喜欢中文回复。")).toBe("主人喜欢中文回复");
+    expect(normalizeMemoryContent("主人喜欢中文回复！？；：、…~ ")).toBe(
+      "主人喜欢中文回复",
+    );
+
+    expect(
+      classifyMemoryCandidate(
+        [{ content: "主人喜欢中文回复。", category: "preference" }],
+        { content: "主人喜欢中文回复", category: "preference" },
+      ),
+    ).toEqual({ kind: "skip" });
+
+    expect(
+      classifyMemoryCandidate(
+        [{ content: "主人喜欢中文回复。", category: "preference" }],
+        { content: "主人喜欢中文回复，优先给代码示例。", category: "preference" },
+      ),
+    ).toEqual({
+      kind: "merge",
+      content: "主人喜欢中文回复，优先给代码示例。",
+      category: "preference",
+    });
+
+    // Entry 0 is shorter (mergeable), entry 1 already matches the candidate -> must SKIP, not merge entry 0 into a duplicate!
+    expect(
+      classifyMemoryCandidate(
+        [
+          { content: "Owner prefers window seats.", category: "preference" },
+          {
+            content: "Owner prefers window seats on long-haul flights.",
+            category: "preference",
+          },
+        ],
+        {
+          content: "Owner prefers window seats on long-haul flights.",
+          category: "preference",
+        },
+      ),
+    ).toEqual({ kind: "skip" });
   });
 });
 
@@ -444,6 +487,168 @@ describe("Slice 3: Owner-focused bounded transcript and routine auto-distillatio
       boundedMemory.close();
     }
   });
+
+  it("skips auto-distillation on Event Hook and Heartbeat runs and supports abortPendingExtractions without closing", async () => {
+    const fixture = createDistillerFixture();
+    handle = fixture.handle;
+    memory = fixture.memory;
+
+    // Event Hook run with routineId: null must be skipped
+    const hookId = "hook-rss-1";
+    handle.db
+      .insert(eventHooks)
+      .values({
+        id: hookId,
+        name: "Release Watch",
+        url: "https://example.com/feed.json",
+        cronExpression: "*/15 * * * *",
+        threadId: MAIN_THREAD_ID,
+        createdAt: fixture.nowMs(),
+        updatedAt: fixture.nowMs(),
+      })
+      .run();
+    handle.db
+      .insert(runs)
+      .values([
+        {
+          id: "run-event-hook-1",
+          threadId: MAIN_THREAD_ID,
+          runKind: "event_hook",
+          eventHookId: hookId,
+          routineId: null,
+          status: "completed",
+          createdAt: fixture.nowMs(),
+        },
+        {
+          id: "run-heartbeat-1",
+          threadId: MAIN_THREAD_ID,
+          runKind: "heartbeat",
+          eventHookId: null,
+          routineId: null,
+          status: "completed",
+          createdAt: fixture.nowMs(),
+        },
+      ])
+      .run();
+    handle.db
+      .insert(messages)
+      .values([
+        {
+          threadId: MAIN_THREAD_ID,
+          runId: "run-event-hook-1",
+          role: "owner",
+          content: "Check release feed updates",
+          createdAt: fixture.nowMs(),
+          updatedAt: fixture.nowMs(),
+        },
+        {
+          threadId: MAIN_THREAD_ID,
+          runId: "run-heartbeat-1",
+          role: "owner",
+          content: "Run heartbeat checklist",
+          createdAt: fixture.nowMs(),
+          updatedAt: fixture.nowMs(),
+        },
+      ])
+      .run();
+
+    memory.triggerExtraction({ threadId: MAIN_THREAD_ID, runId: "run-event-hook-1" });
+    memory.triggerExtraction({ threadId: MAIN_THREAD_ID, runId: "run-heartbeat-1" });
+    await memory.waitForIdle();
+    expect(fixture.gateway.memoryRequests).toHaveLength(0);
+    expect(memory.list()).toHaveLength(0);
+
+    // abortPendingExtractions aborts in-flight extraction without resurrecting data AND keeps service usable after reset
+    handle.db
+      .insert(runs)
+      .values([
+        {
+          id: "run-abort-1",
+          threadId: MAIN_THREAD_ID,
+          runKind: "chat",
+          status: "completed",
+          createdAt: fixture.nowMs(),
+        },
+        {
+          id: "run-after-abort",
+          threadId: MAIN_THREAD_ID,
+          runKind: "chat",
+          status: "completed",
+          createdAt: fixture.nowMs(),
+        },
+      ])
+      .run();
+    handle.db
+      .insert(messages)
+      .values([
+        {
+          threadId: MAIN_THREAD_ID,
+          runId: "run-abort-1",
+          role: "owner",
+          content: "Pre-reset memory that must not resurrect.",
+          createdAt: fixture.nowMs(),
+          updatedAt: fixture.nowMs(),
+        },
+        {
+          threadId: MAIN_THREAD_ID,
+          runId: "run-after-abort",
+          role: "owner",
+          content: "Post-reset memory: I drink espresso.",
+          createdAt: fixture.nowMs(),
+          updatedAt: fixture.nowMs(),
+        },
+      ])
+      .run();
+
+    let streamStarted!: () => void;
+    const startedPromise = new Promise<void>((resolve) => {
+      streamStarted = resolve;
+    });
+    const abortAwareGateway = new ScriptedLlmGateway();
+    abortAwareGateway.enqueueMemory(async function* (request) {
+      streamStarted();
+      await new Promise<void>((resolve) => {
+        if (request.signal?.aborted) {
+          resolve();
+          return;
+        }
+        request.signal?.addEventListener("abort", () => resolve(), { once: true });
+      });
+      yield {
+        type: "text-delta",
+        text: JSON.stringify([{ content: "Should not resurrect", category: "fact" }]),
+      };
+      yield { type: "done", usage: { inputTokens: 10, outputTokens: 10 } };
+    });
+    abortAwareGateway.enqueueMemory(
+      streamText([
+        JSON.stringify([{ content: "Owner drinks espresso.", category: "preference" }]),
+      ]),
+    );
+
+    const abortableMemory = new MemoryService({
+      db: handle.db,
+      sqlite: handle.sqlite,
+      models: fixture.models,
+      gateway: abortAwareGateway,
+      clock: fixture.clock,
+    });
+    try {
+      abortableMemory.triggerExtraction({ threadId: MAIN_THREAD_ID, runId: "run-abort-1" });
+      await startedPromise;
+      await abortableMemory.abortPendingExtractions();
+      expect(abortableMemory.list()).toHaveLength(0);
+
+      // Must still accept new extractions after abortPendingExtractions (not closed!)
+      abortableMemory.triggerExtraction({ threadId: MAIN_THREAD_ID, runId: "run-after-abort" });
+      await abortableMemory.waitForIdle();
+      expect(abortableMemory.list().map((item) => item.content)).toEqual([
+        "Owner drinks espresso.",
+      ]);
+    } finally {
+      abortableMemory.close();
+    }
+  });
 });
 
 describe("Slice 4: concise memory_save guidance and normalized deduplication", () => {
@@ -551,10 +756,24 @@ describe("Slice 4: concise memory_save guidance and normalized deduplication", (
     expect(ruleUpgraded.deduplicated).toBe(true);
     expect(ruleUpgraded.memory.id).toBe(ruleBase.memory.id);
     expect(ruleUpgraded.memory.category).toBe("rule");
+
+    // CJK trailing punctuation deduplicates cleanly
+    const cjkBase = (await saveTool.execute(
+      { content: "主人喜欢中文回复。", category: "preference" },
+      context,
+    )) as { memory: { id: number } };
+    fixture.advanceMs(5_000);
+    const cjkDup = (await saveTool.execute(
+      { content: "主人喜欢中文回复", category: "preference" },
+      context,
+    )) as { memory: { id: number }; deduplicated?: boolean };
+    expect(memory.list()).toHaveLength(3);
+    expect(cjkDup.deduplicated).toBe(true);
+    expect(cjkDup.memory.id).toBe(cjkBase.memory.id);
   });
 });
 
-describe("Slice 5: MemoryService onChanged / onMemoryChanged sync hook for MEMORY.md", () => {
+describe("Slice 5: MemoryService onChanged sync hook for MEMORY.md", () => {
   let handle: DatabaseHandle | null = null;
   let memory: MemoryService | null = null;
 
@@ -650,22 +869,22 @@ describe("Slice 5: MemoryService onChanged / onMemoryChanged sync hook for MEMOR
     expect(() => memory!.delete(resilient.id)).not.toThrow();
   });
 
-  it("supports onMemoryChanged option and syncs SystemFilesService MEMORY.md automatically via setOnChanged", () => {
+  it("syncs SystemFilesService MEMORY.md automatically via setOnChanged", async () => {
     const fixture = createDistillerFixture();
     handle = fixture.handle;
     fixture.memory.close();
 
-    const viaAlias = vi.fn();
+    const viaOption = vi.fn();
     memory = new MemoryService({
       db: handle.db,
       sqlite: handle.sqlite,
       models: fixture.models,
       gateway: fixture.gateway,
       clock: fixture.clock,
-      onMemoryChanged: viaAlias,
+      onChanged: viaOption,
     });
     memory.create({ content: "Owner drinks matcha.", category: "preference" });
-    expect(viaAlias).toHaveBeenCalledTimes(1);
+    expect(viaOption).toHaveBeenCalledTimes(1);
 
     const sandboxFiles = new Map<string, string>();
     const sandboxClient = {
@@ -688,6 +907,7 @@ describe("Slice 5: MemoryService onChanged / onMemoryChanged sync hook for MEMOR
       content: "Owner prefers TypeScript strict mode.",
       category: "preference",
     });
+    await systemFiles.flushMemorySync();
     const afterCreate = exportSystemFiles(handle.db).find(
       (file) => file.path === "MEMORY.md",
     );
@@ -697,6 +917,7 @@ describe("Slice 5: MemoryService onChanged / onMemoryChanged sync hook for MEMOR
     );
 
     memory.delete(created.id);
+    await systemFiles.flushMemorySync();
     const afterDelete = exportSystemFiles(handle.db).find(
       (file) => file.path === "MEMORY.md",
     );
@@ -706,5 +927,134 @@ describe("Slice 5: MemoryService onChanged / onMemoryChanged sync hook for MEMOR
     expect(sandboxFiles.get("MEMORY.md")).not.toContain(
       "Owner prefers TypeScript strict mode.",
     );
+  });
+
+  it("saveContent('MEMORY.md', raw) avoids re-entrant double-broadcast and writes canonical markdown to SQLite and Sandbox", async () => {
+    const fixture = createDistillerFixture();
+    handle = fixture.handle;
+    fixture.memory.close();
+
+    memory = new MemoryService({
+      db: handle.db,
+      sqlite: handle.sqlite,
+      models: fixture.models,
+      gateway: fixture.gateway,
+      clock: fixture.clock,
+    });
+    const sandboxFiles = new Map<string, string>();
+    const sandboxClient = {
+      isConfigured: () => true,
+      writeFile: vi.fn(async (filePath: string, content: string) => {
+        sandboxFiles.set(filePath, content);
+        return { path: filePath, bytes: Buffer.byteLength(content, "utf8") };
+      }),
+    } as unknown as SandboxClientLike;
+    const events: Array<{ type: string; path?: string }> = [];
+    const systemFiles = new SystemFilesService({
+      db: handle.db,
+      clock: fixture.clock,
+      memory,
+      sandboxClient,
+      realtime: { broadcast: (event) => events.push(event as { type: string; path?: string }) },
+    });
+    memory.setOnChanged(() => systemFiles.syncMemoryMarkdown());
+
+    const rawInput = [
+      "# Muse Memory",
+      "",
+      "Hand-edited header note",
+      "<!-- muse-memory:start -->",
+      "category: preference",
+      "",
+      "Owner loves oolong tea.",
+      "<!-- muse-memory:end -->",
+      "",
+      "",
+    ].join("\n");
+    const saved = await systemFiles.saveContent("MEMORY.md", rawInput);
+    const canonical = memory.exportMarkdown();
+
+    expect(canonical).not.toBe(rawInput);
+    expect(canonical).toContain("Owner loves oolong tea.");
+    expect(saved.content).toBe(canonical);
+    const dbRow = exportSystemFiles(handle.db).find((file) => file.path === "MEMORY.md");
+    expect(dbRow?.content).toBe(canonical);
+    expect(sandboxFiles.get("MEMORY.md")).toBe(canonical);
+
+    const memoryFileEvents = events.filter(
+      (event) => event.type === "system_file.updated" && event.path === "MEMORY.md",
+    );
+    expect(memoryFileEvents).toHaveLength(1);
+    expect(sandboxClient.writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializes and coalesces rapid Sandbox MEMORY.md writes so latest content always wins without overlap", async () => {
+    const fixture = createDistillerFixture();
+    handle = fixture.handle;
+    fixture.memory.close();
+
+    memory = new MemoryService({
+      db: handle.db,
+      sqlite: handle.sqlite,
+      models: fixture.models,
+      gateway: fixture.gateway,
+      clock: fixture.clock,
+    });
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const writes: string[] = [];
+    const resolvers: Array<() => void> = [];
+    const sandboxFiles = new Map<string, string>();
+    const sandboxClient = {
+      isConfigured: () => true,
+      writeFile: vi.fn((filePath: string, content: string) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        writes.push(content);
+        return new Promise<{ path: string; bytes: number }>((resolve) => {
+          resolvers.push(() => {
+            sandboxFiles.set(filePath, content);
+            inFlight -= 1;
+            resolve({ path: filePath, bytes: Buffer.byteLength(content, "utf8") });
+          });
+        });
+      }),
+    } as unknown as SandboxClientLike;
+
+    const systemFiles = new SystemFilesService({
+      db: handle.db,
+      clock: fixture.clock,
+      memory,
+      sandboxClient,
+    });
+    memory.setOnChanged(() => systemFiles.syncMemoryMarkdown());
+
+    memory.create({ content: "Mutation 1", category: "fact" });
+    memory.create({ content: "Mutation 2", category: "fact" });
+    memory.create({ content: "Mutation 3", category: "fact" });
+    memory.create({ content: "Mutation 4", category: "fact" });
+
+    // Only write #1 is in flight while #2, #3, #4 coalesce into latest pending snapshot
+    expect(maxInFlight).toBe(1);
+    expect(writes).toHaveLength(1);
+    expect(resolvers).toHaveLength(1);
+
+    // Finish write #1 -> should launch exactly one coalesced write with all 4 mutations
+    resolvers.shift()!();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(maxInFlight).toBe(1);
+    expect(writes).toHaveLength(2);
+    expect(resolvers).toHaveLength(1);
+
+    // Finish write #2 -> drain complete
+    resolvers.shift()!();
+    await systemFiles.flushMemorySync();
+
+    const canonical = memory.exportMarkdown();
+    expect(canonical).toContain("Mutation 1");
+    expect(canonical).toContain("Mutation 4");
+    expect(sandboxFiles.get("MEMORY.md")).toBe(canonical);
+    expect(writes[1]).toBe(canonical);
   });
 });

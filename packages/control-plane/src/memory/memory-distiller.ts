@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { MEMORY_CATEGORIES, type MemoryCategory } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { memories, messages, modelRoutes } from "../db/schema.js";
+import { memories, messages, modelRoutes, runs } from "../db/schema.js";
 import type { LlmGateway } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { UsageService } from "../usage/service.js";
@@ -87,15 +87,22 @@ export class MemoryDistiller {
   }
 
   triggerExtraction(input: DistillRunInput): void {
-    if (this.closed) return;
-    if (input.routineId?.trim()) return;
+    if (this.closed || input.routineId?.trim()) return;
+    const controller = new AbortController();
+    this.extractionControllers.add(controller);
     const promise = Promise.resolve()
-      .then(() => this.extractFromRun(input))
+      .then(() => this.extractFromRun(input, controller))
       .catch(() => undefined)
       .finally(() => {
+        this.extractionControllers.delete(controller);
         this.pendingExtractions.delete(promise);
       });
     this.pendingExtractions.add(promise);
+  }
+
+  abortPending(): void {
+    for (const controller of this.extractionControllers) controller.abort();
+    this.extractionControllers.clear();
   }
 
   async waitForIdle(): Promise<void> {
@@ -104,10 +111,7 @@ export class MemoryDistiller {
     }
   }
 
-  private resolveExtractionRoute(): {
-    provider: string;
-    model: string;
-  } | null {
+  private resolveExtractionRoute(): { provider: string; model: string } | null {
     for (const role of ["memory_extract", "memory"]) {
       const row = this.db
         .select()
@@ -131,11 +135,15 @@ export class MemoryDistiller {
     }
   }
 
-  private async extractFromRun(input: DistillRunInput): Promise<void> {
-    if (this.closed) return;
-    if (input.routineId?.trim()) return;
-    if (!this.isAutoExtractEnabled()) return;
-    if (this.usage?.isOverGlobalBudget(this.clock())) return;
+  private async extractFromRun(input: DistillRunInput, controller: AbortController): Promise<void> {
+    if (this.closed || controller.signal.aborted || input.routineId?.trim()) return;
+    if (!this.isAutoExtractEnabled() || this.usage?.isOverGlobalBudget(this.clock())) return;
+    const runRow = this.db
+      .select({ runKind: runs.runKind, routineId: runs.routineId, eventHookId: runs.eventHookId })
+      .from(runs)
+      .where(eq(runs.id, input.runId))
+      .get();
+    if (runRow && (runRow.runKind !== "chat" || runRow.routineId || runRow.eventHookId)) return;
     const route = this.resolveExtractionRoute();
     if (!route) return;
     const rows = this.db
@@ -146,12 +154,7 @@ export class MemoryDistiller {
       .all();
     const transcript = buildBoundedDistillationTranscript(rows);
     if (!transcript) return;
-    const messagesForModel = buildDistillationMessages(
-      transcript,
-      this.allSummaryRows(),
-    );
-    const controller = new AbortController();
-    this.extractionControllers.add(controller);
+    const messagesForModel = buildDistillationMessages(transcript, this.allSummaryRows());
     let text = "";
     let inputTokens = 0;
     let outputTokens = 0;
@@ -179,10 +182,8 @@ export class MemoryDistiller {
       }
     } catch {
       return;
-    } finally {
-      this.extractionControllers.delete(controller);
     }
-    if (!usageReported) return;
+    if (controller.signal.aborted || !usageReported) return;
     this.usage?.record({
       provider: route.provider,
       model: route.model,
@@ -193,8 +194,7 @@ export class MemoryDistiller {
       inputTokens,
       outputTokens,
     });
-    if (this.closed || !text.trim()) return;
-    if (!this.isAutoExtractEnabled()) return;
+    if (this.closed || controller.signal.aborted || !text.trim() || !this.isAutoExtractEnabled()) return;
     const candidates = parseDistilledCandidates(text);
     if (candidates.length === 0) return;
 
@@ -249,9 +249,6 @@ export class MemoryDistiller {
 
   close(): void {
     this.closed = true;
-    for (const controller of this.extractionControllers) {
-      controller.abort();
-    }
-    this.extractionControllers.clear();
+    this.abortPending();
   }
 }

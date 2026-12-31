@@ -104,18 +104,33 @@ export class BrowserSessionService {
         order,
       };
     });
+    const sortChronological = (tabs: typeof annotatedTabs) =>
+      [...tabs].sort(
+        (a, b) =>
+          a.createdAt - b.createdAt ||
+          (a.runId < b.runId ? -1 : a.runId > b.runId ? 1 : 0) ||
+          a.order - b.order,
+      );
+    const mapTabDto = ({
+      runId,
+      threadId: tabThreadId,
+      url,
+      title,
+    }: (typeof annotatedTabs)[number]) => ({
+      runId,
+      threadId: tabThreadId,
+      url,
+      title,
+    });
     const toDto = (tabs: typeof annotatedTabs) =>
-      [...tabs]
-        .sort((a, b) => a.runId.localeCompare(b.runId))
-        .map(({ runId, threadId: tabThreadId, url, title }) => ({
-          runId,
-          threadId: tabThreadId,
-          url,
-          title,
-        }));
+      sortChronological(tabs).map(mapTabDto);
     const activeThreadId = this.threadForRun(raw.activeRunId);
+    const fallbackTakeoverRunId =
+      this.takeoverThreadId === null || activeThreadId === this.takeoverThreadId
+        ? raw.activeRunId
+        : null;
     const takeoverRunId = raw.takeoverLocked
-      ? (this.takeoverRunId ?? raw.activeRunId)
+      ? (this.takeoverRunId ?? fallbackTakeoverRunId)
       : null;
     const takeoverThreadId = raw.takeoverLocked
       ? (this.takeoverThreadId ??
@@ -123,13 +138,14 @@ export class BrowserSessionService {
         activeThreadId)
       : null;
 
-    if (threadId && raw.available) {
-      const matchingTabs = annotatedTabs.filter(
-        (tab) => tab.threadId === threadId,
+    if (threadId) {
+      const orderedMatchingTabs = sortChronological(
+        annotatedTabs.filter((tab) => tab.threadId === threadId),
       );
       const takeoverForThread =
         raw.takeoverLocked &&
-        (takeoverThreadId === threadId || takeoverThreadId === null);
+        (takeoverThreadId === threadId ||
+          (takeoverThreadId === null && orderedMatchingTabs.length > 0));
       const takeoverRunThread = takeoverRunId
         ? this.threadForRun(takeoverRunId)
         : null;
@@ -144,21 +160,13 @@ export class BrowserSessionService {
         : null;
       const latestTab =
         (scopedTakeoverRunId
-          ? matchingTabs.find((tab) => tab.runId === scopedTakeoverRunId)
+          ? orderedMatchingTabs.find((tab) => tab.runId === scopedTakeoverRunId)
           : undefined) ??
-        matchingTabs.reduce<typeof matchingTabs[number] | null>(
-          (latest, tab) => {
-            if (!latest) return tab;
-            if (tab.createdAt !== latest.createdAt) {
-              return tab.createdAt > latest.createdAt ? tab : latest;
-            }
-            return tab.order > latest.order ? tab : latest;
-          },
-          null,
-        );
+        orderedMatchingTabs[orderedMatchingTabs.length - 1] ??
+        null;
       const activeMatchesThread = activeThreadId === threadId;
       return {
-        available: true,
+        available: raw.available,
         availability,
         activeRunId: activeMatchesThread
           ? raw.activeRunId
@@ -173,8 +181,11 @@ export class BrowserSessionService {
         takeoverLocked: takeoverForThread,
         takeoverThreadId: scopedTakeoverThreadId,
         takeoverRunId: scopedTakeoverRunId,
-        tabs: toDto(matchingTabs),
+        tabs: orderedMatchingTabs.map(mapTabDto),
         vncPath: BROWSER_VNC_PATH,
+        ...(raw.available
+          ? {}
+          : { detail: "Sandbox browser is not available right now." }),
       };
     }
 

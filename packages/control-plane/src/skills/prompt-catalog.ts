@@ -11,6 +11,16 @@ const MAX_TOOL_NAME_CHARS = 80;
 
 const REDACTED_CUSTOM_SKILL_DESCRIPTION =
   "Custom workspace skill (inspect safely via read_skill)";
+const INVISIBLE_CHARS_RE =
+  /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g;
+const ALLOWED_MCP_STATUSES = new Set([
+  "connected",
+  "connecting",
+  "starting",
+  "disconnected",
+  "error",
+  "stopped",
+]);
 
 export interface FormatSkillsCatalogOptions {
   maxCustom?: number;
@@ -42,6 +52,7 @@ function compareAscii(a: string, b: string): number {
 
 function sanitizeInlineText(raw: string, maxChars: number): string {
   const collapsed = raw
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(/[\x00-\x1f\x7f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -51,6 +62,7 @@ function sanitizeInlineText(raw: string, maxChars: number): string {
 
 function sanitizeCodeToken(raw: string, maxChars: number): string {
   const cleaned = raw
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(/[\x00-\x1f\x7f`]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -59,16 +71,44 @@ function sanitizeCodeToken(raw: string, maxChars: number): string {
     : cleaned.slice(0, maxChars).trimEnd();
 }
 
-function formatSkillDescription(skill: SkillSummary, cleanId: string): string {
-  const rawDescription =
-    skill.description.trim() || skill.name.trim() || cleanId;
-  const cleanDescription = sanitizeInlineText(
-    rawDescription,
-    MAX_SKILL_DESCRIPTION_CHARS,
+function hasInjection(raw: string, cleaned: string): boolean {
+  const normalizedRaw = raw
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(/[\x00-\x1f\x7f`]+/g, " ");
+  return (
+    detectPromptInjection(raw).detected ||
+    (normalizedRaw !== raw && detectPromptInjection(normalizedRaw).detected) ||
+    (cleaned !== normalizedRaw && detectPromptInjection(cleaned).detected)
   );
+}
+
+function sanitizeMcpServerName(raw: string): string {
+  const cleanName = sanitizeInlineText(raw, MAX_CONNECTOR_NAME_CHARS);
+  if (!cleanName) return "";
+  return hasInjection(raw, cleanName) ? "mcp-server" : cleanName;
+}
+
+function sanitizeMcpStatus(raw: string): string {
+  const cleaned = sanitizeCodeToken(raw, 32).toLowerCase();
+  if (!cleaned || hasInjection(raw, cleaned)) return "unknown";
+  return ALLOWED_MCP_STATUSES.has(cleaned) ? cleaned : "unknown";
+}
+
+function formatSkillDescription(skill: SkillSummary, cleanId: string): string {
+  const descRaw = skill.description.trim();
+  const nameRaw = skill.name.trim();
+  const descClean = descRaw
+    ? sanitizeInlineText(descRaw, MAX_SKILL_DESCRIPTION_CHARS)
+    : "";
+  const nameClean = nameRaw
+    ? sanitizeInlineText(nameRaw, MAX_SKILL_DESCRIPTION_CHARS)
+    : "";
+  const rawDescription = descClean ? descRaw : nameClean ? nameRaw : cleanId;
+  const cleanDescription = descClean || nameClean || cleanId;
   if (
     skill.source === "custom" &&
-    detectPromptInjection(rawDescription).detected
+    (hasInjection(skill.description, descClean) ||
+      hasInjection(rawDescription, cleanDescription))
   ) {
     return REDACTED_CUSTOM_SKILL_DESCRIPTION;
   }
@@ -94,7 +134,7 @@ export function formatSkillsCatalogForPrompt(
   for (const skill of skills) {
     const cleanId = sanitizeCodeToken(skill.id, MAX_SKILL_ID_CHARS);
     if (!cleanId) continue;
-    if (skill.source === "custom" && detectPromptInjection(cleanId).detected) {
+    if (skill.source === "custom" && hasInjection(skill.id, cleanId)) {
       continue;
     }
     const key = cleanId.toLowerCase();
@@ -138,19 +178,15 @@ export function formatSkillsCatalogForPrompt(
   return lines.join("\n");
 }
 
-function formatMcpServerLine(server: ConnectorPromptMcpServer): string | null {
-  const cleanName = sanitizeInlineText(server.name, MAX_CONNECTOR_NAME_CHARS);
-  if (!cleanName) return null;
-  const safeName = detectPromptInjection(server.name).detected
-    ? "mcp-server"
-    : cleanName;
-  const safeStatus =
-    sanitizeCodeToken(server.status, 32) || "unknown";
-
+function formatMcpServerLine(
+  server: ConnectorPromptMcpServer,
+  safeName: string,
+  safeStatus: string,
+): string {
   const dedupedTools = new Map<string, boolean>();
   for (const tool of server.tools) {
     const cleanTool = sanitizeCodeToken(tool.agentToolName, MAX_TOOL_NAME_CHARS);
-    if (!cleanTool || detectPromptInjection(cleanTool).detected) continue;
+    if (!cleanTool || hasInjection(tool.agentToolName, cleanTool)) continue;
     const prevReadOnly = dedupedTools.get(cleanTool) ?? false;
     dedupedTools.set(cleanTool, prevReadOnly || tool.readOnly === true);
   }
@@ -189,11 +225,12 @@ export function formatConnectorsSummaryForPrompt(
 
   if (input.google?.connected) {
     const rawEmail = input.google.accountEmail?.trim() ?? "";
-    const cleanEmail =
-      rawEmail && !detectPromptInjection(rawEmail).detected
-        ? sanitizeInlineText(rawEmail, MAX_CONNECTOR_NAME_CHARS)
-        : "";
-    const statusLabel = cleanEmail ? `connected as ${cleanEmail}` : "connected";
+    const cleanEmail = rawEmail
+      ? sanitizeInlineText(rawEmail, MAX_CONNECTOR_NAME_CHARS)
+      : "";
+    const safeEmail =
+      cleanEmail && !hasInjection(rawEmail, cleanEmail) ? cleanEmail : "";
+    const statusLabel = safeEmail ? `connected as ${safeEmail}` : "connected";
     entries.push(
       `- Google Workspace (${statusLabel}): Gmail & Calendar tools (e.g. gmail_list_messages, gmail_search_messages, calendar_list_events)`,
     );
@@ -201,34 +238,30 @@ export function formatConnectorsSummaryForPrompt(
 
   const enabledServers = (input.mcpServers ?? [])
     .filter((server) => server.enabled)
-    .map((server) => {
-      const cleanName = sanitizeInlineText(server.name, MAX_CONNECTOR_NAME_CHARS);
-      const sortName =
-        cleanName && detectPromptInjection(server.name).detected
-          ? "mcp-server"
-          : cleanName;
-      return { server, sortName };
-    })
-    .filter((item) => item.sortName.length > 0)
+    .map((server) => ({
+      server,
+      safeName: sanitizeMcpServerName(server.name),
+      safeStatus: sanitizeMcpStatus(server.status),
+    }))
+    .filter((item) => item.safeName.length > 0)
     .sort(
       (a, b) =>
-        compareAscii(a.sortName.toLowerCase(), b.sortName.toLowerCase()) ||
-        compareAscii(a.sortName, b.sortName) ||
-        compareAscii(a.server.status, b.server.status),
+        compareAscii(a.safeName.toLowerCase(), b.safeName.toLowerCase()) ||
+        compareAscii(a.safeName, b.safeName) ||
+        compareAscii(a.safeStatus, b.safeStatus),
     );
 
   const visibleServers = enabledServers.slice(0, MAX_MCP_SERVERS_IN_PROMPT);
   const omittedServers = Math.max(0, enabledServers.length - visibleServers.length);
 
-  for (const { server } of visibleServers) {
-    const line = formatMcpServerLine(server);
-    if (line) entries.push(line);
+  for (const { server, safeName, safeStatus } of visibleServers) {
+    entries.push(formatMcpServerLine(server, safeName, safeStatus));
   }
 
   if (entries.length === 0) return null;
 
   const lines: string[] = [
-    "Connected external Connectors & MCP servers:",
+    "Configured external Connectors & MCP servers:",
     ...entries,
   ];
   if (omittedServers > 0) {

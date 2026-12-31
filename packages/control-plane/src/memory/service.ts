@@ -45,7 +45,6 @@ export interface MemoryServiceOptions {
   realtime?: RealtimeHub;
   clock?: () => Date;
   onChanged?: () => void;
-  onMemoryChanged?: () => void;
 }
 
 const MAX_RELEVANT_MEMORIES = 8;
@@ -87,7 +86,7 @@ export class MemoryService {
     this.gateway = options.gateway;
     this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
-    this.onChanged = options.onChanged ?? options.onMemoryChanged;
+    this.onChanged = options.onChanged;
     ensureMemoryFts(options.sqlite);
     this.embeddingIndex = new MemoryEmbeddingIndex({
       db: options.db,
@@ -428,12 +427,13 @@ export class MemoryService {
     return lines.join("\n");
   }
 
-  triggerExtraction(input: {
-    threadId: string;
-    runId: string;
-    routineId?: string | null;
-  }): void {
+  triggerExtraction(input: { threadId: string; runId: string; routineId?: string | null }): void {
     this.distiller.triggerExtraction(input);
+  }
+
+  async abortPendingExtractions(): Promise<void> {
+    this.distiller.abortPending();
+    await this.distiller.waitForIdle();
   }
 
   waitForIdle(): Promise<void> {

@@ -97,7 +97,7 @@ export function normalizeMemoryContent(content: string): string {
   return content
     .trim()
     .replace(/\s+/g, " ")
-    .replace(/[.!?;,:]+$/g, "")
+    .replace(/[\s.!?,;:。！？，；：、…~]+$/g, "")
     .toLowerCase();
 }
 
@@ -161,6 +161,10 @@ export function classifyMemoryCandidate(
 ): MemoryCandidateDecision {
   const normalizedCandidate = normalizeMemoryContent(candidate.content);
   if (!normalizedCandidate) return { kind: "skip" };
+  const normalizedEntries: Array<{
+    entry: ExistingMemorySummary;
+    normalized: string;
+  }> = [];
   for (const entry of existing) {
     const normalizedExisting = normalizeMemoryContent(entry.content);
     if (!normalizedExisting) continue;
@@ -170,10 +174,13 @@ export function classifyMemoryCandidate(
     ) {
       return { kind: "skip" };
     }
+    normalizedEntries.push({ entry, normalized: normalizedExisting });
+  }
+  for (const { entry, normalized } of normalizedEntries) {
     if (
       matchesExistingForMerge(
         entry.content,
-        normalizedExisting,
+        normalized,
         candidate.content,
         normalizedCandidate,
       )
