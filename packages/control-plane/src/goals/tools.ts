@@ -9,6 +9,11 @@ import {
 import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { GoalService } from "./service.js";
+import type { GoalSubgoalsService } from "./goal-subgoals-service.js";
+import {
+  GOAL_SUBGOAL_TOOL_NAMES,
+  createGoalSubgoalAgentTools,
+} from "./goal-subgoal-tools.js";
 import { summaryFromResult, toolErrorMessage } from "../agent/tool-utils.js";
 
 export const GOAL_TOOL_NAMES = {
@@ -16,6 +21,7 @@ export const GOAL_TOOL_NAMES = {
   create: "create_goal",
   update: "update_goal",
   delete: "delete_goal",
+  ...GOAL_SUBGOAL_TOOL_NAMES,
 } as const;
 
 function goalAction(
@@ -45,7 +51,10 @@ const statusInputSchema = z.preprocess((value) => {
   return normalized;
 }, z.enum(GOAL_STATUSES));
 
-export function createGoalAgentTools(goals: GoalService): AgentTool[] {
+export function createGoalAgentTools(
+  goals: GoalService,
+  subgoals?: GoalSubgoalsService,
+): AgentTool[] {
   const listTool: AgentTool = {
     name: GOAL_TOOL_NAMES.list,
     description:
@@ -210,5 +219,11 @@ export function createGoalAgentTools(goals: GoalService): AgentTool[] {
     },
   };
 
-  return [listTool, createTool, updateTool, deleteTool];
+  return [
+    listTool,
+    createTool,
+    updateTool,
+    deleteTool,
+    ...(subgoals ? createGoalSubgoalAgentTools(subgoals) : []),
+  ];
 }

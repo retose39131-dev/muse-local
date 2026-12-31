@@ -351,19 +351,44 @@ describe("Ticket 03 v18 GoalService and Routine sync decomposition", () => {
       service.update(created.id, { checkInCron: null });
       expect(fakeRoutines.store.get("rtn_custom")?.enabled).toBe(false);
 
-      // Re-enable via cron + handleRoutineTerminal advances progress capped at 100.
+      // Re-enable via cron + handleRoutineTerminal stamps lastCheckInAt, preserves real progress, and logs a dated routine entry.
       service.update(created.id, { checkInCron: "30 8 * * *" });
       service.handleRoutineTerminal({ routineId: "rtn_custom", status: "failed" });
       expect(service.get(created.id).progress).toBe(0);
       clockMs += 5_000;
       service.handleRoutineTerminal({ routineId: "rtn_custom", status: "completed" });
       expect(service.get(created.id)).toMatchObject({
-        progress: 10,
+        progress: 0,
         lastCheckInAt: new Date(clockMs).toISOString(),
       });
-      service.update(created.id, { progress: 96 });
+      service.update(created.id, { progress: 64 });
+      clockMs += 5_000;
       service.handleRoutineTerminal({ routineId: "rtn_custom", status: "completed" });
-      expect(service.get(created.id).progress).toBe(100);
+      expect(service.get(created.id)).toMatchObject({
+        progress: 64,
+        lastCheckInAt: new Date(clockMs).toISOString(),
+      });
+      const routineEntries = handle.sqlite
+        .prepare(
+          "SELECT entry_date, note, source, delta_percent, progress_percent FROM goal_progress_entries WHERE goal_id = ? ORDER BY created_at ASC",
+        )
+        .all(created.id);
+      expect(routineEntries).toEqual([
+        {
+          entry_date: new Date(clockMs - 5_000).toISOString().slice(0, 10),
+          note: "定时签到任务已完成",
+          source: "routine",
+          delta_percent: null,
+          progress_percent: null,
+        },
+        {
+          entry_date: new Date(clockMs).toISOString().slice(0, 10),
+          note: "定时签到任务已完成",
+          source: "routine",
+          delta_percent: null,
+          progress_percent: null,
+        },
+      ]);
 
       // Pausing goal pauses linked routine.
       service.update(created.id, { status: "paused" });

@@ -20,6 +20,11 @@ import {
   type GoalRoutineSync,
   type GoalRow,
 } from "./goal-routine-sync.js";
+import {
+  attachGoalSubgoalCounts,
+  attachGoalSubgoalCountsMany,
+  recordRoutineGoalCheckIn,
+} from "./goal-subgoals-service.js";
 
 export type { GoalRoutineSync } from "./goal-routine-sync.js";
 
@@ -60,24 +65,21 @@ export class GoalService {
   }
 
   list(): GoalDto[] {
-    return this.db
+    const rows = this.db
       .select()
       .from(goals)
       .orderBy(desc(goals.updatedAt), desc(goals.createdAt), sql`${goals.id}`)
       .all()
       .map(toGoalDto);
+    return attachGoalSubgoalCountsMany(this.db, rows);
   }
 
   get(goalId: string): GoalDto {
-    const row = this.db
-      .select()
-      .from(goals)
-      .where(eq(goals.id, goalId))
-      .get();
+    const row = this.db.select().from(goals).where(eq(goals.id, goalId)).get();
     if (!row) {
       throw new AppError(404, "GOAL_NOT_FOUND", "Goal not found");
     }
-    return toGoalDto(row);
+    return attachGoalSubgoalCounts(this.db, toGoalDto(row));
   }
 
   create(request: GoalCreateRequest): GoalDto {
@@ -201,30 +203,22 @@ export class GoalService {
 
   /**
    * Called when a check-in Routine Run reaches a terminal state. Completed
-   * check-ins advance progress and stamp lastCheckInAt.
+   * check-ins stamp lastCheckInAt and log a dated routine progress entry without
+   * fabricating synthetic progress increments.
    */
   handleRoutineTerminal(event: {
     routineId: string | null;
     status: string;
+    runId?: string | null;
   }): void {
     if (!event.routineId || event.status !== "completed") return;
     const row = this.db
-      .select()
+      .select({ id: goals.id })
       .from(goals)
       .where(eq(goals.routineId, event.routineId))
       .get();
     if (!row) return;
-    const now = this.nowMs();
-    const nextProgress = Math.min(100, (row.progress ?? 0) + 10);
-    this.db
-      .update(goals)
-      .set({
-        progress: nextProgress,
-        lastCheckInAt: now,
-        updatedAt: now,
-      })
-      .where(eq(goals.id, row.id))
-      .run();
+    recordRoutineGoalCheckIn(this.db, row.id, this.nowMs(), event.runId ?? null);
     const goal = this.get(row.id);
     this.realtime?.broadcast({ type: "goal.updated", goal });
   }
