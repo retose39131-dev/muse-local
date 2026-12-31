@@ -34,6 +34,8 @@ const READ_ONLY_OR_FOCUSED = new Set<string>([
 const DENIED = new Set<string>([
   SPAWN_SUBAGENT_TOOL_NAME,
   PRESENT_OPTIONS_TOOL_NAME,
+  "browser_browse",
+  "browser_deep_research",
 ]);
 
 /**

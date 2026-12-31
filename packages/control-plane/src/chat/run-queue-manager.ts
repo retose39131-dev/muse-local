@@ -1,10 +1,5 @@
 import { eq } from "drizzle-orm";
-import {
-  MAIN_THREAD_ID,
-  type AttachmentDto,
-  type RunDto,
-  type SendMessageResponse,
-} from "@muse/shared";
+import { MAIN_THREAD_ID, type AttachmentDto, type RunDto, type SendMessageResponse } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
@@ -14,39 +9,26 @@ import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type { BudgetExceededKind } from "../usage/service.js";
 import type { ActivitySummarizer } from "./activity-summarizer.js";
+import { isDetachedBackgroundSubagentRun } from "./activity-projector.js";
 import type { ApprovalCoordinator } from "./approval-coordinator.js";
 import type { AttachmentService } from "./attachment-service.js";
+import { DeferredHandoffQueue } from "./deferred-handoff-queue.js";
 import { deriveRunTitle } from "./presentation.js";
 import { createRunEnqueuer, type RunEnqueuer } from "./run-enqueue.js";
 import {
-  createRunLifecycleOps,
-  type RunLifecycleOps,
-  type RunTerminalEvent,
-  type RunTerminalListener,
+  createRunLifecycleOps, type RunLifecycleOps, type RunTerminalEvent, type RunTerminalListener,
 } from "./run-lifecycle-ops.js";
-import {
-  resolveRunKind,
-  type RunRow,
-  type RunTerminalStatus,
-} from "./run-model.js";
+import { resolveRunKind, type RunRow, type RunTerminalStatus } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
 import type { TakeoverController } from "./takeover-controller.js";
 import type { ThreadStore } from "./thread-store.js";
 
-export type {
-  RunTerminalEvent,
-  RunTerminalListener,
-} from "./run-lifecycle-ops.js";
+export type { RunTerminalEvent, RunTerminalListener } from "./run-lifecycle-ops.js";
 
 type RunQueueThreadStore = Pick<
   ThreadStore,
-  | "applyProvisionalSideTitle"
-  | "broadcastThreadUpdated"
-  | "ensureMainThread"
-  | "getMessageRow"
-  | "getThreadRow"
-  | "requireThreadRow"
-  | "serializeMessage"
+  | "applyProvisionalSideTitle" | "broadcastThreadUpdated" | "ensureMainThread"
+  | "getMessageRow" | "getThreadRow" | "requireThreadRow" | "serializeMessage"
 >;
 
 export interface RunQueueManagerOptions {
@@ -56,19 +38,10 @@ export interface RunQueueManagerOptions {
   realtime: RealtimeHub;
   threadStore: RunQueueThreadStore;
   runSteps: Pick<RunStepLedger, "insert" | "emit" | "clear">;
-  activitySummarizer: Pick<
-    ActivitySummarizer,
-    "latestAssistantSummary" | "scheduleSideTitleRefinement"
-  >;
-  attachments?: Pick<
-    AttachmentService,
-    "validateForLink" | "linkToMessage" | "listForMessage"
-  >;
-  notifications?: Pick<
-    NotificationService,
-    "notifyBudgetExceeded" | "track"
-  >;
-  sentinel: Pick<SentinelService, "revokeRunProxyToken">;
+  activitySummarizer: Pick<ActivitySummarizer, "latestAssistantSummary" | "scheduleSideTitleRefinement">;
+  attachments?: Pick<AttachmentService, "validateForLink" | "linkToMessage" | "listForMessage">;
+  notifications?: Pick<NotificationService, "notifyBudgetExceeded" | "track">;
+  sentinel: Pick<SentinelService, "revokeRunProxyToken"> & Partial<Pick<SentinelService, "taint">>;
   approvals: Pick<ApprovalCoordinator, "cancelPendingForRun" | "cancelPendingProxyForRun">;
   takeover: Pick<TakeoverController, "onRunStopped">;
   getRunRow: (runId: string) => RunRow | undefined;
@@ -76,6 +49,8 @@ export interface RunQueueManagerOptions {
   getRunDto: (runId: string) => RunDto;
   emitRunUpdated: (runId: string) => void;
   scheduleRun: (runId: string) => void;
+  onCancelBackgroundByWorkerRunId?: (workerRunId: string) => boolean;
+  onCancelBackgroundForThread?: (threadId: string) => void;
 }
 
 /**
@@ -95,6 +70,8 @@ export class RunQueueManager {
   private readonly getRunDto: (runId: string) => RunDto;
   private readonly enqueuer: RunEnqueuer;
   private readonly lifecycle: RunLifecycleOps;
+  private readonly deferredHandoffs: DeferredHandoffQueue;
+  private readonly onCancelBackgroundForThread?: (threadId: string) => void;
   private readonly activeControllers = new Map<string, AbortController>();
   private readonly runTerminalListeners: RunTerminalListener[] = [];
 
@@ -109,19 +86,20 @@ export class RunQueueManager {
     this.getRunRow = options.getRunRow;
     this.getActiveRunRow = options.getActiveRunRow;
     this.getRunDto = options.getRunDto;
+    this.onCancelBackgroundForThread = options.onCancelBackgroundForThread;
+    this.deferredHandoffs = new DeferredHandoffQueue({
+      db: options.db, taint: options.sentinel.taint,
+      getRunRow: options.getRunRow, scheduleRun: options.scheduleRun,
+    });
     this.lifecycle = createRunLifecycleOps(options, {
       emitRunTerminal: (runId, details) => this.emitRunTerminal(runId, details),
       abortController: (runId) => this.activeControllers.get(runId)?.abort(),
     });
     this.enqueuer = createRunEnqueuer({
-      db: options.db,
-      clock: options.clock,
-      realtime: options.realtime,
-      threadStore: options.threadStore,
-      attachments: options.attachments,
-      activitySummarizer: options.activitySummarizer,
-      getRunDto: options.getRunDto,
-      scheduleRun: options.scheduleRun,
+      db: options.db, clock: options.clock, realtime: options.realtime,
+      threadStore: options.threadStore, attachments: options.attachments,
+      activitySummarizer: options.activitySummarizer, getRunDto: options.getRunDto,
+      scheduleRun: (runId) => this.deferredHandoffs.handleEnqueuedRun(runId),
     });
   }
 
@@ -156,11 +134,10 @@ export class RunQueueManager {
           : null,
     };
     for (const listener of [...this.runTerminalListeners]) {
-      try {
-        listener(event);
-      } catch {
-        // Routine bookkeeping must never break the Run state machine.
-      }
+      try { listener(event); } catch { /* Routine bookkeeping must never break the Run state machine. */ }
+    }
+    if (!isDetachedBackgroundSubagentRun(row)) {
+      this.deferredHandoffs.drainNext(row.threadId);
     }
   }
 
@@ -170,16 +147,12 @@ export class RunQueueManager {
     return controller;
   }
 
-  releaseController(runId: string): void {
-    this.activeControllers.delete(runId);
-  }
+  releaseController(runId: string): void { this.activeControllers.delete(runId); }
 
   cleanupThreadRuns(threadId: string, now: number): void {
-    const threadRuns = this.db
-      .select()
-      .from(runs)
-      .where(eq(runs.threadId, threadId))
-      .all();
+    this.deferredHandoffs.clearThread(threadId);
+    this.onCancelBackgroundForThread?.(threadId);
+    const threadRuns = this.db.select().from(runs).where(eq(runs.threadId, threadId)).all();
     for (const run of threadRuns) {
       this.approvals.cancelPendingForRun(run.id, now);
       this.sentinel.revokeRunProxyToken(run.id);
@@ -188,10 +161,9 @@ export class RunQueueManager {
   }
 
   close(): void {
+    this.deferredHandoffs.close();
     this.lifecycle.closeActiveRuns([...this.activeControllers.keys()]);
-    for (const controller of this.activeControllers.values()) {
-      controller.abort();
-    }
+    for (const controller of this.activeControllers.values()) controller.abort();
     this.activeControllers.clear();
   }
 
@@ -237,7 +209,10 @@ export class RunQueueManager {
       content,
     );
 
-    const activeRun = this.getActiveRunRow(threadId);
+    const activeRun = this.deferredHandoffs.resolveActiveRunForSteering(
+      threadId,
+      (id) => this.getActiveRunRow(id),
+    );
     if (activeRun) {
       const message = this.enqueuer.recordSteeringMessage({
         threadId,
@@ -301,17 +276,31 @@ export class RunQueueManager {
     return this.enqueuer.enqueueRun({ threadId: MAIN_THREAD_ID, content, title: "Heartbeat", runKind: "heartbeat", routineId: null }).run;
   }
 
-  startSubagentHandoffRun(input: { subagentLabel: string; threadId: string; content: string }): RunDto {
+  startSubagentHandoffRun(input: {
+    subagentLabel: string;
+    threadId: string;
+    content: string;
+    initialTaintSources?: readonly string[];
+  }): RunDto {
     this.threadStore.ensureMainThread();
     this.threadStore.requireThreadRow(input.threadId);
     this.models.resolveRoute("reasoning");
-    return this.enqueuer.enqueueRun({
-      threadId: input.threadId,
-      content: input.content.trim(),
-      title: deriveRunTitle(`Sub-agent: ${input.subagentLabel.trim()}`, { preserveExact: true }),
-      runKind: "subagent",
-      routineId: null,
-    }).run;
+    const defer = this.getActiveRunRow(input.threadId) !== undefined;
+    return this.deferredHandoffs.runWithHandoffSchedule(
+      {
+        threadId: input.threadId,
+        defer,
+        initialTaintSources: input.initialTaintSources,
+      },
+      () =>
+        this.enqueuer.enqueueRun({
+          threadId: input.threadId,
+          content: input.content.trim(),
+          title: deriveRunTitle(`Sub-agent: ${input.subagentLabel.trim()}`, { preserveExact: true }),
+          runKind: "subagent",
+          routineId: null,
+        }).run,
+    );
   }
 
   pauseRun(runId: string): RunDto { return this.lifecycle.stopRun(runId, "paused"); }

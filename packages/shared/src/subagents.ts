@@ -27,6 +27,7 @@ export type BackgroundSubagentHandoffMode =
 
 export const MAX_BACKGROUND_SUBAGENT_TASK_CHARS = 16_000;
 export const MAX_BACKGROUND_SUBAGENT_LABEL_CHARS = 120;
+export const MAX_BACKGROUND_SUBAGENT_TIMEOUT_MS = 30 * 60_000;
 
 export interface BackgroundSubagentDto {
   id: string;
@@ -65,7 +66,10 @@ export const subagentSpawnParamsSchema = z.object({
   background: z.boolean().optional(),
   kind: z.enum(BACKGROUND_SUBAGENT_KINDS).optional(),
   handoff: z.enum(BACKGROUND_SUBAGENT_HANDOFF_MODES).optional(),
+  timeoutMs: z.number().int().min(1).max(MAX_BACKGROUND_SUBAGENT_TIMEOUT_MS).optional(),
 });
+
+export const backgroundSubagentSpawnSchema = subagentSpawnParamsSchema;
 
 export type SubagentSpawnParams = z.infer<typeof subagentSpawnParamsSchema>;
 

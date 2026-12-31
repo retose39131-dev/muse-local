@@ -143,7 +143,9 @@ export function resolveStepIconKind(
   if (kind === "model") return "model";
   const name = (toolName ?? "").toLowerCase();
   if (!name) return "tool";
-  if (name === "spawn_subagent") return "subagent";
+  if (name === "spawn_subagent" || name.startsWith("subagent_")) {
+    return "subagent";
+  }
   if (name === "present_options") return "options";
   if (
     name === "publish_artifact" ||

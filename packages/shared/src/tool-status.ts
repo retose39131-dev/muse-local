@@ -76,7 +76,15 @@ export function toolStatusPhrase(toolName: string): string {
   ) {
     return "正在整理产物…";
   }
-  if (name === "spawn_subagent") return "正在调度子智能体…";
+  if (
+    name === "spawn_subagent" ||
+    name === "subagent_spawn" ||
+    name === "subagent_list" ||
+    name === "subagent_get" ||
+    name === "subagent_cancel"
+  ) {
+    return "正在调度子智能体…";
+  }
   if (name === "present_options") return "正在准备选项…";
   return "正在执行工具…";
 }

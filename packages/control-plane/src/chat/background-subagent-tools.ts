@@ -4,6 +4,7 @@ import {
   subagentSpawnParamsSchema,
 } from "@muse/shared";
 import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
+import { AppError } from "../errors.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { BackgroundSubagentService } from "./background-subagent-service.js";
 import { compactTaskLabel } from "./presentation.js";
@@ -99,18 +100,30 @@ export function createBackgroundSubagentTools(
             : {}),
         });
       }
-      const subagent = service.spawn({
-        threadId: context.threadId,
-        parentRunId: context.runId,
-        task: parsed.data.task,
-        ...(parsed.data.label !== undefined ? { label: parsed.data.label } : {}),
-        ...(parsed.data.kind !== undefined ? { kind: parsed.data.kind } : {}),
-        ...(parsed.data.handoff !== undefined
-          ? { handoffMode: parsed.data.handoff }
-          : {}),
-      });
+      let subagent: ReturnType<BackgroundSubagentService["spawn"]>;
+      try {
+        subagent = service.spawn({
+          threadId: context.threadId,
+          parentRunId: context.runId,
+          task: parsed.data.task,
+          ...(parsed.data.label !== undefined ? { label: parsed.data.label } : {}),
+          ...(parsed.data.kind !== undefined ? { kind: parsed.data.kind } : {}),
+          ...(parsed.data.handoff !== undefined
+            ? { handoffMode: parsed.data.handoff }
+            : {}),
+          ...(parsed.data.timeoutMs !== undefined
+            ? { timeoutMs: parsed.data.timeoutMs }
+            : {}),
+        });
+      } catch (error) {
+        if (error instanceof AppError) {
+          throw new ToolExecutionError(`${error.code}: ${error.message}`);
+        }
+        throw error;
+      }
       return {
         id: subagent.id,
+        subagentId: subagent.id,
         status: subagent.status,
         label: subagent.label,
         background: true,

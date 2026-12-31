@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   ACTIVITY_RUN_STATUSES, ACTIVE_RUN_STATUSES, MAIN_THREAD_ID,
   type ActiveRunSummary, type ActivitiesResponse, type AttachmentDto,
@@ -11,37 +11,34 @@ import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
-import {
-  groupActivitiesByDay,
-  toActiveRunSummary,
-} from "./activity-grouping.js";
+import { groupActivitiesByDay, toActiveRunSummary } from "./activity-grouping.js";
 import type { AttachmentService } from "./attachment-service.js";
 import type { ActivitySummarizer } from "./activity-summarizer.js";
 import { resolveRunKind, toStepDto, type RunRow } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
 import type { ThreadStore } from "./thread-store.js";
 
-export {
-  groupActivitiesByDay,
-  type ActivityGroupingInput,
-} from "./activity-grouping.js";
+export { groupActivitiesByDay, type ActivityGroupingInput } from "./activity-grouping.js";
+
+/** Detached background Sub-agent worker Runs must not hijack foreground Thread state. */
+export function isDetachedBackgroundSubagentRun(
+  row: Pick<RunRow, "runKind" | "triggerMessageId">,
+): boolean {
+  return row.runKind === "subagent" && row.triggerMessageId === null;
+}
+
+export function foregroundThreadRunCondition(): SQL {
+  return or(ne(runs.runKind, "subagent"), isNotNull(runs.triggerMessageId))!;
+}
 
 type ActivitySummarizerPort = Pick<
   ActivitySummarizer,
-  | "activityDto"
-  | "activitySummaryForRun"
-  | "latestAssistantSummary"
-  | "summaryForRun"
-  | "titleForRun"
+  "activityDto" | "activitySummaryForRun" | "latestAssistantSummary" | "summaryForRun" | "titleForRun"
 >;
 
 type ActivityThreadStorePort = Pick<
   ThreadStore,
-  | "getThreadRow"
-  | "listDisplayMessages"
-  | "requireThreadRow"
-  | "serializeMessage"
-  | "threadDto"
+  "getThreadRow" | "listDisplayMessages" | "requireThreadRow" | "serializeMessage" | "threadDto"
 >;
 
 export interface ActivityProjectorOptions {
@@ -131,6 +128,7 @@ export class ActivityProjector {
         and(
           eq(runs.threadId, threadId),
           inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
+          foregroundThreadRunCondition(),
         ),
       )
       .orderBy(desc(sql`runs.rowid`))
@@ -141,7 +139,7 @@ export class ActivityProjector {
     return this.db
       .select()
       .from(runs)
-      .where(eq(runs.threadId, threadId))
+      .where(and(eq(runs.threadId, threadId), foregroundThreadRunCondition()))
       .orderBy(desc(sql`runs.rowid`))
       .get();
   }

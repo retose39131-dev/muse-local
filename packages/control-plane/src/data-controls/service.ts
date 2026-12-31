@@ -5,7 +5,7 @@ import type { AssistantService } from "../assistant/service.js";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import type { MuseDatabase } from "../db/client.js";
 import {
-  artifacts, eventHooks, feedPosts, goals, ideas, memories, routines,
+  artifacts, backgroundSubagents, eventHooks, feedPosts, goals, ideas, memories, routines,
   runTaints, systemFiles, threads,
 } from "../db/schema.js";
 import type { GoalService } from "../goals/service.js";
@@ -19,9 +19,7 @@ import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SearchSettingsService } from "../web/search-settings.js";
 import type { OwnerSettingsService } from "../settings/owner-settings.js";
 import type { SentinelService } from "../sentinel/service.js";
-import {
-  exportFeed, exportIdeas, exportMessages, exportSystemFiles,
-} from "./export-builders.js";
+import { exportFeed, exportIdeas, exportMessages, exportSystemFiles } from "./export-builders.js";
 
 export interface DataControlsServiceOptions {
   db: MuseDatabase;
@@ -42,6 +40,7 @@ export interface DataControlsServiceOptions {
   sentinel: SentinelService;
   sandboxClient: SandboxClientLike;
   realtime?: RealtimeHub;
+  onBeforeReset?: () => Promise<void> | void;
   onResetCleanup?: () => Promise<void> | void;
 }
 
@@ -68,6 +67,7 @@ export class DataControlsService {
   private readonly sentinel: SentinelService;
   private readonly sandboxClient: SandboxClientLike;
   private readonly realtime?: RealtimeHub;
+  private readonly onBeforeReset?: () => Promise<void> | void;
   private readonly onResetCleanup?: () => Promise<void> | void;
 
   constructor(options: DataControlsServiceOptions) {
@@ -89,12 +89,11 @@ export class DataControlsService {
     this.sentinel = options.sentinel;
     this.sandboxClient = options.sandboxClient;
     this.realtime = options.realtime;
+    this.onBeforeReset = options.onBeforeReset;
     this.onResetCleanup = options.onResetCleanup;
   }
 
-  private nowMs(): number {
-    return this.clock().getTime();
-  }
+  private nowMs(): number { return this.clock().getTime(); }
 
   async buildExport(owner: OwnerProfile): Promise<DataExportResponse> {
     return {
@@ -128,26 +127,18 @@ export class DataControlsService {
   }
 
   async resetAll(): Promise<DataResetResponse> {
+    try { await this.onBeforeReset?.(); } catch { /* Best-effort pre-reset cleanup. */ }
     for (const run of this.chat.listActiveRunSummaries()) {
       try { this.chat.cancelRun(run.runId); } catch { /* Already terminal. */ }
     }
-
     for (const artifact of this.artifacts.list()) {
-      try {
-        await this.artifacts.delete(artifact.id);
-      } catch {
-        this.db.delete(artifacts).where(eq(artifacts.id, artifact.id)).run();
-      }
+      try { await this.artifacts.delete(artifact.id); }
+      catch { this.db.delete(artifacts).where(eq(artifacts.id, artifact.id)).run(); }
     }
-
     let sandboxReset = false;
     if (this.sandboxClient.isConfigured()) {
-      try {
-        await this.sandboxClient.resetWorkspace({ clearBrowserProfile: true });
-        sandboxReset = true;
-      } catch {
-        sandboxReset = false;
-      }
+      try { await this.sandboxClient.resetWorkspace({ clearBrowserProfile: true }); sandboxReset = true; }
+      catch { sandboxReset = false; }
     }
 
     const threadIds = this.db.select({ id: threads.id }).from(threads).all().map((row) => row.id);
@@ -157,7 +148,7 @@ export class DataControlsService {
       tx.delete(goals).run(); tx.delete(eventHooks).run(); tx.delete(routines).run();
       tx.delete(ideas).run(); tx.delete(feedPosts).run(); tx.delete(memories).run();
       tx.delete(systemFiles).run(); tx.delete(artifacts).run(); tx.delete(runTaints).run();
-      tx.delete(threads).run();
+      tx.delete(backgroundSubagents).run(); tx.delete(threads).run();
     });
 
     try { await this.onResetCleanup?.(); } catch { /* Best-effort Control Plane cleanup. */ }

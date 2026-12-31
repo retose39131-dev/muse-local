@@ -12,6 +12,7 @@ import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type { BudgetExceededKind } from "../usage/service.js";
 import type { ApprovalCoordinator } from "./approval-coordinator.js";
+import { isDetachedBackgroundSubagentRun } from "./activity-projector.js";
 import {
   cancelActiveRunsOnShutdown,
   recoverInterruptedRuns,
@@ -49,6 +50,7 @@ export interface RunLifecycleOptions {
   getRunRow: (runId: string) => RunRow | undefined;
   getRunDto: (runId: string) => RunDto;
   emitRunUpdated: (runId: string) => void;
+  onCancelBackgroundByWorkerRunId?: (workerRunId: string) => boolean;
 }
 
 export interface RunLifecycleCallbacks {
@@ -111,6 +113,13 @@ export function createRunLifecycleOps(
           "RUN_NOT_ACTIVE",
           `Run is already ${row.status} and cannot be ${target}`,
         );
+      }
+      if (
+        target === "cancelled" &&
+        isDetachedBackgroundSubagentRun(row) &&
+        options.onCancelBackgroundByWorkerRunId?.(runId)
+      ) {
+        return options.getRunDto(runId);
       }
       const now = nowMs();
       options.db
