@@ -16,7 +16,6 @@ import type { AttachmentService } from "./attachment-service.js";
 import type { ActivitySummarizer } from "./activity-summarizer.js";
 import { resolveRunKind, toStepDto, type RunRow } from "./run-model.js";
 import type { RunStepLedger } from "./run-step-ledger.js";
-import { filterPostClearThreadState } from "./thread-clear-boundary.js";
 import type { ThreadStore } from "./thread-store.js";
 
 export { groupActivitiesByDay, type ActivityGroupingInput } from "./activity-grouping.js";
@@ -171,19 +170,20 @@ export class ActivityProjector {
     this.ensureMainThread();
     const row = this.threadStore.requireThreadRow(threadId);
     const activeRow = this.getActiveRunRow(threadId);
-    const { boundary, latestRow, widgets } = filterPostClearThreadState(this.db, threadId, {
-      activeRow, latestRow: this.getLatestRunRow(threadId), widgets: this.widgets ? this.widgets.list({ threadId }) : [],
-    });
-    const attachmentMap = this.attachments ? this.attachments.listByMessageIds(threadId) : new Map<number, AttachmentDto[]>();
+    const latestRow = this.getLatestRunRow(threadId);
+    const attachmentMap = this.attachments
+      ? this.attachments.listByMessageIds(threadId)
+      : new Map<number, AttachmentDto[]>();
     return {
       thread: this.threadStore.threadDto(row),
-      messages: this.threadStore.listDisplayMessages(threadId).map((m) => this.threadStore.serializeMessage(m, attachmentMap.get(m.id) ?? [])),
+      messages: this.threadStore
+        .listDisplayMessages(threadId)
+        .map((m) => this.threadStore.serializeMessage(m, attachmentMap.get(m.id) ?? [])),
       activeRun: activeRow ? this.toRunDto(activeRow) : null,
       latestRun: latestRow ? this.toRunDto(latestRow) : null,
       approvals: this.sentinel.listApprovals({ threadId }),
       artifacts: this.artifacts ? this.artifacts.list({ threadId }) : [],
-      widgets,
-      ...(boundary ? { clearedAfterMessageId: boundary.clearedAfterMessageId, clearedAt: new Date(boundary.clearedAt).toISOString() } : {}),
+      widgets: this.widgets ? this.widgets.list({ threadId }) : [],
     };
   }
 

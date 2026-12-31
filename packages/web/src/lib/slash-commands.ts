@@ -40,7 +40,7 @@ export const SLASH_COMMANDS: readonly SlashCommandDefinition[] = [
     command: "/clear",
     argsHint: null,
     category: "Session",
-    description: "Clear Thread and start a fresh context",
+    description: "Start a fresh context on the next message",
   },
   {
     name: "usage",
@@ -142,7 +142,7 @@ export function slashCommandDescriptionKey(name: SlashCommandName): string {
     case "compact":
       return "Compact conversation context";
     case "clear":
-      return "Clear Thread and start a fresh context";
+      return "Start a fresh context on the next message";
     case "usage":
       return "Toggle usage display";
     case "stop":

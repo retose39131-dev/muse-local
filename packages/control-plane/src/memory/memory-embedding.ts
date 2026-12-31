@@ -5,7 +5,7 @@ import type { MuseDatabase } from "../db/client.js";
 import { memories } from "../db/schema.js";
 import type { LlmGateway } from "../llm/gateway.js";
 import type { UsageService } from "../usage/service.js";
-import { searchMemoryFts, searchMemoryLike } from "./fts.js";
+import { searchMemoryCandidates } from "./fts.js";
 import {
   embedMemoryText,
   resolveEmbeddingSpec,
@@ -70,7 +70,7 @@ export function searchMemories(
     seen.add(dto.id);
     matches.push(dto);
   };
-  for (const match of searchMemoryFts(sqlite, trimmed, limit * 2)) {
+  for (const match of searchMemoryCandidates(sqlite, trimmed, limit * 2)) {
     const dto = deps.get(match.id);
     if (dto) add(dto);
   }
@@ -191,11 +191,9 @@ export class MemoryEmbeddingIndex {
   ): Promise<MemoryDto[]> {
     const trimmed = query.trim();
     if (!trimmed) return [];
-    let ftsMatches = searchMemoryFts(this.sqlite, trimmed, 50);
-    if (ftsMatches.length === 0) {
-      ftsMatches = searchMemoryLike(this.sqlite, trimmed, 50);
-    }
-    ftsMatches = ftsMatches.filter((match) => !excludeIds.has(match.id));
+    const ftsMatches = searchMemoryCandidates(this.sqlite, trimmed, 50).filter(
+      (match) => !excludeIds.has(match.id),
+    );
     const ftsIds = ftsMatches.map((match) => match.id);
     const ftsRank = buildFtsRankMap(ftsMatches);
 

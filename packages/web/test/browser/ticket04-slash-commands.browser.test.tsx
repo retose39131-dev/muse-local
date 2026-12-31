@@ -531,39 +531,17 @@ describe("Ticket 04 slash command menu in a real browser", () => {
     expect(textarea.value).toBe("");
   });
 
-  it("/clear immediately clears the visible chat screen, hides stale failed run/widgets, shows notice, and syncs thread.cleared via WebSocket", async () => {
+  it("/clear keeps the visible transcript (matching Cloud Muse), appends confirmation bubbles, and renders /status below", async () => {
     FakeWebSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
     let clearRefused = false;
-    const failedRun = makeRun({
-      id: "run-failed-before-clear",
-      status: "failed",
-      triggerMessageId: 1,
-      error: "旧任务失败",
-    });
-    const staleWidget = {
-      id: "widget-before-clear",
-      threadId: "main",
-      runId: "run-failed-before-clear",
-      messageId: null,
-      title: "旧内联卡片",
-      caption: null,
-      html: "<div>旧卡片内容</div>",
-      height: 160,
-      kind: "html" as const,
-      createdAt: "2026-12-18T10:00:01.000Z",
-    };
-    const initialState: MainChatStateResponse = {
-      ...makeState(
-        [
-          makeMessage({ id: 1, role: "owner", content: "旧问题" }),
-          makeMessage({ id: 2, role: "assistant", content: "旧回答", runId: "run-failed-before-clear" }),
-        ],
-        null,
-      ),
-      latestRun: failedRun,
-      widgets: [staleWidget],
-    };
+    const initialState: MainChatStateResponse = makeState(
+      [
+        makeMessage({ id: 1, role: "owner", content: "旧问题" }),
+        makeMessage({ id: 2, role: "assistant", content: "旧回答" }),
+      ],
+      null,
+    );
     const statusText = [
       "model=claude-sonnet-4-5",
       "total_tokens=83007",
@@ -579,29 +557,6 @@ describe("Ticket 04 slash command menu in a real browser", () => {
 
     stubMainChat({
       state: initialState,
-      browserState: {
-        browser: {
-          available: true,
-          availability: "ready",
-          activeRunId: null,
-          activeThreadId: null,
-          url: "https://example.com",
-          title: "Example",
-          takeoverLocked: false,
-          takeoverThreadId: null,
-          takeoverRunId: null,
-          tabs: [
-            {
-              runId: "run-failed-before-clear",
-              threadId: "main",
-              url: "https://example.com",
-              title: "Example",
-              active: false,
-            },
-          ],
-          vncPath: "/api/browser/vnc",
-        },
-      },
       onCommand: (body) => {
         if (body.command === "/clear" && clearRefused) {
           const refused: ThreadCommandResponse = {
@@ -649,84 +604,23 @@ describe("Ticket 04 slash command menu in a real browser", () => {
       </LocaleProvider>,
     );
     await screen.findByText("旧回答");
-    expect(screen.getByTestId("run-status-minimal").getAttribute("data-status")).toBe("failed");
-    expect(screen.getByText("旧内联卡片")).toBeTruthy();
-    expect(await screen.findByTestId("browser-task-card")).toBeTruthy();
 
     const textarea = screen.getByTestId("chat-composer") as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "/clear" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
 
-    await waitFor(() => {
-      expect(screen.queryByText("旧问题")).toBeNull();
-      expect(screen.queryByText("旧回答")).toBeNull();
-      expect(screen.queryByTestId("run-status-minimal")).toBeNull();
-      expect(screen.queryByText("旧内联卡片")).toBeNull();
-      expect(screen.queryByTestId("browser-task-card")).toBeNull();
-    });
-    expect(screen.getByTestId("slash-command-notice").textContent).toContain("对话已清除");
+    await screen.findByText("对话已清除。");
+    expect(screen.getByText("旧问题")).toBeTruthy();
+    expect(screen.getByText("旧回答")).toBeTruthy();
 
     fireEvent.change(textarea, { target: { value: "/status" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
     await screen.findByText(/context_used=0/);
-    expect(screen.queryByText("旧回答")).toBeNull();
-
-    const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
-    ws.onmessage?.({
-      data: JSON.stringify({
-        type: "thread.cleared",
-        threadId: "main",
-        clearedAfterMessageId: 104,
-        clearedAt: "2026-12-18T10:06:00.000Z",
-      }),
-    });
-    await waitFor(() => {
-      expect(screen.queryByText(/context_used=0/)).toBeNull();
-    });
-
-    // C4: Late out-of-order WS events for pre-clear messages, runs, or widgets must NOT resurrect them
-    ws.onmessage?.({
-      data: JSON.stringify({
-        type: "run.updated",
-        threadId: "main",
-        run: failedRun,
-      }),
-    });
-    ws.onmessage?.({
-      data: JSON.stringify({
-        type: "thread.message.created",
-        threadId: "main",
-        runId: null,
-        message: makeMessage({ id: 99, role: "assistant", content: "幽灵旧消息" }),
-      }),
-    });
-    ws.onmessage?.({
-      data: JSON.stringify({
-        type: "widget.created",
-        threadId: "main",
-        widget: staleWidget,
-      }),
-    });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(screen.queryByTestId("run-status-minimal")).toBeNull();
-    expect(screen.queryByText("幽灵旧消息")).toBeNull();
-    expect(screen.queryByText("旧内联卡片")).toBeNull();
+    expect(screen.getByText("旧回答")).toBeTruthy();
 
     clearRefused = true;
-    ws.onmessage?.({
-      data: JSON.stringify({
-        type: "thread.message.created",
-        threadId: "main",
-        runId: null,
-        message: makeMessage({ id: 200, role: "owner", content: "进行中任务" }),
-      }),
-    });
-    await screen.findByText("进行中任务");
-
     fireEvent.change(textarea, { target: { value: "/clear" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
     await screen.findByText(/无法清除对话/);
-    expect(screen.getByText("进行中任务")).toBeTruthy();
-    expect(screen.queryByTestId("slash-command-notice")).toBeNull();
   });
 });

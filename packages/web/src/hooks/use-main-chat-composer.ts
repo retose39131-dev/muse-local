@@ -50,12 +50,40 @@ export function useMainChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const consumedPrefillRef = useRef<number | null>(null);
   const focusTimerRef = useRef<number | null>(null);
+  const focusFrameRef = useRef<number | null>(null);
+  const submitInFlightRef = useRef(false);
+
+  const refocusComposerIfIdle = () => {
+    if (focusFrameRef.current !== null) {
+      window.cancelAnimationFrame(focusFrameRef.current);
+    }
+    focusFrameRef.current = window.requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      const el = textareaRef.current;
+      if (!el || el.disabled) return;
+      const active = document.activeElement;
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        active !== el &&
+        !el.form?.contains(active)
+      ) {
+        return;
+      }
+      el.focus({ preventScroll: true });
+    });
+  };
 
   useEffect(() => {
     return () => {
       if (focusTimerRef.current !== null) {
         window.clearTimeout(focusTimerRef.current);
         focusTimerRef.current = null;
+      }
+      if (focusFrameRef.current !== null) {
+        window.cancelAnimationFrame(focusFrameRef.current);
+        focusFrameRef.current = null;
       }
     };
   }, []);
@@ -154,6 +182,7 @@ export function useMainChatComposer({
         tone: "error",
         text: t("Unknown command: {command}", { command: parsed.raw }),
       });
+      refocusComposerIfIdle();
       return;
     }
     if (parsed.type === "invalid-usage") {
@@ -161,6 +190,7 @@ export function useMainChatComposer({
         tone: "error",
         text: t("Usage: /usage on or /usage off"),
       });
+      refocusComposerIfIdle();
       return;
     }
     if (parsed.type === "invalid-args") {
@@ -170,6 +200,7 @@ export function useMainChatComposer({
           command: parsed.command,
         }),
       });
+      refocusComposerIfIdle();
       return;
     }
     if (parsed.type === "usage") {
@@ -181,11 +212,19 @@ export function useMainChatComposer({
           ? t("Usage display enabled.")
           : t("Usage display disabled."),
       });
+      refocusComposerIfIdle();
       return;
     }
     const name: Exclude<SlashCommandName, "usage"> = parsed.name;
+    resetComposerAfterCommand();
+    setCommandNotice(null);
+    if (name === "activity") {
+      if (onOpenActivity) onOpenActivity();
+      else window.dispatchEvent(new CustomEvent("muse-open-activity"));
+      return;
+    }
+    refocusComposerIfIdle();
     if (name === "stop") {
-      resetComposerAfterCommand();
       if (!activeRun) {
         setCommandNotice({
           tone: "info",
@@ -193,33 +232,17 @@ export function useMainChatComposer({
         });
         return;
       }
-      setCommandNotice(null);
       await chat.stopRun(activeRun.id, "cancel");
+      refocusComposerIfIdle();
       return;
     }
     if (name === "latest") {
-      resetComposerAfterCommand();
-      setCommandNotice(null);
       onJumpToLatest();
       return;
     }
-    if (name === "activity") {
-      resetComposerAfterCommand();
-      setCommandNotice(null);
-      if (onOpenActivity) onOpenActivity();
-      else window.dispatchEvent(new CustomEvent("muse-open-activity"));
-      return;
-    }
-    resetComposerAfterCommand();
-    setCommandNotice(null);
     if (name === "status" || name === "compact" || name === "clear") {
-      const ok = await chat.sendThreadCommand(`/${name}`, usageDisplay.enabled);
-      if (name === "clear" && ok) {
-        setCommandNotice({
-          tone: "ok",
-          text: t("Thread cleared."),
-        });
-      }
+      await chat.sendThreadCommand(`/${name}`, usageDisplay.enabled);
+      refocusComposerIfIdle();
     }
   };
 
@@ -239,12 +262,21 @@ export function useMainChatComposer({
   };
 
   const handleSubmit = async () => {
-    if (!draft.trim() || chat.sending || chat.commandBusy || uploading) return;
+    if (
+      !draft.trim() ||
+      submitInFlightRef.current ||
+      chat.sending ||
+      chat.commandBusy ||
+      uploading
+    ) {
+      return;
+    }
     const content = draft;
     if (content.trim().startsWith("/")) {
       await executeSlashCommand(content);
       return;
     }
+    submitInFlightRef.current = true;
     const attachmentsToSend = pendingAttachments;
     const replyToMessageId = replyTarget?.id ?? null;
     setCommandNotice(null);
@@ -253,16 +285,22 @@ export function useMainChatComposer({
     setSlashDismissed(false);
     setPendingAttachments([]);
     setAttachmentError(null);
-    const ok = await chat.sendMessage(
-      content,
-      attachmentsToSend.map((attachment) => attachment.id),
-      replyToMessageId,
-    );
-    if (ok) {
-      setReplyTarget(null);
-    } else {
-      setDraft(content);
-      setPendingAttachments(attachmentsToSend);
+    refocusComposerIfIdle();
+    try {
+      const ok = await chat.sendMessage(
+        content,
+        attachmentsToSend.map((attachment) => attachment.id),
+        replyToMessageId,
+      );
+      if (ok) {
+        setReplyTarget(null);
+      } else {
+        setDraft((current) => (current.trim().length === 0 ? content : current));
+        setPendingAttachments(attachmentsToSend);
+      }
+    } finally {
+      submitInFlightRef.current = false;
+      refocusComposerIfIdle();
     }
   };
 

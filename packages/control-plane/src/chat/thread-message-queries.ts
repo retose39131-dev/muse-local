@@ -104,20 +104,17 @@ export function countUnreadAssistantMessages(
   row: ThreadRow,
 ): number {
   const cutoff = row.lastReadAt ?? 0;
-  const clearBoundary = getThreadClearBoundary(db, row.id);
-  const conditions = [
-    eq(messages.threadId, row.id),
-    eq(messages.role, "assistant"),
-    sql`${messages.createdAt} > ${cutoff}`,
-    sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
-  ];
-  if (clearBoundary) {
-    conditions.push(gt(messages.id, clearBoundary.clearedAfterMessageId));
-  }
   const result = db
     .select({ value: sql<number>`count(*)` })
     .from(messages)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(messages.threadId, row.id),
+        eq(messages.role, "assistant"),
+        sql`${messages.createdAt} > ${cutoff}`,
+        sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
+      ),
+    )
     .get();
   return Number(result?.value ?? 0);
 }
@@ -171,18 +168,15 @@ export function matchesThreadQuery(
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   if ((row.title ?? "").toLowerCase().includes(needle)) return true;
-  const clearBoundary = getThreadClearBoundary(db, row.id);
-  const conditions = [
-    eq(messages.threadId, row.id),
-    sql`instr(lower(${messages.content}), ${needle}) > 0`,
-  ];
-  if (clearBoundary) {
-    conditions.push(gt(messages.id, clearBoundary.clearedAfterMessageId));
-  }
   const match = db
     .select({ id: messages.id })
     .from(messages)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(messages.threadId, row.id),
+        sql`instr(lower(${messages.content}), ${needle}) > 0`,
+      ),
+    )
     .limit(1)
     .get();
   return match !== undefined;
@@ -204,10 +198,7 @@ export function listDisplayThreadMessageRows(
   db: MuseDatabase,
   threadId: string,
 ): MessageRow[] {
-  const clearBoundary = getThreadClearBoundary(db, threadId);
-  const minId = clearBoundary?.clearedAfterMessageId ?? 0;
   return listThreadMessageRows(db, threadId).filter((row) => {
-    if (minId > 0 && row.id <= minId) return false;
     if (row.role === "owner") return true;
     if (row.role !== "assistant") return false;
     if (

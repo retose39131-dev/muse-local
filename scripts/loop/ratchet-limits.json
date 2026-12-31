@@ -42,7 +42,7 @@
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
-      "maxLines": 289,
+      "maxLines": 288,
       "targetLines": 650,
       "ownerTicket": "04"
     },
@@ -127,7 +127,7 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/memory/service.ts": {
-      "maxLines": 447,
+      "maxLines": 419,
       "targetLines": 500,
       "ownerTicket": "08"
     },
@@ -477,8 +477,8 @@
       "ownerTicket": "16"
     },
     "packages/control-plane/src/memory/memory-embedding.ts": {
-      "maxLines": 240,
-      "targetLines": 240,
+      "maxLines": 238,
+      "targetLines": 238,
       "ownerTicket": "17"
     },
     "packages/control-plane/src/ideas/service.ts": {

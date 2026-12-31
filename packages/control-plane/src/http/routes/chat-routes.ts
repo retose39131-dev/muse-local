@@ -78,10 +78,10 @@ export function registerChatRoutes(
           `SELECT m.thread_id AS threadId, m.content AS content
            FROM messages m
            JOIN (
-             SELECT m2.thread_id, MAX(m2.id) AS maxId
-             FROM messages m2 LEFT JOIN thread_context_state tcs ON tcs.thread_id = m2.thread_id
-             WHERE m2.content != '' AND m2.thread_id IN (${placeholders}) AND m2.id > COALESCE(tcs.cleared_after_message_id, 0)
-             GROUP BY m2.thread_id
+             SELECT thread_id, MAX(id) AS maxId
+             FROM messages
+             WHERE content != '' AND thread_id IN (${placeholders})
+             GROUP BY thread_id
            ) latest ON latest.maxId = m.id`,
         )
         .all(...listedThreads.map((thread) => thread.id)) as Array<{

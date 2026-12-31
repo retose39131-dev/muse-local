@@ -59,7 +59,6 @@ export class SlashCommandEngine {
     content: string;
     command: string;
     now: number;
-    broadcast?: boolean;
   }): MessageRow {
     const row = this.db
       .insert(messages)
@@ -78,14 +77,12 @@ export class SlashCommandEngine {
       })
       .returning()
       .get();
-    if (input.broadcast ?? true) {
-      this.realtime.broadcast({
-        type: "thread.message.created",
-        threadId: input.threadId,
-        runId: null,
-        message: toMessageDto(row),
-      });
-    }
+    this.realtime.broadcast({
+      type: "thread.message.created",
+      threadId: input.threadId,
+      runId: null,
+      message: toMessageDto(row),
+    });
     return row;
   }
 
@@ -132,7 +129,6 @@ export class SlashCommandEngine {
       content: "/clear",
       command: "clear",
       now: this.nowMs(),
-      broadcast: blocked,
     });
     const assistantNow = this.nowMs();
     const assistantRow = this.insertCommandMessage({
@@ -143,16 +139,9 @@ export class SlashCommandEngine {
         : "对话已清除。",
       command: "clear",
       now: assistantNow,
-      broadcast: blocked,
     });
     if (!blocked) {
       this.compactor.clear(threadId, assistantRow.id, assistantNow);
-      this.realtime.broadcast({
-        type: "thread.cleared",
-        threadId,
-        clearedAfterMessageId: assistantRow.id,
-        clearedAt: new Date(assistantNow).toISOString(),
-      });
     }
     this.broadcastThreadUpdated(threadId, assistantNow);
     const serialized: ChatMessageDto[] = [

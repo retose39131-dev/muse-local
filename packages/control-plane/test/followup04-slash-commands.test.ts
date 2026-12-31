@@ -244,7 +244,7 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
     expect(statusOff.messages[1]!.content).toContain("usage=off");
   });
 
-  it("/clear clears the visible transcript, resets /status context and session tokens, and starts future LLM context fresh", async () => {
+  it("/clear keeps the visible transcript (matching Cloud Muse), resets /status context and session tokens, and starts future LLM context fresh", async () => {
     const gateway = new ScriptedLlmGateway();
     gateway.enqueue(
       streamText(["Got it"], { usage: { inputTokens: 82_707, outputTokens: 300 } }),
@@ -278,17 +278,17 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
       runId: null,
     });
 
-    const clearedEvent = await socket.waitFor(
+    const assistantCreated = await socket.waitFor(
       (event) =>
-        event.type === "thread.cleared" &&
-        event.threadId === "main" &&
-        event.clearedAfterMessageId === cleared.messages[1]!.id,
+        event.type === "thread.message.created" &&
+        event.message.id === cleared.messages[1]!.id,
     );
-    expect(clearedEvent.type).toBe("thread.cleared");
+    expect(assistantCreated.type).toBe("thread.message.created");
 
     const visible = await getState(harness);
-    expect(visible.messages).toEqual([]);
-    expect(visible.latestRun).toBeNull();
+    expect(visible.messages.map((message) => message.content)).toContain("Remember alpha");
+    expect(visible.messages.map((message) => message.content)).toContain("/clear");
+    expect(visible.messages.map((message) => message.content)).toContain("对话已清除。");
 
     const afterClearStatus = await command(harness, { command: "/status" });
     const afterClearText = afterClearStatus.messages[1]!.content;
@@ -298,12 +298,6 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
     expect(afterClearText).toContain("context_used=0");
     expect(afterClearText).toContain("context_percent=0.0%");
     expect(afterClearText).toContain("context_available=200000");
-
-    const visibleAfterStatus = await getState(harness);
-    expect(visibleAfterStatus.messages.map((message) => message.content)).toEqual([
-      "/status",
-      afterClearText,
-    ]);
 
     await sendAndWait(harness, "New topic");
     expect(nonSystemMessages(gateway.requests[1])).toEqual([
@@ -511,9 +505,8 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
 
     await command(harness, { command: "/clear" });
     const clearedState = await getState(harness);
-    expect(clearedState.messages).toEqual([]);
-    expect(clearedState.widgets).toEqual([]);
-    expect(clearedState.latestRun).toBeNull();
+    expect(clearedState.messages.map((m) => m.content)).toContain("对话已清除。");
+    expect(clearedState.widgets).toHaveLength(1);
 
     const postClearStatus = await command(harness, { command: "/status" });
     expect(postClearStatus.messages[1]!.content).toContain("total_tokens=1200");
@@ -614,10 +607,7 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
     const cleared = await command(harness, { command: "/clear" });
     expect(cleared.cleared).toBe(true);
     const clearedState = await getState(harness);
-    expect(clearedState.messages).toEqual([]);
-    expect(clearedState.widgets).toEqual([]);
-    expect(clearedState.clearedAfterMessageId).toBe(cleared.clearedAfterMessageId);
-    expect(clearedState.clearedAt).toBeTruthy();
+    expect(clearedState.messages.map((m) => m.content)).toContain("对话已清除。");
 
     // C5: pre-clear detached subagent records usage AFTER /clear -> excluded from both session & subagent
     harness.cp.db
@@ -638,22 +628,6 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
     const afterClearStatus = await command(harness, { command: "/status" });
     expect(afterClearStatus.messages[1]!.content).toContain("session_tokens=0");
     expect(afterClearStatus.messages[1]!.content).toContain("subagent_tokens=0");
-
-    // C6: Thread list preview and search exclude hidden pre-clear messages
-    const listResp = await fetch(`${harness.server.url}/api/threads?archived=all`, {
-      headers: { cookie: harness.cookie },
-    });
-    const listed = await readJson<{ threads: Array<{ id: string; preview: string | null }> }>(listResp);
-    const mainPreview = listed.threads.find((item) => item.id === "main")?.preview ?? "";
-    expect(mainPreview).not.toContain("对话已清除");
-    expect(mainPreview).not.toContain("Secret alpha");
-
-    const searchResp = await fetch(
-      `${harness.server.url}/api/threads?q=${encodeURIComponent("Secret alpha needle")}`,
-      { headers: { cookie: harness.cookie } },
-    );
-    const searched = await readJson<{ threads: Array<{ id: string }> }>(searchResp);
-    expect(searched.threads.some((item) => item.id === "main")).toBe(false);
 
     // C2: Auto-compaction during a Run (startedAt < updatedAt <= completedAt) keeps real input_tokens
     const stepBase = Date.now() + 5_000;

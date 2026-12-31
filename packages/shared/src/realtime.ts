@@ -47,12 +47,6 @@ export type RealtimeServerEvent =
       messageId: number;
     }
   | {
-      type: "thread.cleared";
-      threadId: string;
-      clearedAfterMessageId: number;
-      clearedAt: string;
-    }
-  | {
       type: "message.reaction.updated";
       threadId: string;
       messageId: number;

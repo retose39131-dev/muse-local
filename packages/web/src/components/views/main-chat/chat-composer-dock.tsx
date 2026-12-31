@@ -18,7 +18,7 @@ export interface ChatComposerDockProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  disabled: boolean;
+  disabled?: boolean;
   sending: boolean;
   uploading: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -50,7 +50,7 @@ export function ChatComposerDock({
   value,
   onChange,
   onSubmit,
-  disabled,
+  disabled = false,
   sending,
   uploading,
   inputRef,

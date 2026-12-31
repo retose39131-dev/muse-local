@@ -33,7 +33,7 @@ describe("Ticket 04 slash command catalog and parser", () => {
     expect(SLASH_COMMANDS.map((item) => item.description)).toEqual([
       "Show current session status",
       "Compact conversation context",
-      "Clear Thread and start a fresh context",
+      "Start a fresh context on the next message",
       "Toggle usage display",
       "Stop the current response",
       "Jump back to the latest transcript view",

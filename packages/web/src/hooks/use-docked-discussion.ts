@@ -175,14 +175,17 @@ export function useDockedDiscussion(
     setQuoteDismissed(true);
   }, []);
 
+  const sendingRef = useRef(false);
+
   const send = useCallback(async (content: string): Promise<boolean> => {
     const text = content.trim();
-    if (!text) return false;
+    if (!text || sendingRef.current) return false;
     const currentThreadId = threadIdRef.current;
     if (!currentThreadId) {
       setError(tr("Discussion is not ready yet"));
       return false;
     }
+    sendingRef.current = true;
     const currentTarget = targetRef.current;
     const shouldAttachQuote =
       quoteContextPendingRef.current &&
@@ -210,6 +213,7 @@ export function useDockedDiscussion(
       }
       return false;
     } finally {
+      sendingRef.current = false;
       if (threadIdRef.current === currentThreadId) {
         setSending(false);
       }

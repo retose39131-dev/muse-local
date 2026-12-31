@@ -232,7 +232,6 @@ export function MainChatView({
             value={composer.draft}
             onChange={composer.handleDraftChange}
             onSubmit={() => void composer.handleSubmit()}
-            disabled={chat.sending || chat.commandBusy}
             sending={chat.sending || chat.commandBusy}
             uploading={composer.uploading}
             inputRef={composer.textareaRef}

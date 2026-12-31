@@ -16,6 +16,7 @@ import type { ModelSettingsService } from "../llm/settings.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { UsageService } from "../usage/service.js";
 import { ensureMemoryFts } from "./fts.js";
+import { assembleMemoryContext } from "./memory-context.js";
 import {
   MemoryEmbeddingIndex,
   searchMemories,
@@ -46,9 +47,6 @@ export interface MemoryServiceOptions {
   clock?: () => Date;
   onChanged?: () => void;
 }
-
-const MAX_RELEVANT_MEMORIES = 8;
-const MAX_PINNED_MEMORIES = 24;
 
 function isCategory(value: string): value is MemoryCategory {
   return (MEMORY_CATEGORIES as readonly string[]).includes(value);
@@ -386,45 +384,19 @@ export class MemoryService {
 
   /**
    * Assembles the Memory context injected before every reasoning step:
-   * pinned core profile first, then context-relevant entries ranked by FTS5
-   * (or hybrid FTS5 + cloud embedding when configured).
+   * pinned core profile, standing cross-thread rules, and query-relevant entries.
    */
   async retrieveContext(
     query: string,
     attribution: UsageAttribution = {},
   ): Promise<string | null> {
-    const pinned = this.db
-      .select()
-      .from(memories)
-      .where(eq(memories.pinned, true))
-      .orderBy(desc(memories.updatedAt), desc(memories.id))
-      .limit(MAX_PINNED_MEMORIES)
-      .all()
-      .map(toDto);
-    const pinnedIds = new Set(pinned.map((memory) => memory.id));
-    const relevant = await this.embeddingIndex.searchRelevant(
+    return assembleMemoryContext({
+      db: this.db,
+      embeddingIndex: this.embeddingIndex,
+      toDto,
       query,
-      pinnedIds,
-      MAX_RELEVANT_MEMORIES,
       attribution,
-    );
-    if (pinned.length === 0 && relevant.length === 0) return null;
-    const lines: string[] = [
-      "You have persistent Memory about the Owner shared across every Thread. Use it when it helps; never claim a Memory you were not given.",
-    ];
-    if (pinned.length > 0) {
-      lines.push("", "Pinned core profile:");
-      for (const memory of pinned) {
-        lines.push(`- [${memory.category}] ${memory.content}`);
-      }
-    }
-    if (relevant.length > 0) {
-      lines.push("", "Relevant memories for the current context:");
-      for (const memory of relevant) {
-        lines.push(`- [${memory.category}] ${memory.content}`);
-      }
-    }
-    return lines.join("\n");
+    });
   }
 
   triggerExtraction(input: { threadId: string; runId: string; routineId?: string | null }): void {

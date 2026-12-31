@@ -1,8 +1,6 @@
-import { and, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import type { ChatWidgetDto } from "@muse/shared";
+import { and, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { MuseDatabase } from "../db/client.js";
 import { messages, runs, threadContextState } from "../db/schema.js";
-import type { RunRow } from "./run-model.js";
 
 export const CHARS_PER_TOKEN = 3.5;
 
@@ -63,97 +61,4 @@ export function runAfterBoundarySql(
       ),
     ),
   )!;
-}
-
-export function isRunVisibleAfterClear(
-  db: MuseDatabase,
-  run: Pick<RunRow, "id" | "triggerMessageId" | "createdAt">,
-  boundary: ThreadClearBoundary | null,
-): boolean {
-  if (!boundary) return true;
-  if (run.triggerMessageId !== null) {
-    return run.triggerMessageId > boundary.clearedAfterMessageId;
-  }
-  if (run.createdAt > boundary.clearedAt) return true;
-  return (
-    db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.runId, run.id),
-          gt(messages.id, boundary.clearedAfterMessageId),
-        ),
-      )
-      .limit(1)
-      .get() !== undefined
-  );
-}
-
-export function filterPostClearThreadState(
-  db: MuseDatabase,
-  threadId: string,
-  input: {
-    activeRow: RunRow | undefined;
-    latestRow: RunRow | undefined;
-    widgets: ChatWidgetDto[];
-  },
-): {
-  boundary: ThreadClearBoundary | null;
-  latestRow: RunRow | undefined;
-  widgets: ChatWidgetDto[];
-} {
-  const boundary = getThreadClearBoundary(db, threadId);
-  if (!boundary) {
-    return { boundary: null, latestRow: input.latestRow, widgets: input.widgets };
-  }
-  let latestRow = input.latestRow;
-  if (
-    latestRow &&
-    (!input.activeRow || latestRow.id !== input.activeRow.id) &&
-    !isRunVisibleAfterClear(db, latestRow, boundary)
-  ) {
-    latestRow = undefined;
-  }
-  const widgetRunIds = Array.from(
-    new Set(
-      input.widgets
-        .filter(
-          (widget) =>
-            typeof widget.messageId !== "number" && Boolean(widget.runId),
-        )
-        .map((widget) => widget.runId!),
-    ),
-  );
-  const runsById = new Map<
-    string,
-    Pick<RunRow, "id" | "triggerMessageId" | "createdAt">
-  >();
-  if (widgetRunIds.length > 0) {
-    for (const row of db
-      .select({
-        id: runs.id,
-        triggerMessageId: runs.triggerMessageId,
-        createdAt: runs.createdAt,
-      })
-      .from(runs)
-      .where(inArray(runs.id, widgetRunIds))
-      .all()) {
-      runsById.set(row.id, row);
-    }
-  }
-  const widgets = input.widgets.filter((widget) => {
-    if (typeof widget.messageId === "number") {
-      return widget.messageId > boundary.clearedAfterMessageId;
-    }
-    if (widget.runId) {
-      const widgetRun = runsById.get(widget.runId);
-      if (widgetRun) {
-        return isRunVisibleAfterClear(db, widgetRun, boundary);
-      }
-    }
-    const createdMs = Date.parse(widget.createdAt);
-    return Number.isFinite(createdMs) && createdMs > boundary.clearedAt;
-  });
-  return { boundary, latestRow, widgets };
 }

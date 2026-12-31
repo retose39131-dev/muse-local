@@ -61,9 +61,12 @@ export function scoreHybridMemory(
     return null;
   }
   if (ftsRank !== undefined && similarity !== undefined) {
-    return (
-      ftsRank * FTS_WEIGHT + Math.max(0, similarity) * VECTOR_WEIGHT
-    );
+    const blended =
+      ftsRank * FTS_WEIGHT + Math.max(0, similarity) * VECTOR_WEIGHT;
+    // A lexical hit must never penalize a strong semantic vector match.
+    return similarity >= VECTOR_MIN_SIMILARITY
+      ? Math.max(similarity, blended)
+      : blended;
   }
   if (ftsRank !== undefined) return ftsRank * FTS_WEIGHT;
   return similarity ?? null;

@@ -96,7 +96,21 @@ export function ChatComposer({
     useAutogrowTextarea({ value, inputRef });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSend) return;
+    const form = event.currentTarget;
     onSubmit();
+    const textarea = form.querySelector("textarea");
+    const active = document.activeElement;
+    if (
+      textarea &&
+      !textarea.disabled &&
+      (!active ||
+        active === document.body ||
+        active === document.documentElement ||
+        form.contains(active))
+    ) {
+      textarea.focus({ preventScroll: true });
+    }
   };
   return (
     <form
@@ -148,7 +162,7 @@ export function ChatComposer({
           size={32}
           variant="plain"
           testId={attachTestId}
-          disabled={uploading || disabled}
+          disabled={uploading || disabled || sending}
           onClick={onAttach}
         />
         <label htmlFor={inputId} className="sr-only">
@@ -227,6 +241,7 @@ export function ChatComposer({
           aria-label={sendLabel}
           title={sendLabel}
           disabled={!canSend}
+          onMouseDown={(event) => event.preventDefault()}
           className={cn(
             "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed",
             hasText

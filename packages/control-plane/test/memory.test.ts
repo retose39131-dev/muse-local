@@ -572,4 +572,161 @@ describe("structured Memory management, retrieval, extraction and portability", 
       embeddedRows.find((row) => row.id === remote.id)?.has_embedding,
     ).toBe(1);
   });
+
+  it("retrieves Chinese unsegmented queries without cloud embeddings and prioritizes CJK content matches over generic Latin tokens", async () => {
+    harness = await createHarness(temp);
+    await createMemory(harness, {
+      content: "主人每天早上喝燕麦奶澳白咖啡，不加糖。",
+      category: "preference",
+      sourceThreadId: "side-coffee",
+    });
+    await createMemory(harness, {
+      content: "主人的牙医是张医生，在静安寺附近。",
+      category: "contact",
+      sourceThreadId: "side-health",
+    });
+    await createMemory(harness, {
+      content: "Muse 每周一早上会提醒查看日程。",
+      category: "fact",
+      sourceThreadId: "side-work",
+    });
+    await createMemory(harness, {
+      content: "主人护照 2031 年到期。",
+      category: "fact",
+    });
+
+    await sendAndComplete(harness, "推荐一家适合早餐的咖啡店");
+    const coffeeSystem = reasoningRequest(harness, 0).messages[0]?.content ?? "";
+    expect(coffeeSystem).toContain("燕麦奶澳白咖啡");
+    expect(coffeeSystem).not.toContain("护照 2031");
+    expect(coffeeSystem).not.toContain("张医生");
+
+    await sendAndComplete(harness, "Muse帮我查一下牙医预约");
+    const dentistSystem = reasoningRequest(harness, 1).messages[0]?.content ?? "";
+    expect(dentistSystem).toContain("张医生");
+    expect(dentistSystem).not.toContain("护照 2031");
+
+    const searched = harness.cp.memory.search("帮我查一下牙医电话");
+    expect(searched.some((item) => item.content.includes("张医生"))).toBe(true);
+
+    const passportSearched = harness.cp.memory.search("我的护照什么时候到期");
+    expect(passportSearched.some((item) => item.content.includes("2031"))).toBe(true);
+
+    // Spec c3/c4/c5/c6: CJK nouns with filler chars, single-char nouns, mixed Latin+CJK, word-boundary Latin, trailing keywords
+    await createMemory(harness, {
+      content: "主人周末在学弹吉他。",
+      category: "fact",
+    });
+    await createMemory(harness, {
+      content: "主人最喜欢的酒吧在巨鹿路。",
+      category: "preference",
+    });
+    await createMemory(harness, {
+      content: "今年旅行目的地是京都。",
+      category: "goal",
+    });
+    await createMemory(harness, {
+      content: "主人养了一只橘猫，叫豆豆。",
+      category: "fact",
+    });
+    await createMemory(harness, {
+      content: "系统C盘快满了，记得清理缓存。",
+      category: "fact",
+    });
+    await createMemory(harness, {
+      content: "Owner is allergic to peanuts and prefers window seats on flights.",
+      category: "fact",
+    });
+
+    expect(
+      harness.cp.memory.search("练习吉他").some((m) => m.content.includes("弹吉他")),
+    ).toBe(true);
+    expect(
+      harness.cp.memory.search("推荐酒吧").some((m) => m.content.includes("巨鹿路")),
+    ).toBe(true);
+    expect(
+      harness.cp.memory.search("去目的地怎么走").some((m) => m.content.includes("京都")),
+    ).toBe(true);
+    expect(
+      harness.cp.memory.search("我的猫呢").some((m) => m.content.includes("橘猫")),
+    ).toBe(true);
+    expect(
+      harness.cp.memory.search("清理C盘").some((m) => m.content.includes("C盘")),
+    ).toBe(true);
+    const tsMatches = harness.cp.memory.search("用 ts 写脚本");
+    expect(tsMatches.some((m) => m.content.includes("peanuts"))).toBe(false);
+    const longTrailing = harness.cp.memory.search(
+      "今天忙了一整天开完三个会又整理完文档现在准备规划一下下半年休假计划顺便看看今年旅行目的地是京都吗",
+    );
+    expect(longTrailing.some((m) => m.content.includes("京都"))).toBe(true);
+  });
+
+  it("shares unpinned standing rules and addressing preferences from Side Chats into Main Chat on every turn without leaking unrelated preferences or lookalikes", async () => {
+    harness = await createHarness(temp);
+    await createMemory(harness, {
+      content: "回答代码问题一律先给结论再给细节。",
+      category: "rule",
+      pinned: false,
+      sourceThreadId: "side-rules",
+    });
+    await createMemory(harness, {
+      content: "主人给我起的称呼是「阿布」，应答时用这个名字自称。",
+      category: "preference",
+      pinned: false,
+      sourceThreadId: "side-persona",
+    });
+    await createMemory(harness, {
+      content: "Owner wants Muse to refer to itself as Jarvis.",
+      category: "preference",
+      pinned: false,
+      sourceThreadId: "side-en",
+    });
+    await createMemory(harness, {
+      content: "Owner prefers to be called Alex.",
+      category: "preference",
+      pinned: false,
+      sourceThreadId: "side-en",
+    });
+    await createMemory(harness, {
+      content: "Mom will call me on Sunday.",
+      category: "fact",
+      pinned: false,
+    });
+    await createMemory(harness, {
+      content: "朋友小李自称是咖啡大师。",
+      category: "contact",
+      pinned: false,
+    });
+    await createMemory(harness, {
+      content: "猫一听到开罐头就应声跑过来。",
+      category: "fact",
+      pinned: false,
+    });
+    await createMemory(harness, {
+      content: "Likes spicy ramen on weekends.",
+      category: "preference",
+      pinned: false,
+      sourceThreadId: "side-food",
+    });
+    await createMemory(harness, {
+      content: "Owner's passport expires in 2031.",
+      category: "fact",
+      pinned: false,
+    });
+
+    await sendAndComplete(harness, "帮我列个明天的待办清单");
+    const system = reasoningRequest(harness, 0).messages[0]?.content ?? "";
+    expect(system).toContain("回答代码问题一律先给结论再给细节");
+    expect(system).toContain("阿布");
+    expect(system).toContain("Jarvis");
+    expect(system).toContain("called Alex");
+    expect(system).not.toContain("Mom will call me");
+    expect(system).not.toContain("朋友小李");
+    expect(system).not.toContain("开罐头");
+    expect(system).not.toContain("spicy ramen");
+    expect(system).not.toContain("passport expires");
+
+    const directSearch = harness.cp.memory.search("你为什么不自称阿布");
+    expect(directSearch.some((item) => item.content.includes("阿布"))).toBe(true);
+  });
 });

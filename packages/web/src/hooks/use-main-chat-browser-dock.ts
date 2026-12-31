@@ -34,27 +34,13 @@ export function useMainChatBrowserDock({
   const latestRun = chat.state?.latestRun ?? null;
   const messages = chat.state?.messages ?? [];
   const browser = chat.browser;
-  const rawBrowserTask = deriveBrowserTaskState({
+  const browserTask = deriveBrowserTaskState({
     browser,
     run: activeRun ?? latestRun,
     threadId,
     assistantOpen,
   });
-  const anchorMessageId = findBrowserAnchorMessageId(messages, rawBrowserTask);
-  const browserRunPresentAfterClear =
-    rawBrowserTask.runId !== null &&
-    (activeRun?.id === rawBrowserTask.runId ||
-      latestRun?.id === rawBrowserTask.runId ||
-      anchorMessageId !== null);
-  const hidePreClearIdleBrowser =
-    typeof chat.state?.clearedAfterMessageId === "number" &&
-    rawBrowserTask.visible &&
-    !rawBrowserTask.active &&
-    !rawBrowserTask.takeover &&
-    !browserRunPresentAfterClear;
-  const browserTask = hidePreClearIdleBrowser
-    ? { ...rawBrowserTask, visible: false }
-    : rawBrowserTask;
+  const anchorMessageId = findBrowserAnchorMessageId(messages, browserTask);
   const browserTaskKey = browserTask.visible
     ? `${browserTask.runId ?? "none"}:${browserTask.takeover ? "takeover" : "run"}`
     : null;
