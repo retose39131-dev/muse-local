@@ -155,11 +155,12 @@ describe("ToolNamespaceCatalog & load_tool_namespace", () => {
 });
 
 describe("SkillsService (built-in + Sandbox custom skills)", () => {
-  it("ships all 5 built-in skills with actionable protocols and ranked search", async () => {
+  it("ships all 7 built-in skills with actionable protocols and ranked search", async () => {
     const service = new SkillsService();
     const list = await service.list();
     expect(list.map((s) => s.id)).toEqual([
       "wide-research", "skill-creator", "event-hook-scripting", "muse-db-guide", "artifacts-and-spaces",
+      "muse-tools-playbook", "mcp-and-connectors",
     ]);
 
     const wide = (await service.read("wide-research"))!;
@@ -234,7 +235,7 @@ describe("SkillsService (built-in + Sandbox custom skills)", () => {
     expect(Buffer.byteLength((await service.read("bulk-00"))!.content, "utf8")).toBeLessThanOrEqual(64 * 1024);
 
     const broken: SandboxClientLike = { ...client, glob: async () => { throw new Error("offline"); } };
-    expect(await new SkillsService({ sandboxClient: broken }).list()).toHaveLength(5);
+    expect(await new SkillsService({ sandboxClient: broken }).list()).toHaveLength(7);
   });
 });
 
