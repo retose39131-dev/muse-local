@@ -39,9 +39,10 @@ function escapeInlineJson(value: unknown): string {
 }
 
 /**
- * Injects the Muse Space persistence runtime into a sandboxed Space HTML
- * document:
- * - Exposes `window.museSpace = { id, getState(), setState(s), patchState(p) }`
+ * Injects the Muse Space persistence and live action runtime into a sandboxed
+ * Space HTML document:
+ * - Exposes `window.museSpace = { id, getState(), setState(s), patchState(p),
+ *   invokeAction(name, input), onAction(cb), onStateChange(cb) }`
  * - Parses initial state via `JSON.parse` to prevent `__proto__` literal mutation
  * - Restores controls after page scripts initialize (`load` + microtask/timer)
  * - Immediately flushes discrete `change` events (checkbox/radio/select) and
@@ -58,28 +59,92 @@ export function injectSpaceRuntimeBridge(
   var SPACE_ID=${safeId};
   var hasOwn=Object.prototype.hasOwnProperty;
   var state={};
+  var actionListeners=[];
+  var stateListeners=[];
+  var pending={};
+  var reqSeq=0;
+  function isObj(v){return Boolean(v&&typeof v==="object"&&!Array.isArray(v));}
   try{
     var parsed=JSON.parse(${safeStateJsonString});
-    if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))state=parsed;
+    if(isObj(parsed))state=parsed;
   }catch(_){state={};}
   function emit(){try{window.parent.postMessage({type:"muse:space-state",spaceId:SPACE_ID,state:state},"*");}catch(_){}}
+  function notifyState(){
+    var list=stateListeners.slice();
+    for(var i=0;i<list.length;i++){try{list[i](state);}catch(_){}}
+  }
+  function notifyAction(payload){
+    var list=actionListeners.slice();
+    for(var i=0;i<list.length;i++){try{list[i](payload);}catch(_){}}
+  }
+  function applyRemoteState(next){
+    if(!isObj(next))return;
+    state=Object.assign({},next);
+    restoreControls();
+    notifyState();
+  }
   window.museSpace={
     id:SPACE_ID,
     getState:function(){return state;},
     setState:function(next){
-      if(next&&typeof next==="object"&&!Array.isArray(next)){
+      if(isObj(next)){
         var preserved=hasOwn.call(state,"__controls")&&!hasOwn.call(next,"__controls")?{__controls:state.__controls}:{};
         state=Object.assign({},preserved,next);
         emit();
+        notifyState();
       }
       return state;
     },
     patchState:function(patch){
-      if(patch&&typeof patch==="object"&&!Array.isArray(patch)){
+      if(isObj(patch)){
         state=Object.assign({},state,patch);
         emit();
+        notifyState();
       }
       return state;
+    },
+    invokeAction:function(actionName,input){
+      if(typeof actionName!=="string"||!actionName.trim()){
+        return Promise.reject(new Error("Action name is required"));
+      }
+      var requestId="req_"+(++reqSeq)+"_"+Date.now();
+      var payloadInput=isObj(input)?input:{};
+      return new Promise(function(resolve,reject){
+        var timer=setTimeout(function(){
+          delete pending[requestId];
+          reject(new Error("Space action timed out"));
+        },15000);
+        pending[requestId]={resolve:resolve,reject:reject,timer:timer};
+        try{
+          window.parent.postMessage({
+            type:"muse:space-action-call",
+            spaceId:SPACE_ID,
+            requestId:requestId,
+            action:actionName,
+            input:payloadInput
+          },"*");
+        }catch(err){
+          clearTimeout(timer);
+          delete pending[requestId];
+          reject(err);
+        }
+      });
+    },
+    onAction:function(listener){
+      if(typeof listener!=="function")return function(){};
+      actionListeners.push(listener);
+      return function(){
+        var idx=actionListeners.indexOf(listener);
+        if(idx!==-1)actionListeners.splice(idx,1);
+      };
+    },
+    onStateChange:function(listener){
+      if(typeof listener!=="function")return function(){};
+      stateListeners.push(listener);
+      return function(){
+        var idx=stateListeners.indexOf(listener);
+        if(idx!==-1)stateListeners.splice(idx,1);
+      };
     }
   };
   function controlKey(el,idx){
@@ -99,6 +164,7 @@ export function injectSpaceRuntimeBridge(
     });
     state=Object.assign({},state,{__controls:map});
     emit();
+    notifyState();
   }
   var restoring=false;
   function restoreControls(){
@@ -121,17 +187,92 @@ export function injectSpaceRuntimeBridge(
       });
     }finally{restoring=false;}
   }
+  window.addEventListener("message",function(event){
+    if(event.source!==window.parent)return;
+    var data=event.data;
+    if(!isObj(data)||data.spaceId!==SPACE_ID)return;
+    if(data.type==="muse:space-action-result"){
+      var requestId=typeof data.requestId==="string"?data.requestId:"";
+      var entry=requestId&&hasOwn.call(pending,requestId)?pending[requestId]:null;
+      if(!entry)return;
+      clearTimeout(entry.timer);
+      delete pending[requestId];
+      if(isObj(data.state))applyRemoteState(data.state);
+      if(data.ok===true){
+        entry.resolve({ok:true,result:data.result,state:data.state});
+      }else{
+        entry.reject(new Error(typeof data.error==="string"&&data.error?data.error:"Space action failed"));
+      }
+      return;
+    }
+    if(data.type==="muse:space-action"){
+      if(isObj(data.state))applyRemoteState(data.state);
+      notifyAction({
+        action:data.action,
+        input:data.input,
+        result:data.result,
+        state:data.state,
+        caller:data.caller,
+        invocationId:data.invocationId,
+        invokedAt:data.invokedAt
+      });
+      return;
+    }
+    if(data.type==="muse:space-state-sync"){
+      if(isObj(data.state))applyRemoteState(data.state);
+    }
+  });
+  function clearPendingActions(){
+    var ids=Object.keys(pending);
+    for(var i=0;i<ids.length;i++){
+      clearTimeout(pending[ids[i]].timer);
+      delete pending[ids[i]];
+    }
+  }
   function init(){
     var timer=null;
     function scheduleDebounced(){clearTimeout(timer);timer=setTimeout(captureControls,220);}
     document.addEventListener("change",function(){if(restoring)return;clearTimeout(timer);captureControls();},true);
     document.addEventListener("input",function(){if(restoring)return;scheduleDebounced();},true);
-    window.addEventListener("pagehide",function(){if(timer){clearTimeout(timer);captureControls();}});
+    window.addEventListener("pagehide",function(){
+      if(timer){clearTimeout(timer);captureControls();}
+      clearPendingActions();
+    });
     // Defer restore until after page scripts attach their own DOMContentLoaded/load listeners.
     setTimeout(restoreControls,0);
     window.addEventListener("load",function(){setTimeout(restoreControls,0);},{once:true});
   }
   if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",init);}else{init();}
+})();</script>`;
+  return injectIntoHead(html, script);
+}
+
+/**
+ * Injects a minimal resize bridge into an inline Chat Widget HTML document
+ * exposing `window.museWidget = { id, setHeight(px) }`. Keeps the iframe
+ * strictly sandboxed (`sandbox="allow-scripts allow-forms"`, no same-origin).
+ */
+export function injectWidgetRuntimeBridge(
+  html: string,
+  widgetId: string,
+): string {
+  const safeId = escapeInlineJson(widgetId);
+  const script = `<script data-muse-widget-bridge>(function(){
+  var WIDGET_ID=${safeId};
+  window.museWidget={
+    id:WIDGET_ID,
+    setHeight:function(px){
+      var next=Number(px);
+      if(!isFinite(next))return;
+      try{
+        window.parent.postMessage({
+          type:"muse:widget-resize",
+          widgetId:WIDGET_ID,
+          height:Math.round(next)
+        },"*");
+      }catch(_){}
+    }
+  };
 })();</script>`;
   return injectIntoHead(html, script);
 }

@@ -1,5 +1,5 @@
 import { Fragment, type RefObject } from "react";
-import type { ArtifactDto, ChatMessageDto } from "@muse/shared";
+import type { ArtifactDto, ChatMessageDto, ChatWidgetDto } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
 import { formatDateSeparator } from "../../../lib/time";
 import type { BubbleGroupPosition } from "../../common/chat-bubble";
@@ -15,6 +15,8 @@ export interface ChatMessageListProps {
   showUsage: boolean;
   isRunning: boolean;
   artifactsForMessages: Map<number, ArtifactDto[]>;
+  widgetsForMessages?: Map<number, ChatWidgetDto[]>;
+  deletingWidgetId?: string | null;
   bottomRef: RefObject<HTMLDivElement | null>;
   onQuickOption: (messageId: number, sendText: string) => void;
   onReply: (message: ChatMessageDto) => void;
@@ -24,6 +26,7 @@ export interface ChatMessageListProps {
   onJumpToMessage: (messageId: number) => void;
   onOpenArtifact: (artifact: ArtifactDto) => void;
   onDeleteArtifact: (artifact: ArtifactDto) => void;
+  onDeleteWidget?: (widget: ChatWidgetDto) => void;
 }
 
 export function ChatMessageList({
@@ -34,6 +37,8 @@ export function ChatMessageList({
   showUsage,
   isRunning,
   artifactsForMessages,
+  widgetsForMessages,
+  deletingWidgetId = null,
   bottomRef,
   onQuickOption,
   onReply,
@@ -43,6 +48,7 @@ export function ChatMessageList({
   onJumpToMessage,
   onOpenArtifact,
   onDeleteArtifact,
+  onDeleteWidget,
 }: ChatMessageListProps) {
   const { t, locale } = useI18n();
   if (messages.length === 0) return null;
@@ -95,8 +101,11 @@ export function ChatMessageList({
               onDeleteMessage={onDeleteMessage}
               onJumpToMessage={onJumpToMessage}
               artifacts={artifactsForMessages.get(message.id)}
+              widgets={widgetsForMessages?.get(message.id)}
+              deletingWidgetId={deletingWidgetId}
               onOpenArtifact={onOpenArtifact}
               onDeleteArtifact={onDeleteArtifact}
+              onDeleteWidget={onDeleteWidget}
             />
           </Fragment>
         );

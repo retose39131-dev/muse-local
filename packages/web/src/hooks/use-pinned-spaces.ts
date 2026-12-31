@@ -10,6 +10,33 @@ function withDefaultPinned(artifact: ArtifactDto): ArtifactDto {
     : artifact;
 }
 
+function finiteSortOrder(artifact: ArtifactDto): number | null {
+  return typeof artifact.sortOrder === "number" &&
+    Number.isFinite(artifact.sortOrder)
+    ? artifact.sortOrder
+    : null;
+}
+
+export function sortPinnedSpaces(spaces: readonly ArtifactDto[]): ArtifactDto[] {
+  return spaces
+    .filter((item) => item.pinned !== false)
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const aOrder = finiteSortOrder(a.item);
+      const bOrder = finiteSortOrder(b.item);
+      if (aOrder !== null && bOrder !== null && aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      if ((aOrder !== null) !== (bOrder !== null)) {
+        return aOrder !== null ? -1 : 1;
+      }
+      const createdDiff = b.item.createdAt.localeCompare(a.item.createdAt);
+      if (createdDiff !== 0) return createdDiff;
+      return a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
+
 /**
  * Maintains the live collection of HTML Spaces so the Shell left Rail can
  * render pinned Space icons and open any Space as a full-canvas workspace.
@@ -52,10 +79,7 @@ export function usePinnedSpaces() {
     },
   );
 
-  const pinnedSpaces = useMemo(
-    () => spaces.filter((item) => item.pinned !== false),
-    [spaces],
-  );
+  const pinnedSpaces = useMemo(() => sortPinnedSpaces(spaces), [spaces]);
 
   const updateSpace = useCallback(
     async (

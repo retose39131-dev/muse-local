@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { api } from "../lib/api";
+import { useRealtimeEvents } from "./use-realtime-events";
+
+const SPACE_REALTIME_EVENTS = [
+  "space.action.invoked",
+  "space.state.updated",
+] as const;
 
 export type SpaceSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -53,6 +59,14 @@ export function useSpaceState(
   const latestStateRef = useRef<Record<string, unknown>>({});
 
   artifactIdRef.current = artifactId;
+
+  const clearPendingSave = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    pendingStateRef.current = null;
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -137,10 +151,68 @@ export function useSpaceState(
       const frameWindow = iframeRef.current?.contentWindow;
       if (!frameWindow || event.source !== frameWindow) return;
       const data: unknown = event.data;
-      if (!isRecord(data)) return;
-      if (data.type !== "muse:space-state" || data.spaceId !== artifactId) {
+      if (!isRecord(data) || data.spaceId !== artifactId) return;
+
+      if (data.type === "muse:space-action-call") {
+        if (
+          typeof data.requestId !== "string" ||
+          !data.requestId ||
+          typeof data.action !== "string" ||
+          !data.action
+        ) {
+          return;
+        }
+        const requestId = data.requestId;
+        const actionName = data.action;
+        const input = isRecord(data.input) ? data.input : {};
+        void api
+          .invokeSpaceAction(artifactId, actionName, input)
+          .then((res) => {
+            if (!mountedRef.current || artifactIdRef.current !== artifactId) {
+              return;
+            }
+            if (isRecord(res.state)) {
+              clearPendingSave();
+              latestStateRef.current = res.state;
+            }
+            if (iframeRef.current?.contentWindow === frameWindow) {
+              frameWindow.postMessage(
+                {
+                  type: "muse:space-action-result",
+                  spaceId: artifactId,
+                  requestId,
+                  ok: res.ok,
+                  result: res.result,
+                  state: res.state,
+                  error: res.error,
+                },
+                "*",
+              );
+            }
+          })
+          .catch((caught: unknown) => {
+            if (!mountedRef.current || artifactIdRef.current !== artifactId) {
+              return;
+            }
+            const message =
+              caught instanceof Error ? caught.message : "Space action failed";
+            if (iframeRef.current?.contentWindow === frameWindow) {
+              frameWindow.postMessage(
+                {
+                  type: "muse:space-action-result",
+                  spaceId: artifactId,
+                  requestId,
+                  ok: false,
+                  error: message,
+                },
+                "*",
+              );
+            }
+          });
         return;
       }
+
+      if (data.type !== "muse:space-state") return;
       if (!isRecord(data.state)) return;
       latestStateRef.current = data.state;
       pendingStateRef.current = data.state;
@@ -173,6 +245,50 @@ export function useSpaceState(
       flushPendingOnExit();
     };
   }, [artifactId, enabled, iframeRef]);
+
+  useRealtimeEvents(SPACE_REALTIME_EVENTS, (event) => {
+    if (!enabled) return;
+    if (event.artifactId !== artifactId) return;
+    const frameWindow = iframeRef.current?.contentWindow;
+    if (event.type === "space.action.invoked") {
+      if (isRecord(event.state)) {
+        clearPendingSave();
+        latestStateRef.current = event.state;
+      }
+      if (frameWindow) {
+        frameWindow.postMessage(
+          {
+            type: "muse:space-action",
+            spaceId: artifactId,
+            action: event.action,
+            input: event.input,
+            result: event.result,
+            state: event.state,
+            caller: event.caller,
+            invocationId: event.invocationId,
+            invokedAt: event.invokedAt,
+          },
+          "*",
+        );
+      }
+      return;
+    }
+    if (event.type === "space.state.updated") {
+      if (!isRecord(event.state)) return;
+      clearPendingSave();
+      latestStateRef.current = event.state;
+      if (frameWindow) {
+        frameWindow.postMessage(
+          {
+            type: "muse:space-state-sync",
+            spaceId: artifactId,
+            state: event.state,
+          },
+          "*",
+        );
+      }
+    }
+  });
 
   return { initialState, latestStateRef, stateReady, saveStatus };
 }

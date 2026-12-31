@@ -4,6 +4,7 @@ import {
   type ArtifactDto,
   type BrowserStateDto,
   type ChatMessageDto,
+  type ChatWidgetDto,
   type MainChatStateResponse,
   type MessageReactionDto,
   type RunDto,
@@ -24,6 +25,8 @@ export interface ThreadRealtimeEvent {
   browser?: BrowserStateDto;
   artifact?: ArtifactDto;
   artifactId?: string;
+  widget?: ChatWidgetDto;
+  widgetId?: string;
   reactions?: MessageReactionDto[];
 }
 
@@ -251,6 +254,27 @@ export function applyThreadRealtimeEvent(
         ...state,
         artifacts: (state.artifacts ?? []).filter(
           (item) => item.id !== event.artifactId,
+        ),
+      };
+    }
+    case "widget.created": {
+      if (!event.widget) return state;
+      const widgets = state.widgets ?? [];
+      const index = widgets.findIndex((item) => item.id === event.widget!.id);
+      const next =
+        index === -1
+          ? [...widgets, event.widget]
+          : widgets.map((item, itemIndex) =>
+              itemIndex === index ? event.widget! : item,
+            );
+      return { ...state, widgets: next };
+    }
+    case "widget.deleted": {
+      if (!event.widgetId) return state;
+      return {
+        ...state,
+        widgets: (state.widgets ?? []).filter(
+          (item) => item.id !== event.widgetId,
         ),
       };
     }

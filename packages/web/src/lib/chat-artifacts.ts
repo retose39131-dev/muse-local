@@ -1,4 +1,4 @@
-import type { ArtifactDto, ChatMessageDto } from "@muse/shared";
+import type { ArtifactDto, ChatMessageDto, ChatWidgetDto } from "@muse/shared";
 
 /**
  * Maps each Run's Artifacts to the last assistant message produced by that
@@ -22,6 +22,42 @@ export function artifactsByMessage(
     const bucket = grouped.get(messageId);
     if (bucket) bucket.push(artifact);
     else grouped.set(messageId, [artifact]);
+  }
+  return grouped;
+}
+
+/**
+ * Maps inline Chat Widgets to their explicit assistant message when present,
+ * falling back to the last assistant message produced by the widget's Run.
+ */
+export function widgetsByMessage(
+  messages: readonly ChatMessageDto[],
+  widgets: readonly ChatWidgetDto[],
+): Map<number, ChatWidgetDto[]> {
+  const assistantMessageIds = new Set<number>();
+  const lastAssistantForRun = new Map<string, number>();
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    assistantMessageIds.add(message.id);
+    if (message.runId) {
+      lastAssistantForRun.set(message.runId, message.id);
+    }
+  }
+  const grouped = new Map<number, ChatWidgetDto[]>();
+  for (const widget of widgets) {
+    let messageId: number | undefined;
+    if (
+      typeof widget.messageId === "number" &&
+      assistantMessageIds.has(widget.messageId)
+    ) {
+      messageId = widget.messageId;
+    } else if (widget.runId) {
+      messageId = lastAssistantForRun.get(widget.runId);
+    }
+    if (messageId === undefined) continue;
+    const bucket = grouped.get(messageId);
+    if (bucket) bucket.push(widget);
+    else grouped.set(messageId, [widget]);
   }
   return grouped;
 }

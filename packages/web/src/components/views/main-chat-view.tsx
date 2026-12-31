@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
 import { isHtmlArtifact } from "../../lib/artifacts";
-import { artifactsByMessage } from "../../lib/chat-artifacts";
+import { artifactsByMessage, widgetsByMessage } from "../../lib/chat-artifacts";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { useMainChatBrowserDock } from "../../hooks/use-main-chat-browser-dock";
@@ -9,6 +9,7 @@ import { useMainChatComposer } from "../../hooks/use-main-chat-composer";
 import { useMainChatMessages } from "../../hooks/use-main-chat-messages";
 import type { PrefillDraftRequest } from "../../hooks/use-shell-space-stage";
 import { useThreadChat } from "../../hooks/use-thread-chat";
+import { useThreadWidgets } from "../../hooks/use-thread-widgets";
 import { useUsageDisplay } from "../../hooks/use-usage-display";
 import { ArtifactPreviewModal } from "../artifact-preview";
 import { ApprovalCard } from "../approval-card";
@@ -78,9 +79,8 @@ export function MainChatView({
     onBrowserOpenNonceConsumed,
     onBrowserDockChange,
   });
-  const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(
-    null,
-  );
+  const threadWidgets = useThreadWidgets(chat.refresh);
+  const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(null);
   const [taskDetailRunId, setTaskDetailRunId] = useState<string | null>(null);
   const sentPendingRef = useRef<number | null>(null);
 
@@ -96,6 +96,7 @@ export function MainChatView({
   const artifacts = chat.state?.artifacts ?? [];
   const isRunning = activeRun !== null;
   const artifactsForMessages = artifactsByMessage(messages, artifacts);
+  const widgetsForMessages = widgetsByMessage(messages, chat.state?.widgets ?? []);
 
   useEffect(() => {
     if (!pendingSend) { sentPendingRef.current = null; return; }
@@ -175,6 +176,8 @@ export function MainChatView({
             showUsage={usageDisplay.enabled}
             isRunning={isRunning}
             artifactsForMessages={artifactsForMessages}
+            widgetsForMessages={widgetsForMessages}
+            deletingWidgetId={threadWidgets.deletingWidgetId}
             bottomRef={bottomRef}
             onQuickOption={messageActions.handleQuickOption}
             onReply={composer.handleReply}
@@ -186,9 +189,8 @@ export function MainChatView({
               if (isHtmlArtifact(artifact) && onOpenSpace) onOpenSpace(artifact);
               else setPreviewArtifact(artifact);
             }}
-            onDeleteArtifact={(artifact) => {
-              void chat.deleteArtifact(artifact.id);
-            }}
+            onDeleteArtifact={(artifact) => void chat.deleteArtifact(artifact.id)}
+            onDeleteWidget={(widget) => void threadWidgets.deleteWidget(widget.id)}
           />
 
           {displayRun &&
@@ -244,7 +246,7 @@ export function MainChatView({
             onRemoveAttachment={composer.removePendingAttachment}
             onUploadFiles={(files) => void composer.uploadFiles(files)}
             attachmentError={composer.attachmentError}
-            errorMessage={chat.error ? translateError(chat.error) : null}
+            errorMessage={chat.error ? translateError(chat.error) : threadWidgets.error}
             commandNotice={composer.commandNotice}
             composerFocused={composer.composerFocused}
             showScrollDown={messageActions.showScrollDown}
@@ -273,11 +275,7 @@ export function MainChatView({
         onTakeover={chat.takeoverBrowser}
         onRelease={chat.releaseBrowser}
         onRetry={() => void chat.refreshBrowser()}
-        onStop={
-          activeRun
-            ? () => void chat.stopRun(activeRun.id, "cancel")
-            : undefined
-        }
+        onStop={activeRun ? () => void chat.stopRun(activeRun.id, "cancel") : undefined}
         stopDisabled={chat.actionPending !== null}
       />
       {previewArtifact ? (

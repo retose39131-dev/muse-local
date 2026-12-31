@@ -1,14 +1,14 @@
 import { AlertCircle } from "lucide-react";
-import type { ArtifactDto, ChatMessageDto, ReplyPreviewDto } from "@muse/shared";
+import type { ArtifactDto, ChatMessageDto, ChatWidgetDto, ReplyPreviewDto } from "@muse/shared";
 import { formatCompactTokens } from "../../../lib/format";
 import { useI18n } from "../../../lib/i18n";
 import { cn } from "../../../lib/utils";
-import { ArtifactCard } from "../../artifact-preview";
 import { RichMessageContent } from "../../rich-cards";
 import { AttachmentGallery } from "../../common/attachment-gallery";
 import { ChatBubble, type BubbleGroupPosition } from "../../common/chat-bubble";
 import { QuickOptionList } from "../../common/quick-option-list";
 import { ChatMessageActions } from "./chat-message-actions";
+import { ChatMessageMedia } from "./chat-message-media";
 
 export interface ChatMessageBubbleProps {
   message: ChatMessageDto;
@@ -19,8 +19,11 @@ export interface ChatMessageBubbleProps {
   showUsage: boolean;
   onQuickOption: (messageId: number, sendText: string) => void;
   artifacts?: ArtifactDto[];
+  widgets?: ChatWidgetDto[];
+  deletingWidgetId?: string | null;
   onOpenArtifact?: (artifact: ArtifactDto) => void;
   onDeleteArtifact?: (artifact: ArtifactDto) => void;
+  onDeleteWidget?: (widget: ChatWidgetDto) => void;
   onReply: (message: ChatMessageDto) => void;
   onCopy: (message: ChatMessageDto) => void;
   onToggleReaction: (messageId: number, emoji: string) => void;
@@ -36,8 +39,11 @@ export function ChatMessageBubble({
   highlighted,
   onQuickOption,
   artifacts = [],
+  widgets = [],
+  deletingWidgetId = null,
   onOpenArtifact,
   onDeleteArtifact,
+  onDeleteWidget,
   onReply,
   onCopy,
   onToggleReaction,
@@ -112,9 +118,7 @@ export function ChatMessageBubble({
               content={message.content}
               streaming={message.status === "streaming"}
             />
-            {attachments.length > 0 ? (
-              <AttachmentGallery attachments={attachments} />
-            ) : null}
+            {attachments.length > 0 ? <AttachmentGallery attachments={attachments} /> : null}
             {!isOwner && options.length > 0 ? (
               <div className={cn(message.content || attachments.length > 0 ? "mt-3" : "")}>
                 <QuickOptionList
@@ -170,23 +174,15 @@ export function ChatMessageBubble({
           </div>
         ) : null}
 
-        {!isOwner && artifacts.length > 0 ? (
-          <div
-            data-testid="message-artifacts"
-            className="mt-2 flex w-full max-w-[720px] flex-col gap-2"
-          >
-            {artifacts.map((artifact) => (
-              <ArtifactCard
-                key={artifact.id}
-                artifact={artifact}
-                testId="chat-artifact-card"
-                onOpen={() => onOpenArtifact?.(artifact)}
-                onDelete={
-                  onDeleteArtifact ? () => onDeleteArtifact(artifact) : undefined
-                }
-              />
-            ))}
-          </div>
+        {!isOwner ? (
+          <ChatMessageMedia
+            artifacts={artifacts}
+            widgets={widgets}
+            deletingWidgetId={deletingWidgetId}
+            onOpenArtifact={onOpenArtifact}
+            onDeleteArtifact={onDeleteArtifact}
+            onDeleteWidget={onDeleteWidget}
+          />
         ) : null}
       </div>
       {!isOwner ? actions : null}

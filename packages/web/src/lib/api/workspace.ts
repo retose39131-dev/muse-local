@@ -3,12 +3,15 @@ import type {
   ArtifactMetadataUpdateRequest,
   ArtifactResponse,
   ArtifactKind,
+  ChatWidgetListResponse,
   DataExportResponse,
   DataResetResponse,
   SandboxResetRequest,
   SandboxResetResponse,
   SandboxListDirectoryResult,
   SandboxReadFileResult,
+  SpaceActionInvokeResponse,
+  SpaceActionListResponse,
   SpaceStateResponse,
   SystemActivityResponse,
   SystemFileContentResponse,
@@ -113,6 +116,30 @@ export const workspaceApi = {
         body: JSON.stringify({ state }),
       },
     ),
+  spaceActions: (artifactId: string) =>
+    request<SpaceActionListResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/actions`,
+    ),
+  invokeSpaceAction: (
+    artifactId: string,
+    actionName: string,
+    input?: Record<string, unknown>,
+  ) =>
+    request<SpaceActionInvokeResponse>(
+      `/api/artifacts/${encodeURIComponent(artifactId)}/actions/${encodeURIComponent(actionName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ input: input ?? {}, caller: "space_ui" }),
+      },
+    ),
+  threadWidgets: (threadId: string) =>
+    request<ChatWidgetListResponse>(
+      `/api/threads/${encodeURIComponent(threadId)}/widgets`,
+    ),
+  deleteWidget: (widgetId: string) =>
+    request<void>(`/api/widgets/${encodeURIComponent(widgetId)}`, {
+      method: "DELETE",
+    }),
   resetSandbox: (body: SandboxResetRequest = {}) =>
     request<SandboxResetResponse>("/api/sandbox/reset", {
       method: "POST",
