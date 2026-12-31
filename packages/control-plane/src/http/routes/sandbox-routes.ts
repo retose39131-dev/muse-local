@@ -79,7 +79,7 @@ export function registerSandboxRoutes(
   });
 
   app.get("/api/browser/state", async (c) => {
-    const browser = await browserSession.getState();
+    const browser = await browserSession.getState(c.req.query("threadId")?.trim() || undefined);
     const body: BrowserStateResponse = { browser };
     return c.json(body, 200);
   });

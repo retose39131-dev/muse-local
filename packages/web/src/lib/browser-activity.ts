@@ -13,6 +13,7 @@ export interface BrowserTaskState {
   actionTitle: string;
   url: string;
   runId: string | null;
+  anchorRunId: string | null;
   unavailable: boolean;
   availability: BrowserAvailability | undefined;
   detail: string;
@@ -83,6 +84,73 @@ export function browserAvailabilityReason(
   }
 }
 
+export function scopeBrowserStateForThread(
+  browser: BrowserStateDto,
+  threadId: string,
+): BrowserStateDto {
+  if (!browserIsAvailable(browser)) {
+    if (browser.activeThreadId && browser.activeThreadId !== threadId) {
+      return {
+        ...browser,
+        activeRunId: null,
+        activeThreadId: null,
+        url: "",
+        title: "",
+        takeoverLocked: false,
+        takeoverThreadId: null,
+        takeoverRunId: null,
+        tabs: [],
+      };
+    }
+    return browser;
+  }
+
+  const threadTabs = (browser.tabs ?? []).filter(
+    (tab) => tab.threadId === threadId,
+  );
+  const takeoverForThread =
+    Boolean(browser.takeoverLocked) &&
+    (browser.takeoverThreadId === threadId || browser.takeoverThreadId === null);
+  const takeoverRunBelongsToOtherThread =
+    browser.takeoverRunId !== null &&
+    (browser.tabs ?? []).some(
+      (tab) =>
+        tab.runId === browser.takeoverRunId &&
+        tab.threadId !== null &&
+        tab.threadId !== threadId,
+    );
+  const scopedTakeoverRunId =
+    takeoverForThread && !takeoverRunBelongsToOtherThread
+      ? browser.takeoverRunId
+      : null;
+  const scopedTakeoverThreadId = takeoverForThread
+    ? browser.takeoverThreadId
+    : null;
+  const activeMatchesThread = browser.activeThreadId === threadId;
+  const fallbackTab =
+    (scopedTakeoverRunId
+      ? threadTabs.find((tab) => tab.runId === scopedTakeoverRunId)
+      : undefined) ?? threadTabs[threadTabs.length - 1];
+
+  return {
+    ...browser,
+    activeRunId: activeMatchesThread
+      ? browser.activeRunId
+      : (fallbackTab?.runId ?? null),
+    activeThreadId: activeMatchesThread
+      ? threadId
+      : fallbackTab
+        ? threadId
+        : null,
+    url: activeMatchesThread ? browser.url : (fallbackTab?.url ?? ""),
+    title: activeMatchesThread ? browser.title : (fallbackTab?.title ?? ""),
+    takeoverLocked: takeoverForThread,
+    takeoverThreadId: scopedTakeoverThreadId,
+    takeoverRunId: scopedTakeoverRunId,
+    tabs: threadTabs,
+  };
+}
+
 export function deriveBrowserTaskState(input: {
   browser: BrowserStateDto | null;
   run: RunDto | null;
@@ -100,6 +168,7 @@ export function deriveBrowserTaskState(input: {
     actionTitle: "",
     url: "",
     runId: null,
+    anchorRunId: null,
     unavailable: false,
     availability,
     detail,
@@ -123,7 +192,9 @@ export function deriveBrowserTaskState(input: {
   if (!browserAvailable) {
     if (!browser) return empty;
     if (runIsActive && hasBrowserStep) {
-      const url = browser.url ?? "";
+      const url =
+        browser.activeThreadId === threadId ? (browser.url ?? "") : "";
+      const runId = runForThread?.id ?? null;
       return {
         visible: true,
         active: true,
@@ -134,7 +205,8 @@ export function deriveBrowserTaskState(input: {
           activeBrowserStepLabel(runForThread) ||
           "浏览器不可用",
         url,
-        runId: runForThread?.id ?? null,
+        runId,
+        anchorRunId: runId,
         unavailable: true,
         availability: availability ?? "browser_error",
         detail,
@@ -149,44 +221,85 @@ export function deriveBrowserTaskState(input: {
     (browser?.takeoverThreadId === threadId ||
       browser?.takeoverThreadId === null);
   const tabs = browser?.tabs ?? [];
-  const browserBelongsToThread =
-    browser != null &&
-    (browser.activeThreadId === threadId ||
-      takeoverForThread ||
-      tabs.some((tab) => tab.threadId === threadId));
-
+  const threadTab =
+    tabs.find(
+      (tab) => tab.threadId === threadId && tab.runId === browser?.activeRunId,
+    ) ?? tabs.find((tab) => tab.threadId === threadId);
+  const activeMatchesThread = browser?.activeThreadId === threadId;
   const hasSession =
-    browserBelongsToThread &&
-    (tabs.length > 0 ||
-      browser.activeThreadId === threadId ||
-      takeoverForThread);
+    browser != null &&
+    (activeMatchesThread || takeoverForThread || threadTab !== undefined);
 
   if (!hasSession) return empty;
 
+  const url = activeMatchesThread
+    ? browser.url || threadTab?.url || ""
+    : threadTab?.url || "";
+  const tabTitle =
+    (activeMatchesThread ? browser.title : "") || threadTab?.title || "";
+  const sessionRunId =
+    (activeMatchesThread ? browser.activeRunId : null) ??
+    threadTab?.runId ??
+    (takeoverForThread ? browser.takeoverRunId : null);
+  const browserActive =
+    runIsActive &&
+    (hasBrowserStep ||
+      (sessionRunId !== null && runForThread?.id === sessionRunId));
+  const anchorRunId =
+    sessionRunId ?? (runIsActive && hasBrowserStep ? runForThread.id : null);
+  const runMatchesSession =
+    runForThread !== null &&
+    (hasBrowserStep ||
+      (sessionRunId !== null && runForThread.id === sessionRunId) ||
+      (sessionRunId === null && takeoverForThread));
   const actionTitle =
-    runForThread?.title?.trim() ||
-    activeBrowserStepLabel(runForThread) ||
-    (takeoverForThread ? "人工接管中" : "浏览器");
-  const url =
-    browser.url ||
-    tabs.find((tab) => tab.threadId === threadId)?.url ||
-    "";
+    (runMatchesSession
+      ? runForThread.title?.trim() || activeBrowserStepLabel(runForThread)
+      : "") ||
+    (takeoverForThread ? "人工接管中" : tabTitle || browserHost(url) || "浏览器");
 
   return {
     visible: true,
-    active: runIsActive,
+    active: browserActive,
     takeover: takeoverForThread,
     title: "浏览器",
     actionTitle,
     url,
-    runId:
-      runForThread?.id ??
-      browser.activeRunId ??
-      browser.takeoverRunId ??
-      null,
+    runId: anchorRunId,
+    anchorRunId,
     unavailable: false,
     availability: "ready",
     detail,
     host: browserHost(url),
   };
+}
+
+export function findBrowserAnchorMessageId(
+  messages: ReadonlyArray<{
+    id: number;
+    role: string;
+    runId: string | null;
+    status?: string;
+    content?: string;
+  }>,
+  task: Pick<
+    BrowserTaskState,
+    "visible" | "active" | "takeover" | "anchorRunId" | "runId"
+  >,
+): number | null {
+  if (!task.visible || task.active || task.takeover) return null;
+  const targetRunId = task.anchorRunId ?? task.runId;
+  if (!targetRunId) return null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (
+      message &&
+      message.role === "assistant" &&
+      message.runId === targetRunId &&
+      !(message.status === "failed" && message.content === "")
+    ) {
+      return message.id;
+    }
+  }
+  return null;
 }

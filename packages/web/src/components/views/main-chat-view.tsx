@@ -135,6 +135,9 @@ export function MainChatView({
     if (composer.replyTarget?.id === messageId) composer.clearReply();
     messageActions.handleDeleteMessage(messageId);
   };
+  const browserCard = browserDock.browserTask.visible ? (
+    <ChatBrowserTaskCard task={browserDock.browserTask} thumbnail={browserDock.browserThumbnail} onOpen={browserDock.openBrowserEntry} inline={browserDock.anchorMessageId !== null} />
+  ) : null;
   return (
     <div className="relative flex min-h-full bg-bg-primary">
       <div className="relative flex min-w-0 flex-1 flex-col">
@@ -163,9 +166,7 @@ export function MainChatView({
           {messages.length === 0 && orphanWidgets.length === 0 && !chat.loading ? (
             <ChatEmptyState isSideChat={isSideChat} sidePane={sidePane} ownerName={displayOwner} onSuggestion={composer.handleSuggestion} />
           ) : null}
-          {chat.loading && messages.length === 0 ? (
-            <ChatLoadingState isSideChat={isSideChat} />
-          ) : null}
+          {chat.loading && messages.length === 0 ? <ChatLoadingState isSideChat={isSideChat} /> : null}
 
           <ChatMessageList
             messages={messages}
@@ -178,6 +179,8 @@ export function MainChatView({
             widgetsForMessages={widgetsForMessages}
             orphanWidgets={orphanWidgets}
             deletingWidgetIds={threadWidgets.deletingWidgetIds}
+            browserAnchorMessageId={browserDock.anchorMessageId}
+            browserCard={browserCard}
             bottomRef={bottomRef}
             onQuickOption={messageActions.handleQuickOption}
             onReply={composer.handleReply}
@@ -208,11 +211,7 @@ export function MainChatView({
             />
           ) : null}
 
-          <ChatBrowserTaskCard
-            task={browserDock.browserTask}
-            thumbnail={browserDock.browserThumbnail}
-            onOpen={browserDock.openBrowserEntry}
-          />
+          {browserDock.anchorMessageId === null ? browserCard : null}
 
           {!onOpenApprovals && pendingApprovals.length > 0 ? (
             <div data-testid="approval-cards" className="mt-4 flex flex-col gap-3 pb-2">

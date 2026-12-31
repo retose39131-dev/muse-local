@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { deriveBrowserTaskState } from "../lib/browser-activity";
+import {
+  deriveBrowserTaskState,
+  findBrowserAnchorMessageId,
+} from "../lib/browser-activity";
 import { useBrowserThumbnail } from "./use-browser-thumbnail";
 import { useMediaQuery } from "./use-media-query";
 import type { ThreadChatController } from "./use-thread-chat";
@@ -27,6 +30,7 @@ export function useMainChatBrowserDock({
   const isDesktopDock = useMediaQuery("(min-width: 1280px)");
   const activeRun = chat.state?.activeRun ?? null;
   const latestRun = chat.state?.latestRun ?? null;
+  const messages = chat.state?.messages ?? [];
   const browser = chat.browser;
   const browserTask = deriveBrowserTaskState({
     browser,
@@ -34,15 +38,19 @@ export function useMainChatBrowserDock({
     threadId,
     assistantOpen,
   });
+  const anchorMessageId = findBrowserAnchorMessageId(messages, browserTask);
   const browserTaskKey = browserTask.visible
     ? `${browserTask.runId ?? "none"}:${browserTask.takeover ? "takeover" : "run"}`
     : null;
   const showDockedBrowser =
     browserTask.visible && isDesktopDock && browserPanelOpen && !browserModalOpen;
-  const browserThumbnail = useBrowserThumbnail(
+  const rawThumbnail = useBrowserThumbnail(
     browserTask.runId,
-    browserTask.visible && !browserTask.unavailable,
+    browserTask.visible && !browserTask.unavailable && browserTask.runId !== null,
   );
+  const browserThumbnail = browserTask.runId
+    ? rawThumbnail
+    : { src: "", failed: true, onError: rawThumbnail.onError };
 
   const browserEntryContextRef = useRef({
     desktopDock: isDesktopDock,
@@ -90,7 +98,16 @@ export function useMainChatBrowserDock({
     return () => onBrowserDockChange?.(false);
   }, [onBrowserDockChange, showDockedBrowser]);
 
-  const browserRun = activeRun ?? (browserTask.visible ? latestRun : null);
+  const browserRun =
+    activeRun &&
+    (browserTask.active ||
+      (browserTask.runId !== null && activeRun.id === browserTask.runId))
+      ? activeRun
+      : browserTask.visible &&
+          latestRun &&
+          (browserTask.runId === null || latestRun.id === browserTask.runId)
+        ? latestRun
+        : null;
   const showBrowserPanel = showDockedBrowser || browserModalOpen;
 
   const handleToggleModal = () => setBrowserModalOpen((open) => !open);
@@ -102,6 +119,7 @@ export function useMainChatBrowserDock({
 
   return {
     browserTask,
+    anchorMessageId,
     browserThumbnail,
     browserRun,
     browserModalOpen,

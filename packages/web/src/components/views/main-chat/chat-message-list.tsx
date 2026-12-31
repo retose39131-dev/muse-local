@@ -1,4 +1,4 @@
-import { Fragment, type RefObject } from "react";
+import { Fragment, type ReactNode, type RefObject } from "react";
 import type { ArtifactDto, ChatMessageDto, ChatWidgetDto } from "@muse/shared";
 import { useI18n } from "../../../lib/i18n";
 import { formatDateSeparator } from "../../../lib/time";
@@ -19,6 +19,8 @@ export interface ChatMessageListProps {
   widgetsForMessages?: Map<number, ChatWidgetDto[]>;
   orphanWidgets?: ChatWidgetDto[];
   deletingWidgetIds?: ReadonlySet<string>;
+  browserAnchorMessageId?: number | null;
+  browserCard?: ReactNode;
   bottomRef: RefObject<HTMLDivElement | null>;
   onQuickOption: (messageId: number, sendText: string) => void;
   onReply: (message: ChatMessageDto) => void;
@@ -42,6 +44,8 @@ export function ChatMessageList({
   widgetsForMessages,
   orphanWidgets = [],
   deletingWidgetIds,
+  browserAnchorMessageId = null,
+  browserCard = null,
   bottomRef,
   onQuickOption,
   onReply,
@@ -79,6 +83,30 @@ export function ChatMessageList({
                 ? "first"
                 : "single";
         const showDate = index === 0 || !samePrevDay;
+        const bubble = (
+          <ChatMessageBubble
+            message={message}
+            groupPosition={groupPosition}
+            sending={sending}
+            copied={copiedMessageId === message.id}
+            highlighted={highlightMessageId === message.id}
+            showUsage={showUsage}
+            onQuickOption={onQuickOption}
+            onReply={onReply}
+            onCopy={onCopy}
+            onToggleReaction={onToggleReaction}
+            onDeleteMessage={onDeleteMessage}
+            onJumpToMessage={onJumpToMessage}
+            artifacts={artifactsForMessages.get(message.id)}
+            widgets={widgetsForMessages?.get(message.id)}
+            deletingWidgetIds={deletingWidgetIds}
+            onOpenArtifact={onOpenArtifact}
+            onDeleteArtifact={onDeleteArtifact}
+            onDeleteWidget={onDeleteWidget}
+          />
+        );
+        const showInlineBrowser =
+          browserAnchorMessageId === message.id && browserCard !== null;
         return (
           <Fragment key={message.id}>
             {showDate ? (
@@ -90,26 +118,20 @@ export function ChatMessageList({
                 )}
               />
             ) : null}
-            <ChatMessageBubble
-              message={message}
-              groupPosition={groupPosition}
-              sending={sending}
-              copied={copiedMessageId === message.id}
-              highlighted={highlightMessageId === message.id}
-              showUsage={showUsage}
-              onQuickOption={onQuickOption}
-              onReply={onReply}
-              onCopy={onCopy}
-              onToggleReaction={onToggleReaction}
-              onDeleteMessage={onDeleteMessage}
-              onJumpToMessage={onJumpToMessage}
-              artifacts={artifactsForMessages.get(message.id)}
-              widgets={widgetsForMessages?.get(message.id)}
-              deletingWidgetIds={deletingWidgetIds}
-              onOpenArtifact={onOpenArtifact}
-              onDeleteArtifact={onDeleteArtifact}
-              onDeleteWidget={onDeleteWidget}
-            />
+            {showInlineBrowser ? (
+              <div className="flex flex-col gap-3">
+                {bubble}
+                <div
+                  data-testid="inline-browser-task-card"
+                  data-anchor-message-id={message.id}
+                  className="flex w-full flex-col items-start"
+                >
+                  {browserCard}
+                </div>
+              </div>
+            ) : (
+              bubble
+            )}
           </Fragment>
         );
       })}

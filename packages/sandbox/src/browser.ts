@@ -75,10 +75,10 @@ export class SandboxBrowser {
         this.lastTitles.set(runId, title);
       },
       findPage: (runId) => {
-        const page =
-          (runId ? this.pages.get(runId) : null) ?? this.activePage();
+        const key = typeof runId === "string" ? runId.trim() : "";
+        const page = key ? this.pages.get(key) : this.activePage();
         if (!page || page.isClosed()) return null;
-        return { page, runId: this.lastActiveRunId ?? runId ?? "active" };
+        return { page, runId: key || this.lastActiveRunId || "active" };
       },
       getPage: (runId) => this.pages.get(runId) ?? null,
       setActiveRun: (runId) => {

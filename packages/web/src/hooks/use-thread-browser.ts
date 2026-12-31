@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BrowserStateDto, RunDto } from "@muse/shared";
 import { api } from "../lib/api";
-import { browserIsAvailable } from "../lib/browser-activity";
+import {
+  browserIsAvailable,
+  scopeBrowserStateForThread,
+} from "../lib/browser-activity";
 import { errorMessage } from "../lib/errors";
 
 export interface ThreadBrowserController {
@@ -28,26 +31,33 @@ export function useThreadBrowser(
   const [browserLoaded, setBrowserLoaded] = useState(false);
   const [browserActionPending, setBrowserActionPending] = useState(false);
   const mountedRef = useRef(true);
+  const activeThreadIdRef = useRef(threadId);
+  activeThreadIdRef.current = threadId;
 
   const refreshBrowser = useCallback(async () => {
     try {
       const response = await api.browserState(threadId);
-      if (mountedRef.current) setBrowser(response.browser);
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        setBrowser(scopeBrowserStateForThread(response.browser, threadId));
+      }
     } catch {
       // Browser state is optional; ignore unavailable Sandbox responses here.
     } finally {
-      if (mountedRef.current) setBrowserLoaded(true);
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        setBrowserLoaded(true);
+      }
     }
   }, [threadId]);
 
   useEffect(() => {
     mountedRef.current = true;
+    setBrowser(null);
     setBrowserLoaded(false);
     void refreshBrowser();
     return () => {
       mountedRef.current = false;
     };
-  }, [refreshBrowser]);
+  }, [refreshBrowser, threadId]);
 
   const browserAlive = browserIsAvailable(browser);
   useEffect(() => {
@@ -58,9 +68,21 @@ export function useThreadBrowser(
     return () => window.clearInterval(timer);
   }, [browserAlive, refreshBrowser]);
 
-  const applyRealtimeBrowser = useCallback((next: BrowserStateDto) => {
-    setBrowser(next);
-  }, []);
+  const applyRealtimeBrowser = useCallback(
+    (next: BrowserStateDto) => {
+      if (activeThreadIdRef.current !== threadId) return;
+      const scoped = scopeBrowserStateForThread(next, threadId);
+      setBrowser(scoped);
+      if (
+        next.available &&
+        next.activeThreadId !== threadId &&
+        scoped.tabs.length > 1
+      ) {
+        void refreshBrowser();
+      }
+    },
+    [refreshBrowser, threadId],
+  );
 
   const takeoverBrowser = useCallback(async (): Promise<boolean> => {
     if (browserActionPending) return false;
@@ -68,14 +90,18 @@ export function useThreadBrowser(
     onError(null);
     try {
       const response = await api.takeoverBrowser({ threadId });
-      setBrowser(response.browser);
-      if (response.run) onRunUpdate(response.run);
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        setBrowser(scopeBrowserStateForThread(response.browser, threadId));
+        if (response.run) onRunUpdate(response.run);
+      }
       return true;
     } catch (caught) {
-      onError(errorMessage(caught, "Unable to start browser Takeover"));
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        onError(errorMessage(caught, "Unable to start browser Takeover"));
+      }
       return false;
     } finally {
-      setBrowserActionPending(false);
+      if (mountedRef.current) setBrowserActionPending(false);
     }
   }, [browserActionPending, onError, onRunUpdate, threadId]);
 
@@ -85,14 +111,18 @@ export function useThreadBrowser(
     onError(null);
     try {
       const response = await api.releaseBrowser({ threadId });
-      setBrowser(response.browser);
-      if (response.run) onRunUpdate(response.run);
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        setBrowser(scopeBrowserStateForThread(response.browser, threadId));
+        if (response.run) onRunUpdate(response.run);
+      }
       return true;
     } catch (caught) {
-      onError(errorMessage(caught, "Unable to hand the browser back to Muse"));
+      if (mountedRef.current && activeThreadIdRef.current === threadId) {
+        onError(errorMessage(caught, "Unable to hand the browser back to Muse"));
+      }
       return false;
     } finally {
-      setBrowserActionPending(false);
+      if (mountedRef.current) setBrowserActionPending(false);
     }
   }, [browserActionPending, onError, onRunUpdate, threadId]);
 

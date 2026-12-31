@@ -1,6 +1,7 @@
 import type { BrowserStateDto } from "@muse/shared";
 import type { BrowserTaskState } from "../../../lib/browser-activity";
 import { useI18n } from "../../../lib/i18n";
+import { cn } from "../../../lib/utils";
 import { BrowserTaskCard } from "../../common/browser-task-card";
 import { LiveBrowserPanel } from "../live-browser-panel";
 
@@ -12,6 +13,7 @@ export interface ChatBrowserTaskCardProps {
     onError: () => void;
   };
   onOpen: () => void;
+  inline?: boolean;
 }
 
 function browserHostSuffix(task: BrowserTaskState): string {
@@ -22,6 +24,7 @@ export function ChatBrowserTaskCard({
   task,
   thumbnail,
   onOpen,
+  inline = false,
 }: ChatBrowserTaskCardProps) {
   const { t } = useI18n();
   if (!task.visible) return null;
@@ -33,7 +36,10 @@ export function ChatBrowserTaskCard({
         ? `${t("Working")}${browserHostSuffix(task)}`
         : task.actionTitle || t("Browser");
   return (
-    <div className="mt-4">
+    <div
+      data-placement={inline ? "inline" : "dock"}
+      className={cn(!inline && "mt-4")}
+    >
       <BrowserTaskCard
         title={t("Browser")}
         subtitle={subtitle}

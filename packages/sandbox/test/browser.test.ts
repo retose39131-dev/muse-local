@@ -530,4 +530,73 @@ describe("Sandbox Playwright headed Chromium control", () => {
     const state = await rpc(baseUrl, { method: "browser.state" });
     expect(state.body.result.available).toBe(true);
   }, 30_000);
+
+  it("isolates browser.thumbnail strictly per explicit runId without falling back to another tab", async () => {
+    const workspaceRoot = path.join(temp.dir, "workspace");
+    const profileDir = path.join(temp.dir, "browser-profile");
+    await mkdir(workspaceRoot, { recursive: true });
+    const baseUrl = await startSandbox(profileDir, workspaceRoot);
+
+    const alpha = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-alpha",
+      url: `${site.url}/alpha`,
+    });
+    expect(alpha.status).toBe(200);
+    const beta = await rpc(baseUrl, {
+      method: "browser.navigate",
+      runId: "run-beta",
+      url: `${site.url}/beta`,
+    });
+    expect(beta.status).toBe(200);
+
+    // Explicit runId captures its own tab even when another tab is active.
+    const alphaThumb = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+      runId: "run-alpha",
+    });
+    expect(alphaThumb.status).toBe(200);
+    expect(alphaThumb.body.result).toMatchObject({
+      runId: "run-alpha",
+      url: `${site.url}/alpha`,
+      title: "Alpha Tab",
+      mimeType: "image/jpeg",
+    });
+
+    // Unknown explicit runId must fail rather than leaking run-beta's screenshot.
+    const missingThumb = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+      runId: "run-nonexistent",
+    });
+    expect(missingThumb.status).toBe(409);
+    expect(missingThumb.body.ok).toBe(false);
+    expect(missingThumb.body.error?.code).toBe("BROWSER_NOT_RUNNING");
+
+    // Closed explicit runId must fail rather than falling back to activePage().
+    const closed = await rpc(baseUrl, {
+      method: "browser.tabs",
+      runId: "run-alpha",
+      action: "close",
+      targetRunId: "run-alpha",
+    });
+    expect(closed.status).toBe(200);
+    const closedThumb = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+      runId: "run-alpha",
+    });
+    expect(closedThumb.status).toBe(409);
+    expect(closedThumb.body.ok).toBe(false);
+    expect(closedThumb.body.error?.code).toBe("BROWSER_NOT_RUNNING");
+
+    // Omitting runId (or passing empty string) still falls back to the active page.
+    const activeThumb = await rpc(baseUrl, {
+      method: "browser.thumbnail",
+    });
+    expect(activeThumb.status).toBe(200);
+    expect(activeThumb.body.result).toMatchObject({
+      runId: "run-beta",
+      url: `${site.url}/beta`,
+      title: "Beta Tab",
+    });
+  }, 30_000);
 });

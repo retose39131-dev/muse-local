@@ -72,28 +72,47 @@ export class BrowserSessionService {
     );
   }
 
-  private threadForRun(runId: string | null): string | null {
+  private runMeta(
+    runId: string | null,
+  ): { threadId: string; createdAt: number } | null {
     if (!runId) return null;
     const row = this.db
-      .select({ threadId: runs.threadId })
+      .select({ threadId: runs.threadId, createdAt: runs.createdAt })
       .from(runs)
       .where(eq(runs.id, runId))
       .get();
-    return row?.threadId ?? null;
+    return row ?? null;
+  }
+
+  private threadForRun(runId: string | null): string | null {
+    return this.runMeta(runId)?.threadId ?? null;
   }
 
   private enrich(
     raw: SandboxBrowserStateResult,
     availability: BrowserAvailability,
+    threadId?: string,
   ): BrowserStateDto {
-    const tabs = (raw.tabs ?? [])
-      .map((tab) => ({
+    const annotatedTabs = (raw.tabs ?? []).map((tab, order) => {
+      const meta = this.runMeta(tab.runId);
+      return {
         runId: tab.runId,
-        threadId: this.threadForRun(tab.runId),
+        threadId: meta?.threadId ?? null,
         url: tab.url,
         title: tab.title,
-      }))
-      .sort((a, b) => a.runId.localeCompare(b.runId));
+        createdAt: meta?.createdAt ?? 0,
+        order,
+      };
+    });
+    const toDto = (tabs: typeof annotatedTabs) =>
+      [...tabs]
+        .sort((a, b) => a.runId.localeCompare(b.runId))
+        .map(({ runId, threadId: tabThreadId, url, title }) => ({
+          runId,
+          threadId: tabThreadId,
+          url,
+          title,
+        }));
     const activeThreadId = this.threadForRun(raw.activeRunId);
     const takeoverRunId = raw.takeoverLocked
       ? (this.takeoverRunId ?? raw.activeRunId)
@@ -103,6 +122,62 @@ export class BrowserSessionService {
         (takeoverRunId ? this.threadForRun(takeoverRunId) : null) ??
         activeThreadId)
       : null;
+
+    if (threadId && raw.available) {
+      const matchingTabs = annotatedTabs.filter(
+        (tab) => tab.threadId === threadId,
+      );
+      const takeoverForThread =
+        raw.takeoverLocked &&
+        (takeoverThreadId === threadId || takeoverThreadId === null);
+      const takeoverRunThread = takeoverRunId
+        ? this.threadForRun(takeoverRunId)
+        : null;
+      const scopedTakeoverRunId =
+        takeoverForThread &&
+        takeoverRunId &&
+        (takeoverRunThread === threadId || takeoverRunThread === null)
+          ? takeoverRunId
+          : null;
+      const scopedTakeoverThreadId = takeoverForThread
+        ? takeoverThreadId
+        : null;
+      const latestTab =
+        (scopedTakeoverRunId
+          ? matchingTabs.find((tab) => tab.runId === scopedTakeoverRunId)
+          : undefined) ??
+        matchingTabs.reduce<typeof matchingTabs[number] | null>(
+          (latest, tab) => {
+            if (!latest) return tab;
+            if (tab.createdAt !== latest.createdAt) {
+              return tab.createdAt > latest.createdAt ? tab : latest;
+            }
+            return tab.order > latest.order ? tab : latest;
+          },
+          null,
+        );
+      const activeMatchesThread = activeThreadId === threadId;
+      return {
+        available: true,
+        availability,
+        activeRunId: activeMatchesThread
+          ? raw.activeRunId
+          : (latestTab?.runId ?? null),
+        activeThreadId: activeMatchesThread
+          ? activeThreadId
+          : latestTab
+            ? threadId
+            : null,
+        url: activeMatchesThread ? raw.url : (latestTab?.url ?? ""),
+        title: activeMatchesThread ? raw.title : (latestTab?.title ?? ""),
+        takeoverLocked: takeoverForThread,
+        takeoverThreadId: scopedTakeoverThreadId,
+        takeoverRunId: scopedTakeoverRunId,
+        tabs: toDto(matchingTabs),
+        vncPath: BROWSER_VNC_PATH,
+      };
+    }
+
     return {
       available: raw.available,
       availability,
@@ -113,7 +188,7 @@ export class BrowserSessionService {
       takeoverLocked: raw.takeoverLocked,
       takeoverThreadId,
       takeoverRunId,
-      tabs,
+      tabs: toDto(annotatedTabs),
       vncPath: BROWSER_VNC_PATH,
       ...(raw.available
         ? {}
@@ -121,7 +196,8 @@ export class BrowserSessionService {
     };
   }
 
-  async getState(): Promise<BrowserStateDto> {
+  async getState(threadId?: string): Promise<BrowserStateDto> {
+    const scopedThreadId = threadId?.trim() || undefined;
     try {
       if (typeof this.sandbox.browserState !== "function") {
         return unavailableState(
@@ -153,9 +229,9 @@ export class BrowserSessionService {
         return unavailableState("sandbox_unreachable", errorDetail(error));
       }
       if (!raw.available) {
-        return this.enrich(raw, "browser_error");
+        return this.enrich(raw, "browser_error", scopedThreadId);
       }
-      return this.enrich(raw, "ready");
+      return this.enrich(raw, "ready", scopedThreadId);
     } catch (error) {
       return unavailableState("browser_error", errorDetail(error));
     }
