@@ -1,4 +1,13 @@
-import { alignmentMarker, type TableAlignment } from "./markdown-table";
+import type { TableAlignment } from "./markdown-table";
+import {
+  encodeMarkdownUrlParens,
+  escapeInlineTextLinkSyntax,
+  escapeMarkdownBrackets,
+  INLINE_TAGS,
+  SAFE_LANGUAGE_RE,
+  serializeTableMarkdown,
+  stripHtmlFallback,
+} from "./html-to-markdown-helpers";
 import { sanitizeMarkdownImageUrl, sanitizeMarkdownUrl } from "./markdown-url";
 
 const DROPPED_TAGS = new Set([
@@ -13,66 +22,6 @@ const DROPPED_TAGS = new Set([
 ]);
 
 const DROPPED_TAGS_SELECTOR = [...DROPPED_TAGS].join(",");
-const DROPPED_BLOCK_RE =
-  /<(script|style|noscript|iframe|object|embed|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-const SAFE_LANGUAGE_RE = /^[\w+-]+$/;
-
-function escapeMarkdownBrackets(text: string): string {
-  return text.replace(/[[\]]/g, (ch) => `\\${ch}`);
-}
-
-function escapeInlineTextLinkSyntax(text: string): string {
-  return text.replace(/\[([^\]]*)\]\(/g, "\\[$1\\](");
-}
-
-function encodeMarkdownUrlParens(url: string): string {
-  return url.replace(/\(/g, "%28").replace(/\)/g, "%29");
-}
-
-function stripHtmlFallback(html: string): string {
-  return html
-    .replace(DROPPED_BLOCK_RE, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&")
-    .trim();
-}
-
-const INLINE_TAGS = new Set([
-  "a",
-  "abbr",
-  "b",
-  "bdi",
-  "bdo",
-  "br",
-  "cite",
-  "code",
-  "data",
-  "del",
-  "dfn",
-  "em",
-  "i",
-  "img",
-  "ins",
-  "kbd",
-  "mark",
-  "q",
-  "s",
-  "samp",
-  "small",
-  "span",
-  "strong",
-  "sub",
-  "sup",
-  "time",
-  "u",
-  "var",
-  "wbr",
-]);
 
 function isDroppedElement(node: Node): boolean {
   return (
@@ -166,18 +115,16 @@ function tableMarkdown(element: HTMLElement): string {
       ? align
       : null;
   });
-  const escapeCell = (cell: string) => cell.replace(/\|/g, "\\|");
-  const formatRow = (cells: string[]) =>
-    `| ${cells.map(escapeCell).join(" | ")} |`;
-  const separator = `| ${alignments.map(alignmentMarker).join(" | ")} |`;
-  const rows = bodyRows.map((row) =>
-    formatRow(
-      [...row.children]
-        .filter((cell) => !isDroppedElement(cell))
-        .map((cell) => inlineMarkdown(cell).trim()),
-    ),
+  const bodyCells = bodyRows.map((row) =>
+    [...row.children]
+      .filter((cell) => !isDroppedElement(cell))
+      .map((cell) => inlineMarkdown(cell).trim()),
   );
-  return [formatRow(headerCells), separator, ...rows].join("\n");
+  return serializeTableMarkdown({
+    headerCells,
+    alignments,
+    bodyRows: bodyCells,
+  });
 }
 
 function blockMarkdown(node: Node): string {

@@ -852,18 +852,18 @@
       "ownerTicket": "26"
     },
     "packages/web/src/components/views/live-browser-panel.tsx": {
-      "maxLines": 276,
-      "targetLines": 260,
+      "maxLines": 178,
+      "targetLines": 178,
       "ownerTicket": "26"
     },
     "packages/web/src/lib/html-to-markdown.ts": {
-      "maxLines": 289,
-      "targetLines": 260,
+      "maxLines": 236,
+      "targetLines": 236,
       "ownerTicket": "26"
     },
     "packages/web/src/components/common/document-editable-surface.tsx": {
-      "maxLines": 288,
-      "targetLines": 260,
+      "maxLines": 117,
+      "targetLines": 117,
       "ownerTicket": "26"
     },
     "packages/control-plane/src/web/providers.ts": {
