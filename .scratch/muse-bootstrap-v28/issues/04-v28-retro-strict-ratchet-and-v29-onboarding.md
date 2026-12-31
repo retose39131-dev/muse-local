@@ -1,6 +1,6 @@
 # Ticket #04: v28 Retrospective, `[space-state-protocol-isolation]` Guardrail, Strict Ratchet Lock-In (198 Controlled Files) & v29 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v28/spec.md`
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -26,7 +26,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v28/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
-- [ ] `[space-state-protocol-isolation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **198** controlled files (190 existing + 8 v29 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
-- [ ] Fresh 69/69 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+- [x] `.scratch/muse-bootstrap-v28/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
+- [x] `[space-state-protocol-isolation]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **198** controlled files (190 existing + 8 v29 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
+- [x] Fresh 69/69 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+
+## Resolution
+- [2026-12-31T21:10:34.598Z] Integrated at e5d2afd via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
