@@ -1,6 +1,6 @@
 # Ticket #02: Web Three-Module Deep Decomposition, Component Reuse & `shadcn/ui` Alignment (v26 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v26/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -19,7 +19,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `live-browser-panel.tsx <= 220`, `html-to-markdown.ts <= 240`, and `document-editable-surface.tsx <= 230` lines with zero removed exports.
-- [ ] All extracted common UI components are pure presentational (`props`-only, zero `api.*`/`fetch`/`WebSocket`), follow `shadcn/ui` rules, and pass `[isolation]`, `[html-to-markdown-and-paste-security]`, `[escape-html]`, `[esm-no-cycles]`, and `[web-test-typecheck]`.
-- [ ] `packages/web/test/ticket02-v26-web-modules.test.tsx` and `packages/web/test/ticket02-v26-web-modules.browser.test.tsx` pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 3 Web targets are tightened to exact line counts.
+- [x] `live-browser-panel.tsx <= 220`, `html-to-markdown.ts <= 240`, and `document-editable-surface.tsx <= 230` lines with zero removed exports.
+- [x] All extracted common UI components are pure presentational (`props`-only, zero `api.*`/`fetch`/`WebSocket`), follow `shadcn/ui` rules, and pass `[isolation]`, `[html-to-markdown-and-paste-security]`, `[escape-html]`, `[esm-no-cycles]`, and `[web-test-typecheck]`.
+- [x] `packages/web/test/ticket02-v26-web-modules.test.tsx` and `packages/web/test/ticket02-v26-web-modules.browser.test.tsx` pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 3 Web targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T13:35:23.254Z] Integrated at db81b92 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
