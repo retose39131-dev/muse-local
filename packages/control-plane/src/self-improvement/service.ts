@@ -152,6 +152,7 @@ export class SelfImprovementService {
   private readonly clock: () => Date;
   private readonly defaultIntervalMinutes: number;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private activeController: AbortController | null = null;
   private running = false;
   private closed = false;
 
@@ -270,13 +271,17 @@ export class SelfImprovementService {
     details: Record<string, unknown>,
     error: string | null,
     completedAtMs: number,
-  ): void {
-    this.deps.db
+  ): SelfImprovementRunDto | null {
+    if (this.closed) return null;
+    const updated = this.deps.db
       .update(selfImprovementRuns)
       .set({ status, summary, detailsJson: JSON.stringify(details), error, completedAt: completedAtMs })
       .where(eq(selfImprovementRuns.id, id))
-      .run();
+      .returning()
+      .get();
+    if (!updated) return null;
     this.advanceSchedule(completedAtMs);
+    return toRunDto(updated);
   }
 
   private recordSkippedRun(
@@ -317,6 +322,9 @@ export class SelfImprovementService {
   }
 
   private async executeRun(input: SelfImprovementRunInput & { overrideNow?: Date }): Promise<SelfImprovementRunDto> {
+    if (this.closed) {
+      throw new AppError(409, "SELF_IMPROVEMENT_CLOSED", "Self-improvement service is closed");
+    }
     const trigger: SelfImprovementTrigger = input.trigger ?? "manual";
     const startedAtMs = (input.overrideNow ?? this.clock()).getTime();
     if (this.running) {
@@ -333,7 +341,6 @@ export class SelfImprovementService {
     }
 
     const id = newRunId();
-    this.running = true;
     const runClock = input.overrideNow ? () => input.overrideNow! : this.clock;
     this.deps.db
       .insert(selfImprovementRuns)
@@ -343,26 +350,120 @@ export class SelfImprovementService {
       })
       .run();
 
+    const controller = new AbortController();
+    let onExternalAbort: (() => void) | null = null;
+    if (input.signal) {
+      if (input.signal.aborted) {
+        controller.abort(input.signal.reason);
+      } else {
+        onExternalAbort = () => controller.abort(input.signal?.reason);
+        input.signal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    this.running = true;
+    this.activeController = controller;
+
     const details: Record<string, unknown> = {};
+    let finalStatus: "completed" | "failed" = "completed";
+    let finalSummary = "";
+    let finalError: string | null = null;
+    let completedAtMs = startedAtMs;
+    let finalized: SelfImprovementRunDto | null = null;
+
+    const assertNotAborted = () => {
+      if (!controller.signal.aborted) return;
+      const abortErr = new Error("The operation was aborted");
+      abortErr.name = "AbortError";
+      throw abortErr;
+    };
+
     try {
       for (const task of selectedTasks) {
-        details[task] = await this.executeTask(task, runClock, input.signal);
+        assertNotAborted();
+        details[task] = await this.executeTask(task, runClock, controller.signal);
+        assertNotAborted();
       }
-      this.finalizeRun(id, "completed", summarizeRun(selectedTasks, details), details, null, runClock().getTime());
+      finalStatus = "completed";
+      finalSummary = summarizeRun(selectedTasks, details);
+      completedAtMs = runClock().getTime();
+      finalized = this.finalizeRun(id, finalStatus, finalSummary, details, null, completedAtMs);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.finalizeRun(id, "failed", `Self-improvement run failed: ${message}`, details, message, runClock().getTime());
+      finalStatus = "failed";
+      finalError = error instanceof Error ? error.message : String(error);
+      finalSummary = `Self-improvement run failed: ${finalError}`;
+      completedAtMs = runClock().getTime();
+      finalized = this.finalizeRun(id, finalStatus, finalSummary, details, finalError, completedAtMs);
     } finally {
+      if (input.signal && onExternalAbort) {
+        input.signal.removeEventListener("abort", onExternalAbort);
+      }
+      if (this.activeController === controller) {
+        this.activeController = null;
+      }
       this.running = false;
     }
 
-    const dto = this.getRun(id);
-    this.deps.realtime?.broadcast({ type: "self_improvement.updated", run: dto });
-    return dto;
+    if (finalized) {
+      this.deps.realtime?.broadcast({ type: "self_improvement.updated", run: finalized });
+      return finalized;
+    }
+    return {
+      id,
+      trigger,
+      tasks: selectedTasks,
+      status: finalStatus,
+      summary: finalSummary,
+      details,
+      error: finalError,
+      startedAt: new Date(startedAtMs).toISOString(),
+      completedAt: new Date(completedAtMs).toISOString(),
+    };
   }
 
   runNow(input: SelfImprovementRunInput = {}): Promise<SelfImprovementRunDto> {
     return this.executeRun(input);
+  }
+
+  cancelActiveRun(): void {
+    this.activeController?.abort(new Error("Self-improvement run cancelled"));
+  }
+
+  recoverOrphans(): number {
+    const nowMs = this.clock().getTime();
+    const errorMessage = "Interrupted by Control Plane restart";
+    const recovered = this.deps.db
+      .update(selfImprovementRuns)
+      .set({
+        status: "failed",
+        summary: `Self-improvement run failed: ${errorMessage}`,
+        error: errorMessage,
+        completedAt: nowMs,
+      })
+      .where(eq(selfImprovementRuns.status, "running"))
+      .returning({ id: selfImprovementRuns.id })
+      .all();
+    return recovered.length;
+  }
+
+  resetState(): void {
+    this.cancelActiveRun();
+    const nowMs = this.clock().getTime();
+    this.deps.db.transaction((tx) => {
+      tx.delete(selfImprovementRuns).run();
+      const existing = tx
+        .select()
+        .from(selfImprovementSettings)
+        .where(eq(selfImprovementSettings.id, 1))
+        .get();
+      if (existing) {
+        const nextRunAt = existing.enabled ? nowMs + existing.intervalMinutes * 60_000 : null;
+        tx.update(selfImprovementSettings)
+          .set({ lastRunAt: null, nextRunAt, updatedAt: nowMs })
+          .where(eq(selfImprovementSettings.id, 1))
+          .run();
+      }
+    });
   }
 
   async tick(now: Date = this.clock()): Promise<SelfImprovementRunDto | null> {
@@ -375,6 +476,7 @@ export class SelfImprovementService {
 
   close(): void {
     this.closed = true;
+    this.cancelActiveRun();
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;

@@ -8,6 +8,8 @@ export const MAX_MEMORY_DELETIONS_PER_RUN = 50;
 export const MAX_DOSSIERS_PER_RUN = 20;
 export const MAX_SKILLS_REVIEWED_PER_RUN = 20;
 const MAX_DOSSIER_SLUG_LENGTH = 48;
+const MAX_REPORTED_SKILL_NAME_LENGTH = 80;
+const NON_ASCII_RE = /[^\x00-\x7F]/;
 
 const GROUP_PREFIX_RE = /^(?:group|team|团队|群组|小组)\s*[:：]\s*(.+)$/i;
 const PERSON_PREFIX_RE = /^(?:person|contact|relationship|联系人|人物|关系)\s*[:：]\s*(.+)$/i;
@@ -118,6 +120,26 @@ function parseTimestamp(iso: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function stripControlChars(value: string): string {
+  return value
+    .replace(/[\r\n\t]+/g, " ")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1F\x7F]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sanitizeReportedSkillName(rawName: string, fallbackId: string): string {
+  const safeFallback =
+    stripControlChars(fallbackId).slice(0, MAX_REPORTED_SKILL_NAME_LENGTH) || "unknown-skill";
+  const cleaned = stripControlChars(rawName);
+  if (!cleaned) return safeFallback;
+  if (detectPromptInjection(rawName).detected || detectPromptInjection(cleaned).detected) {
+    return safeFallback;
+  }
+  return cleaned.slice(0, MAX_REPORTED_SKILL_NAME_LENGTH).trim() || safeFallback;
+}
+
 export function normalizeMemoryContent(content: string): string {
   const normalized = content
     .trim()
@@ -166,8 +188,11 @@ export async function runMemoryConsolidationLoop(deps: {
   }
 
   if (deduplicated > 0) {
-    const sync = deps.systemFiles?.syncMemoryMarkdown ?? deps.memory.syncMemoryMarkdown;
-    if (typeof sync === "function") await sync();
+    if (typeof deps.systemFiles?.syncMemoryMarkdown === "function") {
+      await deps.systemFiles.syncMemoryMarkdown();
+    } else if (typeof deps.memory.syncMemoryMarkdown === "function") {
+      await deps.memory.syncMemoryMarkdown();
+    }
   }
   return { scanned: all.length, deduplicated, kept: all.length - deduplicated };
 }
@@ -190,6 +215,8 @@ export function sanitizeDossierSlug(rawName: string, kind: DossierKind = "people
   const trimmed = rawName.trim();
   if (!trimmed || trimmed.startsWith(".") || trimmed.includes("..") || /[\\/\0]/.test(trimmed)) return null;
   const withoutMd = trimmed.replace(/\.md$/i, "").trim();
+  const normalizedFullName = withoutMd.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  const hasNonAscii = NON_ASCII_RE.test(withoutMd);
   const asciiSlug = withoutMd
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -201,10 +228,13 @@ export function sanitizeDossierSlug(rawName: string, kind: DossierKind = "people
     if (FORBIDDEN_DOSSIER_SLUGS.has(asciiSlug) || FORBIDDEN_DOSSIER_SLUGS.has(withoutMd.toLowerCase())) {
       return null;
     }
-    return asciiSlug;
+    if (!hasNonAscii) return asciiSlug;
+    const suffix = createHash("sha256").update(normalizedFullName).digest("hex").slice(0, 8);
+    const prefix = asciiSlug.slice(0, MAX_DOSSIER_SLUG_LENGTH - 9).replace(/-+$/g, "");
+    return `${prefix || (kind === "groups" ? "group" : "person")}-${suffix}`;
   }
   if (!/[\p{L}\p{N}]/u.test(withoutMd)) return null;
-  const hash = createHash("sha256").update(withoutMd.toLowerCase()).digest("hex").slice(0, 12);
+  const hash = createHash("sha256").update(normalizedFullName).digest("hex").slice(0, 12);
   return `${kind === "groups" ? "group" : "person"}-${hash}`;
 }
 
@@ -240,9 +270,22 @@ export async function runPeopleDossiersLoop(deps: {
   const updatedFiles: string[] = [];
   for (const dossier of grouped.values()) {
     checkAborted(deps.signal);
-    const notes = dossier.entries.map((entry) => `- [${entry.category}] ${entry.content.replace(/\r?\n+/g, " ").trim()}`);
+    const cleanedTitle = stripControlChars(dossier.title);
+    const safeTitle =
+      !cleanedTitle || detectPromptInjection(dossier.title).detected || detectPromptInjection(cleanedTitle).detected
+        ? dossier.kind === "groups"
+          ? "Group Dossier"
+          : "Person Dossier"
+        : cleanedTitle;
+    const notes = dossier.entries.map((entry) => {
+      const detection = detectPromptInjection(entry.content);
+      if (detection.detected) {
+        return `- [${entry.category}] [Redacted: potential prompt injection detected (${detection.categories.join(", ")})]`;
+      }
+      return `- [${entry.category}] ${entry.content.replace(/\r?\n+/g, " ").trim()}`;
+    });
     const markdown = [
-      `# ${dossier.title}`,
+      `# ${safeTitle}`,
       "",
       `- Type: ${dossier.kind === "groups" ? "Group" : "Person"}`,
       `- Updated: ${updatedAtIso}`,
@@ -363,7 +406,11 @@ export async function runSkillReviewLoop(deps: {
       if (isAbortError(error, deps.signal)) throw error;
     }
     if (!doc) {
-      flagged.push({ name: skill.name, path: skill.path, issues: ["unreadable_skill_file"] });
+      flagged.push({
+        name: sanitizeReportedSkillName(skill.name, skill.id),
+        path: skill.path,
+        issues: ["unreadable_skill_file"],
+      });
       continue;
     }
 
@@ -375,11 +422,24 @@ export async function runSkillReviewLoop(deps: {
       if (!parsed.name?.trim()) issues.push("missing_frontmatter_name");
       if (!parsed.description?.trim()) issues.push("missing_frontmatter_description");
     }
-    const detection = detectPromptInjection(doc.content);
-    if (detection.detected) issues.push(`prompt_injection:${detection.categories.join(",")}`);
+    const contentDetection = detectPromptInjection(doc.content);
+    const nameDetection = detectPromptInjection(doc.name);
+    const mergedCategories = [
+      ...new Set([...contentDetection.categories, ...nameDetection.categories]),
+    ];
+    if (mergedCategories.length > 0) {
+      issues.push(`prompt_injection:${mergedCategories.join(",")}`);
+    }
 
-    if (issues.length > 0) flagged.push({ name: doc.name, path: doc.path, issues });
-    else healthyCount += 1;
+    if (issues.length > 0) {
+      flagged.push({
+        name: sanitizeReportedSkillName(doc.name, skill.id),
+        path: doc.path,
+        issues,
+      });
+    } else {
+      healthyCount += 1;
+    }
   }
   return { reviewedCount, healthyCount, flagged };
 }

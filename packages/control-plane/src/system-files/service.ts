@@ -130,24 +130,24 @@ export class SystemFilesService {
     }
   }
 
-  /**
-   * Mirrors the Assistant Profile SOUL markdown into the SOUL.md System File
-   * row so both surfaces always expose the same content.
-   */
-  syncSoulFromAssistant(): void {
-    if (!this.assistant) return;
-    const soul = this.assistant.getSoulMarkdown();
-    const existing = this.getRow("SOUL.md");
-    if (!existing || existing.content !== soul) {
+  private syncCoreRow(name: SystemFileName, content: string): void {
+    const existing = this.getRow(name);
+    if (!existing || existing.content !== content) {
       const updatedAt = this.nowMs();
-      this.writeRow("SOUL.md", soul, updatedAt);
-      this.emitUpdated({
-        name: "SOUL.md",
-        path: "SOUL.md",
-        updatedAt: new Date(updatedAt).toISOString(),
-        isCore: true,
-      });
+      this.writeRow(name, content, updatedAt);
+      this.emitUpdated({ name, path: name, updatedAt: new Date(updatedAt).toISOString(), isCore: true });
     }
+  }
+
+  syncSoulFromAssistant(): void {
+    if (this.assistant) this.syncCoreRow("SOUL.md", this.assistant.getSoulMarkdown());
+  }
+
+  syncMemoryMarkdown(): void {
+    if (!this.memory) return;
+    const markdown = this.memory.exportMarkdown();
+    this.syncCoreRow("MEMORY.md", markdown);
+    if (this.sandboxClient?.isConfigured()) void this.sandboxClient.writeFile("MEMORY.md", markdown).catch(() => {});
   }
 
   getCoreContentSync(name: SystemFileName): string {

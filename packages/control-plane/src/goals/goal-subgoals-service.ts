@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   GOAL_PROGRESS_SOURCES,
+  isValidCalendarDate,
   type GoalDto,
   type GoalProgressCreateRequest,
   type GoalProgressEntryDto,
@@ -19,7 +20,7 @@ import type { RealtimeHub } from "../realtime/hub.js";
 
 type GoalSubgoalRow = typeof goalSubgoals.$inferSelect;
 type GoalProgressRow = typeof goalProgressEntries.$inferSelect;
-const ENTRY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+type DbLike = Pick<MuseDatabase, "select" | "insert" | "update" | "delete">;
 
 export interface GoalLookup {
   get(goalId: string): GoalDto;
@@ -72,7 +73,7 @@ function toGoalProgressEntryDto(row: GoalProgressRow): GoalProgressEntryDto {
   };
 }
 
-function countSubgoalsForGoal(db: MuseDatabase, goalId: string) {
+function countSubgoalsForGoal(db: DbLike, goalId: string) {
   const row = db
     .select({
       total: sql<number>`count(*)`,
@@ -90,21 +91,26 @@ export function recordRoutineGoalCheckIn(
   now: number,
   runId: string | null = null,
 ): void {
-  db.update(goals).set({ lastCheckInAt: now, updatedAt: now }).where(eq(goals.id, goalId)).run();
-  db.insert(goalProgressEntries)
-    .values({
-      id: `gprog_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
-      goalId,
-      entryDate: new Date(now).toISOString().slice(0, 10),
-      note: "定时签到任务已完成",
-      deltaPercent: null,
-      progressPercent: null,
-      subgoalId: null,
-      source: "routine",
-      runId,
-      createdAt: now,
-    })
-    .run();
+  db.transaction((tx) => {
+    tx.update(goals)
+      .set({ lastCheckInAt: now, updatedAt: now })
+      .where(eq(goals.id, goalId))
+      .run();
+    tx.insert(goalProgressEntries)
+      .values({
+        id: `gprog_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+        goalId,
+        entryDate: new Date(now).toISOString().slice(0, 10),
+        note: "定时签到任务已完成",
+        deltaPercent: null,
+        progressPercent: null,
+        subgoalId: null,
+        source: "routine",
+        runId,
+        createdAt: now,
+      })
+      .run();
+  });
 }
 
 export function attachGoalSubgoalCounts(db: MuseDatabase, goal: GoalDto): GoalDto {
@@ -160,9 +166,13 @@ export class GoalSubgoalsService {
     return this.clock().getTime();
   }
 
-  private requireSubgoalRow(goalId: string, subgoalId: string): GoalSubgoalRow {
+  private requireSubgoalRow(
+    goalId: string,
+    subgoalId: string,
+    db: DbLike = this.db,
+  ): GoalSubgoalRow {
     this.goals.get(goalId);
-    const row = this.db
+    const row = db
       .select()
       .from(goalSubgoals)
       .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
@@ -173,8 +183,8 @@ export class GoalSubgoalsService {
     return row;
   }
 
-  private nextSortOrder(goalId: string): number {
-    const row = this.db
+  private nextSortOrder(goalId: string, db: DbLike = this.db): number {
+    const row = db
       .select({
         count: sql<number>`count(*)`,
         maxSortOrder: sql<number>`coalesce(max(${goalSubgoals.sortOrder}), -1)`,
@@ -186,14 +196,17 @@ export class GoalSubgoalsService {
     return clampSortOrder(Number(row.maxSortOrder) + 1);
   }
 
-  recomputeProgressFromSubgoals(goalId: string): GoalDto {
-    const { total, completed } = countSubgoalsForGoal(this.db, goalId);
+  private writeRecomputedProgress(db: DbLike, goalId: string, now: number): void {
+    const { total, completed } = countSubgoalsForGoal(db, goalId);
     const progress = total === 0 ? 0 : Math.round((completed / total) * 100);
-    this.db
-      .update(goals)
-      .set({ progress, updatedAt: this.nowMs() })
+    db.update(goals)
+      .set({ progress, updatedAt: now })
       .where(eq(goals.id, goalId))
       .run();
+  }
+
+  recomputeProgressFromSubgoals(goalId: string): GoalDto {
+    this.writeRecomputedProgress(this.db, goalId, this.nowMs());
     return this.goals.get(goalId);
   }
 
@@ -213,31 +226,36 @@ export class GoalSubgoalsService {
   }
 
   addSubgoal(goalId: string, input: GoalSubgoalCreateRequest): GoalSubgoalResponse {
-    this.goals.get(goalId);
     const title = input.title.trim();
     if (!title) {
       throw new AppError(400, "VALIDATION_ERROR", "Subgoal title is required");
     }
-    const sortOrder =
-      input.sortOrder !== undefined ? clampSortOrder(input.sortOrder) : this.nextSortOrder(goalId);
     const now = this.nowMs();
-    const inserted = this.db
-      .insert(goalSubgoals)
-      .values({
-        id: `gsub_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
-        goalId,
-        title,
-        completed: false,
-        sortOrder,
-        completedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning()
-      .get();
-    const goal = this.recomputeProgressFromSubgoals(goalId);
-    this.realtime?.broadcast({ type: "goal.updated", goal });
-    return { subgoal: toGoalSubgoalDto(inserted), goal };
+    const result = this.db.transaction((tx) => {
+      this.goals.get(goalId);
+      const sortOrder =
+        input.sortOrder !== undefined
+          ? clampSortOrder(input.sortOrder)
+          : this.nextSortOrder(goalId, tx);
+      const inserted = tx
+        .insert(goalSubgoals)
+        .values({
+          id: `gsub_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+          goalId,
+          title,
+          completed: false,
+          sortOrder,
+          completedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+      this.writeRecomputedProgress(tx, goalId, now);
+      return { subgoal: toGoalSubgoalDto(inserted), goal: this.goals.get(goalId) };
+    });
+    this.realtime?.broadcast({ type: "goal.updated", goal: result.goal });
+    return result;
   }
 
   updateSubgoal(
@@ -245,41 +263,49 @@ export class GoalSubgoalsService {
     subgoalId: string,
     patch: GoalSubgoalUpdateRequest,
   ): GoalSubgoalResponse {
-    const existing = this.requireSubgoalRow(goalId, subgoalId);
     const now = this.nowMs();
-    const values: Partial<GoalSubgoalRow> = { updatedAt: now };
-    if (patch.title !== undefined) {
-      const title = patch.title.trim();
-      if (!title) {
-        throw new AppError(400, "VALIDATION_ERROR", "Subgoal title is required");
+    const result = this.db.transaction((tx) => {
+      const existing = this.requireSubgoalRow(goalId, subgoalId, tx);
+      const values: Partial<GoalSubgoalRow> = { updatedAt: now };
+      if (patch.title !== undefined) {
+        const title = patch.title.trim();
+        if (!title) {
+          throw new AppError(400, "VALIDATION_ERROR", "Subgoal title is required");
+        }
+        values.title = title;
       }
-      values.title = title;
-    }
-    if (patch.sortOrder !== undefined) values.sortOrder = clampSortOrder(patch.sortOrder);
-    if (patch.completed !== undefined) {
-      values.completed = patch.completed;
-      values.completedAt = patch.completed
-        ? (existing.completed ? (existing.completedAt ?? now) : now)
-        : null;
-    }
-    const updated = this.db
-      .update(goalSubgoals)
-      .set(values)
-      .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
-      .returning()
-      .get();
-    const goal = this.recomputeProgressFromSubgoals(goalId);
-    this.realtime?.broadcast({ type: "goal.updated", goal });
-    return { subgoal: toGoalSubgoalDto(updated), goal };
+      if (patch.sortOrder !== undefined) values.sortOrder = clampSortOrder(patch.sortOrder);
+      if (patch.completed !== undefined) {
+        values.completed = patch.completed;
+        values.completedAt = patch.completed
+          ? (existing.completed ? (existing.completedAt ?? now) : now)
+          : null;
+      }
+      const updated = tx
+        .update(goalSubgoals)
+        .set(values)
+        .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
+        .returning()
+        .get();
+      if (patch.completed !== undefined) {
+        this.writeRecomputedProgress(tx, goalId, now);
+      }
+      return { subgoal: toGoalSubgoalDto(updated), goal: this.goals.get(goalId) };
+    });
+    this.realtime?.broadcast({ type: "goal.updated", goal: result.goal });
+    return result;
   }
 
   deleteSubgoal(goalId: string, subgoalId: string): GoalDto {
-    this.requireSubgoalRow(goalId, subgoalId);
-    this.db
-      .delete(goalSubgoals)
-      .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
-      .run();
-    const goal = this.recomputeProgressFromSubgoals(goalId);
+    const now = this.nowMs();
+    const goal = this.db.transaction((tx) => {
+      this.requireSubgoalRow(goalId, subgoalId, tx);
+      tx.delete(goalSubgoals)
+        .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
+        .run();
+      this.writeRecomputedProgress(tx, goalId, now);
+      return this.goals.get(goalId);
+    });
     this.realtime?.broadcast({ type: "goal.updated", goal });
     return goal;
   }
@@ -305,7 +331,6 @@ export class GoalSubgoalsService {
     goalId: string,
     input: GoalProgressCreateRequest & { runId?: string | null },
   ): GoalProgressResponse {
-    const currentGoal = this.goals.get(goalId);
     const note = input.note.trim();
     if (!note) {
       throw new AppError(400, "VALIDATION_ERROR", "Progress note is required");
@@ -314,28 +339,17 @@ export class GoalSubgoalsService {
     let entryDate = new Date(now).toISOString().slice(0, 10);
     if (input.entryDate !== undefined) {
       const candidate = input.entryDate.trim();
-      if (!ENTRY_DATE_RE.test(candidate)) {
-        throw new AppError(400, "VALIDATION_ERROR", "entryDate must use YYYY-MM-DD format");
+      if (!isValidCalendarDate(candidate)) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "entryDate must be a valid YYYY-MM-DD calendar date",
+        );
       }
       entryDate = candidate;
     }
 
     const subgoalId = input.subgoalId?.trim() || null;
-    if (subgoalId) {
-      const matched = this.db
-        .select({ id: goalSubgoals.id })
-        .from(goalSubgoals)
-        .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
-        .get();
-      if (!matched) {
-        throw new AppError(
-          400,
-          "VALIDATION_ERROR",
-          "Referenced subgoal does not belong to this Goal",
-        );
-      }
-    }
-
     const progressPercent =
       input.progressPercent !== undefined && input.progressPercent !== null
         ? clampPercent(input.progressPercent)
@@ -344,38 +358,57 @@ export class GoalSubgoalsService {
       input.deltaPercent !== undefined && input.deltaPercent !== null
         ? Math.min(100, Math.max(-100, Math.round(input.deltaPercent)))
         : null;
-    const nextProgress =
-      progressPercent !== null
-        ? progressPercent
-        : deltaPercent !== null
-          ? clampPercent(currentGoal.progress + deltaPercent)
-          : currentGoal.progress;
 
-    const inserted = this.db
-      .insert(goalProgressEntries)
-      .values({
-        id: `gprog_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
-        goalId,
-        entryDate,
-        note,
-        deltaPercent,
-        progressPercent,
-        subgoalId,
-        source: input.source ?? "owner",
-        runId: input.runId?.trim() || null,
-        createdAt: now,
-      })
-      .returning()
-      .get();
+    const result = this.db.transaction((tx) => {
+      const currentGoal = this.goals.get(goalId);
+      if (subgoalId) {
+        const matched = tx
+          .select({ id: goalSubgoals.id })
+          .from(goalSubgoals)
+          .where(and(eq(goalSubgoals.id, subgoalId), eq(goalSubgoals.goalId, goalId)))
+          .get();
+        if (!matched) {
+          throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Referenced subgoal does not belong to this Goal",
+          );
+        }
+      }
 
-    this.db
-      .update(goals)
-      .set({ progress: nextProgress, lastCheckInAt: now, updatedAt: now })
-      .where(eq(goals.id, goalId))
-      .run();
+      const nextProgress =
+        progressPercent !== null
+          ? progressPercent
+          : deltaPercent !== null
+            ? clampPercent(currentGoal.progress + deltaPercent)
+            : currentGoal.progress;
 
-    const goal = this.goals.get(goalId);
-    this.realtime?.broadcast({ type: "goal.updated", goal });
-    return { entry: toGoalProgressEntryDto(inserted), goal };
+      const inserted = tx
+        .insert(goalProgressEntries)
+        .values({
+          id: `gprog_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+          goalId,
+          entryDate,
+          note,
+          deltaPercent,
+          progressPercent,
+          subgoalId,
+          source: input.source ?? "owner",
+          runId: input.runId?.trim() || null,
+          createdAt: now,
+        })
+        .returning()
+        .get();
+
+      tx.update(goals)
+        .set({ progress: nextProgress, lastCheckInAt: now, updatedAt: now })
+        .where(eq(goals.id, goalId))
+        .run();
+
+      return { entry: toGoalProgressEntryDto(inserted), goal: this.goals.get(goalId) };
+    });
+
+    this.realtime?.broadcast({ type: "goal.updated", goal: result.goal });
+    return result;
   }
 }

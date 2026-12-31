@@ -107,11 +107,29 @@ export type GoalSubgoalUpdateRequest = z.infer<
   typeof goalSubgoalUpdateRequestSchema
 >;
 
+const ENTRY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isValidCalendarDate(value: string): boolean {
+  const match = ENTRY_DATE_RE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
 export const goalProgressCreateRequestSchema = z.object({
   entryDate: z
     .string()
     .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "entryDate must use YYYY-MM-DD format")
+    .regex(ENTRY_DATE_RE, "entryDate must use YYYY-MM-DD format")
+    .refine(isValidCalendarDate, "entryDate must be a valid calendar date")
     .optional(),
   note: z.string().trim().min(1, "Progress note is required").max(2_000),
   deltaPercent: z.number().int().min(-100).max(100).nullable().optional(),
