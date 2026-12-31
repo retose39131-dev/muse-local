@@ -71,6 +71,14 @@ export async function editWorkspaceFile(
   }
   requireRegularFile(info, relative);
 
+  if (info.size > maxWriteBytes) {
+    throw new SandboxWorkspaceError(
+      "FILE_TOO_LARGE",
+      `File "${relative}" (${info.size} bytes) exceeds the ${maxWriteBytes}-byte edit limit`,
+      413,
+    );
+  }
+
   if (signal?.aborted) throw createAbortError();
   const original = await readFile(absolute, { encoding: "utf8", signal });
 

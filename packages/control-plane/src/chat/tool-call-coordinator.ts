@@ -213,7 +213,7 @@ export class ToolCallCoordinator {
         const decided = await this.approvals.waitForApproval(approval.id, { resumeOnExpiry: true });
         if (this.isClosed()) return { nextStepIndex };
         const afterRun = this.getRunRow(runId);
-        if (!decided || !afterRun || afterRun.status !== "waiting_approval") {
+        if (!decided || !afterRun || (afterRun.status !== "waiting_approval" && afterRun.status !== "running")) {
           updateToolStep(this.resolution, toolStep, {
             status: afterRun?.status === "paused" ? "paused" : "cancelled",
             completedAt: this.nowMs(),

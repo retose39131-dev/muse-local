@@ -3,6 +3,7 @@ import type { ChatMessageDto } from "@muse/shared";
 import { ToolExecutionError } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import { eventHooks, messages, routines, runs } from "../db/schema.js";
+import { AppError } from "../errors.js";
 import type { MemoryService } from "../memory/service.js";
 import { isNoActionSummary } from "../notifications/anti-noise.js";
 import type { NotificationService } from "../notifications/service.js";
@@ -165,9 +166,16 @@ export class RunControlOps {
         input.threadId,
         targetMessageId,
       );
-      if (!row || row.role === "tool") {
+      if (!row) {
         throw new ToolExecutionError(
           `Message ${targetMessageId} was not found in this Thread`,
+        );
+      }
+      if (row.role !== "owner") {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "Can only react to Owner messages",
         );
       }
     } else {

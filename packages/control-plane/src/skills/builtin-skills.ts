@@ -48,7 +48,7 @@ Store reusable Owner workflows as Markdown files in the Sandbox workspace so Mus
 ## File Layout & Limits
 - Path: \`custom-skills/<slug>/SKILL.md\` (use lowercase kebab-case \`<slug>\`, e.g. \`custom-skills/weekly-digest/SKILL.md\`).
 - Size budget: keep each \`SKILL.md\` concise and under **64 KB** (Control Plane loads up to **20** custom skills).
-- Naming a custom skill with the same \`<slug>\` as a built-in skill overrides that built-in skill for this workspace.
+- Built-in skills cannot be overridden; if a custom skill uses the same \`<slug>\` as a built-in skill, it is exposed separately as \`custom:<slug>\`.
 
 ## YAML Frontmatter
 Begin every \`SKILL.md\` with clean frontmatter:
@@ -139,7 +139,7 @@ Use \`muse_db\` for fast read-only inspection of Control Plane state when debugg
 - \`ideas\`: \`id, category, title, description, prompt, status, source, created_at, updated_at\`
 - \`artifacts\`: \`id, title, file_name, source_path, kind, mime_type, size, thread_id, run_id, created_at\`
 - \`system_files\`: \`path, content, created_at, updated_at\`
-- \`notifications\`: allowlisted notification records
+- \`notification_logs\`: \`id, channel, event, target, status, status_code, error, deep_link, thread_id, run_id, approval_id, created_at\`
 - \`usage_records\`: \`id, provider, model, role, thread_id, run_id, routine_id, input_tokens, output_tokens, cost_micros, created_at\`
 - \`thread_todos\`: \`thread_id, items, updated_at\`
 - \`message_reactions\`: \`message_id, emoji, created_at\`

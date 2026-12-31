@@ -95,7 +95,8 @@ export class TodoStore {
       CREATE TABLE IF NOT EXISTS thread_todos (
         thread_id TEXT PRIMARY KEY,
         items TEXT NOT NULL DEFAULT '[]',
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (thread_id) REFERENCES threads(id) ON DELETE CASCADE
       )
     `);
   }

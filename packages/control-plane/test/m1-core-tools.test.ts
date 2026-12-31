@@ -1,19 +1,23 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROUTINE_TOOL_NAMES, type RoutineDto } from "@muse/shared";
-import { createMuseDbTool, MUSE_DB_ALLOWED_TABLES, MUSE_DB_MAX_BYTES } from "../src/agent/muse-db-tool.js";
+import { MAIN_THREAD_ID, ROUTINE_TOOL_NAMES, type RoutineDto } from "@muse/shared";
+import { createMuseDbTool, MUSE_DB_ALLOWED_TABLES, MUSE_DB_MAX_BYTES, validateMuseDbSql, verifyMuseDbVdbeAllowlist } from "../src/agent/muse-db-tool.js";
 import { TodoStore, type ThreadTodoList } from "../src/agent/todo-store.js";
 import { createTodoAgentTools, TODO_TOOL_NAMES } from "../src/agent/todo-tools.js";
 import { ToolExecutionError, type AgentToolContext } from "../src/agent/tools.js";
+import { createControlPlane } from "../src/app.js";
 import { createThreadAgentTools, THREAD_TOOL_NAMES, type ThreadToolsChat } from "../src/chat/thread-tools.js";
 import { openDatabase } from "../src/db/client.js";
 import {
   memories as memoriesTable,
   messages as messagesTable,
+  notificationLogs as notificationLogsTable,
   owners as ownersTable,
   routines as routinesTable,
   runs as runsTable,
+  systemFiles as systemFilesTable,
   threads as threadsTable,
   vaultSecrets as vaultSecretsTable,
 } from "../src/db/schema.js";
@@ -23,6 +27,10 @@ import { createRoutineAgentTools } from "../src/routines/tools.js";
 import { SandboxClient, SandboxRpcError, type SandboxClientLike } from "../src/sandbox/client.js";
 import { createSandboxAgentTools, SANDBOX_TOOL_NAMES } from "../src/sandbox/tools.js";
 import { SentinelService } from "../src/sentinel/service.js";
+import { classifyTaintSource } from "../src/sentinel/taint.js";
+import { createTempDir, TEST_MASTER_KEY } from "./helpers.js";
+import { ScriptedLlmGateway, streamText, toolCallStream } from "./scripted-gateway.js";
+import { createFakeClock } from "./sentinel-helpers.js";
 
 function makeToolContext(overrides: Partial<AgentToolContext> = {}): AgentToolContext {
   return {
@@ -684,6 +692,24 @@ describe("M1 Core Tools — 4. todo_write & todo_read", () => {
       handle.close();
     }
   });
+
+  it("includes ON DELETE CASCADE foreign key on threads(id) in fallback thread_todos DDL", () => {
+    const rawSqlite = new Database(":memory:");
+    try {
+      rawSqlite.pragma("foreign_keys = ON");
+      rawSqlite.exec("CREATE TABLE threads (id TEXT PRIMARY KEY)");
+      rawSqlite.prepare("INSERT INTO threads (id) VALUES (?)").run("t-cascade");
+      const store = new TodoStore(rawSqlite);
+      store.replace("t-cascade", [
+        { id: "1", content: "Cascade check", status: "pending" },
+      ]);
+      expect(store.get("t-cascade").items).toHaveLength(1);
+      rawSqlite.prepare("DELETE FROM threads WHERE id = ?").run("t-cascade");
+      expect(store.get("t-cascade").items).toEqual([]);
+    } finally {
+      rawSqlite.close();
+    }
+  });
 });
 
 describe("M1 Core Tools — 5. muse_db bounded read-only diagnostic SQL", () => {
@@ -808,18 +834,59 @@ describe("M1 Core Tools — 5. muse_db bounded read-only diagnostic SQL", () => 
         truncated: false,
       });
 
-      // Redacts embedding column (direct and aliased)
+      // Redacts embedding column in SELECT * while blocking explicit embedding references
       const memResult = (await tool.execute(
-        { sql: "SELECT content, embedding, embedding AS vec FROM memories" },
+        { sql: "SELECT * FROM memories" },
         ctx,
       )) as { rows: Array<Record<string, unknown>> };
-      expect(memResult.rows).toEqual([
-        {
-          content: "Owner prefers concise summaries",
-          embedding: "[redacted-vector]",
-          vec: "[redacted-vector]",
-        },
-      ]);
+      expect(memResult.rows).toHaveLength(1);
+      expect(memResult.rows[0]).toMatchObject({
+        content: "Owner prefers concise summaries",
+        embedding: "[redacted-vector]",
+      });
+
+      // Does not treat FROM inside TRIM/SUBSTRING/EXTRACT as a table-clause FROM, and executes SQLite TRIM + notification_logs
+      expect(
+        validateMuseDbSql("SELECT TRIM(' ' FROM content) AS c FROM messages", handle.sqlite),
+      ).toBe("SELECT TRIM(' ' FROM content) AS c FROM messages");
+      expect(
+        validateMuseDbSql("SELECT SUBSTRING(content FROM 1 FOR 4) AS c FROM messages", handle.sqlite),
+      ).toBe("SELECT SUBSTRING(content FROM 1 FOR 4) AS c FROM messages");
+      expect(
+        validateMuseDbSql("SELECT EXTRACT(YEAR FROM created_at) AS y FROM messages", handle.sqlite),
+      ).toBe("SELECT EXTRACT(YEAR FROM created_at) AS y FROM messages");
+      handle.db
+        .insert(messagesTable)
+        .values({
+          threadId: "main",
+          role: "owner",
+          content: "  padded text  ",
+          status: "complete",
+          createdAt: 1_767_225_600_000,
+          updatedAt: 1_767_225_600_000,
+        })
+        .run();
+      const trimRes = (await tool.execute(
+        { sql: "SELECT TRIM(content, ' ') AS c FROM messages" },
+        ctx,
+      )) as { rows: Array<Record<string, unknown>> };
+      expect(trimRes.rows).toEqual([{ c: "padded text" }]);
+
+      handle.db
+        .insert(notificationLogsTable)
+        .values({
+          channel: "webhook",
+          event: "run.completed",
+          target: "https://example.invalid/hook",
+          status: "sent",
+          createdAt: 1_767_225_600_000,
+        })
+        .run();
+      const notifRes = (await tool.execute(
+        { sql: "SELECT id FROM notification_logs" },
+        ctx,
+      )) as { rows: Array<Record<string, unknown>> };
+      expect(notifRes.rows).toHaveLength(1);
 
       // Rejects duplicate output column names
       await expect(
@@ -839,6 +906,8 @@ describe("M1 Core Tools — 5. muse_db bounded read-only diagnostic SQL", () => 
       const tool = createMuseDbTool({ sqlite: handle.sqlite });
       const ctx = makeToolContext();
 
+      expect(MUSE_DB_ALLOWED_TABLES.has("notification_logs")).toBe(true);
+      expect(MUSE_DB_ALLOWED_TABLES.has("notifications")).toBe(false);
       expect(MUSE_DB_ALLOWED_TABLES.has("vault_secrets")).toBe(false);
       expect(MUSE_DB_ALLOWED_TABLES.has("sentinel_approvals")).toBe(false);
       expect(MUSE_DB_ALLOWED_TABLES.has("owners")).toBe(false);
@@ -894,6 +963,18 @@ describe("M1 Core Tools — 5. muse_db bounded read-only diagnostic SQL", () => 
         "SELECT * FROM temp.runs",
         // Null byte smuggling attempt
         "SELECT id FROM runs\0; DROP TABLE runs",
+        // Reviewer PoCs: single-quoted alias & ON-clause terminator & recursive CTE & DoS & embedding leak
+        "SELECT v.ciphertext FROM threads 'a' JOIN vault_secrets v ON 1=1",
+        "SELECT o.password_hash FROM threads 'alias' INNER JOIN owners o ON 1=1",
+        "SELECT * FROM threads 'a', sqlite_master",
+        'SELECT v.ciphertext FROM threads t JOIN (SELECT 1 AS "offset") r ON r.offset = 1 JOIN vault_secrets v ON 1=1',
+        "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt) SELECT * FROM cnt",
+        "SELECT zeroblob(10000000)",
+        "SELECT randomblob(10000000)",
+        'SELECT "zeroblob"(1000)',
+        "SELECT embedding || '' AS e FROM memories",
+        "SELECT substr(embedding, 1, 10) AS e FROM memories",
+        "SELECT TRIM(' ' FROM (SELECT ciphertext FROM vault_secrets)) FROM messages",
       ];
 
       for (const sql of maliciousQueries) {
@@ -902,8 +983,140 @@ describe("M1 Core Tools — 5. muse_db bounded read-only diagnostic SQL", () => 
           `expected query to be rejected: ${sql}`,
         ).rejects.toThrow(ToolExecutionError);
       }
+
+      // SQLite engine-level VDBE EXPLAIN allowlist independently rejects all bypass PoCs
+      for (const poc of [
+        "SELECT v.ciphertext FROM threads 'a' JOIN vault_secrets v ON 1=1",
+        "SELECT o.password_hash FROM threads 'alias' INNER JOIN owners o ON 1=1",
+        "SELECT * FROM threads 'a', sqlite_master",
+        'SELECT v.ciphertext FROM threads t JOIN (SELECT 1 AS "offset") r ON r.offset = 1 JOIN vault_secrets v ON 1=1',
+        "SELECT * FROM pragma_table_info('vault_secrets')",
+      ]) {
+        expect(
+          () => verifyMuseDbVdbeAllowlist(handle.sqlite, poc),
+          `VDBE EXPLAIN must reject: ${poc}`,
+        ).toThrow(/FORBIDDEN_TABLE|SQL_NOT_READONLY/);
+      }
+      expect([...verifyMuseDbVdbeAllowlist(handle.sqlite, "SELECT id FROM notification_logs")]).toEqual([
+        "notification_logs",
+      ]);
+      // PRAGMA query_only must be restored to OFF after queries (both allowed and rejected)
+      expect(handle.sqlite.pragma("query_only", { simple: true })).toBe(0);
     } finally {
       handle.close();
+    }
+  });
+
+  it("taints Sentinel Run when muse_db queries memories or system_files", async () => {
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: "SELECT id, content FROM memories" },
+      }),
+    ).toBe("private_memory");
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: 'SELECT path FROM "system_files"' },
+      }),
+    ).toBe("protected_system_file");
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: "SELECT id FROM threads WHERE title = 'memories'" },
+      }),
+    ).toBeNull();
+
+    const temp = await createTempDir("m1-muse-db-taint");
+    const clock = createFakeClock("2026-12-31T10:00:00.000Z");
+    const gateway = new ScriptedLlmGateway();
+    const cp = createControlPlane({
+      dataDir: temp.dir,
+      masterKey: TEST_MASTER_KEY,
+      sandboxUrl: null,
+      clock: clock.clock,
+      llmGateway: gateway,
+      approvalSweepIntervalMs: 0,
+      heartbeatSweepIntervalMs: 0,
+      routineSweepIntervalMs: 0,
+      eventHookSweepIntervalMs: 0,
+    });
+    try {
+      cp.models.setProviderKey("anthropic", "sk-ant-taint-test");
+      cp.models.setRoute("reasoning", "anthropic", "claude-sonnet-4-5");
+      const nowMs = clock.clock().getTime();
+      cp.db
+        .insert(memoriesTable)
+        .values({
+          content: "Private note",
+          category: "fact",
+          createdAt: nowMs,
+          updatedAt: nowMs,
+        })
+        .run();
+      cp.db
+        .insert(systemFilesTable)
+        .values({
+          path: "SOUL.md",
+          content: "Secret persona",
+          createdAt: nowMs,
+          updatedAt: nowMs,
+        })
+        .onConflictDoNothing()
+        .run();
+
+      const waitRunDone = async (runId: string) => {
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+          if (cp.chat.getRun(runId).status === "completed") return;
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        throw new Error(`Run ${runId} did not complete`);
+      };
+
+      gateway.enqueue(
+        toolCallStream([
+          { id: "db-mem-1", name: "muse_db", arguments: { sql: "SELECT id, content FROM memories" } },
+        ]),
+      );
+      gateway.enqueue(streamText(["Checked memories."]));
+      const memRun = cp.chat.sendOwnerMessage(MAIN_THREAD_ID, "Inspect memories via db");
+      await waitRunDone(memRun.run.id);
+      expect(cp.sentinel.isRunTainted(memRun.run.id)).toBe(true);
+      expect(cp.sentinel.taint.sources(memRun.run.id)).toContain("private_memory");
+
+      gateway.enqueue(
+        toolCallStream([
+          { id: "db-sys-1", name: "muse_db", arguments: { sql: "SELECT path FROM system_files" } },
+        ]),
+      );
+      gateway.enqueue(streamText(["Checked system files."]));
+      const sysRun = cp.chat.sendOwnerMessage(MAIN_THREAD_ID, "Inspect system files via db");
+      await waitRunDone(sysRun.run.id);
+      expect(cp.sentinel.isRunTainted(sysRun.run.id)).toBe(true);
+      expect(cp.sentinel.taint.sources(sysRun.run.id)).toContain("protected_system_file");
+
+      gateway.enqueue(
+        toolCallStream([
+          { id: "db-threads-1", name: "muse_db", arguments: { sql: "SELECT id FROM threads" } },
+        ]),
+      );
+      gateway.enqueue(streamText(["Checked threads."]));
+      const cleanRun = cp.chat.sendOwnerMessage(MAIN_THREAD_ID, "Inspect threads via db");
+      await waitRunDone(cleanRun.run.id);
+      expect(cp.sentinel.isRunTainted(cleanRun.run.id)).toBe(false);
+    } finally {
+      cp.close();
+      await temp.cleanup();
     }
   });
 

@@ -51,6 +51,7 @@ export interface SystemPromptInputs {
   memoryContext: string | null;
   ownerTimezone: string | null;
   feedGuidance: string | null;
+  deferredNamespacesSummary?: string | null;
 }
 
 export function buildSystemPromptMessages(
@@ -84,6 +85,12 @@ export function buildSystemPromptMessages(
       content:
         "Feed guidance（动态版块说明）— follow these Owner instructions whenever researching, generating or publishing Feed posts:\n" +
         input.feedGuidance,
+    });
+  }
+  if (input.deferredNamespacesSummary) {
+    systemMessages.push({
+      role: "system",
+      content: input.deferredNamespacesSummary,
     });
   }
   if (systemMessages.length > 0) {

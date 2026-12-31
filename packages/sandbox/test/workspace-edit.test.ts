@@ -203,6 +203,34 @@ describe("Sandbox surgical file edit (fs.edit)", () => {
     );
   });
 
+  it("rejects existing files exceeding maxWriteBytes with FILE_TOO_LARGE (413) before reading them into memory", async () => {
+    const workspace = new SandboxWorkspace({
+      root: workspaceDir,
+      maxWriteBytes: 32,
+    });
+    const oversized = "alpha-" + "x".repeat(64);
+    await writeFile(path.join(workspaceDir, "oversized.txt"), oversized, "utf8");
+
+    // Non-existent target still fails with 413 FILE_TOO_LARGE rather than 409 EDIT_TARGET_NOT_FOUND
+    await expect(
+      workspace.editFile("oversized.txt", {
+        target: "DOES_NOT_EXIST",
+        replacement: "short",
+      }),
+    ).rejects.toMatchObject({ code: "FILE_TOO_LARGE", status: 413 });
+
+    // Even a shrinking replacement fails with 413 before readFile
+    await expect(
+      workspace.editFile("oversized.txt", {
+        target: oversized,
+        replacement: "tiny",
+      }),
+    ).rejects.toMatchObject({ code: "FILE_TOO_LARGE", status: 413 });
+    expect(await readFile(path.join(workspaceDir, "oversized.txt"), "utf8")).toBe(
+      oversized,
+    );
+  });
+
   it("handles fs.edit end-to-end through the Sandbox HTTP /rpc router", async () => {
     await writeFile(
       path.join(workspaceDir, "doc.md"),

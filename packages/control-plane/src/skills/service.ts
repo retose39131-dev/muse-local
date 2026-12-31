@@ -133,8 +133,24 @@ export function resolveNestedDocPath(
   const workspacePath = normalized.startsWith(prefix) ? normalized : `${prefix}${normalized}`;
   const parts = workspacePath.slice(prefix.length).split("/").filter(Boolean);
   if (parts.length < 2 || !allowedFileNames.includes(parts[parts.length - 1] ?? "")) return null;
-  const slug = parts.slice(0, -1).join("/").trim();
-  return slug ? { slug, workspacePath } : null;
+  const slugParts = parts.slice(0, -1);
+  if (slugParts.some((segment) => segment === "." || segment === "..")) return null;
+  const slug = slugParts.join("/").trim();
+  if (!slug || slug === "." || slug === "..") return null;
+  return { slug, workspacePath };
+}
+
+function createAbortError(): Error {
+  const err = new Error("The operation was aborted");
+  err.name = "AbortError";
+  return err;
+}
+
+function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  return (
+    signal?.aborted === true ||
+    (error instanceof Error && error.name === "AbortError")
+  );
 }
 
 function truncateUtf8Bytes(content: string, maxBytes: number): string {
@@ -203,18 +219,21 @@ export class SkillsService {
   }
 
   private async loadCustomDocuments(signal?: AbortSignal): Promise<SkillDocument[]> {
+    if (signal?.aborted) throw createAbortError();
     const client = this.sandboxClient;
     if (!client?.isConfigured() || typeof client.glob !== "function") return [];
     let matches: string[];
     try {
       const globbed = await client.glob("**/SKILL.md", CUSTOM_SKILLS_DIR, { signal });
       matches = Array.isArray(globbed.matches) ? globbed.matches : [];
-    } catch {
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       return [];
     }
 
     const docs: SkillDocument[] = [];
     for (const rawMatch of matches.slice(0, MAX_CUSTOM_SKILLS)) {
+      if (signal?.aborted) throw createAbortError();
       const resolved = resolveNestedDocPath(rawMatch, CUSTOM_SKILLS_DIR, ["SKILL.md"]);
       if (!resolved) continue;
       try {
@@ -233,7 +252,8 @@ export class SkillsService {
           ...(parsed.learned !== undefined ? { learned: parsed.learned } : {}),
           content: bounded,
         });
-      } catch {
+      } catch (error) {
+        if (isAbortError(error, signal)) throw error;
         // Skip unreadable custom skill without breaking discovery.
       }
     }
@@ -242,20 +262,19 @@ export class SkillsService {
 
   private async loadAllDocuments(signal?: AbortSignal): Promise<SkillDocument[]> {
     const builtins = this.builtinDocuments();
+    const builtinIds = new Set(builtins.map((doc) => doc.id.toLowerCase()));
     const customs = await this.loadCustomDocuments(signal);
-    const customById = new Map(customs.map((doc) => [doc.id.toLowerCase(), doc]));
-    const merged: SkillDocument[] = [];
-    const seen = new Set<string>();
-    for (const builtin of builtins) {
-      const key = builtin.id.toLowerCase();
-      seen.add(key);
-      merged.push(customById.get(key) ?? builtin);
-    }
+    const merged: SkillDocument[] = [...builtins];
+    const seen = new Set<string>(builtinIds);
     for (const custom of customs) {
-      const key = custom.id.toLowerCase();
+      const rawKey = custom.id.toLowerCase();
+      const effectiveDoc = builtinIds.has(rawKey)
+        ? { ...custom, id: `custom:${custom.id}` }
+        : custom;
+      const key = effectiveDoc.id.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      merged.push(custom);
+      merged.push(effectiveDoc);
     }
     return merged;
   }

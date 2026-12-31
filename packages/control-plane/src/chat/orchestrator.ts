@@ -1,29 +1,15 @@
 import { and, eq } from "drizzle-orm";
 import {
-  type ActiveRunSummary,
-  type ActivitiesResponse,
-  type ApprovalDecisionRequest,
-  type ApprovalDenyAllRequest,
-  type ApprovalDenyAllResponse,
-  type ApprovalDto,
-  type BrowserReleaseResponse,
-  type BrowserTakeoverResponse,
-  type BudgetRelaxRequest,
-  type ChatMessageDto,
-  type ChatMessageStatus,
-  type MainChatStateResponse,
-  type RunDetailResponse,
-  type RunDto,
-  type ApprovalRevokeResponse,
-  type SendMessageResponse,
-  type SystemFileName,
-  type ThreadArchiveFilter,
-  type ThreadCommandRequest,
-  type ThreadCommandResponse,
-  type ThreadDto,
-  type ThreadKind,
-  type ThreadUpdateRequest,
+  type ActiveRunSummary, type ActivitiesResponse, type ApprovalDecisionRequest,
+  type ApprovalDenyAllRequest, type ApprovalDenyAllResponse, type ApprovalDto,
+  type ApprovalRevokeResponse, type BrowserReleaseResponse, type BrowserTakeoverResponse,
+  type BudgetRelaxRequest, type ChatMessageDto, type ChatMessageStatus,
+  type MainChatStateResponse, type RunDetailResponse, type RunDto,
+  type SendMessageResponse, type SystemFileName, type ThreadArchiveFilter,
+  type ThreadCommandRequest, type ThreadCommandResponse, type ThreadDto,
+  type ThreadKind, type ThreadUpdateRequest,
 } from "@muse/shared";
+import type { ToolNamespaceCatalog } from "../agent/tool-namespaces.js";
 import { AgentToolRegistry } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { AttachmentService } from "./attachment-service.js";
@@ -79,6 +65,8 @@ export interface ChatOrchestratorOptions {
   usage: UsageService;
   memory?: MemoryService;
   tools?: AgentToolRegistry;
+  toolNamespaces?: ToolNamespaceCatalog;
+  deferredToolLoading?: boolean;
   attachments?: AttachmentService;
   browserSession?: BrowserSessionService;
   notifications?: NotificationService;
@@ -101,6 +89,8 @@ export class ChatOrchestrator {
   private readonly usage: UsageService;
   private readonly memory?: MemoryService;
   private readonly tools: AgentToolRegistry;
+  private readonly toolNamespaces?: ToolNamespaceCatalog;
+  private readonly deferredToolLoading: boolean;
   private readonly attachments?: AttachmentService;
   private readonly browserSession?: BrowserSessionService;
   private readonly notifications?: NotificationService;
@@ -137,6 +127,8 @@ export class ChatOrchestrator {
     this.usage = options.usage;
     this.memory = options.memory;
     this.tools = options.tools ?? new AgentToolRegistry();
+    this.toolNamespaces = options.toolNamespaces;
+    this.deferredToolLoading = options.deferredToolLoading === true;
     this.attachments = options.attachments;
     this.browserSession = options.browserSession;
     this.notifications = options.notifications;
@@ -719,12 +711,17 @@ export class ChatOrchestrator {
         } catch {
           feedGuidance = null;
         }
+        const deferredNamespacesSummary =
+          this.deferredToolLoading && this.toolNamespaces
+            ? this.toolNamespaces.formatNamespaceSummary() || null
+            : null;
         const systemMessages = buildSystemPromptMessages({
           systemFiles: this.systemFilesProvider?.() ?? {},
           soulProvider: () => this.soulProvider?.() ?? "",
           memoryContext,
           ownerTimezone,
           feedGuidance,
+          deferredNamespacesSummary,
         });
         const conversation: LlmConversationMessage[] = [
           ...systemMessages,
@@ -765,7 +762,10 @@ export class ChatOrchestrator {
               routineId,
               step: modelStepCount,
               messages: conversation,
-              tools: this.tools.descriptors(),
+              tools:
+                this.deferredToolLoading && this.toolNamespaces
+                  ? this.toolNamespaces.descriptorsForRun(runId, { deferredMode: true })
+                  : this.tools.descriptors(),
               signal: controller.signal,
             },
             signal: controller.signal,

@@ -3,6 +3,7 @@ import {
   PROTECTED_SYSTEM_FILE_NAMES,
   normalizeSystemFileName,
 } from "@muse/shared";
+import { classifyMuseDbTaintSource } from "../agent/muse-db-tool.js";
 import type { MuseDatabase } from "../db/client.js";
 import { runTaints } from "../db/schema.js";
 import { normalizeAction, type SentinelAction } from "./policy.js";
@@ -36,6 +37,12 @@ export function classifyTaintSource(
 ): RunTaintSource | null {
   const normalized = normalizeAction(action);
   if (normalized.kind === "tool") {
+    if (normalized.method.toLowerCase() === "muse_db") {
+      const sql = normalized.params.sql;
+      if (typeof sql === "string") {
+        return classifyMuseDbTaintSource(sql);
+      }
+    }
     const target = normalized.target.toLowerCase();
     if (target === "system_file" && normalized.access === "read") {
       const file = systemFileNameFromAction(action);

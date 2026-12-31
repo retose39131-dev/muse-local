@@ -151,6 +151,11 @@ export function createNothingToDoTool(
       return controlAction(NOTHING_TO_DO_TOOL_NAME, params, "read");
     },
     async execute(params, context) {
+      if (!context.markNothingToDo) {
+        throw new ToolExecutionError(
+          "nothing_to_do is not available in this context",
+        );
+      }
       const parsed = nothingToDoParamsSchema.safeParse(params);
       if (!parsed.success) {
         throw new ToolExecutionError(
@@ -158,7 +163,7 @@ export function createNothingToDoTool(
         );
       }
       const reason = parsed.data.reason || undefined;
-      context.markNothingToDo?.(reason);
+      context.markNothingToDo(reason);
       return {
         ok: true,
         silent: true,

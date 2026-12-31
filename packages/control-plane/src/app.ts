@@ -94,6 +94,8 @@ export interface CreateControlPlaneOptions {
   version?: string;
   llmGateway?: LlmGateway;
   tools?: readonly AgentTool[] | AgentToolRegistry;
+  toolNamespaces?: ToolNamespaceCatalog;
+  deferredToolLoading?: boolean;
   maxRunSteps?: number;
   approvalTimeoutMs?: number;
   approvalSweepIntervalMs?: number;
@@ -255,17 +257,11 @@ export function createControlPlane(
     options.tools instanceof AgentToolRegistry
       ? options.tools
       : new AgentToolRegistry(options.tools ?? []);
-  const toolNamespaces = new ToolNamespaceCatalog(tools);
+  const toolNamespaces = options.toolNamespaces ?? new ToolNamespaceCatalog(tools);
   const todoStore = new TodoStore({ sqlite: handle.sqlite, clock });
   const skills = new SkillsService({ sandboxClient });
   registerCoreSandboxAndConnectorTools({
-    tools,
-    sandboxClient,
-    browserSession,
-    credentials,
-    artifacts,
-    connectors,
-    sentinel,
+    tools, sandboxClient, browserSession, credentials, artifacts, connectors, sentinel,
   });
   const mcp = new McpConnectorService({
     db: handle.db,
@@ -313,6 +309,8 @@ export function createControlPlane(
     usage,
     memory,
     tools,
+    toolNamespaces,
+    deferredToolLoading: options.deferredToolLoading,
     attachments,
     browserSession,
     notifications,

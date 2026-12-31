@@ -19,10 +19,16 @@ import { createControlPlane, type ControlPlane } from "../src/app.js";
 import { ApprovalCoordinator } from "../src/chat/approval-coordinator.js";
 import { RunControlOps } from "../src/chat/run-control-ops.js";
 import type { RunRow } from "../src/chat/run-model.js";
+import { RunStepLedger } from "../src/chat/run-step-ledger.js";
+import type { SubagentExecutor } from "../src/chat/subagent-executor.js";
+import type { TakeoverController } from "../src/chat/takeover-controller.js";
 import { ThreadStore } from "../src/chat/thread-store.js";
 import { approvalExpiredFailure } from "../src/chat/tool-call-approval-ops.js";
+import { ToolCallCoordinator } from "../src/chat/tool-call-coordinator.js";
+import type { ToolExecutionService } from "../src/chat/tool-execution.js";
 import { openDatabase, type DatabaseHandle } from "../src/db/client.js";
-import { runs } from "../src/db/schema.js";
+import { messages, runs } from "../src/db/schema.js";
+import { AppError } from "../src/errors.js";
 import type { RealtimeHub } from "../src/realtime/hub.js";
 import { SentinelService } from "../src/sentinel/service.js";
 import { UsageService } from "../src/usage/service.js";
@@ -114,18 +120,21 @@ function createApprovalUnitFixture() {
       terminalEvents.push({ runId, status: details.status }),
     scheduleRun: () => undefined,
   });
-  return {
-    handle,
-    nowMs: () => now,
-    advance: (ms: number) => {
-      now += ms;
-    },
-    events,
-    sentinel,
-    coordinator,
-    terminalEvents,
-    getRunRow,
-  };
+    return {
+      handle,
+      clock,
+      realtime,
+      tools,
+      nowMs: () => now,
+      advance: (ms: number) => {
+        now += ms;
+      },
+      events,
+      sentinel,
+      coordinator,
+      terminalEvents,
+      getRunRow,
+    };
 }
 
 describe("M1 Slice 1: Graceful Approval Expiry Recovery", () => {
@@ -221,6 +230,193 @@ describe("M1 Slice 1: Graceful Approval Expiry Recovery", () => {
         }),
       }),
     );
+  });
+
+  it("does not cancel waiting_approval Run when another approval for the same runId has an active resumeOnExpiry waiter", async () => {
+    fixture.handle.db
+      .insert(runs)
+      .values({
+        id: "run-sibling-expiry",
+        threadId: MAIN_THREAD_ID,
+        status: "waiting_approval",
+        title: "Concurrent approval test",
+        activitySummary: null,
+        statusPhrase: null,
+        summary: null,
+        triggerMessageId: null,
+        routineId: null,
+        runKind: "chat",
+        error: null,
+        inputTokens: 0,
+        outputTokens: 0,
+        createdAt: fixture.nowMs(),
+        startedAt: fixture.nowMs(),
+        completedAt: null,
+      })
+      .run();
+
+    const liveApproval = fixture.sentinel.approvals.create({
+      runId: "run-sibling-expiry",
+      threadId: MAIN_THREAD_ID,
+      toolCallId: "call-live-sib",
+      toolName: "send_notice",
+      action: {
+        kind: "tool",
+        target: "external_notice",
+        method: "send_notice",
+        params: { body: "first" },
+        access: "write",
+      },
+      createdAt: fixture.nowMs(),
+      expiresAt: fixture.nowMs() + 10_000,
+    });
+    const proxyApproval = fixture.sentinel.approvals.create({
+      runId: "run-sibling-expiry",
+      threadId: MAIN_THREAD_ID,
+      toolCallId: null,
+      toolName: "proxy_http",
+      action: {
+        kind: "http",
+        target: "api.example.com",
+        method: "POST",
+        path: "/v1",
+        params: {},
+        access: "write",
+      },
+      createdAt: fixture.nowMs(),
+      expiresAt: fixture.nowMs() + 5_000,
+    });
+
+    const liveWaiter = fixture.coordinator.waitForApproval(liveApproval.id, {
+      resumeOnExpiry: true,
+    });
+    // Proxy approval expires first while liveApproval still has an active resumeOnExpiry waiter
+    fixture.advance(5_001);
+    const expiredFirst = fixture.coordinator.expireDueApprovals();
+    expect(expiredFirst.map((a) => a.id)).toEqual([proxyApproval.id]);
+    expect(fixture.getRunRow("run-sibling-expiry")?.status).toBe("waiting_approval");
+    expect(fixture.terminalEvents).toEqual([]);
+
+    // Now expire the live waiter too — still kept alive for graceful recovery
+    fixture.advance(5_000);
+    const expiredSecond = fixture.coordinator.expireDueApprovals();
+    expect(expiredSecond.map((a) => a.id)).toEqual([liveApproval.id]);
+    await expect(liveWaiter).resolves.toMatchObject({
+      id: liveApproval.id,
+      status: "expired",
+    });
+    expect(fixture.getRunRow("run-sibling-expiry")?.status).toBe("waiting_approval");
+    expect(fixture.terminalEvents).toEqual([]);
+  });
+
+  it("records expired/denied tool failure and continues when a sibling already resumed the Run to running", async () => {
+    fixture.handle.db
+      .insert(runs)
+      .values({
+        id: "run-sibling-resumed",
+        threadId: MAIN_THREAD_ID,
+        status: "running",
+        title: "Sibling resumed test",
+        activitySummary: null,
+        statusPhrase: null,
+        summary: null,
+        triggerMessageId: null,
+        routineId: null,
+        runKind: "chat",
+        error: null,
+        inputTokens: 0,
+        outputTokens: 0,
+        createdAt: fixture.nowMs(),
+        startedAt: fixture.nowMs(),
+        completedAt: null,
+      })
+      .run();
+
+    const recordedResults: Array<{ toolCallId: string; content: string }> = [];
+    const runSteps = new RunStepLedger({
+      db: fixture.handle.db,
+      realtime: fixture.realtime,
+      getRunRow: fixture.getRunRow,
+    });
+    const toolExecution: Pick<
+      ToolExecutionService,
+      "recordToolResultMessage" | "executeSafely" | "recordOutcome"
+    > = {
+      recordToolResultMessage: (input) => {
+        recordedResults.push({ toolCallId: input.toolCallId, content: input.content });
+      },
+      executeSafely: async () => ({ ok: true, output: '{"ok":true}', rawResult: { ok: true } }),
+      recordOutcome: () => ({ stopped: false }),
+    };
+    const toolCalls = new ToolCallCoordinator({
+      db: fixture.handle.db,
+      clock: fixture.clock,
+      tools: fixture.tools,
+      sentinel: fixture.sentinel,
+      realtime: fixture.realtime,
+      approvals: fixture.coordinator,
+      takeover: { waitForRunResume: async () => undefined } as unknown as TakeoverController,
+      toolExecution,
+      subagents: {
+        runConcurrentToolBatch: async () => undefined,
+        setStatusPhrase: () => undefined,
+      } as unknown as SubagentExecutor,
+      runSteps,
+      getRunRow: fixture.getRunRow,
+      updateRunStatusPhrase: () => undefined,
+      emitRunUpdated: () => undefined,
+      isClosed: () => false,
+    });
+
+    const controller = new AbortController();
+    const pendingHandle = toolCalls.handleToolCalls({
+      runId: "run-sibling-resumed",
+      threadId: MAIN_THREAD_ID,
+      toolCalls: [
+        { id: "tc-sib-1", name: "send_notice", arguments: { body: "expired one" } },
+        { id: "tc-sib-2", name: "send_notice", arguments: { body: "denied two" } },
+      ],
+      nextStepIndex: 0,
+      controller,
+    });
+
+    // Wait for first approval to be created, simulate sibling resuming Run to "running", then expire it
+    await new Promise((r) => setTimeout(r, 10));
+    const pending1 = fixture.sentinel.approvals.list({ status: "pending" });
+    expect(pending1).toHaveLength(1);
+    fixture.handle.db
+      .update(runs)
+      .set({ status: "running" })
+      .where(eq(runs.id, "run-sibling-resumed"))
+      .run();
+    fixture.advance(60_001);
+    fixture.coordinator.expireDueApprovals();
+
+    // Wait for second approval, simulate sibling resuming Run to "running", then deny it
+    await new Promise((r) => setTimeout(r, 10));
+    const pending2 = fixture.sentinel.approvals.list({ status: "pending" });
+    expect(pending2).toHaveLength(1);
+    fixture.handle.db
+      .update(runs)
+      .set({ status: "running" })
+      .where(eq(runs.id, "run-sibling-resumed"))
+      .run();
+    fixture.coordinator.decideApproval(pending2[0]!.id, {
+      action: "deny",
+      feedback: "Skip second notice",
+    });
+
+    await pendingHandle;
+
+    expect(recordedResults).toHaveLength(2);
+    expect(JSON.parse(recordedResults[0]!.content)).toMatchObject({
+      decision: "expired",
+      approvalId: pending1[0]!.id,
+    });
+    expect(JSON.parse(recordedResults[1]!.content)).toMatchObject({
+      decision: "denied",
+      feedback: "Skip second notice",
+    });
   });
 });
 
@@ -322,6 +518,21 @@ describe("M1 Slice 2: nothing_to_do / muse_nothing_to_do Control Tool", () => {
     expect(
       registry.validate("nothing_to_do", { reason: "x".repeat(501) }).ok,
     ).toBe(false);
+  });
+
+  it("throws ToolExecutionError when nothing_to_do is called without markNothingToDo context", async () => {
+    const tool = createNothingToDoTool();
+    await expect(
+      tool.execute(
+        { reason: "No context" },
+        {
+          runId: "run-no-silent-ctx",
+          threadId: MAIN_THREAD_ID,
+          toolCallId: "call-no-silent-ctx",
+          signal: new AbortController().signal,
+        },
+      ),
+    ).rejects.toThrowError("nothing_to_do is not available in this context");
   });
 
   it("suppresses notifications and noisy [NO_ACTION] assistant messages for silent Heartbeat Runs", async () => {
@@ -723,5 +934,55 @@ describe("M1 Slice 3: react_to_user_message / muse_react_to_user_message Control
         emoji: "👍",
       }),
     ).toThrowError(/No Owner message was found/i);
+
+    // Reject reacting to non-Owner messages (assistant, tool, system) with 400 VALIDATION_ERROR
+    const assistantMsg = live.cp.chat.appendMessageToThread({
+      threadId: emptySide.id,
+      role: "assistant",
+      content: "Assistant reply",
+    });
+    const now = Date.parse("2026-12-31T09:00:00.000Z");
+    const toolMsg = live.cp.db
+      .insert(messages)
+      .values({
+        threadId: emptySide.id,
+        role: "tool",
+        content: '{"ok":true}',
+        status: "complete",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+    const systemMsg = live.cp.db
+      .insert(messages)
+      .values({
+        threadId: emptySide.id,
+        role: "system",
+        content: "System notice",
+        status: "complete",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+
+    for (const nonOwnerId of [assistantMsg.message.id, toolMsg.id, systemMsg.id]) {
+      try {
+        controlOps.reactToOwnerMessage({
+          threadId: emptySide.id,
+          emoji: "👍",
+          messageId: nonOwnerId,
+        });
+        expect.unreachable("expected reactToOwnerMessage to reject non-Owner message");
+      } catch (error) {
+        expect(error).toBeInstanceOf(AppError);
+        expect(error).toMatchObject({
+          status: 400,
+          code: "VALIDATION_ERROR",
+          message: "Can only react to Owner messages",
+        });
+      }
+    }
   });
 });

@@ -62,10 +62,24 @@ function agentReadAction(
   };
 }
 
+function createAbortError(): Error {
+  const err = new Error("The operation was aborted");
+  err.name = "AbortError";
+  return err;
+}
+
+function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  return (
+    signal?.aborted === true ||
+    (error instanceof Error && error.name === "AbortError")
+  );
+}
+
 async function discoverCustomConnectors(
   sandboxClient: SandboxClientLike | undefined,
   signal?: AbortSignal,
 ): Promise<DiscoveredConnector[]> {
+  if (signal?.aborted) throw createAbortError();
   if (!sandboxClient?.isConfigured() || typeof sandboxClient.glob !== "function") {
     return [];
   }
@@ -73,7 +87,8 @@ async function discoverCustomConnectors(
     try {
       const res = await sandboxClient.glob!(pattern, CUSTOM_CONNECTORS_DIR, { signal });
       return Array.isArray(res.matches) ? res.matches : [];
-    } catch {
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       return [];
     }
   };
@@ -91,6 +106,7 @@ async function discoverCustomConnectors(
 
   const results: DiscoveredConnector[] = [];
   for (const [slug, workspacePath] of bySlug) {
+    if (signal?.aborted) throw createAbortError();
     try {
       const file = await sandboxClient.readFile(workspacePath, { signal });
       const fm = parseSkillFrontmatter(file.content.slice(0, MAX_CONNECTOR_DOC_CHARS));
@@ -105,7 +121,8 @@ async function discoverCustomConnectors(
           extractMarkdownSummary(fm.body, `Custom connector documentation (${workspacePath})`),
         tools: [],
       });
-    } catch {
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       // Ignore unreadable custom connector doc.
     }
   }

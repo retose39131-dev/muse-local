@@ -13,7 +13,7 @@ export const MUSE_DB_MAX_BYTES = 32_768;
 export const MUSE_DB_ALLOWED_TABLES: ReadonlySet<string> = new Set([
   "threads", "messages", "runs", "run_steps", "run_subagents",
   "routines", "event_hooks", "event_hook_events", "memories", "goals",
-  "feed_posts", "ideas", "artifacts", "system_files", "notifications",
+  "feed_posts", "ideas", "artifacts", "system_files", "notification_logs",
   "usage_records", "thread_todos", "message_reactions", "attachments", "run_steering",
 ]);
 
@@ -21,6 +21,15 @@ const FORBIDDEN_KEYWORDS: ReadonlySet<string> = new Set([
   "INSERT", "UPDATE", "DELETE", "REPLACE", "DROP", "ALTER", "CREATE",
   "ATTACH", "DETACH", "PRAGMA", "VACUUM", "REINDEX", "BEGIN", "COMMIT",
   "ROLLBACK", "SAVEPOINT", "RELEASE", "LOAD_EXTENSION",
+  "RECURSIVE", "ZEROBLOB", "RANDOMBLOB",
+]);
+
+const FORBIDDEN_QUOTED_FUNCTIONS: ReadonlySet<string> = new Set([
+  "LOAD_EXTENSION", "ZEROBLOB", "RANDOMBLOB",
+]);
+
+const FROM_ARG_FUNCTIONS: ReadonlySet<string> = new Set([
+  "TRIM", "SUBSTRING", "EXTRACT",
 ]);
 
 const FORBIDDEN_SYSTEM_TABLES: ReadonlySet<string> = new Set([
@@ -235,6 +244,18 @@ function assertAllowedTableRef(
   }
 }
 
+function isFromArgFunctionParen(
+  tokens: readonly SqlToken[],
+  openParenIndex: number,
+): boolean {
+  const prev = tokens[openParenIndex - 1];
+  return (
+    prev?.kind === "word" &&
+    FROM_ARG_FUNCTIONS.has(prev.upper) &&
+    !isPunct(tokens[openParenIndex - 2], ".")
+  );
+}
+
 function parseFromClause(
   tokens: readonly SqlToken[],
   start: number,
@@ -281,10 +302,12 @@ function parseFromClause(
 
     const aliasTok = tokens[i];
     if (isWord(aliasTok, "AS")) {
-      if (!isIdentToken(tokens[i + 1])) throw new Error("INVALID_SQL: Expected alias after AS");
+      if (!isIdentToken(tokens[i + 1]) && tokens[i + 1]?.kind !== "string") {
+        throw new Error("INVALID_SQL: Expected alias after AS");
+      }
       i += 2;
     } else if (
-      isIdentToken(aliasTok) &&
+      (isIdentToken(aliasTok) || aliasTok?.kind === "string") &&
       !(
         aliasTok.kind === "word" &&
         (FROM_CLAUSE_TERMINATORS.has(aliasTok.upper) ||
@@ -310,14 +333,22 @@ function parseFromClause(
         const tok = tokens[i]!;
         if (isPunct(tok, "(")) {
           const close = findMatchingParen(tokens, i, end);
-          validateQueryTokens(tokens, i + 1, close, ctes, forbiddenCteNames);
+          validateQueryTokens(
+            tokens,
+            i + 1,
+            close,
+            ctes,
+            forbiddenCteNames,
+            isFromArgFunctionParen(tokens, i),
+          );
           i = close + 1;
           continue;
         }
+        const qualifiedMember = isPunct(tokens[i - 1], ".");
         if (
           isPunct(tok, ",") ||
-          (tok.kind === "word" && FROM_CLAUSE_TERMINATORS.has(tok.upper)) ||
-          isJoinStart(tokens, i, end)
+          (!qualifiedMember && tok.kind === "word" && FROM_CLAUSE_TERMINATORS.has(tok.upper)) ||
+          (!qualifiedMember && isJoinStart(tokens, i, end))
         ) {
           break;
         }
@@ -350,6 +381,7 @@ function validateQueryTokens(
   end: number,
   outerCtes: ReadonlySet<string>,
   forbiddenCteNames: ReadonlySet<string>,
+  ignoreTopLevelFrom = false,
 ): void {
   const localCtes = new Set<string>(outerCtes);
   let i = start;
@@ -397,11 +429,18 @@ function validateQueryTokens(
     const tok = tokens[i]!;
     if (isPunct(tok, "(")) {
       const close = findMatchingParen(tokens, i, end);
-      validateQueryTokens(tokens, i + 1, close, localCtes, forbiddenCteNames);
+      validateQueryTokens(
+        tokens,
+        i + 1,
+        close,
+        localCtes,
+        forbiddenCteNames,
+        isFromArgFunctionParen(tokens, i),
+      );
       i = close + 1;
       continue;
     }
-    if (isWord(tok, "FROM")) {
+    if (isWord(tok, "FROM") && !ignoreTopLevelFrom) {
       i = parseFromClause(tokens, i + 1, end, localCtes, forbiddenCteNames);
       continue;
     }
@@ -454,15 +493,111 @@ export function validateMuseDbSql(rawSql: string, sqlite?: Database.Database): s
     }
     if (
       tok.kind === "ident" &&
-      tok.value.toUpperCase() === "LOAD_EXTENSION" &&
+      FORBIDDEN_QUOTED_FUNCTIONS.has(tok.value.toUpperCase()) &&
       isPunct(tokens[i + 1], "(")
     ) {
-      throw new Error('FORBIDDEN_KEYWORD: SQL keyword "LOAD_EXTENSION" is not allowed');
+      throw new Error(`FORBIDDEN_KEYWORD: SQL keyword "${tok.value.toUpperCase()}" is not allowed`);
+    }
+    if (
+      (tok.kind === "word" && tok.upper === "EMBEDDING") ||
+      (tok.kind === "ident" && tok.value.toLowerCase() === "embedding")
+    ) {
+      throw new Error('FORBIDDEN_COLUMN: Direct reference to "embedding" is not allowed');
     }
   }
 
   validateQueryTokens(tokens, 0, effectiveLength, new Set(), collectForbiddenCteNames(sqlite));
   return trimmed.endsWith(";") ? trimmed.slice(0, -1).trim() : trimmed;
+}
+
+interface VdbeInstructionRow {
+  opcode: string;
+  p1: number;
+  p2: number;
+  p3: number;
+  p4: unknown;
+  p5?: number;
+}
+
+/**
+ * Engine-level SQLite VDBE verification: compiles `EXPLAIN <sql>` and asserts
+ * every cursor open targets only rootpages belonging to allowlisted tables
+ * (or their indexes) in `main`, with zero writes or virtual table opens.
+ */
+export function verifyMuseDbVdbeAllowlist(
+  sqlite: Database.Database,
+  normalizedSql: string,
+): Set<string> {
+  const masterRows = sqlite
+    .prepare("SELECT rootpage, tbl_name FROM sqlite_master WHERE rootpage > 1")
+    .all() as Array<{ rootpage: number; tbl_name: string }>;
+  const allowedRootPages = new Set<number>();
+  const rootpageToTable = new Map<number, string>();
+  for (const row of masterRows) {
+    const tableLower = row.tbl_name.toLowerCase();
+    rootpageToTable.set(row.rootpage, tableLower);
+    if (MUSE_DB_ALLOWED_TABLES.has(tableLower)) {
+      allowedRootPages.add(row.rootpage);
+    }
+  }
+
+  const plan = sqlite
+    .prepare(`EXPLAIN ${normalizedSql}`)
+    .all() as VdbeInstructionRow[];
+  const accessedTables = new Set<string>();
+  for (const step of plan) {
+    if (step.opcode === "OpenWrite") {
+      throw new Error("SQL_NOT_READONLY: Write opcode OpenWrite is not permitted");
+    }
+    if (step.opcode === "VOpen") {
+      throw new Error("FORBIDDEN_TABLE: Virtual tables and table-valued functions are not allowed");
+    }
+    if (step.opcode === "OpenRead" || step.opcode === "ReopenIdx") {
+      if (step.p3 !== 0) {
+        throw new Error(`FORBIDDEN_SCHEMA: Non-main database cursor (db=${step.p3}) is not allowed`);
+      }
+      if ((Number(step.p5 ?? 0) & 0x10) !== 0) {
+        throw new Error("FORBIDDEN_TABLE: Indirect rootpage cursor access is not allowed");
+      }
+      if (step.p2 === 1 || !allowedRootPages.has(step.p2)) {
+        const tableName =
+          step.p2 === 1
+            ? "sqlite_master"
+            : (rootpageToTable.get(step.p2) ?? `rootpage:${step.p2}`);
+        throw new Error(`FORBIDDEN_TABLE: Table "${tableName}" is not in the allowlist`);
+      }
+      const tableLower = rootpageToTable.get(step.p2);
+      if (tableLower) accessedTables.add(tableLower);
+    }
+  }
+  return accessedTables;
+}
+
+/**
+ * Classifies whether a `muse_db` SQL query touches sensitive tables that must
+ * taint its Run's Sentinel egress decisions.
+ */
+export function classifyMuseDbTaintSource(
+  sql: string,
+): "protected_system_file" | "private_memory" | null {
+  if (typeof sql !== "string" || sql.trim().length === 0) return null;
+  let touchesSystemFiles = false;
+  let touchesMemories = false;
+  try {
+    for (const tok of tokenizeSql(sql)) {
+      if (tok.kind !== "word" && tok.kind !== "ident") continue;
+      const lower = tok.value.toLowerCase();
+      if (lower === "system_files") touchesSystemFiles = true;
+      else if (lower === "memories") touchesMemories = true;
+    }
+  } catch {
+    const lower = sql.toLowerCase();
+    if (/\bsystem_files\b/.test(lower)) touchesSystemFiles = true;
+    if (/\bmemories\b/.test(lower)) touchesMemories = true;
+  }
+  if (touchesSystemFiles) return "protected_system_file";
+  if (touchesMemories) return "private_memory";
+  return null;
 }
 
 function sanitizeCellValue(value: unknown, redactEmbedding: boolean): unknown {
@@ -501,55 +636,62 @@ export function executeMuseDbQuery(
     Math.min(MUSE_DB_MAX_ROWS, Math.floor(options.maxRows ?? MUSE_DB_DEFAULT_MAX_ROWS)),
   );
 
-  const stmt = sqlite.prepare(cleanSql);
-  if (!stmt.readonly) {
-    throw new Error("SQL_NOT_READONLY: Prepared SQLite statement is not read-only");
-  }
+  const prevQueryOnly = sqlite.pragma("query_only", { simple: true }) ? 1 : 0;
+  sqlite.pragma("query_only = ON");
+  try {
+    verifyMuseDbVdbeAllowlist(sqlite, cleanSql);
+    const stmt = sqlite.prepare(cleanSql);
+    if (!stmt.readonly) {
+      throw new Error("SQL_NOT_READONLY: Prepared SQLite statement is not read-only");
+    }
 
-  const columnNames: string[] = [];
-  const seenColumns = new Set<string>();
-  const embeddingColumns = new Set<string>();
-  for (const col of stmt.columns()) {
-    if (seenColumns.has(col.name)) {
-      throw new Error(
-        `DUPLICATE_COLUMN_NAME: Duplicate output column "${col.name}"; alias columns explicitly with AS`,
-      );
-    }
-    seenColumns.add(col.name);
-    columnNames.push(col.name);
-    if (col.name.toLowerCase() === "embedding" || col.column?.toLowerCase() === "embedding") {
-      embeddingColumns.add(col.name);
-    }
-  }
-
-  const rows: Array<Record<string, unknown>> = [];
-  let truncated = false;
-  for (const rawRow of stmt.iterate() as IterableIterator<Record<string, unknown>>) {
-    if (rows.length >= rowLimit) {
-      truncated = true;
-      break;
-    }
-    const sanitized: Record<string, unknown> = {};
-    for (const colName of columnNames) {
-      sanitized[colName] = sanitizeCellValue(rawRow[colName], embeddingColumns.has(colName));
-    }
-    rows.push(sanitized);
-    const candidateBytes = Buffer.byteLength(
-      JSON.stringify({ columns: columnNames, rows, rowCount: rows.length, truncated: false }),
-      "utf8",
-    );
-    if (candidateBytes > MUSE_DB_MAX_BYTES) {
-      rows.pop();
-      truncated = true;
-      if (rows.length === 0) {
-        const clamped = clampSingleRowForByteBudget(sanitized, columnNames);
-        if (clamped) rows.push(clamped);
+    const columnNames: string[] = [];
+    const seenColumns = new Set<string>();
+    const embeddingColumns = new Set<string>();
+    for (const col of stmt.columns()) {
+      if (seenColumns.has(col.name)) {
+        throw new Error(
+          `DUPLICATE_COLUMN_NAME: Duplicate output column "${col.name}"; alias columns explicitly with AS`,
+        );
       }
-      break;
+      seenColumns.add(col.name);
+      columnNames.push(col.name);
+      if (col.name.toLowerCase() === "embedding" || col.column?.toLowerCase() === "embedding") {
+        embeddingColumns.add(col.name);
+      }
     }
-  }
 
-  return { columns: columnNames, rows, rowCount: rows.length, truncated };
+    const rows: Array<Record<string, unknown>> = [];
+    let truncated = false;
+    for (const rawRow of stmt.iterate() as IterableIterator<Record<string, unknown>>) {
+      if (rows.length >= rowLimit) {
+        truncated = true;
+        break;
+      }
+      const sanitized: Record<string, unknown> = {};
+      for (const colName of columnNames) {
+        sanitized[colName] = sanitizeCellValue(rawRow[colName], embeddingColumns.has(colName));
+      }
+      rows.push(sanitized);
+      const candidateBytes = Buffer.byteLength(
+        JSON.stringify({ columns: columnNames, rows, rowCount: rows.length, truncated: false }),
+        "utf8",
+      );
+      if (candidateBytes > MUSE_DB_MAX_BYTES) {
+        rows.pop();
+        truncated = true;
+        if (rows.length === 0) {
+          const clamped = clampSingleRowForByteBudget(sanitized, columnNames);
+          if (clamped) rows.push(clamped);
+        }
+        break;
+      }
+    }
+
+    return { columns: columnNames, rows, rowCount: rows.length, truncated };
+  } finally {
+    sqlite.pragma(`query_only = ${prevQueryOnly ? "ON" : "OFF"}`);
+  }
 }
 
 const museDbParamsSchema = z.object({
@@ -566,7 +708,7 @@ export function createMuseDbTool(input: MuseDbToolInput): AgentTool {
   return {
     name: MUSE_DB_TOOL_NAME,
     description:
-      "Execute a bounded read-only diagnostic SQLite SELECT/WITH query against allowlisted Muse tables (threads, messages, runs, run_steps, run_subagents, routines, event_hooks, event_hook_events, memories, goals, feed_posts, ideas, artifacts, system_files, notifications, usage_records, thread_todos, message_reactions, attachments, run_steering). Secrets, credentials, auth, and Sentinel tables are strictly blocked. Results are capped at maxRows (default 50, max 100) and 32 KB JSON.",
+      "Execute a bounded read-only diagnostic SQLite SELECT/WITH query against allowlisted Muse tables (threads, messages, runs, run_steps, run_subagents, routines, event_hooks, event_hook_events, memories, goals, feed_posts, ideas, artifacts, system_files, notification_logs, usage_records, thread_todos, message_reactions, attachments, run_steering). Secrets, credentials, auth, and Sentinel tables are strictly blocked. Results are capped at maxRows (default 50, max 100) and 32 KB JSON.",
     paramsSchema: museDbParamsSchema,
     buildAction(params): SentinelAction {
       return {

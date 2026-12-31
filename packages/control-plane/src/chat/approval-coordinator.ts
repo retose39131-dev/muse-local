@@ -63,11 +63,9 @@ export class ApprovalCoordinator {
   private readonly emitRunTerminal: ApprovalCoordinatorOptions["emitRunTerminal"];
   private readonly scheduleRun: (runId: string) => void;
   private readonly approvalWaiters = new Map<
-    string,
-    { resolve: (approval: ApprovalDto | null) => void; resumeOnExpiry: boolean }
+    string, { resolve: (approval: ApprovalDto | null) => void; runId: string | null; resumeOnExpiry: boolean }
   >();
-  private readonly approvalSweepTimer: ReturnType<typeof setInterval> | null =
-    null;
+  private readonly approvalSweepTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: ApprovalCoordinatorOptions) {
     this.db = options.db;
@@ -109,8 +107,7 @@ export class ApprovalCoordinator {
     if (!current || current.status !== "pending") return Promise.resolve(current);
     return new Promise<ApprovalDto | null>((resolve) => {
       this.approvalWaiters.set(approvalId, {
-        resolve,
-        resumeOnExpiry: options?.resumeOnExpiry === true,
+        resolve, runId: current.runId, resumeOnExpiry: options?.resumeOnExpiry === true,
       });
     });
   }
@@ -269,11 +266,16 @@ export class ApprovalCoordinator {
   expireDueApprovals(): ApprovalDto[] {
     const now = this.nowMs();
     const expired = this.sentinel.approvals.expireDue(now);
+    const liveResumeRuns = new Set<string>();
+    for (const waiter of this.approvalWaiters.values()) {
+      if (waiter.resumeOnExpiry && waiter.runId) liveResumeRuns.add(waiter.runId);
+    }
     for (const approval of expired) {
       const run = approval.runId ? this.getRunRow(approval.runId) : undefined;
-      const resumesLive =
-        this.approvalWaiters.get(approval.id)?.resumeOnExpiry === true &&
-        run?.status === "waiting_approval";
+      const resumesLive = Boolean(
+        run && run.status === "waiting_approval" &&
+        (this.approvalWaiters.get(approval.id)?.resumeOnExpiry === true || liveResumeRuns.has(run.id)),
+      );
       let cancelledRun = false;
       if (run && run.status === "waiting_approval" && !resumesLive) {
         const result = this.db
@@ -296,15 +298,9 @@ export class ApprovalCoordinator {
 
   relaxRunBudget(runId: string, request: BudgetRelaxRequest): RunDto {
     const row = this.getRunRow(runId);
-    if (!row) {
-      throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
-    }
+    if (!row) throw new AppError(404, "RUN_NOT_FOUND", `Run ${runId} was not found`);
     if (row.status !== "budget_exceeded") {
-      throw new AppError(
-        409,
-        "RUN_NOT_BUDGET_EXCEEDED",
-        `Run ${runId} is ${row.status} and does not need a budget relaxation`,
-      );
+      throw new AppError(409, "RUN_NOT_BUDGET_EXCEEDED", `Run ${runId} is ${row.status} and does not need a budget relaxation`);
     }
     applyBudgetRelaxation({ db: this.db, usage: this.usage, clock: this.clock, runId, request });
     const run = this.toRunDto(this.getRunRow(runId) ?? row);

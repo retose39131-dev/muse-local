@@ -118,7 +118,7 @@ export function classifyToolNamespace(toolName: string): ToolNamespace {
   const name = toolName.trim().toLowerCase();
   if (CORE_TOOL_NAMES.has(name)) return "core";
   if (name === "muse_db") return "diagnostics";
-  if (name.startsWith("mcp_")) return "mcp";
+  if (name.startsWith("mcp_") || name.startsWith("mcporter_")) return "mcp";
   if (name.startsWith("gmail_") || name.startsWith("calendar_")) return "google";
   if (name.startsWith("browser_")) return "browser";
   if (name.startsWith("sandbox_") || name === "muse_edit") return "sandbox";
