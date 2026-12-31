@@ -917,44 +917,84 @@
       "ownerTicket": "27"
     },
     "packages/control-plane/src/event-hooks/script-runner.ts": {
-      "maxLines": 607,
-      "targetLines": 260,
+      "maxLines": 84,
+      "targetLines": 84,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/background-subagent-service.ts": {
-      "maxLines": 578,
-      "targetLines": 260,
+      "maxLines": 197,
+      "targetLines": 197,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/auto-compaction.ts": {
-      "maxLines": 564,
-      "targetLines": 260,
+      "maxLines": 259,
+      "targetLines": 259,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/background-subagent-loop.ts": {
-      "maxLines": 564,
-      "targetLines": 260,
+      "maxLines": 204,
+      "targetLines": 204,
       "ownerTicket": "28"
     },
     "packages/web/src/hooks/use-space-state.ts": {
-      "maxLines": 489,
+      "maxLines": 260,
       "targetLines": 260,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/self-improvement/service.ts": {
-      "maxLines": 486,
-      "targetLines": 260,
+      "maxLines": 256,
+      "targetLines": 256,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/artifacts/space-action-bootstrap.ts": {
-      "maxLines": 481,
-      "targetLines": 260,
+      "maxLines": 16,
+      "targetLines": 16,
       "ownerTicket": "28"
     },
     "packages/shared/src/event-hooks.ts": {
-      "maxLines": 476,
-      "targetLines": 260,
+      "maxLines": 128,
+      "targetLines": 128,
       "ownerTicket": "28"
+    },
+    "packages/control-plane/src/credentials/api-access-service.ts": {
+      "maxLines": 457,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/sandbox/src/browser-transfer-actions.ts": {
+      "maxLines": 457,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/agent/muse-db-guard.ts": {
+      "maxLines": 452,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/self-improvement/loops.ts": {
+      "maxLines": 446,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/llm/retry.ts": {
+      "maxLines": 444,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/browser/governed-tool-runner.ts": {
+      "maxLines": 443,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/web/src/lib/space-state-protocol.ts": {
+      "maxLines": 442,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/goals/goal-subgoals-service.ts": {
+      "maxLines": 415,
+      "targetLines": 260,
+      "ownerTicket": "29"
     }
   },
   "rawHexAllowlist": {
