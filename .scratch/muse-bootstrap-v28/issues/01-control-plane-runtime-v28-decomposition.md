@@ -1,6 +1,6 @@
 # Ticket #01: Control Plane Runtime Four-Module Deep Decomposition (Script Hooks, Background Sub-agents & Auto-Compaction)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v28/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -18,7 +18,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `script-runner.ts <= 280`, `background-subagent-service.ts <= 280`, `background-subagent-loop.ts <= 280`, and `auto-compaction.ts <= 280` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing script-hook, background sub-agent, and auto-compaction tests pass cleanly.
-- [ ] `packages/control-plane/test/ticket01-v28-runtime-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `script-runner.ts <= 280`, `background-subagent-service.ts <= 280`, `background-subagent-loop.ts <= 280`, and `auto-compaction.ts <= 280` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing script-hook, background sub-agent, and auto-compaction tests pass cleanly.
+- [x] `packages/control-plane/test/ticket01-v28-runtime-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T18:56:42.851Z] Integrated at 3b80e73 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
