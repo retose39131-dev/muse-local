@@ -18993,6 +18993,317 @@ async function main() {
       );
     }
 
+    // -----------------------------------------------------------------------
+    // Check 68: Composer focus retention after prompt and slash-command submit
+    // plus cross-thread Chinese standing rule Memory context on a disposable
+    // side Thread.
+    // -----------------------------------------------------------------------
+    {
+      const composerRuleQuery = "跨对话共享中文规则";
+      const composerRuleContent = `${composerRuleQuery}（${runId}）：每次应答前先确认已读取主人共享记忆。`;
+      const composerPromptMarker = `VERIFY_COMPOSER_SHARED_MEMORY_${runId}`;
+      const composerPrompt = `${composerPromptMarker} 请确认已读取跨对话共享中文规则`;
+      let composerMemoryId = null;
+      let composerMemoryCreateStatus = null;
+      let composerThreadId = null;
+      let composerMemoryCleanup = { deleteStatus: null, remaining: null };
+      let composerThreadCleanup = {
+        deleteStatus: null,
+        afterDeleteStatus: null,
+      };
+      let composerCapture = null;
+      try {
+        const memoryCreateRes = await context.request.post(
+          `${baseUrl}/api/memories`,
+          {
+            data: {
+              content: composerRuleContent,
+              category: "rule",
+              pinned: false,
+            },
+            timeout: 5_000,
+          },
+        );
+        composerMemoryCreateStatus = memoryCreateRes.status();
+        const memoryCreateBody = await memoryCreateRes.json().catch(() => null);
+        composerMemoryId = memoryCreateBody?.memory?.id ?? null;
+        if (composerMemoryCreateStatus !== 201 || composerMemoryId === null) {
+          throw new Error(
+            `POST /api/memories failed for Check 68: status=${composerMemoryCreateStatus}`,
+          );
+        }
+
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: `Verify Composer Focus & Shared Memory ${runId}` },
+          timeout: 5_000,
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        composerThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !composerThreadId) {
+          throw new Error(
+            `Failed to create disposable side Thread for Check 68: status=${threadRes.status()}`,
+          );
+        }
+
+        await page.goto(
+          `${baseUrl}/?thread=${encodeURIComponent(composerThreadId)}`,
+          { waitUntil: "networkidle" },
+        );
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const composer = page.locator('[data-testid="chat-composer"]');
+        const sendButton = page.locator('[data-testid="send-message"]');
+
+        await composer.click();
+        await composer.fill(composerPrompt);
+        const promptResponsePromise = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+              `/api/threads/${encodeURIComponent(composerThreadId)}/messages` &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        );
+        await page.keyboard.press("Enter");
+        const focusAfterPromptSubmit = await page.evaluate(
+          () => document.activeElement?.getAttribute("data-testid") ?? null,
+        );
+        const promptRes = await promptResponsePromise;
+        const promptBody = await promptRes.json().catch(() => null);
+        const promptRunId = promptBody?.run?.id ?? null;
+
+        let promptRun = null;
+        const promptRunDeadline = Date.now() + 20_000;
+        while (Date.now() < promptRunDeadline && promptRunId) {
+          const runResult = await readRun(promptRunId);
+          promptRun = runResult.body;
+          if (
+            runResult.status === 200 &&
+            (promptRun?.status === "completed" || promptRun?.status === "failed")
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        await page.waitForFunction(
+          (marker) => {
+            const messages = Array.from(
+              document.querySelectorAll('[data-testid="chat-message"]'),
+            );
+            const hasOwner = messages.some(
+              (message) =>
+                message.getAttribute("data-role") === "owner" &&
+                (message.textContent ?? "").includes(marker),
+            );
+            const hasAssistant = messages.some(
+              (message) =>
+                message.getAttribute("data-role") === "assistant" &&
+                (message.textContent ?? "").includes("verify-muse fixture response"),
+            );
+            return hasOwner && hasAssistant;
+          },
+          composerPromptMarker,
+          { timeout: 10_000 },
+        );
+        const focusAfterPromptComplete = await page.evaluate(
+          () => document.activeElement?.getAttribute("data-testid") ?? null,
+        );
+        const transcriptCapture = await page.evaluate((marker) => {
+          const messages = Array.from(
+            document.querySelectorAll('[data-testid="chat-message"]'),
+          ).map((message) => ({
+            role: message.getAttribute("data-role"),
+            text: (message.textContent ?? "").replace(/\s+/g, " ").trim(),
+          }));
+          return {
+            ownerPromptVisible: messages.some(
+              (message) => message.role === "owner" && message.text.includes(marker),
+            ),
+            assistantReplyVisible: messages.some(
+              (message) =>
+                message.role === "assistant" &&
+                message.text.includes("verify-muse fixture response"),
+            ),
+          };
+        }, composerPromptMarker);
+
+        // Cross-thread shared Chinese rule injected into the fixture LLM system prompt.
+        let crossThreadRuleInjected = false;
+        let crossThreadPromptSeen = false;
+        const injectionDeadline = Date.now() + 5_000;
+        while (Date.now() < injectionDeadline) {
+          for (const request of fixtureSite.chatRequests) {
+            const hasRuleSystemMessage = request.messages.some(
+              (message) =>
+                message.role === "system" &&
+                message.content.includes(composerRuleContent),
+            );
+            const hasPromptUserMessage = request.messages.some(
+              (message) =>
+                message.role === "user" &&
+                message.content.includes(composerPromptMarker),
+            );
+            if (hasPromptUserMessage) crossThreadPromptSeen = true;
+            if (hasRuleSystemMessage && hasPromptUserMessage) {
+              crossThreadRuleInjected = true;
+              break;
+            }
+          }
+          if (crossThreadRuleInjected) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+
+        // CJK Memory query retrieval proves shared rule lookup across threads.
+        const memoryQueryRes = await context.request.get(
+          `${baseUrl}/api/memories?q=${encodeURIComponent(composerRuleQuery)}`,
+          { timeout: 5_000 },
+        );
+        const memoryQueryBody = await memoryQueryRes.json().catch(() => null);
+        const memoryQueryMatched = (memoryQueryBody?.memories ?? []).some(
+          (memory) => memory.id === composerMemoryId,
+        );
+
+        // Slash command submission also keeps focus inside the composer.
+        await composer.click();
+        await composer.fill("/status");
+        const slashResponsePromise = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+              `/api/threads/${encodeURIComponent(composerThreadId)}/commands` &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        );
+        await sendButton.click();
+        const focusAfterSlashSubmit = await page.evaluate(
+          () => document.activeElement?.getAttribute("data-testid") ?? null,
+        );
+        const slashRes = await slashResponsePromise;
+        await page.waitForSelector('[data-testid="slash-status-card"]', {
+          timeout: 8_000,
+        });
+        const focusAfterSlashComplete = await page.evaluate(
+          () => document.activeElement?.getAttribute("data-testid") ?? null,
+        );
+        const statusCardVisible = await page.evaluate(() => {
+          const card = document.querySelector('[data-testid="slash-status-card"]');
+          return Boolean(card && card.getBoundingClientRect().width > 0);
+        });
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "64-composer-focus-and-shared-memory.png",
+          ),
+        });
+
+        composerCapture = {
+          memoryCreateStatus: composerMemoryCreateStatus,
+          memoryId: composerMemoryId,
+          memoryRuleCategory: "rule",
+          memoryQueryStatus: memoryQueryRes.status(),
+          memoryQueryMatched,
+          threadCreateStatus: threadRes.status(),
+          threadId: composerThreadId,
+          promptStatus: promptRes.status(),
+          promptRunId,
+          runStatus: promptRun?.status ?? null,
+          focusAfterPromptSubmit,
+          focusAfterPromptComplete,
+          transcriptOwnerPromptVisible: transcriptCapture.ownerPromptVisible,
+          transcriptAssistantReplyVisible: transcriptCapture.assistantReplyVisible,
+          crossThreadPromptSeen,
+          crossThreadRuleInjected,
+          slashCommandStatus: slashRes.status(),
+          focusAfterSlashSubmit,
+          focusAfterSlashComplete,
+          statusCardVisible,
+        };
+      } finally {
+        try {
+          await page.keyboard.press("Escape").catch(() => {});
+          await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 10_000 }).catch(() => {});
+          if (composerThreadId) {
+            const threadDeleteRes = await context.request
+              .delete(
+                `${baseUrl}/api/threads/${encodeURIComponent(composerThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const threadAfterRes = await context.request
+              .get(
+                `${baseUrl}/api/threads/${encodeURIComponent(composerThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            composerThreadCleanup = {
+              deleteStatus: threadDeleteRes?.status() ?? null,
+              afterDeleteStatus: threadAfterRes?.status() ?? null,
+            };
+          }
+          if (composerMemoryId !== null) {
+            const memoryDeleteRes = await context.request
+              .delete(
+                `${baseUrl}/api/memories/${encodeURIComponent(String(composerMemoryId))}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const memoryListRes = await context.request
+              .get(`${baseUrl}/api/memories`, { timeout: 5_000 })
+              .catch(() => null);
+            const memoryListBody = await memoryListRes?.json().catch(() => null);
+            composerMemoryCleanup = {
+              deleteStatus: memoryDeleteRes?.status() ?? null,
+              remaining: (memoryListBody?.memories ?? []).some(
+                (memory) =>
+                  memory.id === composerMemoryId ||
+                  memory.content === composerRuleContent,
+              ),
+            };
+          }
+        } catch {
+          // Preserve the primary verification failure if cleanup is unavailable.
+        }
+      }
+
+      evidence.composerFocusAndSharedMemory = {
+        ...composerCapture,
+        cleanup: {
+          thread: composerThreadCleanup,
+          memory: composerMemoryCleanup,
+        },
+        screenshot: "screenshots/64-composer-focus-and-shared-memory.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.composer_focus_and_cross_thread_memory_live",
+        composerCapture?.memoryCreateStatus === 201 &&
+          composerCapture?.memoryId !== null &&
+          composerCapture?.memoryRuleCategory === "rule" &&
+          composerCapture?.memoryQueryStatus === 200 &&
+          composerCapture?.memoryQueryMatched === true &&
+          composerCapture?.threadCreateStatus === 201 &&
+          composerCapture?.promptStatus === 201 &&
+          Boolean(composerCapture?.promptRunId) &&
+          composerCapture?.runStatus === "completed" &&
+          composerCapture?.focusAfterPromptSubmit === "chat-composer" &&
+          composerCapture?.transcriptOwnerPromptVisible === true &&
+          composerCapture?.transcriptAssistantReplyVisible === true &&
+          composerCapture?.crossThreadPromptSeen === true &&
+          composerCapture?.crossThreadRuleInjected === true &&
+          composerCapture?.slashCommandStatus === 200 &&
+          composerCapture?.focusAfterSlashSubmit === "chat-composer" &&
+          composerCapture?.focusAfterSlashComplete === "chat-composer" &&
+          composerCapture?.statusCardVisible === true &&
+          composerThreadCleanup?.deleteStatus === 204 &&
+          composerThreadCleanup?.afterDeleteStatus === 404 &&
+          composerMemoryCleanup?.deleteStatus === 204 &&
+          composerMemoryCleanup?.remaining === false &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.composerFocusAndSharedMemory),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,

@@ -8367,6 +8367,70 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check68StartIdx = check67EndIdx;
+  const check68MarkerIdx =
+    check68StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.composer_focus_and_cross_thread_memory_live"',
+          check68StartIdx,
+        );
+  const check68EndIdx =
+    check68MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.composerFocusAndSharedMemory)",
+          check68MarkerIdx,
+        );
+  const check68Block =
+    check68StartIdx !== -1 && check68MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check68StartIdx,
+          check68EndIdx === -1 ? check68MarkerIdx + 200 : check68EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.composer_focus_and_cross_thread_memory_live",
+    "composerFocusAndSharedMemory",
+    "64-composer-focus-and-shared-memory.png",
+    "/api/memories",
+    "category: \"rule\"",
+    "pinned: false",
+    "/api/threads",
+    "chat-composer",
+    "activeElement",
+    "data-testid",
+    "/status",
+    "/commands",
+    "slash-status-card",
+    "chatRequests",
+    "role === \"system\"",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check68Block.includes(token)) {
+      violations.push(
+        `[verify-composer-focus-and-shared-memory] scripts/verify-muse.mjs Check 68 must prove composer focus retention after prompt and slash-command submit plus cross-thread Chinese rule memory injection (${token}).`,
+      );
+    }
+  }
+  const check68FinallyIdx = check68Block.lastIndexOf("finally");
+  const check68FinallyBlock =
+    check68FinallyIdx === -1 ? "" : check68Block.slice(check68FinallyIdx);
+  for (const cleanupToken of [
+    "/api/threads/",
+    "/api/memories/",
+    "timeout: 5_000",
+    "404",
+    "page.goto(baseUrl",
+  ]) {
+    if (!check68FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-composer-focus-and-shared-memory] scripts/verify-muse.mjs Check 68 finally block must delete the disposable side Thread and temporary Chinese rule Memory with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
