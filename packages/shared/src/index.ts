@@ -16,6 +16,7 @@ export * from "./usage.js";
 export * from "./browser.js";
 export * from "./notifications.js";
 export * from "./artifacts.js";
+export * from "./spaces.js";
 export * from "./routines.js";
 export * from "./event-hooks.js";
 export * from "./settings.js";

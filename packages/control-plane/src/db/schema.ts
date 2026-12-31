@@ -1013,3 +1013,66 @@ export const threadTodos = sqliteTable("thread_todos", {
   items: text("items").notNull().default("[]"),
   updatedAt: integer("updated_at").notNull(),
 });
+
+export const spaceDefinitions = sqliteTable("space_definitions", {
+  artifactId: text("artifact_id")
+    .primaryKey()
+    .references(() => artifacts.id, { onDelete: "cascade" }),
+  runtimeKind: text("runtime_kind").notNull().default("fullstack"),
+  actionsJson: text("actions_json").notNull().default("[]"),
+  schemaSql: text("schema_sql"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const spacesActions = sqliteTable(
+  "spaces_actions",
+  {
+    id: text("id").primaryKey(),
+    artifactId: text("artifact_id")
+      .notNull()
+      .references(() => artifacts.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    caller: text("caller").notNull().default("agent"),
+    runId: text("run_id"),
+    threadId: text("thread_id"),
+    inputJson: text("input_json").notNull().default("{}"),
+    resultJson: text("result_json"),
+    status: text("status").notNull().default("ok"),
+    error: text("error"),
+    durationMs: integer("duration_ms").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("spaces_actions_artifact_created_idx").on(
+      table.artifactId,
+      table.createdAt,
+    ),
+    index("spaces_actions_run_idx").on(table.runId),
+  ],
+);
+
+export const chatWidgets = sqliteTable(
+  "chat_widgets",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    runId: text("run_id"),
+    messageId: integer("message_id"),
+    title: text("title").notNull(),
+    caption: text("caption"),
+    html: text("html").notNull(),
+    height: integer("height").notNull().default(360),
+    kind: text("kind").notNull().default("html"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("chat_widgets_thread_created_idx").on(
+      table.threadId,
+      table.createdAt,
+    ),
+    index("chat_widgets_run_idx").on(table.runId),
+  ],
+);

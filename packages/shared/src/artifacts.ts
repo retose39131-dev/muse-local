@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SpaceActionDeclarationDto, SpaceRuntimeKind } from "./spaces.js";
 
 export const ARTIFACT_KINDS = [
   "markdown",
@@ -47,7 +48,10 @@ export interface ArtifactDto {
   updatedAt?: string;
   lastOpenedAt?: string | null;
   pinned?: boolean;
+  sortOrder?: number;
   icon?: SpaceIconId | null;
+  runtimeKind?: SpaceRuntimeKind;
+  actions?: SpaceActionDeclarationDto[];
   /** True when this Artifact was published from a browser_screenshot file. */
   browserScreenshot?: boolean;
 }
@@ -221,14 +225,16 @@ export const artifactMetadataUpdateRequestSchema = z
   .object({
     title: z.string().trim().min(1).max(MAX_ARTIFACT_TITLE_LENGTH).optional(),
     pinned: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(100_000).optional(),
     icon: z.enum(SPACE_ICON_IDS).nullable().optional(),
   })
   .refine(
     (data) =>
       data.title !== undefined ||
       data.pinned !== undefined ||
+      data.sortOrder !== undefined ||
       data.icon !== undefined,
-    { message: "At least one of title, pinned, or icon is required" },
+    { message: "At least one of title, pinned, sortOrder, or icon is required" },
   );
 
 export type ArtifactMetadataUpdateRequest = z.infer<

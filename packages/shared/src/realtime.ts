@@ -8,6 +8,7 @@ import type {
 } from "./chat.js";
 import type { ApprovalDto } from "./sentinel.js";
 import type { ArtifactDto } from "./artifacts.js";
+import type { ChatWidgetDto, SpaceActionCaller } from "./spaces.js";
 import type { RoutineDto } from "./routines.js";
 import type { EventHookDto, EventHookEventDto } from "./event-hooks.js";
 import type { ActivityDto, SubagentDto } from "./activities.js";
@@ -103,6 +104,33 @@ export type RealtimeServerEvent =
       type: "artifact.deleted";
       threadId: string | null;
       artifactId: string;
+    }
+  | {
+      type: "space.action.invoked";
+      artifactId: string;
+      action: string;
+      caller: SpaceActionCaller;
+      invocationId: string;
+      input: Record<string, unknown>;
+      result: unknown;
+      state?: Record<string, unknown>;
+      invokedAt: string;
+    }
+  | {
+      type: "space.state.updated";
+      artifactId: string;
+      state: Record<string, unknown>;
+      updatedAt: string;
+    }
+  | {
+      type: "widget.created";
+      threadId: string;
+      widget: ChatWidgetDto;
+    }
+  | {
+      type: "widget.deleted";
+      threadId: string;
+      widgetId: string;
     }
   | { type: "routine.created"; routine: RoutineDto }
   | { type: "routine.updated"; routine: RoutineDto }

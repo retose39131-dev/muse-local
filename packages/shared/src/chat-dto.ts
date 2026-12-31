@@ -1,5 +1,6 @@
 import type { ApprovalDto } from "./sentinel.js";
 import type { ArtifactDto } from "./artifacts.js";
+import type { ChatWidgetDto } from "./spaces.js";
 
 export type ThreadKind = "main" | "side";
 
@@ -200,6 +201,7 @@ export interface MainChatStateResponse {
   latestRun: RunDto | null;
   approvals: ApprovalDto[];
   artifacts: ArtifactDto[];
+  widgets?: ChatWidgetDto[];
 }
 
 export interface SendMessageResponse {

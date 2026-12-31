@@ -218,6 +218,13 @@
       "when": 1798692000000,
       "tag": "0030_milestone1_internal_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798695600000,
+      "tag": "0031_milestone2_spaces_widgets_sidebar",
+      "breakpoints": true
     }
   ]
 }
