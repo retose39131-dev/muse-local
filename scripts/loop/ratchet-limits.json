@@ -875,6 +875,46 @@
       "maxLines": 248,
       "targetLines": 248,
       "ownerTicket": "26"
+    },
+    "packages/control-plane/src/artifacts/space-db.ts": {
+      "maxLines": 1189,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/event-hooks/runner.ts": {
+      "maxLines": 1178,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/artifacts/space-action-runner.ts": {
+      "maxLines": 993,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/artifacts/space-runtime.ts": {
+      "maxLines": 830,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/event-hooks/service.ts": {
+      "maxLines": 751,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/agent/muse-db-tool.ts": {
+      "maxLines": 743,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/chat/background-subagent-store.ts": {
+      "maxLines": 706,
+      "targetLines": 260,
+      "ownerTicket": "27"
+    },
+    "packages/control-plane/src/data-controls/forget-service.ts": {
+      "maxLines": 659,
+      "targetLines": 260,
+      "ownerTicket": "27"
     }
   },
   "rawHexAllowlist": {

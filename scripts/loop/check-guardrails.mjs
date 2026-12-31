@@ -6293,6 +6293,561 @@ function checkSharedNoStoreRegistration(
   }
 }
 
+// 4a-ter-unvicies-bis. Message context menu and /status card hygiene:
+// Radix dropdown + IconButton + rounded-[20px], allowStatusCard gating default
+// false, lib-level URL sanitizer import with zero component imports, and
+// dual-endpoint DOM selection containment (principle-encode-lessons-in-structure).
+function escapeGuardRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseGuardSource(source, fileName) {
+  const scriptKind = fileName.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : ts.ScriptKind.TS;
+  return ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind,
+  );
+}
+
+function collectRuntimeImportBindings(sf, moduleSpecifier) {
+  const bindings = [];
+  for (const stmt of sf.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier) ||
+      stmt.moduleSpecifier.text !== moduleSpecifier
+    ) {
+      continue;
+    }
+    const clause = stmt.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) {
+      bindings.push({ imported: "default", local: clause.name.text });
+    }
+    const named = clause.namedBindings;
+    if (named && ts.isNamespaceImport(named)) {
+      bindings.push({ imported: "*", local: named.name.text });
+    } else if (named && ts.isNamedImports(named)) {
+      for (const element of named.elements) {
+        if (element.isTypeOnly) continue;
+        bindings.push({
+          imported: element.propertyName
+            ? element.propertyName.text
+            : element.name.text,
+          local: element.name.text,
+        });
+      }
+    }
+  }
+  return bindings;
+}
+
+function collectGuardModuleSpecifiers(sf) {
+  const specs = [];
+  for (const stmt of sf.statements) {
+    if (
+      (ts.isImportDeclaration(stmt) || ts.isExportDeclaration(stmt)) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      specs.push(stmt.moduleSpecifier.text);
+    }
+  }
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      specs.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return specs;
+}
+
+function scanMessageContextMenuHygiene(source) {
+  const issues = [];
+  const clean = stripSourceComments(source);
+  const sf = parseGuardSource(source, "message-context-menu.tsx");
+
+  const dropdownBindings = collectRuntimeImportBindings(
+    sf,
+    "@radix-ui/react-dropdown-menu",
+  );
+  if (dropdownBindings.length === 0) {
+    issues.push(
+      'must import runtime primitives from "@radix-ui/react-dropdown-menu"',
+    );
+  } else {
+    const usesDropdownPrimitive = dropdownBindings.some(({ local }) =>
+      new RegExp(
+        `(?:\\b${escapeGuardRegex(local)}\\s*\\.|<${escapeGuardRegex(local)}\\b)`,
+      ).test(clean),
+    );
+    if (!usesDropdownPrimitive) {
+      issues.push(
+        "must compose @radix-ui/react-dropdown-menu primitives",
+      );
+    }
+  }
+
+  const iconBindings = collectRuntimeImportBindings(
+    sf,
+    "../ui/icon-button",
+  ).filter((binding) => binding.imported === "IconButton");
+  const composesIconButton =
+    iconBindings.length > 0 &&
+    iconBindings.some(({ local }) =>
+      new RegExp(`<${escapeGuardRegex(local)}\\b`).test(clean),
+    );
+  if (!composesIconButton) {
+    issues.push('must compose IconButton from "../ui/icon-button"');
+  }
+
+  if (
+    !clean.includes("rounded-[20px]") ||
+    /\brounded-20\b/.test(clean)
+  ) {
+    issues.push(
+      "must use valid rounded-[20px] class instead of undefined rounded-20",
+    );
+  }
+
+  return issues;
+}
+
+function conditionPositivelyGatesAllowStatusCard(expr) {
+  const node = expr;
+  if (ts.isParenthesizedExpression(node)) {
+    return conditionPositivelyGatesAllowStatusCard(node.expression);
+  }
+  if (ts.isIdentifier(node)) {
+    return node.text === "allowStatusCard";
+  }
+  if (ts.isPrefixUnaryExpression(node)) {
+    return false;
+  }
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return (
+        conditionPositivelyGatesAllowStatusCard(node.left) ||
+        conditionPositivelyGatesAllowStatusCard(node.right)
+      );
+    }
+    if (operator === ts.SyntaxKind.BarBarToken) {
+      return (
+        conditionPositivelyGatesAllowStatusCard(node.left) &&
+        conditionPositivelyGatesAllowStatusCard(node.right)
+      );
+    }
+  }
+  return false;
+}
+
+function scanRichCardsStatusGating(source) {
+  const issues = [];
+  const sf = parseGuardSource(source, "rich-cards.tsx");
+  let targetFn = null;
+  const findTargetFn = (node) => {
+    if (
+      ts.isFunctionDeclaration(node) &&
+      node.name?.text === "RichMessageContent"
+    ) {
+      targetFn = node;
+    }
+    ts.forEachChild(node, findTargetFn);
+  };
+  findTargetFn(sf);
+  if (!targetFn) {
+    return ["must define RichMessageContent()"];
+  }
+
+  let defaultsAllowStatusCardFalse = false;
+  for (const param of targetFn.parameters ?? []) {
+    if (ts.isIdentifier(param.name) && param.name.text === "allowStatusCard") {
+      defaultsAllowStatusCardFalse = Boolean(
+        param.initializer &&
+          param.initializer.kind === ts.SyntaxKind.FalseKeyword,
+      );
+    } else if (ts.isObjectBindingPattern(param.name)) {
+      for (const element of param.name.elements) {
+        if (
+          !ts.isIdentifier(element.name) ||
+          element.name.text !== "allowStatusCard"
+        ) {
+          continue;
+        }
+        defaultsAllowStatusCardFalse = Boolean(
+          element.initializer &&
+            element.initializer.kind === ts.SyntaxKind.FalseKeyword,
+        );
+      }
+    }
+  }
+  if (!defaultsAllowStatusCardFalse) {
+    issues.push(
+      "must default allowStatusCard = false in RichMessageContent()",
+    );
+  }
+
+  let sawStatusCall = false;
+  let hasUngatedStatusCall = false;
+  const visit = (node, inAllowStatusCardGuard) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "parseSlashStatusMessage"
+    ) {
+      sawStatusCall = true;
+      if (!inAllowStatusCardGuard) hasUngatedStatusCall = true;
+    }
+    if (ts.isIfStatement(node)) {
+      visit(node.expression, inAllowStatusCardGuard);
+      const thenGuarded =
+        inAllowStatusCardGuard ||
+        conditionPositivelyGatesAllowStatusCard(node.expression);
+      visit(node.thenStatement, thenGuarded);
+      if (node.elseStatement) {
+        visit(node.elseStatement, inAllowStatusCardGuard);
+      }
+      return;
+    }
+    ts.forEachChild(node, (child) => visit(child, inAllowStatusCardGuard));
+  };
+  if (targetFn.body) visit(targetFn.body, false);
+  if (!sawStatusCall || hasUngatedStatusCall) {
+    issues.push("must gate parseSlashStatusMessage() behind allowStatusCard");
+  }
+
+  return issues;
+}
+
+function scanMessageSourcesHygiene(source) {
+  const issues = [];
+  const clean = stripSourceComments(source);
+  const sf = parseGuardSource(source, "message-sources.ts");
+  const sanitizerBindings = collectRuntimeImportBindings(
+    sf,
+    "./markdown-url",
+  ).filter(
+    (binding) =>
+      binding.imported === "sanitizeMarkdownUrl" ||
+      binding.imported === "sanitizeMarkdownImageUrl",
+  );
+  const invokesSanitizer = sanitizerBindings.some(({ local }) =>
+    new RegExp(`\\b${escapeGuardRegex(local)}\\s*\\(`).test(clean),
+  );
+  if (sanitizerBindings.length === 0 || !invokesSanitizer) {
+    issues.push(
+      'must import and invoke URL sanitization from "./markdown-url"',
+    );
+  }
+  const forbiddenComponentImports = collectGuardModuleSpecifiers(sf).filter(
+    (spec) => spec === "../components" || spec.startsWith("../components/"),
+  );
+  if (forbiddenComponentImports.length > 0) {
+    issues.push('must never import from "../components/"');
+  }
+  return issues;
+}
+
+function scanDomSelectionHygiene(source) {
+  const clean = stripSourceComments(source);
+  const readsBothEndpoints =
+    /\.anchorNode\b/.test(clean) && /\.focusNode\b/.test(clean);
+  const checksAnchor = /container\.contains\(\s*anchor\s*\)/.test(clean);
+  const checksFocus = /container\.contains\(\s*focus\s*\)/.test(clean);
+  const positiveConjunction =
+    /container\.contains\(\s*anchor\s*\)\s*&&\s*container\.contains\(\s*focus\s*\)/.test(
+      clean,
+    ) ||
+    /container\.contains\(\s*focus\s*\)\s*&&\s*container\.contains\(\s*anchor\s*\)/.test(
+      clean,
+    );
+  const negatedDisjunction =
+    /!container\.contains\(\s*anchor\s*\)\s*\|\|\s*!container\.contains\(\s*focus\s*\)/.test(
+      clean,
+    ) ||
+    /!container\.contains\(\s*focus\s*\)\s*\|\|\s*!container\.contains\(\s*anchor\s*\)/.test(
+      clean,
+    );
+  if (
+    !readsBothEndpoints ||
+    !checksAnchor ||
+    !checksFocus ||
+    !(positiveConjunction || negatedDisjunction)
+  ) {
+    return [
+      "must check both anchor and focus containment inside container (container.contains(anchor) && container.contains(focus))",
+    ];
+  }
+  return [];
+}
+
+function scanMessageContextAndStatusHygiene(sources) {
+  return [
+    ...scanMessageContextMenuHygiene(sources.messageContextMenu ?? "").map(
+      (reason) => `message-context-menu.tsx ${reason}`,
+    ),
+    ...scanRichCardsStatusGating(sources.richCards ?? "").map(
+      (reason) => `rich-cards.tsx ${reason}`,
+    ),
+    ...scanMessageSourcesHygiene(sources.messageSources ?? "").map(
+      (reason) => `message-sources.ts ${reason}`,
+    ),
+    ...scanDomSelectionHygiene(sources.domSelection ?? "").map(
+      (reason) => `dom-selection.ts ${reason}`,
+    ),
+  ];
+}
+
+{
+  const validMessageContextMenu = `import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { IconButton } from "../ui/icon-button";
+export function MessageContextMenu() {
+  return (
+    <DropdownMenu.Root open>
+      <DropdownMenu.Content className="rounded-[20px]">
+        <IconButton icon={Plus} label="More" />
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+  );
+}
+`;
+  const validRichCards = `export function RichMessageContent({ content, allowStatusCard = false }: { content: string; allowStatusCard?: boolean }) {
+  if (allowStatusCard) {
+    const statusCard = parseSlashStatusMessage(content);
+    if (statusCard) return <SlashStatusCard status={statusCard} />;
+  }
+  return null;
+}
+`;
+  const validMessageSources = `import { sanitizeMarkdownUrl } from "./markdown-url";
+export function normalize(raw: string) {
+  return sanitizeMarkdownUrl(raw);
+}
+`;
+  const validDomSelection = `export function selectedTextWithin(container: HTMLElement | null): string {
+  if (!container) return "";
+  const selection = window.getSelection();
+  if (!selection) return "";
+  const anchor = selection.anchorNode;
+  const focus = selection.focusNode;
+  if (!anchor || !focus || !container.contains(anchor) || !container.contains(focus)) {
+    return "";
+  }
+  return selection.toString().trim();
+}
+`;
+  const validSources = {
+    messageContextMenu: validMessageContextMenu,
+    richCards: validRichCards,
+    messageSources: validMessageSources,
+    domSelection: validDomSelection,
+  };
+  const fixtures = [
+    {
+      name: "accepts compliant message context menu, status card, source sanitizer, and selection guards",
+      sources: validSources,
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "catches missing Radix dropdown import",
+      sources: {
+        ...validSources,
+        messageContextMenu: validMessageContextMenu.replace(
+          'import * as DropdownMenu from "@radix-ui/react-dropdown-menu";',
+          "",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["@radix-ui/react-dropdown-menu"],
+    },
+    {
+      name: "catches type-only Radix dropdown import",
+      sources: {
+        ...validSources,
+        messageContextMenu: validMessageContextMenu.replace(
+          'import * as DropdownMenu from "@radix-ui/react-dropdown-menu";',
+          'import type * as DropdownMenu from "@radix-ui/react-dropdown-menu";',
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["@radix-ui/react-dropdown-menu"],
+    },
+    {
+      name: "catches missing IconButton composition",
+      sources: {
+        ...validSources,
+        messageContextMenu: validMessageContextMenu.replace(
+          'import { IconButton } from "../ui/icon-button";',
+          "",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["IconButton"],
+    },
+    {
+      name: "catches undefined rounded-20 class",
+      sources: {
+        ...validSources,
+        messageContextMenu: validMessageContextMenu.replace(
+          'className="rounded-[20px]"',
+          'className="rounded-20"',
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["rounded-[20px]"],
+    },
+    {
+      name: "catches RichMessageContent allowStatusCard default not false",
+      sources: {
+        ...validSources,
+        richCards: validRichCards.replace(
+          "allowStatusCard = false",
+          "allowStatusCard",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["allowStatusCard = false"],
+    },
+    {
+      name: "catches ungated parseSlashStatusMessage call",
+      sources: {
+        ...validSources,
+        richCards: `export function RichMessageContent({ content, allowStatusCard = false }: { content: string; allowStatusCard?: boolean }) {
+  const statusCard = parseSlashStatusMessage(content);
+  return statusCard ? <SlashStatusCard status={statusCard} /> : null;
+}
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["gate parseSlashStatusMessage()"],
+    },
+    {
+      name: "catches inverted allowStatusCard guard",
+      sources: {
+        ...validSources,
+        richCards: `export function RichMessageContent({ content, allowStatusCard = false }: { content: string; allowStatusCard?: boolean }) {
+  if (!allowStatusCard) {
+    const statusCard = parseSlashStatusMessage(content);
+    if (statusCard) return <SlashStatusCard status={statusCard} />;
+  }
+  return null;
+}
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["gate parseSlashStatusMessage()"],
+    },
+    {
+      name: "catches missing markdown-url sanitizer import",
+      sources: {
+        ...validSources,
+        messageSources: `export function normalize(raw: string) {
+  return sanitizeMarkdownUrl(raw);
+}
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["./markdown-url"],
+    },
+    {
+      name: "catches type-only markdown-url sanitizer import",
+      sources: {
+        ...validSources,
+        messageSources: `import type { sanitizeMarkdownUrl } from "./markdown-url";
+export function normalize(raw: string) {
+  return sanitizeMarkdownUrl(raw);
+}
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["./markdown-url"],
+    },
+    {
+      name: "catches message-sources importing from components",
+      sources: {
+        ...validSources,
+        messageSources: `${validMessageSources}import { Unsafe } from "../components/ui/unsafe";
+export const leaked = Unsafe;
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["../components/"],
+    },
+    {
+      name: "catches dom-selection checking only anchor containment",
+      sources: {
+        ...validSources,
+        domSelection: validDomSelection.replace(
+          "!container.contains(anchor) || !container.contains(focus)",
+          "!container.contains(anchor)",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["container.contains(anchor) && container.contains(focus)"],
+    },
+    {
+      name: "catches dom-selection joining containment checks with positive OR",
+      sources: {
+        ...validSources,
+        domSelection: validDomSelection.replace(
+          "if (!anchor || !focus || !container.contains(anchor) || !container.contains(focus)) {",
+          "if (!anchor || !focus || (container.contains(anchor) || container.contains(focus))) {",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["container.contains(anchor) && container.contains(focus)"],
+    },
+  ];
+  for (const fixture of fixtures) {
+    const found = scanMessageContextAndStatusHygiene(fixture.sources);
+    const missingSub = fixture.expectSubstrings.find(
+      (sub) => !found.some((issue) => issue.includes(sub)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[message-context-and-status-hygiene] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const guardTargets = [
+    [
+      "messageContextMenu",
+      "packages/web/src/components/common/message-context-menu.tsx",
+    ],
+    ["richCards", "packages/web/src/components/rich-cards.tsx"],
+    ["messageSources", "packages/web/src/lib/message-sources.ts"],
+    ["domSelection", "packages/web/src/lib/dom-selection.ts"],
+  ];
+  const liveSources = {};
+  for (const [key, fileRel] of guardTargets) {
+    const full = path.join(REPO_ROOT, fileRel);
+    if (!existsSync(full)) {
+      violations.push(
+        `[message-context-and-status-hygiene] Missing ${fileRel}.`,
+      );
+      continue;
+    }
+    liveSources[key] = readFileSync(full, "utf8");
+  }
+  for (const issue of scanMessageContextAndStatusHygiene(liveSources)) {
+    violations.push(`[message-context-and-status-hygiene] ${issue}`);
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
