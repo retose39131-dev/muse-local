@@ -1,6 +1,6 @@
 # Ticket #01: Spaces Runtime & `muse_db` Four-Module Deep Decomposition + Shared SQL Tokenizer
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v27/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -21,8 +21,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `packages/control-plane/src/db/sql-guard-helpers.ts` is the sole SQL tokenizer consumed by both Spaces DB and `muse_db` (zero duplicate `type SqlToken`).
-- [ ] `space-db.ts <= 320`, `space-action-runner.ts <= 320`, `space-runtime.ts <= 320`, and `muse-db-tool.ts <= 300` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing M1/M2 Space & `muse_db` tests pass cleanly.
-- [ ] `packages/control-plane/test/ticket01-v27-spaces-and-musedb-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `packages/control-plane/src/db/sql-guard-helpers.ts` is the sole SQL tokenizer consumed by both Spaces DB and `muse_db` (zero duplicate `type SqlToken`).
+- [x] `space-db.ts <= 320`, `space-action-runner.ts <= 320`, `space-runtime.ts <= 320`, and `muse-db-tool.ts <= 300` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing M1/M2 Space & `muse_db` tests pass cleanly.
+- [x] `packages/control-plane/test/ticket01-v27-spaces-and-musedb-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T15:58:06.031Z] Integrated at 92d7cd0 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
