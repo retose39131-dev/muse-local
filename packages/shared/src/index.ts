@@ -31,6 +31,9 @@ export * from "./feed.js";
 export * from "./ideas.js";
 export * from "./search.js";
 export * from "./credentials.js";
+export * from "./api-access.js";
+export * from "./forget.js";
+export * from "./self-improvement.js";
 export * from "./tool-status.js";
 export * from "./data-controls.js";
 

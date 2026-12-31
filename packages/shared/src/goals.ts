@@ -77,6 +77,93 @@ export interface GoalDto {
   lastCheckInAt: string | null;
   createdAt: string;
   updatedAt: string;
+  subgoalCount?: number;
+  completedSubgoalCount?: number;
+}
+
+export const GOAL_PROGRESS_SOURCES = ["owner", "agent", "routine"] as const;
+export type GoalProgressSource = (typeof GOAL_PROGRESS_SOURCES)[number];
+
+export const goalSubgoalCreateRequestSchema = z.object({
+  title: z.string().trim().min(1, "Subgoal title is required").max(200),
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
+});
+
+export type GoalSubgoalCreateRequest = z.infer<
+  typeof goalSubgoalCreateRequestSchema
+>;
+
+export const goalSubgoalUpdateRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    completed: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(10_000).optional(),
+  })
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    message: "At least one subgoal field must be provided",
+  });
+
+export type GoalSubgoalUpdateRequest = z.infer<
+  typeof goalSubgoalUpdateRequestSchema
+>;
+
+export const goalProgressCreateRequestSchema = z.object({
+  entryDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "entryDate must use YYYY-MM-DD format")
+    .optional(),
+  note: z.string().trim().min(1, "Progress note is required").max(2_000),
+  deltaPercent: z.number().int().min(-100).max(100).nullable().optional(),
+  progressPercent: z.number().int().min(0).max(100).nullable().optional(),
+  subgoalId: z.string().trim().min(1).max(200).nullable().optional(),
+  source: z.enum(GOAL_PROGRESS_SOURCES).optional(),
+});
+
+export type GoalProgressCreateRequest = z.infer<
+  typeof goalProgressCreateRequestSchema
+>;
+
+export interface GoalSubgoalDto {
+  id: string;
+  goalId: string;
+  title: string;
+  completed: boolean;
+  sortOrder: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GoalProgressEntryDto {
+  id: string;
+  goalId: string;
+  entryDate: string;
+  note: string;
+  deltaPercent: number | null;
+  progressPercent: number | null;
+  subgoalId: string | null;
+  source: GoalProgressSource;
+  runId: string | null;
+  createdAt: string;
+}
+
+export interface GoalSubgoalListResponse {
+  subgoals: GoalSubgoalDto[];
+}
+
+export interface GoalSubgoalResponse {
+  subgoal: GoalSubgoalDto;
+  goal: GoalDto;
+}
+
+export interface GoalProgressListResponse {
+  entries: GoalProgressEntryDto[];
+}
+
+export interface GoalProgressResponse {
+  entry: GoalProgressEntryDto;
+  goal: GoalDto;
 }
 
 export interface GoalListResponse {

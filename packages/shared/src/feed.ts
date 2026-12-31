@@ -20,6 +20,9 @@ export const FEED_TOOL_NAMES = {
   publish: "publish_feed_post",
   list: "list_feed_posts",
   delete: "delete_feed_post",
+  promptGet: "feed_prompt_get",
+  promptUpdate: "feed_prompt_update",
+  regenerate: "feed_regenerate",
 } as const;
 
 export function normalizeSafeFeedUrl(
@@ -183,6 +186,19 @@ export interface FeedPostProvenanceDto {
   goalTitle: string | null;
   explanation: string;
   createdAt: string;
+}
+
+export const feedRegenerateRequestSchema = z.object({
+  count: z.number().int().min(1).max(6).optional(),
+  topic: z.string().trim().max(300).optional(),
+});
+
+export type FeedRegenerateRequest = z.infer<typeof feedRegenerateRequestSchema>;
+
+export interface FeedRegenerateResponse {
+  posts: FeedPostDto[];
+  generated: number;
+  guidance: string;
 }
 
 export interface FeedPostProvenanceResponse {

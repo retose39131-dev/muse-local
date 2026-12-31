@@ -17,6 +17,9 @@ import type { GoalDto } from "./goals.js";
 import type { FeedPostDto } from "./feed.js";
 import type { IdeaDto } from "./ideas.js";
 import type { MemoryDto } from "./memory.js";
+import type { ApiAccessRequestDto } from "./api-access.js";
+import type { ForgetPlanDto } from "./forget.js";
+import type { SelfImprovementRunDto } from "./self-improvement.js";
 
 export type RealtimeServerEvent =
   | { type: "connected"; threadId: string }
@@ -166,6 +169,18 @@ export type RealtimeServerEvent =
       name: string;
       updatedAt: string;
       isCore: boolean;
+    }
+  | {
+      type: "api_access_request.updated";
+      request: ApiAccessRequestDto;
+    }
+  | {
+      type: "forget_plan.updated";
+      plan: ForgetPlanDto;
+    }
+  | {
+      type: "self_improvement.updated";
+      run: SelfImprovementRunDto;
     };
 
 export type RealtimeClientEvent = { type: "ping" };

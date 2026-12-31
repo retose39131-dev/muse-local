@@ -232,6 +232,13 @@
       "when": 1798702800000,
       "tag": "0032_milestone3_background_subagents",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798706400000,
+      "tag": "0033_milestone4_credentials_forget_goals_loops",
+      "breakpoints": true
     }
   ]
 }

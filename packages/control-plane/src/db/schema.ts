@@ -1112,3 +1112,150 @@ export const backgroundSubagents = sqliteTable(
     index("background_subagents_parent_run_idx").on(table.parentRunId),
   ],
 );
+
+export const apiAccessRequests = sqliteTable(
+  "api_access_requests",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id").references(() => threads.id, {
+      onDelete: "set null",
+    }),
+    runId: text("run_id"),
+    serviceName: text("service_name").notNull(),
+    providerKind: text("provider_kind").notNull().default("bearer_token"),
+    allowedHostsJson: text("allowed_hosts_json").notNull().default("[]"),
+    allowedMethodsJson: text("allowed_methods_json"),
+    headerName: text("header_name").notNull().default("Authorization"),
+    headerPrefix: text("header_prefix"),
+    vaultScope: text("vault_scope").notNull().default("api_access"),
+    vaultName: text("vault_name").notNull(),
+    description: text("description").notNull(),
+    docsUrl: text("docs_url"),
+    status: text("status").notNull().default("pending"),
+    standInTokenId: text("standin_token_id"),
+    tokenPrefix: text("token_prefix"),
+    rejectionReason: text("rejection_reason"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    fulfilledAt: integer("fulfilled_at"),
+  },
+  (table) => [
+    index("api_access_requests_status_updated_idx").on(
+      table.status,
+      table.updatedAt,
+    ),
+    index("api_access_requests_service_idx").on(table.serviceName),
+  ],
+);
+
+export const forgetPlans = sqliteTable(
+  "forget_plans",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id"),
+    runId: text("run_id"),
+    query: text("query").notNull(),
+    domainsJson: text("domains_json").notNull().default("[]"),
+    targetsJson: text("targets_json").notNull().default("[]"),
+    countsJson: text("counts_json").notNull().default("{}"),
+    status: text("status").notNull().default("pending"),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    confirmedAt: integer("confirmed_at"),
+    resultJson: text("result_json"),
+  },
+  (table) => [
+    index("forget_plans_status_created_idx").on(table.status, table.createdAt),
+  ],
+);
+
+export const goalSubgoals = sqliteTable(
+  "goal_subgoals",
+  {
+    id: text("id").primaryKey(),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    completed: integer("completed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    completedAt: integer("completed_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("goal_subgoals_goal_order_idx").on(table.goalId, table.sortOrder),
+  ],
+);
+
+export const goalProgressEntries = sqliteTable(
+  "goal_progress_entries",
+  {
+    id: text("id").primaryKey(),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    entryDate: text("entry_date").notNull(),
+    note: text("note").notNull(),
+    deltaPercent: integer("delta_percent"),
+    progressPercent: integer("progress_percent"),
+    subgoalId: text("subgoal_id").references(() => goalSubgoals.id, {
+      onDelete: "set null",
+    }),
+    source: text("source").notNull().default("agent"),
+    runId: text("run_id"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("goal_progress_entries_goal_date_idx").on(
+      table.goalId,
+      table.entryDate,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const selfImprovementSettings = sqliteTable("self_improvement_settings", {
+  id: integer("id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  intervalMinutes: integer("interval_minutes").notNull().default(360),
+  memoryConsolidationEnabled: integer("memory_consolidation_enabled", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(true),
+  peopleDossiersEnabled: integer("people_dossiers_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  feedIdeasCurationEnabled: integer("feed_ideas_curation_enabled", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(true),
+  skillReviewEnabled: integer("skill_review_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  lastRunAt: integer("last_run_at"),
+  nextRunAt: integer("next_run_at"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const selfImprovementRuns = sqliteTable(
+  "self_improvement_runs",
+  {
+    id: text("id").primaryKey(),
+    trigger: text("trigger").notNull().default("manual"),
+    tasksJson: text("tasks_json").notNull().default("[]"),
+    status: text("status").notNull().default("running"),
+    summary: text("summary"),
+    detailsJson: text("details_json").notNull().default("{}"),
+    error: text("error"),
+    startedAt: integer("started_at").notNull(),
+    completedAt: integer("completed_at"),
+  },
+  (table) => [
+    index("self_improvement_runs_started_idx").on(table.startedAt),
+  ],
+);
