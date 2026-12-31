@@ -58,8 +58,10 @@ export class SpaceStateStore {
     return next;
   }
 
-  async read(artifactId: string): Promise<SpaceStateResponse> {
-    const filePath = this.resolvePath(artifactId);
+  private async readFromDisk(
+    artifactId: string,
+    filePath: string,
+  ): Promise<SpaceStateResponse> {
     try {
       const [raw, stat] = await Promise.all([
         fs.readFile(filePath, "utf8"),
@@ -86,6 +88,30 @@ export class SpaceStateStore {
     }
   }
 
+  private async persistSerialized(
+    artifactId: string,
+    filePath: string,
+    state: Record<string, unknown>,
+    serialized: string,
+  ): Promise<SpaceStateResponse> {
+    await fs.mkdir(this.dir, { recursive: true });
+    const tempPath = `${filePath}.${randomUUID()}.tmp`;
+    const updatedAt = new Date().toISOString();
+    try {
+      await fs.writeFile(tempPath, serialized, "utf8");
+      await fs.rename(tempPath, filePath);
+    } catch (error) {
+      await fs.rm(tempPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { artifactId, state, updatedAt };
+  }
+
+  async read(artifactId: string): Promise<SpaceStateResponse> {
+    const filePath = this.resolvePath(artifactId);
+    return await this.readFromDisk(artifactId, filePath);
+  }
+
   write(
     artifactId: string,
     state: Record<string, unknown>,
@@ -101,18 +127,33 @@ export class SpaceStateStore {
         ),
       );
     }
+    return this.enqueue(artifactId, () =>
+      this.persistSerialized(artifactId, filePath, state, serialized),
+    );
+  }
+
+  patch(
+    artifactId: string,
+    partial: Record<string, unknown>,
+  ): Promise<SpaceStateResponse> {
+    const filePath = this.resolvePath(artifactId);
     return this.enqueue(artifactId, async () => {
-      await fs.mkdir(this.dir, { recursive: true });
-      const tempPath = `${filePath}.${randomUUID()}.tmp`;
-      const updatedAt = new Date().toISOString();
-      try {
-        await fs.writeFile(tempPath, serialized, "utf8");
-        await fs.rename(tempPath, filePath);
-      } catch (error) {
-        await fs.rm(tempPath, { force: true }).catch(() => undefined);
-        throw error;
+      const current = await this.readFromDisk(artifactId, filePath);
+      const merged = { ...current.state, ...partial };
+      const serialized = JSON.stringify(merged);
+      if (Buffer.byteLength(serialized, "utf8") > MAX_SPACE_STATE_BYTES) {
+        throw new AppError(
+          413,
+          "SPACE_STATE_TOO_LARGE",
+          `Space state exceeds maximum size of ${MAX_SPACE_STATE_BYTES} bytes`,
+        );
       }
-      return { artifactId, state, updatedAt };
+      return await this.persistSerialized(
+        artifactId,
+        filePath,
+        merged,
+        serialized,
+      );
     });
   }
 
@@ -122,5 +163,13 @@ export class SpaceStateStore {
     return this.enqueue(artifactId, async () => {
       await fs.rm(filePath, { force: true }).catch(() => undefined);
     });
+  }
+
+  async clearAll(): Promise<void> {
+    const inflight = [...this.queues.values()];
+    if (inflight.length > 0) {
+      await Promise.allSettled(inflight);
+    }
+    await fs.rm(this.dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

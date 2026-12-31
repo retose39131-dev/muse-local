@@ -2,6 +2,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -75,25 +76,25 @@ function sanitizeRecord(raw: unknown): SpaceMetadataRecord | null {
  * Sidecar JSON persistence for per-Space metadata (`pinned`, `icon`,
  * `sortOrder`, `updatedAt`, `lastOpenedAt`) stored at
  * `<dataDir>/space-metadata.json` (outside `space-states/` to prevent
- * artifact-id namespace collisions). Writes atomically before updating
- * in-memory state so disk failures never diverge memory from storage;
- * supports pure in-memory mode when `dataDir` is omitted (isolated unit tests).
+ * artifact-id namespace collisions). Uses an internal `Map` to eliminate
+ * `Object.prototype` key collisions, writes atomically before updating
+ * in-memory state, and supports pure in-memory mode when `dataDir` is omitted.
  */
 export class SpaceMetadataStore {
   private readonly filePath: string | null;
-  private map: Record<string, SpaceMetadataRecord>;
+  private map: Map<string, SpaceMetadataRecord>;
 
   constructor(dataDir?: string) {
     this.filePath = dataDir ? join(dataDir, "space-metadata.json") : null;
-    this.map = this.filePath ? this.loadFromDisk(this.filePath) : {};
+    this.map = this.filePath ? this.loadFromDisk(this.filePath) : new Map();
   }
 
   get(artifactId: string): SpaceMetadataRecord | null {
-    return this.map[artifactId] ?? null;
+    return this.map.get(artifactId) ?? null;
   }
 
   decorate(dto: ArtifactDto): ArtifactDto {
-    const meta = this.map[dto.id];
+    const meta = this.map.get(dto.id);
     const isHtmlSpace = isHtmlSpaceDto(dto);
     if (!meta && !isHtmlSpace) return dto;
     const pinned = meta?.pinned ?? (isHtmlSpace ? true : undefined);
@@ -111,7 +112,7 @@ export class SpaceMetadataStore {
     artifactId: string,
     patch: SpaceMetadataPatch,
   ): SpaceMetadataRecord {
-    const existing = this.map[artifactId] ?? {};
+    const existing = this.map.get(artifactId) ?? {};
     const next: SpaceMetadataRecord = { ...existing };
     if (patch.pinned !== undefined) next.pinned = patch.pinned;
     if (patch.icon === null) delete next.icon;
@@ -130,7 +131,8 @@ export class SpaceMetadataStore {
     }
     if (patch.updatedAt !== undefined) next.updatedAt = patch.updatedAt;
     if (patch.lastOpenedAt !== undefined) next.lastOpenedAt = patch.lastOpenedAt;
-    const nextMap = { ...this.map, [artifactId]: next };
+    const nextMap = new Map(this.map);
+    nextMap.set(artifactId, next);
     this.persist(nextMap);
     this.map = nextMap;
     return next;
@@ -154,44 +156,59 @@ export class SpaceMetadataStore {
         `Cannot reorder more than ${MAX_SPACE_SORT_ORDER + 1} Spaces at once`,
       );
     }
-    const nextMap: Record<string, SpaceMetadataRecord> = { ...this.map };
+    const nextMap = new Map(this.map);
     for (let index = 0; index < uniqueIds.length; index += 1) {
       const id = uniqueIds[index]!;
-      nextMap[id] = { ...(nextMap[id] ?? {}), sortOrder: index };
+      nextMap.set(id, { ...(nextMap.get(id) ?? {}), sortOrder: index });
     }
     this.persist(nextMap);
     this.map = nextMap;
   }
 
   remove(artifactId: string): void {
-    if (!(artifactId in this.map)) return;
-    const nextMap = { ...this.map };
-    delete nextMap[artifactId];
+    if (!this.map.has(artifactId)) return;
+    const nextMap = new Map(this.map);
+    nextMap.delete(artifactId);
     this.persist(nextMap);
     this.map = nextMap;
   }
 
-  private loadFromDisk(filePath: string): Record<string, SpaceMetadataRecord> {
-    try {
-      const raw = readFileSync(filePath, "utf8");
-      const parsed: unknown = JSON.parse(raw);
-      if (!isRecord(parsed)) return {};
-      const out: Record<string, SpaceMetadataRecord> = {};
-      for (const [id, value] of Object.entries(parsed)) {
-        const clean = sanitizeRecord(value);
-        if (clean) out[id] = clean;
+  clear(): void {
+    this.map.clear();
+    if (this.filePath) {
+      try {
+        rmSync(this.filePath, { force: true });
+      } catch {
+        // Best-effort sidecar metadata cleanup.
       }
-      return out;
-    } catch {
-      return {};
     }
   }
 
-  private persist(nextMap: Record<string, SpaceMetadataRecord>): void {
+  private loadFromDisk(filePath: string): Map<string, SpaceMetadataRecord> {
+    const out = new Map<string, SpaceMetadataRecord>();
+    try {
+      const raw = readFileSync(filePath, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed)) return out;
+      for (const [id, value] of Object.entries(parsed)) {
+        const clean = sanitizeRecord(value);
+        if (clean) out.set(id, clean);
+      }
+      return out;
+    } catch {
+      return out;
+    }
+  }
+
+  private persist(nextMap: Map<string, SpaceMetadataRecord>): void {
     if (!this.filePath) return;
     mkdirSync(dirname(this.filePath), { recursive: true });
+    const plain: Record<string, SpaceMetadataRecord> = Object.create(null);
+    for (const [id, value] of nextMap) {
+      plain[id] = value;
+    }
     const tmp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-    writeFileSync(tmp, JSON.stringify(nextMap, null, 2), "utf8");
+    writeFileSync(tmp, JSON.stringify(plain, null, 2), "utf8");
     renameSync(tmp, this.filePath);
   }
 }

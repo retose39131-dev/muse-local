@@ -40,7 +40,7 @@ const UNTRUSTED_OUTPUT_TOOLS = new Set([
   "browser_download", "browser_upload", "browser_takeover_sync",
   "web_fetch", "web_search", "event_hook_check", "event_hook_run", "run_event_hook", "event_hook_fetch", "event_hook_dry_run", "hooks_dry_run",
   "gmail_list_messages", "gmail_search_messages", "gmail_get_message",
-  "calendar_list_events", "skill_search", "muse_skill_search", "read_skill", "muse_read_skill", "connector_search", "muse_connector_search",
+  "calendar_list_events", "skill_search", "muse_skill_search", "read_skill", "muse_read_skill", "connector_search", "muse_connector_search", "invoke_space_action", "artifact_invoke_action", "list_space_actions", "artifact_list_actions",
 ]);
 
 /**

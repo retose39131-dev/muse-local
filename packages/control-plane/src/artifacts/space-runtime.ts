@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import {
   MAX_ARTIFACT_TITLE_LENGTH,
   MAX_SPACE_ACTIONS_PER_SPACE,
@@ -24,13 +24,14 @@ import {
 } from "@muse/shared";
 import type { AgentToolRegistry } from "../agent/tools.js";
 import type { MuseDatabase } from "../db/client.js";
-import { spaceDefinitions, spacesActions } from "../db/schema.js";
+import { runs, spaceDefinitions, spacesActions } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { LlmGateway } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SentinelService } from "../sentinel/service.js";
+import type { UsageService } from "../usage/service.js";
 import { publishWorkspaceArtifact } from "./artifact-workspace-publish.js";
 import type { ArtifactService } from "./service.js";
 import {
@@ -42,6 +43,7 @@ import { SpaceDbManager, validateSpaceSql } from "./space-db.js";
 import type { SpaceStateStore } from "./space-state-store.js";
 
 const MAX_FULLSTACK_HTML_CHARS = 2_000_000;
+const MAX_PERSISTED_ACTION_RESULT_BYTES = 64 * 1024;
 const BUILTIN_STATE_ACTIONS = new Set([
   "get_state",
   "set_state",
@@ -64,6 +66,7 @@ export interface SpaceRuntimeServiceOptions {
   tools?: AgentToolRegistry;
   llmGateway?: LlmGateway;
   models?: ModelSettingsService;
+  usage?: UsageService;
   clock?: () => Date;
   actionTimeoutMs?: number;
 }
@@ -161,7 +164,16 @@ function safeParseJson(raw: string | null): unknown {
 
 function safeSerializeResult(value: unknown): string {
   try {
-    return JSON.stringify(value === undefined ? null : value);
+    const serialized = JSON.stringify(value === undefined ? null : value);
+    const bytes = Buffer.byteLength(serialized, "utf8");
+    if (bytes <= MAX_PERSISTED_ACTION_RESULT_BYTES) {
+      return serialized;
+    }
+    return JSON.stringify({
+      truncated: true,
+      byteLength: bytes,
+      preview: serialized.slice(0, 4_096),
+    });
   } catch {
     return "null";
   }
@@ -223,6 +235,7 @@ export class SpaceRuntimeService {
   private readonly tools?: AgentToolRegistry;
   private readonly llmGateway?: LlmGateway;
   private readonly models?: ModelSettingsService;
+  private readonly usage?: UsageService;
   private readonly clock: () => Date;
   private readonly actionTimeoutMs?: number;
 
@@ -243,6 +256,7 @@ export class SpaceRuntimeService {
     this.tools = options.tools;
     this.llmGateway = options.llmGateway;
     this.models = options.models;
+    this.usage = options.usage;
     this.clock = options.clock ?? (() => new Date());
     this.actionTimeoutMs = options.actionTimeoutMs;
   }
@@ -437,7 +451,7 @@ export class SpaceRuntimeService {
         .get();
 
       if (validated.schemaSql) {
-        this.spaceDb.initSchema(published.id, validated.schemaSql);
+        await this.spaceDb.initSchemaAsync(published.id, validated.schemaSql);
       }
 
       if (validated.initialState !== undefined) {
@@ -516,9 +530,7 @@ export class SpaceRuntimeService {
     } else {
       patch = input;
     }
-    const current = await this.spaceStates.read(artifactId);
-    const merged = { ...current.state, ...patch };
-    const written = await this.spaceStates.write(artifactId, merged);
+    const written = await this.spaceStates.patch(artifactId, patch);
     return {
       result: written.state,
       state: written.state,
@@ -584,8 +596,6 @@ export class SpaceRuntimeService {
     try {
       let finalResult: unknown;
       let finalState: Record<string, unknown> | undefined;
-      let stateMutated = false;
-      let stateUpdatedAt: string | null | undefined;
 
       if (customAction) {
         const outcome = await runSpaceAction({
@@ -598,15 +608,14 @@ export class SpaceRuntimeService {
           tools: this.tools,
           llmGateway: this.llmGateway,
           models: this.models,
+          usage: this.usage,
           threadId: input.threadId ?? artifact.threadId,
           runId: input.runId ?? null,
           timeoutMs: this.actionTimeoutMs,
           signal: input.signal,
         });
         finalResult = mergeEmittedEvents(outcome.result, outcome.emittedEvents);
-        stateMutated = outcome.stateMutated;
         finalState = outcome.state;
-        stateUpdatedAt = outcome.stateUpdatedAt;
       } else {
         const outcome = await this.runBuiltinStateAction(
           artifact.id,
@@ -615,8 +624,6 @@ export class SpaceRuntimeService {
         );
         finalResult = outcome.result;
         finalState = outcome.state;
-        stateMutated = outcome.stateMutated;
-        stateUpdatedAt = outcome.stateUpdatedAt;
       }
 
       const durationMs = Math.max(0, Date.now() - startedAt);
@@ -640,15 +647,6 @@ export class SpaceRuntimeService {
           createdAt,
         })
         .run();
-
-      if (stateMutated && finalState !== undefined) {
-        this.realtime?.broadcast({
-          type: "space.state.updated",
-          artifactId: artifact.id,
-          state: finalState,
-          updatedAt: stateUpdatedAt ?? invokedAt,
-        });
-      }
 
       this.realtime?.broadcast({
         type: "space.action.invoked",
@@ -695,6 +693,19 @@ export class SpaceRuntimeService {
           createdAt,
         })
         .run();
+
+      if (
+        error instanceof SpaceActionExecutionError &&
+        error.stateMutated &&
+        error.state !== undefined
+      ) {
+        this.realtime?.broadcast({
+          type: "space.state.updated",
+          artifactId: artifact.id,
+          state: error.state,
+          updatedAt: error.stateUpdatedAt ?? invokedAt,
+        });
+      }
 
       return {
         ok: false,
@@ -754,6 +765,20 @@ export class SpaceRuntimeService {
     };
   }
 
+  resolveCallerForRun(runId: string | null | undefined): SpaceActionCaller {
+    const key = typeof runId === "string" ? runId.trim() : "";
+    if (!key) return "agent";
+    const row = this.db
+      .select({ routineId: runs.routineId, runKind: runs.runKind })
+      .from(runs)
+      .where(eq(runs.id, key))
+      .get();
+    if (row && (row.routineId !== null || row.runKind === "routine")) {
+      return "routine";
+    }
+    return "agent";
+  }
+
   decorateArtifact(dto: ArtifactDto): ArtifactDto {
     const def = this.getDefinition(dto.id);
     if (!def || def.runtimeKind !== "fullstack") return dto;
@@ -764,8 +789,38 @@ export class SpaceRuntimeService {
     };
   }
 
+  decorateArtifacts(dtos: readonly ArtifactDto[]): ArtifactDto[] {
+    if (dtos.length === 0) return [];
+    const ids = dtos.map((dto) => dto.id);
+    const rows = this.db
+      .select()
+      .from(spaceDefinitions)
+      .where(inArray(spaceDefinitions.artifactId, ids))
+      .all();
+    if (rows.length === 0) return [...dtos];
+    const byId = new Map<string, SpaceDefinitionRow>();
+    for (const row of rows) {
+      byId.set(row.artifactId, row);
+    }
+    return dtos.map((dto) => {
+      const row = byId.get(dto.id);
+      if (!row || row.runtimeKind !== "fullstack") return dto;
+      return {
+        ...dto,
+        runtimeKind: "fullstack",
+        actions: parseStoredActions(row.actionsJson).map(toActionDeclaration),
+      };
+    });
+  }
+
   async deleteSpaceData(artifactId: string): Promise<void> {
     await this.spaceDb.remove(artifactId);
+  }
+
+  async resetAllSpaceData(): Promise<void> {
+    await this.spaceDb.removeAll();
+    await this.spaceStates.clearAll();
+    this.artifacts.clearMetadata();
   }
 
   close(): void {

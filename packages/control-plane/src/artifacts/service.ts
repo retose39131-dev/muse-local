@@ -1,11 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { asc, desc, eq } from "drizzle-orm";
 import {
-  artifactKindForFileName,
-  mimeTypeForFileName,
-  type ArtifactDto,
-  type ArtifactKind,
-  type ArtifactMetadataUpdateRequest,
+  artifactKindForFileName, mimeTypeForFileName,
+  type ArtifactDto, type ArtifactKind, type ArtifactMetadataUpdateRequest,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
 import { artifacts } from "../db/schema.js";
@@ -14,12 +11,8 @@ import type { RealtimeHub } from "../realtime/hub.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import { mapSandboxError } from "../sandbox/errors.js";
 import {
-  isEditableArtifactMime,
-  normalizeFileName,
-  normalizeSourcePath,
-  normalizeTitle,
-  toArtifactDto,
-  type ArtifactRow,
+  isEditableArtifactMime, normalizeFileName, normalizeSourcePath,
+  normalizeTitle, toArtifactDto, type ArtifactRow, type BrowserScreenshotPaths,
 } from "./artifact-paths.js";
 import { loadBrowserScreenshotPaths } from "./artifact-screenshot-loader.js";
 import { SpaceMetadataStore } from "./space-metadata-store.js";
@@ -38,6 +31,7 @@ export interface ArtifactServiceOptions {
   dataDir?: string;
   onDeleted?: (artifactId: string) => Promise<void> | void;
   onDecorate?: (dto: ArtifactDto) => ArtifactDto;
+  onDecorateMany?: (dtos: readonly ArtifactDto[]) => ArtifactDto[];
 }
 
 export interface PublishArtifactInput {
@@ -73,6 +67,7 @@ export class ArtifactService {
   private readonly metadata: SpaceMetadataStore;
   private readonly onDeleted?: (artifactId: string) => Promise<void> | void;
   private readonly onDecorate?: (dto: ArtifactDto) => ArtifactDto;
+  private readonly onDecorateMany?: (dtos: readonly ArtifactDto[]) => ArtifactDto[];
 
   constructor(options: ArtifactServiceOptions) {
     this.db = options.db;
@@ -82,12 +77,21 @@ export class ArtifactService {
     this.metadata = new SpaceMetadataStore(options.dataDir);
     this.onDeleted = options.onDeleted;
     this.onDecorate = options.onDecorate;
+    this.onDecorateMany = options.onDecorateMany;
   }
 
-  private project(row: ArtifactRow, paths?: Map<string, import("./artifact-paths.js").BrowserScreenshotPaths>): ArtifactDto {
+  private project(row: ArtifactRow, paths?: Map<string, BrowserScreenshotPaths>): ArtifactDto {
     const resolved = paths ?? loadBrowserScreenshotPaths(this.db, [row.runId]);
     const decorated = this.metadata.decorate(toArtifactDto(row, resolved));
     return this.onDecorate ? this.onDecorate(decorated) : decorated;
+  }
+
+  private projectMany(rows: readonly ArtifactRow[], paths?: Map<string, BrowserScreenshotPaths>): ArtifactDto[] {
+    if (rows.length === 0) return [];
+    const resolved = paths ?? loadBrowserScreenshotPaths(this.db, rows.map((row) => row.runId));
+    const base = rows.map((row) => this.metadata.decorate(toArtifactDto(row, resolved)));
+    if (this.onDecorateMany) return this.onDecorateMany(base);
+    return this.onDecorate ? base.map((dto) => this.onDecorate!(dto)) : base;
   }
 
   private nowMs(): number {
@@ -95,14 +99,8 @@ export class ArtifactService {
   }
 
   private getRow(artifactId: string): ArtifactRow {
-    const row = this.db
-      .select()
-      .from(artifacts)
-      .where(eq(artifacts.id, artifactId))
-      .get();
-    if (!row) {
-      throw new AppError(404, "ARTIFACT_NOT_FOUND", `Artifact ${artifactId} was not found`);
-    }
+    const row = this.db.select().from(artifacts).where(eq(artifacts.id, artifactId)).get();
+    if (!row) throw new AppError(404, "ARTIFACT_NOT_FOUND", `Artifact ${artifactId} was not found`);
     return row;
   }
 
@@ -116,9 +114,7 @@ export class ArtifactService {
 
     let size: number;
     try {
-      const published = await this.sandbox.publishArtifact(id, sourcePath, {
-        signal: input.signal,
-      });
+      const published = await this.sandbox.publishArtifact(id, sourcePath, { signal: input.signal });
       size = published.size;
     } catch (error) {
       throw mapSandboxError(error);
@@ -127,29 +123,12 @@ export class ArtifactService {
     const now = this.nowMs();
     let row: ArtifactRow;
     try {
-      row = this.db
-        .insert(artifacts)
-        .values({
-          id,
-          title,
-          fileName,
-          sourcePath,
-          storagePath: id,
-          kind,
-          mimeType,
-          size,
-          threadId: input.threadId,
-          runId: input.runId,
-          createdAt: now,
-        })
-        .returning()
-        .get();
+      row = this.db.insert(artifacts).values({
+        id, title, fileName, sourcePath, storagePath: id, kind, mimeType, size,
+        threadId: input.threadId, runId: input.runId, createdAt: now,
+      }).returning().get();
     } catch (error) {
-      try {
-        await this.sandbox.deleteArtifact(id);
-      } catch {
-        // Best-effort cleanup of a partially published Artifact.
-      }
+      try { await this.sandbox.deleteArtifact(id); } catch { /* Best-effort cleanup. */ }
       throw error;
     }
 
@@ -165,7 +144,7 @@ export class ArtifactService {
       : this.db.select().from(artifacts).orderBy(desc(artifacts.createdAt), asc(artifacts.id)).all();
     const needle = filter.q?.trim().toLowerCase() ?? "";
     const screenshotPaths = loadBrowserScreenshotPaths(this.db, rows.map((row) => row.runId));
-    return rows.map((row) => this.project(row, screenshotPaths)).filter((artifact) => {
+    return this.projectMany(rows, screenshotPaths).filter((artifact) => {
       if (filter.kind && artifact.kind !== filter.kind) return false;
       if (!needle) return true;
       return artifact.title.toLowerCase().includes(needle) || artifact.fileName.toLowerCase().includes(needle);
@@ -184,15 +163,10 @@ export class ArtifactService {
     } catch (error) { throw mapSandboxError(error); }
   }
 
-  async update(
-    artifactId: string,
-    input: UpdateArtifactInput,
-  ): Promise<ArtifactDto> {
+  async update(artifactId: string, input: UpdateArtifactInput): Promise<ArtifactDto> {
     const row = this.getRow(artifactId);
-    const nextTitle =
-      typeof input.title === "string" && input.title.trim().length > 0
-        ? normalizeTitle(input.title, row.title)
-        : row.title;
+    const nextTitle = typeof input.title === "string" && input.title.trim().length > 0
+      ? normalizeTitle(input.title, row.title) : row.title;
     const hasContent = typeof input.content === "string";
     if (nextTitle === row.title && !hasContent) {
       throw new AppError(400, "INVALID_ARGUMENTS", "At least one of title or content is required");
@@ -207,24 +181,14 @@ export class ArtifactService {
       }
       const updatePath = `artifact-updates/${row.id}-${randomUUID().slice(0, 8)}-${row.fileName}`;
       try {
-        await this.sandbox.writeFile(updatePath, input.content!, {
-          signal: input.signal,
-        });
-        const published = await this.sandbox.publishArtifact(
-          row.storagePath,
-          updatePath,
-          { signal: input.signal },
-        );
+        await this.sandbox.writeFile(updatePath, input.content!, { signal: input.signal });
+        const published = await this.sandbox.publishArtifact(row.storagePath, updatePath, { signal: input.signal });
         nextSize = published.size;
       } catch (error) {
         throw mapSandboxError(error);
       } finally {
         if (typeof this.sandbox.deleteFile === "function") {
-          try {
-            await this.sandbox.deleteFile(updatePath);
-          } catch {
-            // Best-effort cleanup of the workspace update staging file.
-          }
+          try { await this.sandbox.deleteFile(updatePath); } catch { /* Best-effort staging cleanup. */ }
         }
       }
     }
@@ -253,6 +217,22 @@ export class ArtifactService {
     const dto = this.project(updatedRow);
     this.realtime?.broadcast({ type: "artifact.updated", threadId: dto.threadId, artifact: dto });
     return dto;
+  }
+
+  reorderSpaces(orderedIds: readonly string[]): ArtifactDto[] {
+    const uniqueIds = [...new Set(orderedIds.map((id) => id.trim()).filter(Boolean))];
+    if (uniqueIds.length === 0) return [];
+    const rows = uniqueIds.map((id) => this.getRow(id));
+    this.metadata.reorder(uniqueIds);
+    const projected = this.projectMany(rows);
+    if (projected[0]) {
+      this.realtime?.broadcast({ type: "artifact.updated", threadId: projected[0].threadId, artifact: projected[0] });
+    }
+    return projected;
+  }
+
+  clearMetadata(): void {
+    this.metadata.clear();
   }
 
   recordOpen(artifactId: string): ArtifactDto {

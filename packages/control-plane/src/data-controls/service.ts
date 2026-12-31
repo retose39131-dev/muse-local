@@ -1,9 +1,5 @@
 import { eq } from "drizzle-orm";
-import type {
-  DataExportResponse,
-  DataResetResponse,
-  OwnerProfile,
-} from "@muse/shared";
+import type { DataExportResponse, DataResetResponse, OwnerProfile } from "@muse/shared";
 import type { ArtifactService } from "../artifacts/service.js";
 import type { AssistantService } from "../assistant/service.js";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
@@ -24,10 +20,7 @@ import type { SearchSettingsService } from "../web/search-settings.js";
 import type { OwnerSettingsService } from "../settings/owner-settings.js";
 import type { SentinelService } from "../sentinel/service.js";
 import {
-  exportFeed,
-  exportIdeas,
-  exportMessages,
-  exportSystemFiles,
+  exportFeed, exportIdeas, exportMessages, exportSystemFiles,
 } from "./export-builders.js";
 
 export interface DataControlsServiceOptions {
@@ -49,6 +42,7 @@ export interface DataControlsServiceOptions {
   sentinel: SentinelService;
   sandboxClient: SandboxClientLike;
   realtime?: RealtimeHub;
+  onResetCleanup?: () => Promise<void> | void;
 }
 
 /**
@@ -74,6 +68,7 @@ export class DataControlsService {
   private readonly sentinel: SentinelService;
   private readonly sandboxClient: SandboxClientLike;
   private readonly realtime?: RealtimeHub;
+  private readonly onResetCleanup?: () => Promise<void> | void;
 
   constructor(options: DataControlsServiceOptions) {
     this.db = options.db;
@@ -94,6 +89,7 @@ export class DataControlsService {
     this.sentinel = options.sentinel;
     this.sandboxClient = options.sandboxClient;
     this.realtime = options.realtime;
+    this.onResetCleanup = options.onResetCleanup;
   }
 
   private nowMs(): number {
@@ -133,11 +129,7 @@ export class DataControlsService {
 
   async resetAll(): Promise<DataResetResponse> {
     for (const run of this.chat.listActiveRunSummaries()) {
-      try {
-        this.chat.cancelRun(run.runId);
-      } catch {
-        // The Run may already be terminal; reset continues.
-      }
+      try { this.chat.cancelRun(run.runId); } catch { /* Already terminal. */ }
     }
 
     for (const artifact of this.artifacts.list()) {
@@ -158,11 +150,7 @@ export class DataControlsService {
       }
     }
 
-    const threadIds = this.db
-      .select({ id: threads.id })
-      .from(threads)
-      .all()
-      .map((row) => row.id);
+    const threadIds = this.db.select({ id: threads.id }).from(threads).all().map((row) => row.id);
 
     this.eventHooks?.deleteAll();
     this.db.transaction((tx) => {
@@ -172,6 +160,8 @@ export class DataControlsService {
       tx.delete(threads).run();
     });
 
+    try { await this.onResetCleanup?.(); } catch { /* Best-effort Control Plane cleanup. */ }
+
     this.routines.rescheduleAll();
     this.chat.ensureMainThread();
 
@@ -179,10 +169,7 @@ export class DataControlsService {
       this.realtime?.broadcast({ type: "thread.deleted", threadId });
     }
     this.realtime?.broadcast({
-      type: "memory.updated",
-      action: "deleted",
-      memory: null,
-      memoryId: null,
+      type: "memory.updated", action: "deleted", memory: null, memoryId: null,
     });
 
     return {

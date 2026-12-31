@@ -272,18 +272,23 @@ describe("Milestone 2 Control Plane end-to-end integration", () => {
     expect(httpInvokeBody.result.events).toHaveLength(1);
     expect(httpInvokeBody.result.events[0]!.activity).toBe("relax");
 
-    // 3. Realtime hub emitted space.action.invoked, space.state.updated, and widget.created
-    expect(
-      events.some(
-        (e) =>
-          e.type === "space.action.invoked" &&
-          e.artifactId === createdSpaceId &&
-          e.action === "report_completion",
-      ),
-    ).toBe(true);
+    // 3. Realtime hub emitted space.action.invoked (carrying state, without double-broadcasting space.state.updated) and widget.created
+    const invokedEvt = events.find(
+      (e) =>
+        e.type === "space.action.invoked" &&
+        e.artifactId === createdSpaceId &&
+        e.action === "report_completion",
+    );
+    expect(invokedEvt).toBeDefined();
+    if (invokedEvt?.type === "space.action.invoked") {
+      expect(invokedEvt.state).toMatchObject({
+        label: "联动版房间已交付，旧静态版已删除",
+        activity: "relax",
+      });
+    }
     expect(
       events.some((e) => e.type === "space.state.updated" && e.artifactId === createdSpaceId),
-    ).toBe(true);
+    ).toBe(false);
     expect(events.some((e) => e.type === "widget.created")).toBe(true);
 
     // 4. MainChatStateResponse includes inline widgets + widget routes enforce no-store & delete

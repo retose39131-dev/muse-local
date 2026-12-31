@@ -58,6 +58,7 @@ export function registerSpaceActionRoutes(
       action: c.req.param("actionName"),
       ...(parsed.data.input !== undefined ? { input: parsed.data.input } : {}),
       caller: parsed.data.caller ?? "space_ui",
+      signal: c.req.raw.signal,
     });
     return c.json(response, response.ok ? 200 : 422);
   });

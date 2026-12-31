@@ -9,6 +9,7 @@ import {
   SPACE_ICON_IDS,
   spaceActionSourceSchema,
   type ArtifactDto,
+  type SpaceActionCaller,
   type SpaceActionListResponse,
 } from "@muse/shared";
 import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
@@ -142,6 +143,7 @@ function buildInvokeSpaceActionTool(
   runtime: SpaceRuntimeService,
   name: string,
   alias: boolean,
+  resolveCaller?: (runId: string) => SpaceActionCaller,
 ): AgentTool {
   return {
     name,
@@ -170,13 +172,16 @@ function buildInvokeSpaceActionTool(
         );
       }
       try {
+        const caller = resolveCaller
+          ? resolveCaller(context.runId)
+          : runtime.resolveCallerForRun(context.runId);
         return await runtime.invokeAction({
           artifactId,
           action: parsed.data.action,
           ...(parsed.data.input !== undefined
             ? { input: parsed.data.input }
             : {}),
-          caller: "agent",
+          caller,
           runId: context.runId,
           threadId: context.threadId,
           signal: context.signal,
@@ -238,8 +243,13 @@ function buildListSpaceActionsTool(
   };
 }
 
+export interface SpaceRuntimeToolsOptions {
+  resolveCaller?: (runId: string) => SpaceActionCaller;
+}
+
 export function createSpaceRuntimeTools(
   runtime: SpaceRuntimeService,
+  options: SpaceRuntimeToolsOptions = {},
 ): AgentTool[] {
   return [
     buildCreateFullstackSpaceTool(
@@ -256,11 +266,13 @@ export function createSpaceRuntimeTools(
       runtime,
       SPACE_RUNTIME_TOOL_NAMES.invokeAction,
       false,
+      options.resolveCaller,
     ),
     buildInvokeSpaceActionTool(
       runtime,
       SPACE_RUNTIME_TOOL_NAMES.invokeActionAlias,
       true,
+      options.resolveCaller,
     ),
     buildListSpaceActionsTool(
       runtime,

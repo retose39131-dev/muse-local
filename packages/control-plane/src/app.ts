@@ -256,6 +256,7 @@ export function createControlPlane(
       await spaceRuntimeRef?.deleteSpaceData(id);
     },
     onDecorate: (dto) => spaceRuntimeRef?.decorateArtifact(dto) ?? dto,
+    onDecorateMany: (dtos) => spaceRuntimeRef?.decorateArtifacts(dtos) ?? [...dtos],
   });
   const widgets = new ChatWidgetService({ db: handle.db, realtime, clock });
   const feed = new FeedService({ db: handle.db, realtime, clock });
@@ -367,7 +368,7 @@ export function createControlPlane(
   const ideas = new IdeasService({ db: handle.db, realtime, clock, models, gateway: llmGateway, usage, memory, goals });
   const spaceRuntime = new SpaceRuntimeService({
     db: handle.db, artifacts, sandbox: sandboxClient, spaceStates,
-    dataDir: options.dataDir, realtime, sentinel, tools, llmGateway, models, clock,
+    dataDir: options.dataDir, realtime, sentinel, tools, llmGateway, models, usage, clock,
   });
   spaceRuntimeRef = spaceRuntime;
   registerDomainAndDiscoveryTools({
@@ -389,24 +390,10 @@ export function createControlPlane(
   });
   const version = options.version ?? CONTROL_PLANE_VERSION;
   const dataControls = new DataControlsService({
-    db: handle.db,
-    clock,
-    serviceName: SERVICE_NAMES.controlPlane,
-    version,
-    chat,
-    memory,
-    goals,
-    routines,
-    eventHooks,
-    artifacts,
-    assistant,
-    models,
-    ownerSettings,
-    notifications,
-    searchSettings,
-    sentinel,
-    sandboxClient,
-    realtime,
+    db: handle.db, clock, serviceName: SERVICE_NAMES.controlPlane, version, chat, memory,
+    goals, routines, eventHooks, artifacts, assistant, models, ownerSettings, notifications,
+    searchSettings, sentinel, sandboxClient, realtime,
+    onResetCleanup: () => spaceRuntime.resetAllSpaceData(),
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();

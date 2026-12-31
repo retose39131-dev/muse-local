@@ -16,7 +16,9 @@ export const UI_SIDEBAR_TOOL_NAME = "ui_sidebar";
 export type SidebarArtifactsLike = Pick<
   ArtifactService,
   "list" | "get" | "updateMetadata"
->;
+> & {
+  reorderSpaces?: ArtifactService["reorderSpaces"];
+};
 
 export type SidebarToolsInput =
   | SidebarArtifactsLike
@@ -170,12 +172,17 @@ function handleReorder(
     .map((dto) => dto.id);
 
   const finalOrder = [...requestedIds, ...remainingPinnedIds];
-  const updated: SidebarSpaceSummary[] = [];
+  let updated: SidebarSpaceSummary[];
   try {
-    for (let index = 0; index < finalOrder.length; index += 1) {
-      const id = finalOrder[index]!;
-      const dto = artifacts.updateMetadata(id, { sortOrder: index });
-      updated.push(toSidebarSpaceSummary(dto));
+    if (typeof artifacts.reorderSpaces === "function") {
+      updated = artifacts.reorderSpaces(finalOrder).map(toSidebarSpaceSummary);
+    } else {
+      updated = [];
+      for (let index = 0; index < finalOrder.length; index += 1) {
+        const id = finalOrder[index]!;
+        const dto = artifacts.updateMetadata(id, { sortOrder: index });
+        updated.push(toSidebarSpaceSummary(dto));
+      }
     }
   } catch (error) {
     throw new ToolExecutionError(toolErrorMessage(error, { includeCode: true }));

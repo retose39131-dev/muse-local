@@ -24,12 +24,14 @@ import {
   ToolExecutionError,
   type AgentToolContext,
 } from "../src/agent/tools.js";
+import { ArtifactService } from "../src/artifacts/service.js";
 import {
   createSidebarAgentTools,
   UI_SIDEBAR_TOOL_NAME,
   type SidebarArtifactsLike,
 } from "../src/artifacts/sidebar-tools.js";
 import { SpaceMetadataStore } from "../src/artifacts/space-metadata-store.js";
+import type { SandboxClientLike, SandboxHealthOutcome } from "../src/sandbox/client.js";
 import { openDatabase } from "../src/db/client.js";
 import {
   artifacts as artifactsTable,
@@ -159,6 +161,12 @@ describe("M2 Slice 1 — SpaceMetadataStore sortOrder & atomic reorder", () => {
         icon: "wallet",
         sortOrder: 2,
       });
+
+      // Prototype-pollution safety: Object.prototype keys never collide with stored metadata.
+      expect(reloaded.get("__proto__")).toBeNull();
+      expect(reloaded.get("constructor")).toBeNull();
+      expect(reloaded.get("toString")).toBeNull();
+      expect(reloaded.decorate(makeSpaceDto({ id: "constructor" })).sortOrder).toBeUndefined();
     } finally {
       await temp.cleanup();
     }
@@ -171,9 +179,11 @@ function createStoreBackedArtifacts(
 ): {
   artifacts: SidebarArtifactsLike;
   updateCalls: Array<{ id: string; input: ArtifactMetadataUpdateRequest }>;
+  reorderCalls: Array<string[]>;
 } {
   const rows = new Map<string, ArtifactDto>(initial.map((item) => [item.id, { ...item }]));
   const updateCalls: Array<{ id: string; input: ArtifactMetadataUpdateRequest }> = [];
+  const reorderCalls: Array<string[]> = [];
 
   const getRaw = (id: string): ArtifactDto => {
     const found = rows.get(id);
@@ -199,9 +209,16 @@ function createStoreBackedArtifacts(
       });
       return metadata.decorate(current);
     },
+    reorderSpaces: (orderedIds: readonly string[]) => {
+      const unique = [...new Set(orderedIds.map((id) => id.trim()).filter(Boolean))];
+      for (const id of unique) getRaw(id);
+      reorderCalls.push(unique);
+      metadata.reorder(unique);
+      return unique.map((id) => metadata.decorate(getRaw(id)));
+    },
   };
 
-  return { artifacts, updateCalls };
+  return { artifacts, updateCalls, reorderCalls };
 }
 
 describe("M2 Slice 2 — ui_sidebar Agent Tool", () => {
@@ -314,7 +331,7 @@ describe("M2 Slice 2 — ui_sidebar Agent Tool", () => {
     metadata.patch("sp-c", { pinned: true });
     metadata.patch("sp-d", { pinned: false });
 
-    const { artifacts, updateCalls } = createStoreBackedArtifacts(
+    const { artifacts, updateCalls, reorderCalls } = createStoreBackedArtifacts(
       [
         makeSpaceDto({ id: "sp-a", title: "Space A", createdAt: "2026-12-01T00:00:00.000Z" }),
         makeSpaceDto({ id: "sp-b", title: "Space B", createdAt: "2026-12-02T00:00:00.000Z" }),
@@ -343,18 +360,16 @@ describe("M2 Slice 2 — ui_sidebar Agent Tool", () => {
     await tool!.execute({ action: "rename", artifactId: "sp-b", title: "Habit Board" }, ctx);
     expect(artifacts.get("sp-b").title).toBe("Habit Board");
 
-    // reorder partial pinned subset with duplicate ID -> remaining pinned Space gets sequential sortOrder, pinned preserved
+    // reorder partial pinned subset with duplicate ID -> uses atomic reorderSpaces once, preserving pinned state
     updateCalls.length = 0;
+    reorderCalls.length = 0;
     const reordered = (await tool!.execute(
       { action: "reorder", order: ["sp-a", "sp-c", "sp-a"] },
       ctx,
     )) as { order: string[] };
     expect(reordered.order).toEqual(["sp-a", "sp-c", "sp-b"]);
-    expect(updateCalls).toEqual([
-      { id: "sp-a", input: { sortOrder: 0 } },
-      { id: "sp-c", input: { sortOrder: 1 } },
-      { id: "sp-b", input: { sortOrder: 2 } },
-    ]);
+    expect(reorderCalls).toEqual([["sp-a", "sp-c", "sp-b"]]);
+    expect(updateCalls).toEqual([]);
     expect(artifacts.get("sp-a").sortOrder).toBe(0);
     expect(artifacts.get("sp-c").sortOrder).toBe(1);
     expect(artifacts.get("sp-b").sortOrder).toBe(2);
@@ -364,7 +379,7 @@ describe("M2 Slice 2 — ui_sidebar Agent Tool", () => {
 
   it("rejects non-HTML Documents and unknown Space IDs without partial mutations", async () => {
     const metadata = new SpaceMetadataStore();
-    const { artifacts, updateCalls } = createStoreBackedArtifacts(
+    const { artifacts, updateCalls, reorderCalls } = createStoreBackedArtifacts(
       [
         makeSpaceDto({ id: "sp-html", title: "Valid Space", fileName: "app.html" }),
         {
@@ -405,6 +420,77 @@ describe("M2 Slice 2 — ui_sidebar Agent Tool", () => {
     // No partial mutation occurred when reorder rejected at index 1.
     expect(updateCalls).toHaveLength(0);
     expect(artifacts.get("sp-html").sortOrder).toBeUndefined();
+  });
+
+  it("uses ArtifactService.reorderSpaces atomically with a single WS broadcast instead of N broadcasts", async () => {
+    const temp = await createTempDir("m2-sidebar-atomic-reorder");
+    const handle = openDatabase({ dbPath: ":memory:" });
+    const now = 1_767_225_600_000;
+    try {
+      handle.db
+        .insert(threadsTable)
+        .values({ id: "main", kind: "main", title: "Main", createdAt: now, updatedAt: now })
+        .run();
+      for (const [id, title] of [
+        ["sp-1", "One"],
+        ["sp-2", "Two"],
+        ["sp-3", "Three"],
+      ] as const) {
+        handle.db
+          .insert(artifactsTable)
+          .values({
+            id,
+            title,
+            fileName: `${id}.html`,
+            storagePath: id,
+            kind: "code",
+            mimeType: "text/html",
+            size: 100,
+            threadId: "main",
+            runId: "run-1",
+            createdAt: now,
+          })
+          .run();
+      }
+      const events: RealtimeServerEvent[] = [];
+      const noopSandbox: SandboxClientLike = {
+        isConfigured: () => false,
+        health: async (): Promise<SandboxHealthOutcome> => ({ ok: false, reason: "noop" }),
+        readFile: async () => { throw new Error("unused"); },
+        writeFile: async () => { throw new Error("unused"); },
+        writeFileBytes: async () => { throw new Error("unused"); },
+        listDirectory: async () => { throw new Error("unused"); },
+        runShell: async () => { throw new Error("unused"); },
+        publishArtifact: async () => { throw new Error("unused"); },
+        readArtifact: async () => { throw new Error("unused"); },
+        deleteArtifact: async () => { throw new Error("unused"); },
+        resetWorkspace: async () => { throw new Error("unused"); },
+      };
+      const service = new ArtifactService({
+        db: handle.db,
+        sandboxClient: noopSandbox,
+        realtime: { broadcast: (evt) => events.push(evt) } as never,
+        dataDir: temp.dir,
+      });
+
+      const [tool] = createSidebarAgentTools(service);
+      const res = (await tool!.execute(
+        { action: "reorder", order: ["sp-3", "sp-1", "sp-2"] },
+        makeToolContext(),
+      )) as { order: string[]; spaces: Array<{ id: string; sortOrder: number | null }> };
+
+      expect(res.order).toEqual(["sp-3", "sp-1", "sp-2"]);
+      expect(res.spaces.map((s) => [s.id, s.sortOrder])).toEqual([
+        ["sp-3", 0],
+        ["sp-1", 1],
+        ["sp-2", 2],
+      ]);
+      // Single atomic WS broadcast instead of 3 individual broadcasts!
+      expect(events.filter((e) => e.type === "artifact.updated")).toHaveLength(1);
+    } finally {
+      handle.close();
+      await temp.cleanup();
+    }
   });
 });
 
