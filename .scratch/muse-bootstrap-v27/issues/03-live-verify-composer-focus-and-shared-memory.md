@@ -1,6 +1,6 @@
 # Ticket #03: Live Verification Expansion to 68 Checks (Composer Focus Retention & Cross-Thread Shared CJK Memory)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v27/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -20,7 +20,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` implements Check 68 (`feature.composer_focus_and_cross_thread_memory_live`), records `evidence.composerFocusAndSharedMemory`, captures `screenshots/64-composer-focus-and-shared-memory.png`, and cleans up the temporary memory and side Thread in `finally`.
-- [ ] `[verify-composer-focus-and-shared-memory]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+- [x] `scripts/verify-muse.mjs` implements Check 68 (`feature.composer_focus_and_cross_thread_memory_live`), records `evidence.composerFocusAndSharedMemory`, captures `screenshots/64-composer-focus-and-shared-memory.png`, and cleans up the temporary memory and side Thread in `finally`.
+- [x] `[verify-composer-focus-and-shared-memory]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-31T17:24:19.033Z] Integrated at f2da6a0 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
