@@ -25,6 +25,7 @@ export * from "./heartbeat.js";
 export * from "./connectors.js";
 export * from "./mcp.js";
 export * from "./activities.js";
+export * from "./subagents.js";
 export * from "./goals.js";
 export * from "./feed.js";
 export * from "./ideas.js";

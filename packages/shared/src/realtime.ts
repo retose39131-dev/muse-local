@@ -12,6 +12,7 @@ import type { ChatWidgetDto, SpaceActionCaller } from "./spaces.js";
 import type { RoutineDto } from "./routines.js";
 import type { EventHookDto, EventHookEventDto } from "./event-hooks.js";
 import type { ActivityDto, SubagentDto } from "./activities.js";
+import type { BackgroundSubagentDto } from "./subagents.js";
 import type { GoalDto } from "./goals.js";
 import type { FeedPostDto } from "./feed.js";
 import type { IdeaDto } from "./ideas.js";
@@ -69,6 +70,11 @@ export type RealtimeServerEvent =
       threadId: string;
       runId: string;
       subagent: SubagentDto;
+    }
+  | {
+      type: "background_subagent.updated";
+      threadId: string;
+      subagent: BackgroundSubagentDto;
     }
   | {
       type: "approval.created";

@@ -1076,3 +1076,39 @@ export const chatWidgets = sqliteTable(
     index("chat_widgets_run_idx").on(table.runId),
   ],
 );
+
+export const backgroundSubagents = sqliteTable(
+  "background_subagents",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    parentRunId: text("parent_run_id"),
+    workerRunId: text("worker_run_id"),
+    label: text("label").notNull(),
+    task: text("task").notNull(),
+    kind: text("kind").notNull().default("general"),
+    status: text("status").notNull().default("queued"),
+    statusPhrase: text("status_phrase"),
+    summary: text("summary"),
+    resultJson: text("result_json"),
+    error: text("error"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    handoffMode: text("handoff_mode").notNull().default("followup_run"),
+    handoffRunId: text("handoff_run_id"),
+    createdAt: integer("created_at").notNull(),
+    startedAt: integer("started_at"),
+    completedAt: integer("completed_at"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("background_subagents_thread_created_idx").on(
+      table.threadId,
+      table.createdAt,
+    ),
+    index("background_subagents_status_idx").on(table.status, table.updatedAt),
+    index("background_subagents_parent_run_idx").on(table.parentRunId),
+  ],
+);

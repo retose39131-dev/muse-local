@@ -225,6 +225,13 @@
       "when": 1798695600000,
       "tag": "0031_milestone2_spaces_widgets_sidebar",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798702800000,
+      "tag": "0032_milestone3_background_subagents",
+      "breakpoints": true
     }
   ]
 }

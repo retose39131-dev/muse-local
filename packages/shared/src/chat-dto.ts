@@ -21,7 +21,13 @@ export const RUN_STATUSES = [
 
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
-export const RUN_KINDS = ["chat", "routine", "event_hook", "heartbeat"] as const;
+export const RUN_KINDS = [
+  "chat",
+  "routine",
+  "event_hook",
+  "heartbeat",
+  "subagent",
+] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
 export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = [

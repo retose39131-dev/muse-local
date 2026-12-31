@@ -35,7 +35,13 @@ describe("Chat run statuses and DTOs", () => {
       "failed",
       "cancelled",
     ]);
-    expect([...RUN_KINDS]).toEqual(["chat", "routine", "event_hook", "heartbeat"]);
+    expect([...RUN_KINDS]).toEqual([
+      "chat",
+      "routine",
+      "event_hook",
+      "heartbeat",
+      "subagent",
+    ]);
   });
 
   it("keeps active, terminal, and activity status subsets unique and valid", () => {
