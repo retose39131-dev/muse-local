@@ -8,6 +8,14 @@ import {
   type McpRequestOptions,
   type McpTransport,
 } from "./protocol.js";
+import {
+  appendStderrChunk,
+  buildStdioEnv,
+  extractStdioLines,
+  formatStdioExitDetail,
+  shutdownStdioProcess,
+  waitForStdioSpawn,
+} from "./stdio-process-helpers.js";
 
 export interface StdioTransportOptions {
   command: string;
@@ -16,8 +24,6 @@ export interface StdioTransportOptions {
   cwd?: string;
   timeoutMs?: number;
 }
-
-const MAX_STDERR_CHARS = 4_000;
 
 /**
  * Local MCP transport managed by the Control Plane. The child process is
@@ -84,15 +90,13 @@ export class StdioTransport implements McpTransport {
     if (this.exited) return;
     this.exited = true;
     this.opened = false;
-    const stderr = this.stderrBuffer.trim();
-    const detail = error
-      ? `MCP stdio process failed: ${error.message}`
-      : `MCP stdio process exited (code ${code ?? "null"}, signal ${
-          signal ?? "none"
-        })${stderr ? `: ${stderr.slice(-500)}` : ""}`;
-    this.tracker.failAll(
-      new McpTransportError("MCP_STDIO_EXITED", detail),
-    );
+    const detail = formatStdioExitDetail({
+      code,
+      signal,
+      stderr: this.stderrBuffer,
+      error,
+    });
+    this.tracker.failAll(new McpTransportError("MCP_STDIO_EXITED", detail));
     if (!this.intentionalClose) {
       this.onExit?.({ code, signal, detail });
     }
@@ -111,7 +115,7 @@ export class StdioTransport implements McpTransport {
 
     const child = spawn(this.command, this.args, {
       cwd: this.cwd,
-      env: { ...process.env, ...this.env },
+      env: buildStdioEnv(this.env),
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,
     });
@@ -119,20 +123,13 @@ export class StdioTransport implements McpTransport {
 
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
-      this.stdoutBuffer += chunk;
-      let newlineIndex = this.stdoutBuffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = this.stdoutBuffer.slice(0, newlineIndex).trim();
-        this.stdoutBuffer = this.stdoutBuffer.slice(newlineIndex + 1);
-        if (line) this.handleMessage(line);
-        newlineIndex = this.stdoutBuffer.indexOf("\n");
-      }
+      const framed = extractStdioLines(this.stdoutBuffer, chunk);
+      this.stdoutBuffer = framed.rest;
+      for (const line of framed.lines) this.handleMessage(line);
     });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
-      this.stderrBuffer = `${this.stderrBuffer}${chunk}`.slice(
-        -MAX_STDERR_CHARS,
-      );
+      this.stderrBuffer = appendStderrChunk(this.stderrBuffer, chunk);
     });
     child.stdin.on("error", () => {
       // EPIPE is surfaced through process exit.
@@ -144,40 +141,7 @@ export class StdioTransport implements McpTransport {
       this.handleExit(null, null, error);
     });
 
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(
-          new McpTransportError(
-            "MCP_STDIO_START_TIMEOUT",
-            `MCP stdio command did not start within ${this.timeoutMs}ms`,
-          ),
-        );
-      }, this.timeoutMs);
-      timer.unref?.();
-      const onSpawn = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
-      };
-      const onError = (error: Error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(
-          new McpTransportError(
-            "MCP_STDIO_SPAWN_FAILED",
-            `Unable to start MCP stdio command: ${error.message}`,
-            { cause: error },
-          ),
-        );
-      };
-      child.once("spawn", onSpawn);
-      child.once("error", onError);
-    });
+    await waitForStdioSpawn(child, this.timeoutMs);
     this.opened = true;
   }
 
@@ -248,43 +212,7 @@ export class StdioTransport implements McpTransport {
       this.exited = true;
       return;
     }
-    const exitPromise = new Promise<void>((resolve) => {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        resolve();
-        return;
-      }
-      child.once("exit", () => resolve());
-    });
-    try {
-      child.stdin.end();
-    } catch {
-      // Ignore stdin cleanup failures.
-    }
-    try {
-      child.kill("SIGTERM");
-    } catch {
-      // The process may already be gone.
-    }
-    const timeout = new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 1_000);
-      timer.unref?.();
-    });
-    await Promise.race([exitPromise, timeout]);
-    if (child.exitCode === null && child.signalCode === null) {
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // Ignore kill failures.
-      }
-      await Promise.race([
-        exitPromise,
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 500);
-          timer.unref?.();
-          void timer;
-        }),
-      ]);
-    }
+    await shutdownStdioProcess(child);
     this.exited = true;
   }
 }

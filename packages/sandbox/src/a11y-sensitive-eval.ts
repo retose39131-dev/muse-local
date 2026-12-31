@@ -1,43 +1,14 @@
-export interface EvalElement {
-  tagName?: string;
-  id?: string;
-  type?: string;
-  value?: unknown;
-  textContent?: string | null;
-  labels?: ArrayLike<{ textContent?: string | null }>;
-  shadowRoot?: EvalRoot | null;
-  children?: ArrayLike<unknown>;
-  parentElement?: EvalElement | null;
-  previousElementSibling?: EvalElement | null;
-  nextElementSibling?: EvalElement | null;
-  getAttribute?: (name: string) => string | null;
-  hasAttribute?: (name: string) => boolean;
-  getRootNode?: () => unknown;
-  querySelectorAll?: (selector: string) => ArrayLike<unknown>;
-  querySelector?: (selector: string) => unknown;
-  matches?: (selector: string) => boolean;
-  getElementById?: (id: string) => unknown;
-  disabled?: boolean;
-  checked?: boolean;
-  required?: boolean;
-  selected?: boolean;
-  multiple?: boolean;
-  href?: string | null;
-}
+import type {
+  EvalElement,
+  EvalRoot,
+  RawSensitivePageEntry,
+} from "./a11y-sensitive-types.js";
 
-export interface EvalRoot {
-  querySelectorAll?: (selector: string) => ArrayLike<unknown>;
-  getElementById?: (id: string) => unknown;
-  querySelector?: (selector: string) => unknown;
-  children?: ArrayLike<unknown>;
-  body?: unknown;
-  documentElement?: unknown;
-}
-
-export interface RawSensitivePageEntry {
-  identifiers: string[];
-  value: string;
-}
+export type {
+  EvalElement,
+  EvalRoot,
+  RawSensitivePageEntry,
+} from "./a11y-sensitive-types.js";
 
 /**
  * Self-contained page.evaluate callback that walks the live DOM and open
@@ -117,10 +88,7 @@ export function evaluateSensitivePageFields(
   };
   walkRoot(doc, 0, null);
 
-  const resolveReference = (
-    root: EvalRoot,
-    id: string,
-  ): EvalElement | null => {
+  const resolveReference = (root: EvalRoot, id: string): EvalElement | null => {
     const mapped = idsByRoot.get(root)?.get(id);
     if (mapped) return mapped;
     if (typeof root.getElementById === "function") {
@@ -204,9 +172,10 @@ export function evaluateSensitivePageFields(
     if (autocomplete.includes("password") || autocomplete === "one-time-code") {
       return true;
     }
-    if (element.hasAttribute?.("data-muse-sensitive")) return true;
-    if (element.hasAttribute?.("data-sensitive")) return true;
-    return false;
+    return Boolean(
+      element.hasAttribute?.("data-muse-sensitive") ||
+        element.hasAttribute?.("data-sensitive"),
+    );
   };
 
   const isFieldLike = (element: EvalElement): boolean => {
@@ -216,20 +185,16 @@ export function evaluateSensitivePageFields(
     if (FIELD_ROLES.has(role)) return true;
     if (tag === "button" || tag === "a") return false;
     if (attrOf(element, "contenteditable") !== null) return true;
-    if (tag.includes("-")) {
-      if (
-        element.shadowRoot ||
+    if (!tag.includes("-")) return false;
+    return Boolean(
+      element.shadowRoot ||
         attrOf(element, "autocomplete") !== null ||
         attrOf(element, "type") !== null ||
         attrOf(element, "name") !== null ||
         attrOf(element, "placeholder") !== null ||
         attrOf(element, "aria-labelledby") !== null ||
-        typeof element.value === "string"
-      ) {
-        return true;
-      }
-    }
-    return false;
+        typeof element.value === "string",
+    );
   };
 
   const prepared = records.map(({ element, root }) => {
@@ -241,7 +206,7 @@ export function evaluateSensitivePageFields(
       explicit ||
       (fieldLike &&
         identifiers.some((identifier) => SENSITIVE_SEMANTICS.test(identifier)));
-    return { element, root, fieldLike, identifiers, sensitive };
+    return { element, root, identifiers, sensitive };
   });
   const sensitiveElements = new Set<EvalElement>();
   for (const item of prepared) {
@@ -253,8 +218,7 @@ export function evaluateSensitivePageFields(
     for (const item of prepared) {
       if (sensitiveElements.has(item.element)) continue;
       let root = item.root;
-      let depth = 0;
-      while (depth < MAX_SHADOW_DEPTH) {
+      for (let depth = 0; depth < MAX_SHADOW_DEPTH; depth += 1) {
         const host = hostByRoot.get(root);
         if (!host) break;
         if (sensitiveElements.has(host)) {
@@ -265,7 +229,6 @@ export function evaluateSensitivePageFields(
         const hostRoot = rootByElement.get(host);
         if (!hostRoot || hostRoot === root) break;
         root = hostRoot;
-        depth += 1;
       }
     }
   }

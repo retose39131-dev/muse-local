@@ -837,8 +837,8 @@
       "ownerTicket": "25"
     },
     "packages/control-plane/src/connectors/mcp/stdio-transport.ts": {
-      "maxLines": 291,
-      "targetLines": 260,
+      "maxLines": 219,
+      "targetLines": 219,
       "ownerTicket": "26"
     },
     "packages/control-plane/src/sentinel/security-overview-helpers.ts": {
@@ -847,8 +847,8 @@
       "ownerTicket": "26"
     },
     "packages/control-plane/src/assistant/assistant-avatar.ts": {
-      "maxLines": 290,
-      "targetLines": 260,
+      "maxLines": 187,
+      "targetLines": 187,
       "ownerTicket": "26"
     },
     "packages/web/src/components/views/live-browser-panel.tsx": {
@@ -867,13 +867,13 @@
       "ownerTicket": "26"
     },
     "packages/control-plane/src/web/providers.ts": {
-      "maxLines": 285,
-      "targetLines": 260,
+      "maxLines": 150,
+      "targetLines": 150,
       "ownerTicket": "26"
     },
     "packages/sandbox/src/a11y-sensitive-eval.ts": {
-      "maxLines": 285,
-      "targetLines": 260,
+      "maxLines": 248,
+      "targetLines": 248,
       "ownerTicket": "26"
     }
   },
