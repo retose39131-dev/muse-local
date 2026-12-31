@@ -937,23 +937,23 @@
       "ownerTicket": "28"
     },
     "packages/web/src/hooks/use-space-state.ts": {
-      "maxLines": 489,
+      "maxLines": 260,
       "targetLines": 260,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/self-improvement/service.ts": {
-      "maxLines": 486,
-      "targetLines": 260,
+      "maxLines": 256,
+      "targetLines": 256,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/artifacts/space-action-bootstrap.ts": {
-      "maxLines": 481,
-      "targetLines": 260,
+      "maxLines": 16,
+      "targetLines": 16,
       "ownerTicket": "28"
     },
     "packages/shared/src/event-hooks.ts": {
-      "maxLines": 476,
-      "targetLines": 260,
+      "maxLines": 128,
+      "targetLines": 128,
       "ownerTicket": "28"
     }
   },
