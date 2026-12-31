@@ -1,20 +1,24 @@
 import { useMemo, useRef } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  ArtifactDto,
-  ChatMessageDto,
-  ChatWidgetDto,
-  MainChatStateResponse,
-  SpaceActionInvokeResponse,
-  SpaceStateResponse,
-  ThreadDto,
+import {
+  comparePinnedSpaces,
+  type ArtifactDto,
+  type ChatMessageDto,
+  type ChatWidgetDto,
+  type MainChatStateResponse,
+  type SpaceActionInvokeResponse,
+  type SpaceStateResponse,
+  type ThreadDto,
 } from "@muse/shared";
 import { ChatWidgetCard } from "../../src/components/chat/chat-widget-card";
 import { MainChatView } from "../../src/components/views/main-chat-view";
 import { usePinnedSpaces } from "../../src/hooks/use-pinned-spaces";
 import { useSpaceState } from "../../src/hooks/use-space-state";
-import { widgetsByMessage } from "../../src/lib/chat-artifacts";
+import {
+  partitionWidgetsForMessages,
+  widgetsByMessage,
+} from "../../src/lib/chat-artifacts";
 import { LocaleProvider } from "../../src/lib/i18n";
 import { injectSpaceRuntimeBridge } from "../../src/lib/space-bridge";
 import { applyThreadRealtimeEvent } from "../../src/lib/thread-chat-reducer";
@@ -79,6 +83,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   FakeWebSocket.instances = [];
+  window.localStorage.clear();
 });
 
 describe("Milestone 2: Live bidirectional Space bridge and inline Chat Widgets", () => {
@@ -458,6 +463,18 @@ describe("Milestone 2: Live bidirectional Space bridge and inline Chat Widgets",
       "unsorted-old-first",
       "unsorted-old-second",
     ]);
+
+    // Verify shared comparePinnedSpaces uses Date.parse (timezone-aware) and id.localeCompare tie-break.
+    const tzSorted = [
+      { id: "space-b", createdAt: "2026-12-30T12:00:00+02:00" }, // 10:00Z
+      { id: "space-a", createdAt: "2026-12-30T12:00:00+02:00" }, // 10:00Z (same instant, smaller id)
+      { id: "space-newer-utc", createdAt: "2026-12-30T11:00:00Z" }, // 11:00Z (newer despite smaller lexical string)
+    ].sort(comparePinnedSpaces);
+    expect(tzSorted.map((item) => item.id)).toEqual([
+      "space-newer-utc",
+      "space-a",
+      "space-b",
+    ]);
   });
 
   it("renders ChatWidgetCard strictly sandboxed, clamps fail-closed muse:widget-resize to 120..720, ignores spoofed messages, toggles height, and fires onDelete", async () => {
@@ -796,6 +813,905 @@ describe("Milestone 2: Live bidirectional Space bridge and inline Chat Widgets",
     });
     await waitFor(() =>
       expect(screen.queryByTestId("chat-widget-card")).toBeNull(),
+    );
+  });
+
+  it("propagates exact HTTP 422 SpaceActionInvokeResponse error string to window.museSpace.invokeAction", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/artifacts/space-422/state" && method === "GET") {
+          return jsonResponse({
+            artifactId: "space-422",
+            state: { count: 1 },
+            updatedAt: "2026-12-31T00:00:00.000Z",
+          });
+        }
+        if (
+          url === "/api/artifacts/space-422/actions/validate_item" &&
+          method === "POST"
+        ) {
+          const response: SpaceActionInvokeResponse = {
+            ok: false,
+            artifactId: "space-422",
+            action: "validate_item",
+            invocationId: "inv-422",
+            result: null,
+            error: "Custom validation failed",
+            durationMs: 7,
+            invokedAt: "2026-12-31T00:00:02.000Z",
+          };
+          return jsonResponse(response, 422);
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+
+    const probes: Array<Record<string, unknown>> = [];
+    const onProbe = (event: MessageEvent) => {
+      if (event.data && event.data.type === "test:422-probe") {
+        probes.push(event.data as Record<string, unknown>);
+      }
+    };
+    window.addEventListener("message", onProbe);
+
+    const spaceHtml = `<!doctype html>
+<html>
+<head><title>422 Action Space</title></head>
+<body>
+  <script>
+    (async function () {
+      let rejectedError = null;
+      try {
+        await window.museSpace.invokeAction("validate_item", { name: "" });
+      } catch (err) {
+        rejectedError = err && err.message ? err.message : String(err);
+      }
+      window.parent.postMessage({ type: "test:422-probe", rejectedError: rejectedError }, "*");
+    })();
+  </script>
+</body>
+</html>`;
+
+    try {
+      render(
+        <LocaleProvider>
+          <SpaceBridgeHarness artifactId="space-422" html={spaceHtml} />
+        </LocaleProvider>,
+      );
+
+      await waitFor(() => expect(probes).toHaveLength(1));
+      expect(probes[0]?.rejectedError).toBe("Custom validation failed");
+    } finally {
+      window.removeEventListener("message", onProbe);
+    }
+  });
+
+  it("ignores WebSocket self-echo of space.state.updated so live typing is never clobbered while still syncing true external updates", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    const savedStates: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/artifacts/space-echo/state" && method === "GET") {
+          return jsonResponse({
+            artifactId: "space-echo",
+            state: { __controls: { "id:note": "" } },
+            updatedAt: "2026-12-31T00:00:00.000Z",
+          });
+        }
+        if (url === "/api/artifacts/space-echo/state" && method === "PUT") {
+          const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+            state?: Record<string, unknown>;
+          };
+          if (parsed.state) savedStates.push(parsed.state);
+          return jsonResponse({
+            artifactId: "space-echo",
+            state: parsed.state ?? {},
+            updatedAt: "2026-12-31T00:00:01.000Z",
+          });
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+
+    const probes: Array<Record<string, unknown>> = [];
+    const onProbe = (event: MessageEvent) => {
+      if (event.data && event.data.type === "test:echo-probe") {
+        probes.push(event.data as Record<string, unknown>);
+      }
+    };
+    window.addEventListener("message", onProbe);
+
+    const spaceHtml = `<!doctype html>
+<html>
+<head><title>Typing Space</title></head>
+<body>
+  <input id="note" type="text" value="" />
+  <script>
+    (function () {
+      var input = document.getElementById("note");
+      window.addEventListener("message", function (ev) {
+        if (!ev.data) return;
+        if (ev.data.type === "test:type") {
+          input.focus();
+          input.value = ev.data.value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          window.parent.postMessage({ type: "test:echo-probe", kind: "typed", value: input.value }, "*");
+        }
+        if (ev.data.type === "test:blur") {
+          input.blur();
+          window.parent.postMessage({ type: "test:echo-probe", kind: "blurred", value: input.value }, "*");
+        }
+        if (ev.data.type === "test:read") {
+          window.parent.postMessage({ type: "test:echo-probe", kind: "read", tag: ev.data.tag, value: input.value }, "*");
+        }
+      });
+      window.parent.postMessage({ type: "test:echo-probe", kind: "ready" }, "*");
+    })();
+  </script>
+</body>
+</html>`;
+
+    try {
+      render(
+        <LocaleProvider>
+          <SpaceBridgeHarness artifactId="space-echo" html={spaceHtml} />
+        </LocaleProvider>,
+      );
+
+      const frame = (await screen.findByTestId(
+        "live-space-iframe",
+      )) as HTMLIFrameElement;
+      await waitFor(() =>
+        expect(probes.some((p) => p.kind === "ready")).toBe(true),
+      );
+      await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+      const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
+
+      // 1. User types "hello" and lets the first PUT flush.
+      frame.contentWindow?.postMessage({ type: "test:type", value: "hello" }, "*");
+      await waitFor(() => expect(savedStates.length).toBe(1));
+      expect(savedStates[0]).toEqual({ __controls: { "id:note": "hello" } });
+
+      // 2. Before the WS self-echo for "hello" arrives, user keeps typing "hello world".
+      frame.contentWindow?.postMessage(
+        { type: "test:type", value: "hello world" },
+        "*",
+      );
+      await waitFor(() =>
+        expect(
+          probes.some((p) => p.kind === "typed" && p.value === "hello world"),
+        ).toBe(true),
+      );
+
+      // 3. Delayed WS self-echo of the first save ("hello") arrives — MUST NOT clobber "hello world"!
+      socket.emit({
+        type: "space.state.updated",
+        artifactId: "space-echo",
+        state: { __controls: { "id:note": "hello" } },
+        updatedAt: "2026-12-31T00:00:01.000Z",
+      });
+
+      frame.contentWindow?.postMessage(
+        { type: "test:read", tag: "after-echo" },
+        "*",
+      );
+      await waitFor(() =>
+        expect(probes.some((p) => p.tag === "after-echo")).toBe(true),
+      );
+      expect(probes.find((p) => p.tag === "after-echo")?.value).toBe(
+        "hello world",
+      );
+
+      // 4. The newer debounced save for "hello world" still flushes cleanly (was NOT cleared by self-echo!).
+      await waitFor(() => expect(savedStates.length).toBe(2));
+      expect(savedStates[1]).toEqual({
+        __controls: { "id:note": "hello world" },
+      });
+
+      // 5. After blurring, a true external space.state.updated from another tab syncs cleanly into the input.
+      frame.contentWindow?.postMessage({ type: "test:blur" }, "*");
+      await waitFor(() =>
+        expect(probes.some((p) => p.kind === "blurred")).toBe(true),
+      );
+      socket.emit({
+        type: "space.state.updated",
+        artifactId: "space-echo",
+        state: { __controls: { "id:note": "external-update" } },
+        updatedAt: "2026-12-31T00:00:05.000Z",
+      });
+      await waitFor(async () => {
+        frame.contentWindow?.postMessage(
+          { type: "test:read", tag: "after-external" },
+          "*",
+        );
+        const latest = [...probes]
+          .reverse()
+          .find((p) => p.tag === "after-external");
+        expect(latest?.value).toBe("external-update");
+      });
+    } finally {
+      window.removeEventListener("message", onProbe);
+    }
+  });
+
+  it("buffers early WS space.action.invoked arriving before iframe mounts and delivers it once muse:space-ready fires", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+
+    let resolveInitialState: ((res: Response) => void) | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/artifacts/space-early/state" && method === "GET") {
+          return new Promise<Response>((resolve) => {
+            resolveInitialState = resolve;
+          });
+        }
+        return Promise.resolve(jsonResponse({ error: { message: "not found" } }, 404));
+      }),
+    );
+
+    const probes: Array<Record<string, unknown>> = [];
+    const readyMessages: Array<Record<string, unknown>> = [];
+    const onMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === "test:early-probe") {
+        probes.push(event.data as Record<string, unknown>);
+      }
+      if (event.data && event.data.type === "muse:space-ready") {
+        readyMessages.push(event.data as Record<string, unknown>);
+      }
+    };
+    window.addEventListener("message", onMessage);
+
+    const spaceHtml = `<!doctype html>
+<html>
+<head><title>Early WS Space</title></head>
+<body>
+  <script>
+    (function () {
+      window.museSpace.onAction(function (payload) {
+        window.parent.postMessage({
+          type: "test:early-probe",
+          action: payload.action,
+          invocationId: payload.invocationId,
+          result: payload.result,
+          state: window.museSpace.getState()
+        }, "*");
+      });
+    })();
+  </script>
+</body>
+</html>`;
+
+    try {
+      render(
+        <LocaleProvider>
+          <SpaceBridgeHarness artifactId="space-early" html={spaceHtml} />
+        </LocaleProvider>,
+      );
+
+      // Wait for WS subscription and GET /state to be in flight while iframe is NOT mounted yet.
+      await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+      await waitFor(() => expect(resolveInitialState).not.toBeNull());
+      expect(screen.queryByTestId("live-space-iframe")).toBeNull();
+
+      // Emit early space.action.invoked BEFORE GET /state resolves and BEFORE iframe mounts!
+      const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
+      socket.emit({
+        type: "space.action.invoked",
+        artifactId: "space-early",
+        action: "seed_timer",
+        caller: "agent",
+        invocationId: "inv-early-1",
+        input: { minutes: 15 },
+        result: { seeded: true },
+        state: { mode: "seeded", minutes: 15 },
+        invokedAt: "2026-12-31T00:00:05.000Z",
+      });
+
+      // Now resolve stale initial GET /state.
+      resolveInitialState!(
+        jsonResponse({
+          artifactId: "space-early",
+          state: { mode: "stale", minutes: 0 },
+          updatedAt: "2026-12-31T00:00:00.000Z",
+        }),
+      );
+
+      await screen.findByTestId("live-space-iframe");
+      await waitFor(() => expect(readyMessages.length).toBeGreaterThanOrEqual(1));
+      expect(readyMessages[0]).toMatchObject({
+        type: "muse:space-ready",
+        spaceId: "space-early",
+      });
+
+      await waitFor(() => expect(probes).toHaveLength(1));
+      expect(probes[0]).toMatchObject({
+        action: "seed_timer",
+        invocationId: "inv-early-1",
+        result: { seeded: true },
+        state: { mode: "seeded", minutes: 15 },
+      });
+    } finally {
+      window.removeEventListener("message", onMessage);
+    }
+  });
+
+  it("fires onStateChange at most once per action invocation across HTTP result, WS action echo, and identical WS state update", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    let resolveSecondAction: ((res: Response) => void) | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/artifacts/space-dedup/state" && method === "GET") {
+          return Promise.resolve(
+            jsonResponse({
+              artifactId: "space-dedup",
+              state: { step: 0 },
+              updatedAt: "2026-12-31T00:00:00.000Z",
+            }),
+          );
+        }
+        if (
+          url === "/api/artifacts/space-dedup/actions/step_one" &&
+          method === "POST"
+        ) {
+          return Promise.resolve(
+            jsonResponse({
+              ok: true,
+              artifactId: "space-dedup",
+              action: "step_one",
+              invocationId: "inv-dedup-1",
+              result: { step: 1 },
+              state: { step: 1 },
+              durationMs: 5,
+              invokedAt: "2026-12-31T00:00:01.000Z",
+            }),
+          );
+        }
+        if (
+          url === "/api/artifacts/space-dedup/actions/step_two" &&
+          method === "POST"
+        ) {
+          return new Promise<Response>((resolve) => {
+            resolveSecondAction = resolve;
+          });
+        }
+        return Promise.resolve(jsonResponse({ error: { message: "not found" } }, 404));
+      }),
+    );
+
+    const probes: Array<Record<string, unknown>> = [];
+    const onProbe = (event: MessageEvent) => {
+      if (event.data && event.data.type === "test:dedup-probe") {
+        probes.push(event.data as Record<string, unknown>);
+      }
+    };
+    window.addEventListener("message", onProbe);
+
+    const spaceHtml = `<!doctype html>
+<html>
+<head><title>Dedup Space</title></head>
+<body>
+  <script>
+    (function () {
+      var stateHistory = [];
+      var actionHistory = [];
+      window.museSpace.onStateChange(function (next) {
+        stateHistory.push(next.step);
+      });
+      window.museSpace.onAction(function (payload) {
+        actionHistory.push(payload.invocationId);
+      });
+      window.addEventListener("message", async function (ev) {
+        if (!ev.data) return;
+        if (ev.data.type === "test:run-step-one") {
+          var res1 = await window.museSpace.invokeAction("step_one", {});
+          window.parent.postMessage({
+            type: "test:dedup-probe",
+            kind: "step1-resolved",
+            res: res1,
+            stateHistory: stateHistory.slice(),
+            actionHistory: actionHistory.slice()
+          }, "*");
+        }
+        if (ev.data.type === "test:run-step-two") {
+          var res2 = await window.museSpace.invokeAction("step_two", {});
+          window.parent.postMessage({
+            type: "test:dedup-probe",
+            kind: "step2-resolved",
+            res: res2,
+            stateHistory: stateHistory.slice(),
+            actionHistory: actionHistory.slice()
+          }, "*");
+        }
+        if (ev.data.type === "test:snapshot") {
+          window.parent.postMessage({
+            type: "test:dedup-probe",
+            kind: "snapshot",
+            tag: ev.data.tag,
+            stateHistory: stateHistory.slice(),
+            actionHistory: actionHistory.slice()
+          }, "*");
+        }
+      });
+      window.parent.postMessage({ type: "test:dedup-probe", kind: "ready" }, "*");
+    })();
+  </script>
+</body>
+</html>`;
+
+    try {
+      render(
+        <LocaleProvider>
+          <SpaceBridgeHarness artifactId="space-dedup" html={spaceHtml} />
+        </LocaleProvider>,
+      );
+
+      const frame = (await screen.findByTestId(
+        "live-space-iframe",
+      )) as HTMLIFrameElement;
+      await waitFor(() =>
+        expect(probes.some((p) => p.kind === "ready")).toBe(true),
+      );
+      await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+      const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!;
+
+      // Ordering 1: HTTP result arrives first, then WS space.action.invoked echo + identical WS space.state.updated.
+      frame.contentWindow?.postMessage({ type: "test:run-step-one" }, "*");
+      await waitFor(() =>
+        expect(probes.some((p) => p.kind === "step1-resolved")).toBe(true),
+      );
+      socket.emit({
+        type: "space.action.invoked",
+        artifactId: "space-dedup",
+        action: "step_one",
+        caller: "space_ui",
+        invocationId: "inv-dedup-1",
+        input: {},
+        result: { step: 1 },
+        state: { step: 1 },
+        invokedAt: "2026-12-31T00:00:01.000Z",
+      });
+      socket.emit({
+        type: "space.state.updated",
+        artifactId: "space-dedup",
+        state: { step: 1 },
+        updatedAt: "2026-12-31T00:00:01.000Z",
+      });
+      await waitFor(() => {
+        frame.contentWindow?.postMessage(
+          { type: "test:snapshot", tag: "after-step1" },
+          "*",
+        );
+        const snap = [...probes].reverse().find((p) => p.tag === "after-step1");
+        expect(snap?.actionHistory).toEqual(["inv-dedup-1"]);
+        expect(snap?.stateHistory).toEqual([1]);
+      });
+
+      // Ordering 2: WS space.action.invoked arrives BEFORE HTTP result resolves.
+      frame.contentWindow?.postMessage({ type: "test:run-step-two" }, "*");
+      await waitFor(() => expect(resolveSecondAction).not.toBeNull());
+      socket.emit({
+        type: "space.action.invoked",
+        artifactId: "space-dedup",
+        action: "step_two",
+        caller: "space_ui",
+        invocationId: "inv-dedup-2",
+        input: {},
+        result: { step: 2 },
+        state: { step: 2 },
+        invokedAt: "2026-12-31T00:00:02.000Z",
+      });
+      resolveSecondAction!(
+        jsonResponse({
+          ok: true,
+          artifactId: "space-dedup",
+          action: "step_two",
+          invocationId: "inv-dedup-2",
+          result: { step: 2 },
+          state: { step: 2 },
+          durationMs: 6,
+          invokedAt: "2026-12-31T00:00:02.000Z",
+        }),
+      );
+      await waitFor(() =>
+        expect(probes.some((p) => p.kind === "step2-resolved")).toBe(true),
+      );
+      const step2 = probes.find((p) => p.kind === "step2-resolved")!;
+      expect(step2.res).toMatchObject({
+        ok: true,
+        result: { step: 2 },
+        state: { step: 2 },
+      });
+      expect(step2.stateHistory).toEqual([1, 2]);
+    } finally {
+      window.removeEventListener("message", onProbe);
+    }
+  });
+
+  it("rejects non-null origin postMessage fail-closed in both Space bridge and ChatWidgetCard", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    let saveCalls = 0;
+    let actionCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/artifacts/space-origin/state" && method === "GET") {
+          return jsonResponse({
+            artifactId: "space-origin",
+            state: { safe: true },
+            updatedAt: "2026-12-31T00:00:00.000Z",
+          });
+        }
+        if (url === "/api/artifacts/space-origin/state" && method === "PUT") {
+          saveCalls += 1;
+          return jsonResponse({
+            artifactId: "space-origin",
+            state: {},
+            updatedAt: "2026-12-31T00:00:01.000Z",
+          });
+        }
+        if (url.includes("/actions/") && method === "POST") {
+          actionCalls += 1;
+          return jsonResponse({ ok: true });
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+
+    const widget: ChatWidgetDto = {
+      id: "widget-origin-1",
+      threadId: "main",
+      runId: "run-1",
+      messageId: 10,
+      title: "Origin Guard Widget",
+      caption: null,
+      html: "<div>Safe</div>",
+      height: 260,
+      kind: "html",
+      createdAt: "2026-12-31T00:00:00.000Z",
+    };
+
+    render(
+      <LocaleProvider>
+        <SpaceBridgeHarness
+          artifactId="space-origin"
+          html="<!doctype html><html><body><div>Space</div></body></html>"
+        />
+        <ChatWidgetCard widget={widget} />
+      </LocaleProvider>,
+    );
+
+    const spaceFrame = (await screen.findByTestId(
+      "live-space-iframe",
+    )) as HTMLIFrameElement;
+    const widgetFrame = screen.getByTestId(
+      "chat-widget-iframe",
+    ) as HTMLIFrameElement;
+    expect(widgetFrame.style.height).toBe("260px");
+
+    // Non-"null" origins must be rejected even when source matches iframe.contentWindow.
+    for (const badOrigin of ["https://evil.example", window.location.origin, ""]) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: spaceFrame.contentWindow,
+          origin: badOrigin,
+          data: {
+            type: "muse:space-state",
+            spaceId: "space-origin",
+            state: { hijacked: true },
+          },
+        }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: spaceFrame.contentWindow,
+          origin: badOrigin,
+          data: {
+            type: "muse:space-action-call",
+            spaceId: "space-origin",
+            requestId: "req-bad",
+            action: "evil_action",
+            input: {},
+          },
+        }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: widgetFrame.contentWindow,
+          origin: badOrigin,
+          data: {
+            type: "muse:widget-resize",
+            widgetId: "widget-origin-1",
+            height: 640,
+          },
+        }),
+      );
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(saveCalls).toBe(0);
+    expect(actionCalls).toBe(0);
+    expect(widgetFrame.style.height).toBe("260px");
+  });
+
+  it("renders orphan widgets from tool-only Runs visibly in MainChatView even with no assistant message", async () => {
+    const NOW = "2026-12-31T02:00:00.000Z";
+    const thread: ThreadDto = {
+      id: "main",
+      kind: "main",
+      title: "Main Chat",
+      pinned: false,
+      titleManuallySet: false,
+      archived: false,
+      lastReadAt: null,
+      unreadCount: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const ownerOnlyMessages: ChatMessageDto[] = [
+      {
+        id: 11,
+        threadId: "main",
+        role: "owner",
+        content: "Run tool-only dashboard",
+        status: "complete",
+        runId: "run-tool-only",
+        inputTokens: 0,
+        outputTokens: 0,
+        options: [],
+        selectedOption: null,
+        selectedOptionAt: null,
+        replyToMessageId: null,
+        replyTo: null,
+        reactions: [],
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ];
+    const orphanWidget: ChatWidgetDto = {
+      id: "w-orphan-1",
+      threadId: "main",
+      runId: "run-tool-only",
+      messageId: null,
+      title: "Tool-Only Live Gauge",
+      caption: "Rendered without an assistant bubble",
+      html: "<div>Gauge 98%</div>",
+      height: 220,
+      kind: "html",
+      createdAt: NOW,
+    };
+
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/threads/main" && method === "GET") {
+          return jsonResponse({
+            thread,
+            messages: ownerOnlyMessages,
+            activeRun: null,
+            latestRun: null,
+            approvals: [],
+            artifacts: [],
+            widgets: [orphanWidget],
+          });
+        }
+        if (url.startsWith("/api/browser/state")) {
+          return jsonResponse({
+            browser: {
+              available: false,
+              activeRunId: null,
+              activeThreadId: null,
+              url: "",
+              title: "",
+              takeoverLocked: false,
+              takeoverThreadId: null,
+              takeoverRunId: null,
+              tabs: [],
+              vncPath: "/api/browser/vnc",
+            },
+          });
+        }
+        return jsonResponse({ error: { message: "not found" } }, 404);
+      }),
+    );
+
+    render(
+      <LocaleProvider>
+        <MainChatView threadId="main" ownerName="Owner" />
+      </LocaleProvider>,
+    );
+
+    const card = await screen.findByTestId("chat-widget-card");
+    expect(card.getAttribute("data-widget-id")).toBe("w-orphan-1");
+    expect(screen.getByTestId("chat-widget-title").textContent).toBe(
+      "Tool-Only Live Gauge",
+    );
+
+    const partitioned = partitionWidgetsForMessages(ownerOnlyMessages, [
+      orphanWidget,
+    ]);
+    expect(partitioned.byMessage.size).toBe(0);
+    expect(partitioned.orphanWidgets.map((w) => w.id)).toEqual(["w-orphan-1"]);
+  });
+
+  it("keeps both ChatWidgetCards busy simultaneously during concurrent deletions and localizes widget delete errors", async () => {
+    window.localStorage.setItem("muse.locale", "zh-CN");
+    const NOW = "2026-12-31T03:00:00.000Z";
+    const thread: ThreadDto = {
+      id: "main",
+      kind: "main",
+      title: "Main Chat",
+      pinned: false,
+      titleManuallySet: false,
+      archived: false,
+      lastReadAt: null,
+      unreadCount: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const messages: ChatMessageDto[] = [
+      {
+        id: 21,
+        threadId: "main",
+        role: "assistant",
+        content: "Two widgets ready.",
+        status: "complete",
+        runId: "run-concurrent",
+        inputTokens: 5,
+        outputTokens: 10,
+        options: [],
+        selectedOption: null,
+        selectedOptionAt: null,
+        replyToMessageId: null,
+        replyTo: null,
+        reactions: [],
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ];
+    let currentWidgets: ChatWidgetDto[] = [
+      {
+        id: "w-conc-1",
+        threadId: "main",
+        runId: "run-concurrent",
+        messageId: 21,
+        title: "Widget One",
+        caption: null,
+        html: "<div>1</div>",
+        height: 200,
+        kind: "html",
+        createdAt: NOW,
+      },
+      {
+        id: "w-conc-2",
+        threadId: "main",
+        runId: "run-concurrent",
+        messageId: 21,
+        title: "Widget Two",
+        caption: null,
+        html: "<div>2</div>",
+        height: 200,
+        kind: "html",
+        createdAt: NOW,
+      },
+    ];
+
+    const deleteResolvers = new Map<string, (res: Response) => void>();
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url === "/api/threads/main" && method === "GET") {
+          return Promise.resolve(
+            jsonResponse({
+              thread,
+              messages,
+              activeRun: null,
+              latestRun: null,
+              approvals: [],
+              artifacts: [],
+              widgets: currentWidgets,
+            }),
+          );
+        }
+        if (url.startsWith("/api/browser/state")) {
+          return Promise.resolve(
+            jsonResponse({
+              browser: {
+                available: false,
+                activeRunId: null,
+                activeThreadId: null,
+                url: "",
+                title: "",
+                takeoverLocked: false,
+                takeoverThreadId: null,
+                takeoverRunId: null,
+                tabs: [],
+                vncPath: "/api/browser/vnc",
+              },
+            }),
+          );
+        }
+        const delMatch = url.match(/^\/api\/widgets\/([^/]+)$/);
+        if (delMatch && method === "DELETE") {
+          const widgetId = decodeURIComponent(delMatch[1]!);
+          return new Promise<Response>((resolve) => {
+            deleteResolvers.set(widgetId, resolve);
+          });
+        }
+        return Promise.resolve(jsonResponse({ error: { message: "not found" } }, 404));
+      }),
+    );
+
+    render(
+      <LocaleProvider>
+        <MainChatView threadId="main" ownerName="Owner" />
+      </LocaleProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("chat-widget-card")).toHaveLength(2),
+    );
+
+    const getDeleteButton = (widgetId: string) => {
+      const card = screen
+        .getAllByTestId("chat-widget-card")
+        .find((el) => el.getAttribute("data-widget-id") === widgetId)!;
+      return card.querySelector(
+        '[data-testid="chat-widget-delete"]',
+      ) as HTMLButtonElement;
+    };
+
+    // Start deleting BOTH widgets concurrently.
+    fireEvent.click(getDeleteButton("w-conc-1"));
+    fireEvent.click(getDeleteButton("w-conc-2"));
+
+    await waitFor(() => {
+      expect(deleteResolvers.has("w-conc-1")).toBe(true);
+      expect(deleteResolvers.has("w-conc-2")).toBe(true);
+    });
+
+    // BOTH delete buttons must be disabled simultaneously while both requests are in-flight.
+    expect(getDeleteButton("w-conc-1").disabled).toBe(true);
+    expect(getDeleteButton("w-conc-2").disabled).toBe(true);
+
+    // Resolve first deletion; second card must remain busy!
+    currentWidgets = currentWidgets.filter((item) => item.id !== "w-conc-1");
+    deleteResolvers.get("w-conc-1")!(new Response(null, { status: 204 }));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("chat-widget-card")).toHaveLength(1),
+    );
+    expect(getDeleteButton("w-conc-2").disabled).toBe(true);
+
+    // Fail the second deletion with a generic English error and verify Chinese localization!
+    deleteResolvers.get("w-conc-2")!(
+      jsonResponse({ error: { message: "Something went wrong" } }, 500),
+    );
+    await waitFor(() => expect(getDeleteButton("w-conc-2").disabled).toBe(false));
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("出现了一些问题"),
     );
   });
 });

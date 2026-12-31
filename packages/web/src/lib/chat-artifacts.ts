@@ -26,24 +26,32 @@ export function artifactsByMessage(
   return grouped;
 }
 
+export interface PartitionedWidgets {
+  byMessage: Map<number, ChatWidgetDto[]>;
+  orphanWidgets: ChatWidgetDto[];
+}
+
 /**
- * Maps inline Chat Widgets to their explicit assistant message when present,
- * falling back to the last assistant message produced by the widget's Run.
+ * Partitions inline Chat Widgets into those attached to a displayed assistant
+ * message (preferring explicit `messageId`, falling back to the last displayed
+ * assistant message of `runId`) and orphan widgets from tool-only Runs.
  */
-export function widgetsByMessage(
+export function partitionWidgetsForMessages(
   messages: readonly ChatMessageDto[],
   widgets: readonly ChatWidgetDto[],
-): Map<number, ChatWidgetDto[]> {
+): PartitionedWidgets {
   const assistantMessageIds = new Set<number>();
   const lastAssistantForRun = new Map<string, number>();
   for (const message of messages) {
     if (message.role !== "assistant") continue;
+    if (message.status === "failed" && message.content.length === 0) continue;
     assistantMessageIds.add(message.id);
     if (message.runId) {
       lastAssistantForRun.set(message.runId, message.id);
     }
   }
-  const grouped = new Map<number, ChatWidgetDto[]>();
+  const byMessage = new Map<number, ChatWidgetDto[]>();
+  const orphanWidgets: ChatWidgetDto[] = [];
   for (const widget of widgets) {
     let messageId: number | undefined;
     if (
@@ -54,10 +62,24 @@ export function widgetsByMessage(
     } else if (widget.runId) {
       messageId = lastAssistantForRun.get(widget.runId);
     }
-    if (messageId === undefined) continue;
-    const bucket = grouped.get(messageId);
+    if (messageId === undefined) {
+      orphanWidgets.push(widget);
+      continue;
+    }
+    const bucket = byMessage.get(messageId);
     if (bucket) bucket.push(widget);
-    else grouped.set(messageId, [widget]);
+    else byMessage.set(messageId, [widget]);
   }
-  return grouped;
+  return { byMessage, orphanWidgets };
+}
+
+/**
+ * Maps inline Chat Widgets to their explicit assistant message when present,
+ * falling back to the last assistant message produced by the widget's Run.
+ */
+export function widgetsByMessage(
+  messages: readonly ChatMessageDto[],
+  widgets: readonly ChatWidgetDto[],
+): Map<number, ChatWidgetDto[]> {
+  return partitionWidgetsForMessages(messages, widgets).byMessage;
 }

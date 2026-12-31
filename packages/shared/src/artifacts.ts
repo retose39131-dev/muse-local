@@ -269,3 +269,37 @@ export interface SpaceStateResponse {
   state: Record<string, unknown>;
   updatedAt: string | null;
 }
+
+function finiteSortOrder(value: number | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Deterministic comparator for pinned HTML Spaces across Control Plane and Web:
+ * finite numeric `sortOrder` ascending first, then `createdAt` timestamp
+ * descending, then `id` ascending.
+ */
+export function comparePinnedSpaces(
+  a: Pick<ArtifactDto, "id" | "sortOrder" | "createdAt">,
+  b: Pick<ArtifactDto, "id" | "sortOrder" | "createdAt">,
+): number {
+  const aOrder = finiteSortOrder(a.sortOrder);
+  const bOrder = finiteSortOrder(b.sortOrder);
+  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) {
+    return aOrder - bOrder;
+  }
+  if ((aOrder !== null) !== (bOrder !== null)) {
+    return aOrder !== null ? -1 : 1;
+  }
+  const aCreated = Date.parse(a.createdAt);
+  const bCreated = Date.parse(b.createdAt);
+  if (Number.isFinite(aCreated) && Number.isFinite(bCreated)) {
+    if (aCreated !== bCreated) return bCreated - aCreated;
+  } else if (Number.isFinite(aCreated) !== Number.isFinite(bCreated)) {
+    return Number.isFinite(aCreated) ? -1 : 1;
+  } else {
+    const rawDiff = b.createdAt.localeCompare(a.createdAt);
+    if (rawDiff !== 0) return rawDiff;
+  }
+  return a.id.localeCompare(b.id);
+}

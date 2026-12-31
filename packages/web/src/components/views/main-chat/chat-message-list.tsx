@@ -6,6 +6,7 @@ import type { BubbleGroupPosition } from "../../common/chat-bubble";
 import { DateSeparator } from "../../common/date-separator";
 import { Spinner } from "../../ui/spinner";
 import { ChatMessageBubble } from "./chat-message-bubble";
+import { ChatMessageMedia } from "./chat-message-media";
 
 export interface ChatMessageListProps {
   messages: ChatMessageDto[];
@@ -16,7 +17,8 @@ export interface ChatMessageListProps {
   isRunning: boolean;
   artifactsForMessages: Map<number, ArtifactDto[]>;
   widgetsForMessages?: Map<number, ChatWidgetDto[]>;
-  deletingWidgetId?: string | null;
+  orphanWidgets?: ChatWidgetDto[];
+  deletingWidgetIds?: ReadonlySet<string>;
   bottomRef: RefObject<HTMLDivElement | null>;
   onQuickOption: (messageId: number, sendText: string) => void;
   onReply: (message: ChatMessageDto) => void;
@@ -38,7 +40,8 @@ export function ChatMessageList({
   isRunning,
   artifactsForMessages,
   widgetsForMessages,
-  deletingWidgetId = null,
+  orphanWidgets = [],
+  deletingWidgetIds,
   bottomRef,
   onQuickOption,
   onReply,
@@ -51,7 +54,7 @@ export function ChatMessageList({
   onDeleteWidget,
 }: ChatMessageListProps) {
   const { t, locale } = useI18n();
-  if (messages.length === 0) return null;
+  if (messages.length === 0 && orphanWidgets.length === 0) return null;
   const lastMessage = messages[messages.length - 1];
   return (
     <div
@@ -102,7 +105,7 @@ export function ChatMessageList({
               onJumpToMessage={onJumpToMessage}
               artifacts={artifactsForMessages.get(message.id)}
               widgets={widgetsForMessages?.get(message.id)}
-              deletingWidgetId={deletingWidgetId}
+              deletingWidgetIds={deletingWidgetIds}
               onOpenArtifact={onOpenArtifact}
               onDeleteArtifact={onDeleteArtifact}
               onDeleteWidget={onDeleteWidget}
@@ -110,6 +113,18 @@ export function ChatMessageList({
           </Fragment>
         );
       })}
+      {orphanWidgets.length > 0 ? (
+        <div
+          data-testid="orphan-widgets"
+          className="flex w-full flex-col items-start"
+        >
+          <ChatMessageMedia
+            widgets={orphanWidgets}
+            deletingWidgetIds={deletingWidgetIds}
+            onDeleteWidget={onDeleteWidget}
+          />
+        </div>
+      ) : null}
       {isRunning &&
       (lastMessage?.role !== "assistant" ||
         lastMessage.status !== "streaming") ? (

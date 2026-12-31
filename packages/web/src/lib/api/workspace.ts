@@ -1,4 +1,5 @@
 import type {
+  ApiErrorBody,
   ArtifactListResponse,
   ArtifactMetadataUpdateRequest,
   ArtifactResponse,
@@ -19,7 +20,17 @@ import type {
   SystemFileWriteRequest,
   SystemOverviewResponse,
 } from "@muse/shared";
-import { fetchWithError, requestText, request } from "./http";
+import { ApiError, fetchWithError, requestText, request } from "./http";
+
+function isFailedSpaceActionResponse(
+  value: unknown,
+): value is SpaceActionInvokeResponse {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return record.ok === false && typeof record.error === "string";
+}
 
 export const workspaceApi = {
   sandboxFiles: (dirPath = ".") => {
@@ -120,18 +131,57 @@ export const workspaceApi = {
     request<SpaceActionListResponse>(
       `/api/artifacts/${encodeURIComponent(artifactId)}/actions`,
     ),
-  invokeSpaceAction: (
+  invokeSpaceAction: async (
     artifactId: string,
     actionName: string,
     input?: Record<string, unknown>,
-  ) =>
-    request<SpaceActionInvokeResponse>(
-      `/api/artifacts/${encodeURIComponent(artifactId)}/actions/${encodeURIComponent(actionName)}`,
-      {
+  ): Promise<SpaceActionInvokeResponse> => {
+    const path = `/api/artifacts/${encodeURIComponent(artifactId)}/actions/${encodeURIComponent(actionName)}`;
+    let response: Response;
+    try {
+      response = await fetch(path, {
         method: "POST",
+        credentials: "same-origin",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
         body: JSON.stringify({ input: input ?? {}, caller: "space_ui" }),
-      },
-    ),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new ApiError(
+        0,
+        "NETWORK_ERROR",
+        `Cannot reach Control Plane (${detail})`,
+      );
+    }
+
+    const text = await response.text();
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text) as unknown;
+      } catch {
+        payload = null;
+      }
+    }
+
+    if (response.status === 422 && isFailedSpaceActionResponse(payload)) {
+      return payload;
+    }
+    if (!response.ok) {
+      const body = payload as Partial<ApiErrorBody> | null;
+      const error = body?.error;
+      throw new ApiError(
+        response.status,
+        error?.code ?? "UNKNOWN_ERROR",
+        error?.message ?? `Request failed with HTTP ${response.status}`,
+        error?.details,
+      );
+    }
+    return payload as SpaceActionInvokeResponse;
+  },
   threadWidgets: (threadId: string) =>
     request<ChatWidgetListResponse>(
       `/api/threads/${encodeURIComponent(threadId)}/widgets`,

@@ -60,10 +60,25 @@ export function injectSpaceRuntimeBridge(
   var hasOwn=Object.prototype.hasOwnProperty;
   var state={};
   var actionListeners=[];
+  var pendingActions=[];
   var stateListeners=[];
+  var seenInvocations=[];
+  var dirtyControls={};
   var pending={};
   var reqSeq=0;
   function isObj(v){return Boolean(v&&typeof v==="object"&&!Array.isArray(v));}
+  function markInvocationApplied(invocationId){
+    if(typeof invocationId!=="string"||!invocationId)return false;
+    var idx=seenInvocations.indexOf(invocationId);
+    if(idx!==-1){
+      seenInvocations.splice(idx,1);
+      seenInvocations.push(invocationId);
+      return true;
+    }
+    seenInvocations.push(invocationId);
+    if(seenInvocations.length>64)seenInvocations.shift();
+    return false;
+  }
   try{
     var parsed=JSON.parse(${safeStateJsonString});
     if(isObj(parsed))state=parsed;
@@ -74,6 +89,11 @@ export function injectSpaceRuntimeBridge(
     for(var i=0;i<list.length;i++){try{list[i](state);}catch(_){}}
   }
   function notifyAction(payload){
+    if(actionListeners.length===0){
+      pendingActions.push(payload);
+      if(pendingActions.length>32)pendingActions.shift();
+      return;
+    }
     var list=actionListeners.slice();
     for(var i=0;i<list.length;i++){try{list[i](payload);}catch(_){}}
   }
@@ -133,6 +153,10 @@ export function injectSpaceRuntimeBridge(
     onAction:function(listener){
       if(typeof listener!=="function")return function(){};
       actionListeners.push(listener);
+      if(pendingActions.length>0){
+        var queued=pendingActions.splice(0,pendingActions.length);
+        for(var i=0;i<queued.length;i++){try{listener(queued[i]);}catch(_){}}
+      }
       return function(){
         var idx=actionListeners.indexOf(listener);
         if(idx!==-1)actionListeners.splice(idx,1);
@@ -154,6 +178,23 @@ export function injectSpaceRuntimeBridge(
     return "idx:"+el.tagName.toLowerCase()+":"+(el.type||"")+":"+idx;
   }
   function controls(){return Array.prototype.slice.call(document.querySelectorAll("input,textarea,select"));}
+  function isTextControl(el){
+    if(!el||!el.tagName)return false;
+    var tag=el.tagName;
+    if(tag==="TEXTAREA")return true;
+    if(tag!=="INPUT")return false;
+    var t=(el.type||"text").toLowerCase();
+    return t!=="checkbox"&&t!=="radio"&&t!=="button"&&t!=="submit"&&t!=="reset"&&t!=="file"&&t!=="hidden";
+  }
+  function setControlDirty(target,isDirty){
+    if(!isTextControl(target))return;
+    var list=controls();
+    var idx=list.indexOf(target);
+    if(idx===-1)return;
+    var k=controlKey(target,idx);
+    if(isDirty)dirtyControls[k]=true;
+    else delete dirtyControls[k];
+  }
   function captureControls(){
     var map={};
     controls().forEach(function(el,idx){
@@ -175,6 +216,7 @@ export function injectSpaceRuntimeBridge(
       controls().forEach(function(el,idx){
         var k=controlKey(el,idx);
         if(!hasOwn.call(map,k))return;
+        if(el===document.activeElement&&isTextControl(el)&&dirtyControls[k])return;
         var val=map[k];
         if(el.type==="checkbox"||el.type==="radio"){
           var next=Boolean(val);
@@ -197,7 +239,9 @@ export function injectSpaceRuntimeBridge(
       if(!entry)return;
       clearTimeout(entry.timer);
       delete pending[requestId];
-      if(isObj(data.state))applyRemoteState(data.state);
+      var seenRes=markInvocationApplied(data.invocationId);
+      var alreadyAppliedRes=data.skipStateApply===true||seenRes;
+      if(!alreadyAppliedRes&&isObj(data.state))applyRemoteState(data.state);
       if(data.ok===true){
         entry.resolve({ok:true,result:data.result,state:data.state});
       }else{
@@ -206,7 +250,9 @@ export function injectSpaceRuntimeBridge(
       return;
     }
     if(data.type==="muse:space-action"){
-      if(isObj(data.state))applyRemoteState(data.state);
+      var seenAct=markInvocationApplied(data.invocationId);
+      var alreadyAppliedAct=data.skipStateApply===true||seenAct;
+      if(!alreadyAppliedAct&&isObj(data.state))applyRemoteState(data.state);
       notifyAction({
         action:data.action,
         input:data.input,
@@ -222,6 +268,7 @@ export function injectSpaceRuntimeBridge(
       if(isObj(data.state))applyRemoteState(data.state);
     }
   });
+  try{window.parent.postMessage({type:"muse:space-ready",spaceId:SPACE_ID},"*");}catch(_){}
   function clearPendingActions(){
     var ids=Object.keys(pending);
     for(var i=0;i<ids.length;i++){
@@ -233,7 +280,8 @@ export function injectSpaceRuntimeBridge(
     var timer=null;
     function scheduleDebounced(){clearTimeout(timer);timer=setTimeout(captureControls,220);}
     document.addEventListener("change",function(){if(restoring)return;clearTimeout(timer);captureControls();},true);
-    document.addEventListener("input",function(){if(restoring)return;scheduleDebounced();},true);
+    document.addEventListener("input",function(e){if(restoring)return;setControlDirty(e.target,true);scheduleDebounced();},true);
+    document.addEventListener("blur",function(e){setControlDirty(e.target,false);},true);
     window.addEventListener("pagehide",function(){
       if(timer){clearTimeout(timer);captureControls();}
       clearPendingActions();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ArtifactDto } from "@muse/shared";
 import { isHtmlArtifact } from "../../lib/artifacts";
-import { artifactsByMessage, widgetsByMessage } from "../../lib/chat-artifacts";
+import { artifactsByMessage, partitionWidgetsForMessages } from "../../lib/chat-artifacts";
 import { translateError, useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { useMainChatBrowserDock } from "../../hooks/use-main-chat-browser-dock";
@@ -93,10 +93,10 @@ export function MainChatView({
   const displayRun = activeRun ?? latestRun;
   const pendingApprovals = (chat.state?.approvals ?? []).filter((a) => a.status === "pending");
   const effectivePendingCount = Math.max(pendingApprovals.length, globalPendingApprovalCount ?? 0);
-  const artifacts = chat.state?.artifacts ?? [];
   const isRunning = activeRun !== null;
-  const artifactsForMessages = artifactsByMessage(messages, artifacts);
-  const widgetsForMessages = widgetsByMessage(messages, chat.state?.widgets ?? []);
+  const artifactsForMessages = artifactsByMessage(messages, chat.state?.artifacts ?? []);
+  const { byMessage: widgetsForMessages, orphanWidgets } = partitionWidgetsForMessages(messages, chat.state?.widgets ?? []);
+  const error = chat.error ?? threadWidgets.error;
 
   useEffect(() => {
     if (!pendingSend) { sentPendingRef.current = null; return; }
@@ -160,10 +160,9 @@ export function MainChatView({
             {t(connectionLabel)}
           </span>
 
-          {messages.length === 0 && !chat.loading ? (
+          {messages.length === 0 && orphanWidgets.length === 0 && !chat.loading ? (
             <ChatEmptyState isSideChat={isSideChat} sidePane={sidePane} ownerName={displayOwner} onSuggestion={composer.handleSuggestion} />
           ) : null}
-
           {chat.loading && messages.length === 0 ? (
             <ChatLoadingState isSideChat={isSideChat} />
           ) : null}
@@ -177,7 +176,8 @@ export function MainChatView({
             isRunning={isRunning}
             artifactsForMessages={artifactsForMessages}
             widgetsForMessages={widgetsForMessages}
-            deletingWidgetId={threadWidgets.deletingWidgetId}
+            orphanWidgets={orphanWidgets}
+            deletingWidgetIds={threadWidgets.deletingWidgetIds}
             bottomRef={bottomRef}
             onQuickOption={messageActions.handleQuickOption}
             onReply={composer.handleReply}
@@ -246,7 +246,7 @@ export function MainChatView({
             onRemoveAttachment={composer.removePendingAttachment}
             onUploadFiles={(files) => void composer.uploadFiles(files)}
             attachmentError={composer.attachmentError}
-            errorMessage={chat.error ? translateError(chat.error) : threadWidgets.error}
+            errorMessage={error ? translateError(error) : null}
             commandNotice={composer.commandNotice}
             composerFocused={composer.composerFocused}
             showScrollDown={messageActions.showScrollDown}

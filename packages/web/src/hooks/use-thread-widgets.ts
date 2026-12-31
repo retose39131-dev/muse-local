@@ -4,19 +4,22 @@ import { errorMessage } from "../lib/errors";
 
 export interface ThreadWidgetsController {
   deletingWidgetId: string | null;
+  deletingWidgetIds: ReadonlySet<string>;
   error: string | null;
   clearError: () => void;
   deleteWidget: (widgetId: string) => Promise<boolean>;
 }
 
 /**
- * Manages inline Chat Widget deletion, busy state, and localized error
+ * Manages inline Chat Widget deletion, concurrent busy state, and error
  * reporting outside presentational chat views.
  */
 export function useThreadWidgets(
   refresh?: () => Promise<void> | void,
 ): ThreadWidgetsController {
-  const [deletingWidgetId, setDeletingWidgetId] = useState<string | null>(null);
+  const [deletingWidgetIds, setDeletingWidgetIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const pendingRef = useRef<Set<string>>(new Set());
@@ -41,7 +44,11 @@ export function useThreadWidgets(
   const deleteWidget = useCallback(async (widgetId: string): Promise<boolean> => {
     if (!widgetId || pendingRef.current.has(widgetId)) return false;
     pendingRef.current.add(widgetId);
-    setDeletingWidgetId(widgetId);
+    setDeletingWidgetIds((current) => {
+      const next = new Set(current);
+      next.add(widgetId);
+      return next;
+    });
     setError(null);
     try {
       await api.deleteWidget(widgetId);
@@ -56,10 +63,22 @@ export function useThreadWidgets(
     } finally {
       pendingRef.current.delete(widgetId);
       if (mountedRef.current) {
-        setDeletingWidgetId((current) => (current === widgetId ? null : current));
+        setDeletingWidgetIds((current) => {
+          if (!current.has(widgetId)) return current;
+          const next = new Set(current);
+          next.delete(widgetId);
+          return next;
+        });
       }
     }
   }, []);
 
-  return { deletingWidgetId, error, clearError, deleteWidget };
+  const deletingWidgetId = deletingWidgetIds.values().next().value ?? null;
+  return {
+    deletingWidgetId,
+    deletingWidgetIds,
+    error,
+    clearError,
+    deleteWidget,
+  };
 }

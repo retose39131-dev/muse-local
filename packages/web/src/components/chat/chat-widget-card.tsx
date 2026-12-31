@@ -53,6 +53,7 @@ export function ChatWidgetCard({
     const onMessage = (event: MessageEvent) => {
       const frameWindow = iframeRef.current?.contentWindow;
       if (!frameWindow || event.source !== frameWindow) return;
+      if (event.origin !== "null") return;
       const data: unknown = event.data;
       if (typeof data !== "object" || data === null || Array.isArray(data)) {
         return;
@@ -117,21 +118,19 @@ export function ChatWidgetCard({
             aria-expanded={expanded}
             title={expandLabel}
             onClick={() => setExpanded((current) => !current)}
-            className="text-text-secondary hover:text-text-primary"
           >
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </Button>
           {onDelete ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-destructive"
               size="icon-sm"
               data-testid="chat-widget-delete"
               aria-label={`${t("Delete")} ${widget.title}`}
               title={t("Delete")}
               disabled={deleting}
               onClick={onDelete}
-              className="text-text-secondary hover:text-text-destructive"
             >
               {deleting ? <Spinner /> : <Trash2 />}
             </Button>

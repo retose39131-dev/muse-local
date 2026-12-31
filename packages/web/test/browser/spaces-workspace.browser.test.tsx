@@ -278,6 +278,7 @@ describe("Meta Muse Spaces workspace and side-by-side chat", () => {
     window.dispatchEvent(
       new MessageEvent("message", {
         source: frameWindow,
+        origin: "null",
         data: {
           type: "muse:space-state",
           spaceId: space.id,

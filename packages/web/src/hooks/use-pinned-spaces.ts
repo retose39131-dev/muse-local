@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ArtifactDto, ArtifactMetadataUpdateRequest } from "@muse/shared";
+import {
+  comparePinnedSpaces,
+  type ArtifactDto,
+  type ArtifactMetadataUpdateRequest,
+} from "@muse/shared";
 import { api } from "../lib/api";
 import { isHtmlArtifact } from "../lib/artifacts";
 import { useRealtimeEvents } from "./use-realtime-events";
@@ -10,31 +14,11 @@ function withDefaultPinned(artifact: ArtifactDto): ArtifactDto {
     : artifact;
 }
 
-function finiteSortOrder(artifact: ArtifactDto): number | null {
-  return typeof artifact.sortOrder === "number" &&
-    Number.isFinite(artifact.sortOrder)
-    ? artifact.sortOrder
-    : null;
-}
-
 export function sortPinnedSpaces(spaces: readonly ArtifactDto[]): ArtifactDto[] {
   return spaces
     .filter((item) => item.pinned !== false)
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => {
-      const aOrder = finiteSortOrder(a.item);
-      const bOrder = finiteSortOrder(b.item);
-      if (aOrder !== null && bOrder !== null && aOrder !== bOrder) {
-        return aOrder - bOrder;
-      }
-      if ((aOrder !== null) !== (bOrder !== null)) {
-        return aOrder !== null ? -1 : 1;
-      }
-      const createdDiff = b.item.createdAt.localeCompare(a.item.createdAt);
-      if (createdDiff !== 0) return createdDiff;
-      return a.index - b.index;
-    })
-    .map(({ item }) => item);
+    .slice()
+    .sort(comparePinnedSpaces);
 }
 
 /**

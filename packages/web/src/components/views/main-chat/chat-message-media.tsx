@@ -5,7 +5,7 @@ import { ChatWidgetCard } from "../../chat/chat-widget-card";
 export interface ChatMessageMediaProps {
   artifacts?: ArtifactDto[];
   widgets?: ChatWidgetDto[];
-  deletingWidgetId?: string | null;
+  deletingWidgetIds?: ReadonlySet<string>;
   onOpenArtifact?: (artifact: ArtifactDto) => void;
   onDeleteArtifact?: (artifact: ArtifactDto) => void;
   onDeleteWidget?: (widget: ChatWidgetDto) => void;
@@ -18,7 +18,7 @@ export interface ChatMessageMediaProps {
 export function ChatMessageMedia({
   artifacts = [],
   widgets = [],
-  deletingWidgetId = null,
+  deletingWidgetIds,
   onOpenArtifact,
   onDeleteArtifact,
   onDeleteWidget,
@@ -36,7 +36,7 @@ export function ChatMessageMedia({
             <ChatWidgetCard
               key={widget.id}
               widget={widget}
-              deleting={deletingWidgetId === widget.id}
+              deleting={Boolean(deletingWidgetIds?.has(widget.id))}
               onDelete={
                 onDeleteWidget ? () => onDeleteWidget(widget) : undefined
               }

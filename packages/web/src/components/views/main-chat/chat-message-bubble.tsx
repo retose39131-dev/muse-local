@@ -20,7 +20,7 @@ export interface ChatMessageBubbleProps {
   onQuickOption: (messageId: number, sendText: string) => void;
   artifacts?: ArtifactDto[];
   widgets?: ChatWidgetDto[];
-  deletingWidgetId?: string | null;
+  deletingWidgetIds?: ReadonlySet<string>;
   onOpenArtifact?: (artifact: ArtifactDto) => void;
   onDeleteArtifact?: (artifact: ArtifactDto) => void;
   onDeleteWidget?: (widget: ChatWidgetDto) => void;
@@ -40,7 +40,7 @@ export function ChatMessageBubble({
   onQuickOption,
   artifacts = [],
   widgets = [],
-  deletingWidgetId = null,
+  deletingWidgetIds,
   onOpenArtifact,
   onDeleteArtifact,
   onDeleteWidget,
@@ -178,7 +178,7 @@ export function ChatMessageBubble({
           <ChatMessageMedia
             artifacts={artifacts}
             widgets={widgets}
-            deletingWidgetId={deletingWidgetId}
+            deletingWidgetIds={deletingWidgetIds}
             onOpenArtifact={onOpenArtifact}
             onDeleteArtifact={onDeleteArtifact}
             onDeleteWidget={onDeleteWidget}
