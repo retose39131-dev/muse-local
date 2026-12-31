@@ -530,14 +530,18 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
     });
   });
 
-  it("expires pending Approvals after 24h via the Clock seam and cancels the Run", async () => {
+  it("expires pending Approvals after 24h via the Clock seam and recovers the live Run gracefully", async () => {
     const clock = createFakeClock("2026-03-01T08:00:00.000Z");
     harness = await createHarness(temp, {
       clock,
       approvalSweepIntervalMs: 5,
     });
     harness.gateway.enqueue(toolCallStream([EMAIL_CALL]));
-    harness.gateway.enqueue(streamText(["Should never be called"]));
+    harness.gateway.enqueue(
+      streamText([
+        "The email approval expired before you responded, so I did not send it.",
+      ]),
+    );
 
     const first = await sendMessage(harness, "Send email later");
     const state = await waitUntil(async () => {
@@ -554,21 +558,32 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
     expect(state.latestRun?.status).toBe("waiting_approval");
 
     clock.advance(24 * 60 * 60 * 1000 + 1);
-    const expiredState = await waitUntil(async () => {
+    const recovered = await waitUntil(async () => {
       const current = await getState(harness!);
       const updated = current.approvals.find(
         (item) => item.id === approval.id,
       );
       const run = await getRun(harness!, first.run.id);
-      return updated?.status === "expired" && run.status === "cancelled"
+      return updated?.status === "expired" && run.status === "completed"
         ? { current, updated, run }
         : null;
     });
 
-    expect(expiredState.updated.decidedAt).toBeTruthy();
-    expect(expiredState.run.error).toMatch(/expired/i);
+    expect(recovered.updated.decidedAt).toBeTruthy();
     expect(harness.recorder.calls).toHaveLength(0);
-    expect(harness.gateway.requests).toHaveLength(1);
+    expect(harness.gateway.requests).toHaveLength(2);
+    const followUpMessages = harness.gateway.requests[1]!.messages;
+    const toolResult = followUpMessages.find(
+      (message) =>
+        message.role === "tool" && message.toolCallId === EMAIL_CALL.id,
+    );
+    expect(toolResult?.content).toContain('"decision":"expired"');
+    expect(toolResult?.content).toContain(approval.id);
+    expect(
+      recovered.current.messages.map((message) => message.content),
+    ).toContain(
+      "The email approval expired before you responded, so I did not send it.",
+    );
 
     const audit = await getAudit(harness);
     expect(audit.entries[0]).toMatchObject({
@@ -576,9 +591,56 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
       approvalStatus: "expired",
     });
 
-    // Deciding after expiry is rejected and cannot resurrect the Run.
+    // Deciding after expiry is rejected and cannot execute the expired action.
     const late = await decide(harness, approval.id, { action: "approve" });
     expect(late.status).toBe(409);
+  });
+
+  it("cancels an orphaned waiting_approval Run when no live waiter is attached on expiry", async () => {
+    const clock = createFakeClock("2026-03-02T08:00:00.000Z");
+    harness = await createHarness(temp, {
+      clock,
+      approvalTimeoutMs: 60_000,
+      approvalSweepIntervalMs: 0,
+    });
+    const now = clock.nowMs();
+    harness.cp.sqlite
+      .prepare(
+        `INSERT INTO runs (id, thread_id, status, title, run_kind, input_tokens, output_tokens, created_at, started_at)
+         VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+      )
+      .run(
+        "run-orphaned-expiry",
+        "main",
+        "waiting_approval",
+        "Orphaned approval run",
+        "chat",
+        now,
+        now,
+      );
+    const orphanApproval = harness.cp.sentinel.approvals.create({
+      runId: "run-orphaned-expiry",
+      threadId: "main",
+      toolCallId: "call-orphan",
+      toolName: "gmail_send_email",
+      action: {
+        kind: "connector",
+        target: "gmail",
+        method: "send_email",
+        params: EMAIL_CALL.arguments,
+        access: "write",
+      },
+      createdAt: now,
+      expiresAt: now + 60_000,
+    });
+
+    clock.advance(60_001);
+    const expired = harness.cp.chat.expireDueApprovals();
+    expect(expired.map((item) => item.id)).toEqual([orphanApproval.id]);
+    expect(expired[0]?.status).toBe("expired");
+    const run = await getRun(harness, "run-orphaned-expiry");
+    expect(run.status).toBe("cancelled");
+    expect(run.error).toMatch(/expired/i);
   });
 
   it("honours a configurable Approval timeout threshold", async () => {
@@ -589,6 +651,9 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
       approvalSweepIntervalMs: 0,
     });
     harness.gateway.enqueue(toolCallStream([EMAIL_CALL]));
+    harness.gateway.enqueue(
+      streamText(["Approval timed out after 60s; let me know to retry."]),
+    );
 
     const first = await sendMessage(harness, "Send soon");
     const state = await waitUntil(async () => {
@@ -607,8 +672,18 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
     const expired = harness.cp.chat.expireDueApprovals();
     expect(expired).toHaveLength(1);
     expect(expired[0]?.status).toBe("expired");
-    const run = await getRun(harness, first.run.id);
-    expect(run.status).toBe("cancelled");
+    const run = await waitUntil(async () => {
+      const current = await getRun(harness!, first.run.id);
+      return current.status === "completed" ? current : null;
+    });
+    expect(run.status).toBe("completed");
+    expect(harness.recorder.calls).toHaveLength(0);
+    expect(harness.gateway.requests).toHaveLength(2);
+    const toolResult = harness.gateway.requests[1]!.messages.find(
+      (message) =>
+        message.role === "tool" && message.toolCallId === EMAIL_CALL.id,
+    );
+    expect(toolResult?.content).toContain('"decision":"expired"');
   });
 
   it("denies automatically on Deny policy and allows silently on explicit Allow policy", async () => {

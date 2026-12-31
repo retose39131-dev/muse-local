@@ -43,10 +43,14 @@ export interface ToolExecutionServiceOptions {
     task: string;
     label?: string;
   }) => Promise<SubagentExecutionResult>;
-  updateRunStep: (
-    stepId: number,
-    patch: UpdateRunStepPatch,
-  ) => RunStepRow | null;
+  markNothingToDo?: (input: { runId: string; reason?: string }) => void;
+  reactToOwnerMessage?: (input: {
+    runId: string;
+    threadId: string;
+    emoji: string;
+    messageId?: number;
+  }) => Promise<unknown> | unknown;
+  updateRunStep: (stepId: number, patch: UpdateRunStepPatch) => RunStepRow | null;
   emitRunStep: (step: RunStepRow) => void;
   emitRunUpdated: (runId: string) => void;
 }
@@ -58,6 +62,8 @@ export class ToolExecutionService {
   private readonly audit?: AuditService;
   private readonly resolveProxyAuth?: ToolExecutionServiceOptions["resolveProxyAuth"];
   private readonly executeSubagentCallback: ToolExecutionServiceOptions["executeSubagent"];
+  private readonly markNothingToDoCallback?: ToolExecutionServiceOptions["markNothingToDo"];
+  private readonly reactToOwnerMessageCallback?: ToolExecutionServiceOptions["reactToOwnerMessage"];
   private readonly messages: ToolMessageStore;
 
   constructor(options: ToolExecutionServiceOptions) {
@@ -67,16 +73,13 @@ export class ToolExecutionService {
     this.audit = options.audit;
     this.resolveProxyAuth = options.resolveProxyAuth;
     this.executeSubagentCallback = options.executeSubagent;
+    this.markNothingToDoCallback = options.markNothingToDo;
+    this.reactToOwnerMessageCallback = options.reactToOwnerMessage;
     this.messages = new ToolMessageStore({
-      db: options.db,
-      clock: options.clock,
-      realtime: options.realtime,
-      tools: options.tools,
-      getRunRow: options.getRunRow,
-      serializeMessage: options.serializeMessage,
-      updateRunStep: options.updateRunStep,
-      emitRunStep: options.emitRunStep,
-      emitRunUpdated: options.emitRunUpdated,
+      db: options.db, clock: options.clock, realtime: options.realtime,
+      tools: options.tools, getRunRow: options.getRunRow,
+      serializeMessage: options.serializeMessage, updateRunStep: options.updateRunStep,
+      emitRunStep: options.emitRunStep, emitRunUpdated: options.emitRunUpdated,
     });
   }
 
@@ -110,24 +113,13 @@ export class ToolExecutionService {
       this.audit.append(
         action,
         {
-          effect: "ask",
-          source: "security",
-          policyId: null,
-          policyName: null,
-          reason: formatSentinelReason(
-            "prompt_injection_detected",
-            reasonParams,
-          ),
-          reasonCode: "prompt_injection_detected",
-          reasonParams,
+          effect: "ask", source: "security", policyId: null, policyName: null,
+          reason: formatSentinelReason("prompt_injection_detected", reasonParams),
+          reasonCode: "prompt_injection_detected", reasonParams,
         },
         {
-          threadId: input.threadId,
-          runId: input.runId,
-          toolCallId: input.toolCallId,
-          toolName: input.toolName,
-          approvalId: null,
-          createdAt: this.nowMs(),
+          threadId: input.threadId, runId: input.runId, toolCallId: input.toolCallId,
+          toolName: input.toolName, approvalId: null, createdAt: this.nowMs(),
         },
       );
     } catch {
@@ -213,6 +205,8 @@ export class ToolExecutionService {
     }
     try {
       const proxyAuth = this.resolveProxyAuth?.(input.runId);
+      const onNothingToDo = this.markNothingToDoCallback;
+      const onReact = this.reactToOwnerMessageCallback;
       const result = await tool.execute(input.params, {
         runId: input.runId,
         threadId: input.threadId,
@@ -224,20 +218,31 @@ export class ToolExecutionService {
           : {
               runSubagent: async (spawnInput: { task: string; label?: string }) =>
                 this.executeSubagentCallback({
-                  runId: input.runId,
-                  threadId: input.threadId,
-                  controller: input.controller,
-                  task: spawnInput.task,
-                  ...(spawnInput.label !== undefined
-                    ? { label: spawnInput.label }
-                    : {}),
+                  runId: input.runId, threadId: input.threadId,
+                  controller: input.controller, task: spawnInput.task,
+                  ...(spawnInput.label !== undefined ? { label: spawnInput.label } : {}),
                 }),
               presentOptions: async (options: PresentedOptionDto[]) =>
                 this.messages.persistPresentedOptions({
-                  runId: input.runId,
-                  threadId: input.threadId,
-                  options,
+                  runId: input.runId, threadId: input.threadId, options,
                 }),
+              ...(onNothingToDo
+                ? {
+                    markNothingToDo: (reason?: string) =>
+                      onNothingToDo({
+                        runId: input.runId, ...(reason !== undefined ? { reason } : {}),
+                      }),
+                  }
+                : {}),
+              ...(onReact
+                ? {
+                    reactToOwnerMessage: (emoji: string, messageId?: number) =>
+                      onReact({
+                        runId: input.runId, threadId: input.threadId, emoji,
+                        ...(messageId !== undefined ? { messageId } : {}),
+                      }),
+                  }
+                : {}),
             }),
       });
       if (this.taint) {
@@ -258,10 +263,7 @@ export class ToolExecutionService {
       const rawOutput =
         error instanceof ToolExecutionError
           ? error.output
-          : error &&
-              typeof error === "object" &&
-              "output" in error &&
-              typeof (error as { output?: unknown }).output === "string"
+          : error && typeof error === "object" && "output" in error && typeof (error as { output?: unknown }).output === "string"
             ? (error as { output: string }).output
             : "";
       const rawError = error instanceof Error ? error.message : String(error);
@@ -272,17 +274,9 @@ export class ToolExecutionService {
           this.recordPromptInjection(input, detection);
           return {
             ok: false,
-            error: wrapUntrustedToolOutput({
-              toolName: input.toolName,
-              content: rawError,
-              detection,
-            }),
+            error: wrapUntrustedToolOutput({ toolName: input.toolName, content: rawError, detection }),
             output: rawOutput
-              ? wrapUntrustedToolOutput({
-                  toolName: input.toolName,
-                  content: rawOutput,
-                  detection,
-                })
+              ? wrapUntrustedToolOutput({ toolName: input.toolName, content: rawOutput, detection })
               : "",
           };
         }

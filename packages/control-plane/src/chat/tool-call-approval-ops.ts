@@ -153,3 +153,16 @@ export function ownerDeniedFailure(approval: ApprovalDto): ToolCallFailure {
     error: `Denied by Owner${suffix}`,
   };
 }
+
+export function approvalExpiredFailure(approval: ApprovalDto): ToolCallFailure {
+  const message = "Approval expired before the Owner responded";
+  return {
+    status: "failed",
+    content: JSON.stringify({
+      error: message,
+      decision: "expired",
+      approvalId: approval.id,
+    }),
+    error: message,
+  };
+}

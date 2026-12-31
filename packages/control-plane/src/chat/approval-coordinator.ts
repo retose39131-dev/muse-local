@@ -24,14 +24,10 @@ import type {
   UsageService,
 } from "../usage/service.js";
 import {
-  applyBudgetRelaxation,
-  approvalToAction,
-  isProxyApprovalRecord,
-  resolveApprovalDecision,
-  revokeApprovalPolicyEffects,
+  applyBudgetRelaxation, approvalToAction, isProxyApprovalRecord,
+  resolveApprovalDecision, revokeApprovalPolicyEffects,
 } from "./approval-decision-effects.js";
-import { createAbortError } from "./run-model.js";
-import type { RunRow, RunTerminalStatus } from "./run-model.js";
+import { createAbortError, type RunRow, type RunTerminalStatus } from "./run-model.js";
 
 export interface ApprovalCoordinatorOptions {
   db: MuseDatabase;
@@ -68,7 +64,7 @@ export class ApprovalCoordinator {
   private readonly scheduleRun: (runId: string) => void;
   private readonly approvalWaiters = new Map<
     string,
-    (approval: ApprovalDto | null) => void
+    { resolve: (approval: ApprovalDto | null) => void; resumeOnExpiry: boolean }
   >();
   private readonly approvalSweepTimer: ReturnType<typeof setInterval> | null =
     null;
@@ -102,16 +98,20 @@ export class ApprovalCoordinator {
     const waiter = this.approvalWaiters.get(approvalId);
     if (!waiter) return;
     this.approvalWaiters.delete(approvalId);
-    waiter(approval);
+    waiter.resolve(approval);
   }
 
-  waitForApproval(approvalId: string): Promise<ApprovalDto | null> {
+  waitForApproval(
+    approvalId: string,
+    options?: { resumeOnExpiry?: boolean },
+  ): Promise<ApprovalDto | null> {
     const current = this.sentinel.approvals.get(approvalId);
-    if (!current || current.status !== "pending") {
-      return Promise.resolve(current);
-    }
+    if (!current || current.status !== "pending") return Promise.resolve(current);
     return new Promise<ApprovalDto | null>((resolve) => {
-      this.approvalWaiters.set(approvalId, (approval) => resolve(approval));
+      this.approvalWaiters.set(approvalId, {
+        resolve,
+        resumeOnExpiry: options?.resumeOnExpiry === true,
+      });
     });
   }
 
@@ -262,40 +262,34 @@ export class ApprovalCoordinator {
   }
 
   /**
-   * Expires every pending Approval whose deadline has passed and cancels the
-   * suspended Run attached to it. Invoked both by the scheduler sweep and
-   * exposed for deterministic Clock-driven tests.
+   * Expires every pending Approval whose deadline has passed. Live Runs
+   * waiting with resumeOnExpiry receive the expired decision so the model can
+   * recover gracefully; orphaned waiting_approval Runs are cancelled.
    */
   expireDueApprovals(): ApprovalDto[] {
     const now = this.nowMs();
     const expired = this.sentinel.approvals.expireDue(now);
     for (const approval of expired) {
       const run = approval.runId ? this.getRunRow(approval.runId) : undefined;
+      const resumesLive =
+        this.approvalWaiters.get(approval.id)?.resumeOnExpiry === true &&
+        run?.status === "waiting_approval";
       let cancelledRun = false;
-      if (run && run.status === "waiting_approval") {
+      if (run && run.status === "waiting_approval" && !resumesLive) {
         const result = this.db
           .update(runs)
-          .set({
-            status: "cancelled",
-            error: "Approval expired before the Owner responded",
-            completedAt: now,
-          })
+          .set({ status: "cancelled", error: "Approval expired before the Owner responded", completedAt: now })
           .where(eq(runs.id, run.id))
           .run();
         cancelledRun = result.changes > 0;
       }
       this.publishApprovalDecision(approval);
+      if (resumesLive) continue;
       const updatedRun = approval.runId ? this.getRunRow(approval.runId) : undefined;
       if (updatedRun) {
-        this.realtime.broadcast({
-          type: "run.updated",
-          threadId: updatedRun.threadId,
-          run: this.toRunDto(updatedRun),
-        });
+        this.realtime.broadcast({ type: "run.updated", threadId: updatedRun.threadId, run: this.toRunDto(updatedRun) });
       }
-      if (cancelledRun && approval.runId) {
-        this.emitRunTerminal(approval.runId, { status: "cancelled" });
-      }
+      if (cancelledRun && approval.runId) this.emitRunTerminal(approval.runId, { status: "cancelled" });
     }
     return expired;
   }

@@ -11,15 +11,10 @@ import type { RunStepLedger } from "./run-step-ledger.js";
 import type { SubagentExecutor, SubagentRuntime } from "./subagent-executor.js";
 import type { TakeoverController } from "./takeover-controller.js";
 import type { ToolExecutionService } from "./tool-execution.js";
+import { approvalExpiredFailure } from "./tool-call-approval-ops.js";
 import {
-  beginApprovalWait,
-  executeToolCall,
-  ownerDeniedFailure,
-  recordToolFailure,
-  reopenToolStep,
-  resolveToolCall,
-  resumeRunAfterApproval,
-  updateToolStep,
+  beginApprovalWait, executeToolCall, ownerDeniedFailure, recordToolFailure,
+  reopenToolStep, resolveToolCall, resumeRunAfterApproval, updateToolStep,
   type ToolCallRuntimeDeps,
 } from "./tool-call-resolution.js";
 
@@ -215,7 +210,7 @@ export class ToolCallCoordinator {
           action,
           decision,
         });
-        const decided = await this.approvals.waitForApproval(approval.id);
+        const decided = await this.approvals.waitForApproval(approval.id, { resumeOnExpiry: true });
         if (this.isClosed()) return { nextStepIndex };
         const afterRun = this.getRunRow(runId);
         if (!decided || !afterRun || afterRun.status !== "waiting_approval") {
@@ -227,16 +222,11 @@ export class ToolCallCoordinator {
         }
         resumeRunAfterApproval(this.resolution, runId);
 
-        if (decided.status === "denied") {
+        if (decided.status === "denied" || decided.status === "expired") {
           nextStepIndex = recordToolFailure(this.resolution, {
-            runId,
-            threadId,
-            callId: call.id,
-            toolName: call.name,
-            toolStep,
-            failure: ownerDeniedFailure(decided),
-            nextStepIndex,
-            ...(subagent ? { subagent } : {}),
+            runId, threadId, callId: call.id, toolName: call.name, toolStep,
+            failure: decided.status === "expired" ? approvalExpiredFailure(decided) : ownerDeniedFailure(decided),
+            nextStepIndex, ...(subagent ? { subagent } : {}),
           });
           continue;
         }

@@ -11,6 +11,30 @@ import type { SentinelAction } from "../sentinel/policy.js";
 
 export const SPAWN_SUBAGENT_TOOL_NAME = "spawn_subagent";
 export const PRESENT_OPTIONS_TOOL_NAME = "present_options";
+export const NOTHING_TO_DO_TOOL_NAME = "nothing_to_do";
+export const MUSE_NOTHING_TO_DO_TOOL_NAME = "muse_nothing_to_do";
+export const REACT_TO_USER_MESSAGE_TOOL_NAME = "react_to_user_message";
+export const MUSE_REACT_TO_USER_MESSAGE_TOOL_NAME =
+  "muse_react_to_user_message";
+
+export const nothingToDoParamsSchema = z.object({
+  reason: z.string().trim().max(500, "Reason is too long").optional(),
+});
+
+export type NothingToDoParams = z.infer<typeof nothingToDoParamsSchema>;
+
+export const reactToUserMessageParamsSchema = z.object({
+  emoji: z
+    .string()
+    .trim()
+    .min(1, "Emoji is required")
+    .max(32, "Emoji is too long"),
+  messageId: z.number().int().positive().optional(),
+});
+
+export type ReactToUserMessageParams = z.infer<
+  typeof reactToUserMessageParamsSchema
+>;
 
 export const spawnSubagentParamsSchema = z.object({
   task: z
@@ -36,12 +60,13 @@ export interface SpawnSubagentResult {
 function controlAction(
   method: string,
   params: Record<string, unknown>,
+  access: "read" | "write" = "read",
 ): SentinelAction {
   return {
     kind: "tool",
     target: "agent",
     method,
-    access: "read",
+    access,
     params,
   };
 }
@@ -112,4 +137,75 @@ export function createPresentOptionsTool(): AgentTool {
       };
     },
   };
+}
+
+export function createNothingToDoTool(
+  name: string = NOTHING_TO_DO_TOOL_NAME,
+): AgentTool {
+  return {
+    name,
+    description:
+      "Explicitly mark the current Run as having nothing actionable to report (ideal for Heartbeat, Routine, or Event Hook checks). Suppresses completion notifications and avoids emitting noisy [NO_ACTION] chat messages.",
+    paramsSchema: nothingToDoParamsSchema,
+    buildAction(params) {
+      return controlAction(NOTHING_TO_DO_TOOL_NAME, params, "read");
+    },
+    async execute(params, context) {
+      const parsed = nothingToDoParamsSchema.safeParse(params);
+      if (!parsed.success) {
+        throw new ToolExecutionError(
+          `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+        );
+      }
+      const reason = parsed.data.reason || undefined;
+      context.markNothingToDo?.(reason);
+      return {
+        ok: true,
+        silent: true,
+        reason: reason ?? null,
+      };
+    },
+  };
+}
+
+export function createReactToUserMessageTool(
+  name: string = REACT_TO_USER_MESSAGE_TOOL_NAME,
+): AgentTool {
+  return {
+    name,
+    description:
+      "Add an emoji reaction to an Owner message in the current Thread (defaults to the latest Owner message when messageId is omitted) to acknowledge it lightly.",
+    paramsSchema: reactToUserMessageParamsSchema,
+    buildAction(params) {
+      return controlAction(REACT_TO_USER_MESSAGE_TOOL_NAME, params, "write");
+    },
+    async execute(params, context) {
+      if (!context.reactToOwnerMessage) {
+        throw new ToolExecutionError(
+          "Message reactions are not available in this context",
+        );
+      }
+      const parsed = reactToUserMessageParamsSchema.safeParse(params);
+      if (!parsed.success) {
+        throw new ToolExecutionError(
+          `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+        );
+      }
+      return context.reactToOwnerMessage(
+        parsed.data.emoji,
+        parsed.data.messageId,
+      );
+    },
+  };
+}
+
+export function createBuiltinControlTools(): AgentTool[] {
+  return [
+    createSpawnSubagentTool(),
+    createPresentOptionsTool(),
+    createNothingToDoTool(),
+    createNothingToDoTool(MUSE_NOTHING_TO_DO_TOOL_NAME),
+    createReactToUserMessageTool(),
+    createReactToUserMessageTool(MUSE_REACT_TO_USER_MESSAGE_TOOL_NAME),
+  ];
 }

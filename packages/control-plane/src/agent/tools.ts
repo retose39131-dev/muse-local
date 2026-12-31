@@ -19,6 +19,13 @@ export interface AgentToolContext {
   presentOptions?: (
     options: PresentedOptionDto[],
   ) => Promise<void> | void;
+  /** Marks the current Run as silent so completion suppresses noisy output and notifications. */
+  markNothingToDo?: (reason?: string) => void;
+  /** Adds an emoji reaction to an Owner message in the current Thread. */
+  reactToOwnerMessage?: (
+    emoji: string,
+    messageId?: number,
+  ) => Promise<unknown> | unknown;
 }
 
 export interface AgentTool {

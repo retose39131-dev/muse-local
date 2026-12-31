@@ -28,7 +28,7 @@ import { AgentToolRegistry } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { AttachmentService } from "./attachment-service.js";
 import type { MuseDatabase } from "../db/client.js";
-import { eventHooks, messages, routines, runSteps, runs } from "../db/schema.js";
+import { messages, runSteps, runs } from "../db/schema.js";
 import { deriveModelStatusPhrase } from "./presentation.js";
 import type {
   LlmConversationMessage,
@@ -47,11 +47,8 @@ import { ActivitySummarizer } from "./activity-summarizer.js";
 import { ApprovalCoordinator } from "./approval-coordinator.js";
 import { ContextCompactor } from "./context-compactor.js";
 import { streamModelTurn } from "./model-stream.js";
-import {
-  buildModelStepDetail,
-  resolveRunKind,
-  type RunRow,
-} from "./run-model.js";
+import { buildModelStepDetail, type RunRow } from "./run-model.js";
+import { RunControlOps } from "./run-control-ops.js";
 import { RunDetailProjector } from "./run-detail-projector.js";
 import {
   RunQueueManager,
@@ -127,6 +124,7 @@ export class ChatOrchestrator {
   private readonly toolCallCoordinator: ToolCallCoordinator;
   private readonly activity: ActivityProjector;
   private readonly runQueue: RunQueueManager;
+  private readonly controlOps: RunControlOps;
   private closed = false;
 
   constructor(options: ChatOrchestratorOptions) {
@@ -254,6 +252,15 @@ export class ChatOrchestrator {
         handleToolCalls: (input) => this.handleToolCalls(input),
       },
     });
+    this.controlOps = new RunControlOps({
+      db: options.db,
+      clock: options.clock,
+      realtime: options.realtime,
+      threadStore: this.threadStore,
+      activitySummarizer: this.activitySummarizer,
+      memory: options.memory,
+      notifications: options.notifications,
+    });
     this.toolExecution = new ToolExecutionService({
       db: options.db,
       clock: options.clock,
@@ -265,6 +272,9 @@ export class ChatOrchestrator {
       getRunRow: (runId) => this.getRunRow(runId),
       serializeMessage: (row) => this.threadStore.serializeMessage(row),
       executeSubagent: (input) => this.subagents.execute(input),
+      markNothingToDo: (input) => this.controlOps.markNothingToDo(input.runId),
+      reactToOwnerMessage: (input) =>
+        this.controlOps.reactToOwnerMessage(input),
       updateRunStep: (stepId, patch) =>
         this.runStepLedger.update(stepId, patch),
       emitRunStep: (step) => this.runStepLedger.emit(step),
@@ -533,6 +543,7 @@ export class ChatOrchestrator {
 
   close(): void {
     this.closed = true;
+    this.controlOps.clearAll();
     this.runQueue.close();
     this.approvalCoordinator.close();
     this.takeoverController.close();
@@ -742,6 +753,7 @@ export class ChatOrchestrator {
         let streamSucceeded = false;
 
         try {
+          const suppressStreaming = this.controlOps.isSilentRun(runId);
           const turn = await streamModelTurn({
             gateway: this.gateway,
             request: {
@@ -759,6 +771,7 @@ export class ChatOrchestrator {
             signal: controller.signal,
             onTextDelta: ({ content: nextContent, delta }) => {
               content = nextContent;
+              if (suppressStreaming) return;
               const updatedAt = this.nowMs();
               if (assistantRowId === null) {
                 const row = this.db
@@ -844,6 +857,19 @@ export class ChatOrchestrator {
               });
             }
             this.threadStore.broadcastThreadUpdated(threadId, completedAt);
+          } else if (
+            suppressStreaming &&
+            this.controlOps.persistDeferredSilentMessage({
+              threadId,
+              runId,
+              content,
+              serializedCalls,
+              cumulativeInput,
+              cumulativeOutput,
+              completedAt,
+            })
+          ) {
+            // Substantive text emitted after nothing_to_do was persisted above.
           } else if (serializedCalls) {
             // Persist tool-only assistant turns for conversation replay
             // without surfacing an empty bubble in the chat transcript.
@@ -1067,57 +1093,26 @@ export class ChatOrchestrator {
 
       const finalRow = this.getRunRow(runId);
       if (finalRow && finalRow.status === "running") {
-        const completedAt = this.nowMs();
-        const { rawSummary, summary, ownerContent, fallbackTitle, activitySummary } =
-          this.activitySummarizer.completionFor(runId, finalRow);
-        const result = this.db
-          .update(runs)
-          .set({
-            status: "completed",
-            completedAt,
-            title: fallbackTitle,
-            summary: summary ?? finalRow.summary,
-            activitySummary,
-          })
-          .where(and(eq(runs.id, runId), eq(runs.status, "running")))
-          .run();
-        this.activity.emitRunUpdated(runId);
-        this.activity.emitActivityUpdated(runId);
-        if (result.changes > 0) {
-          this.approvalCoordinator.cancelPendingProxyForRun(runId, completedAt);
-          this.runStepLedger.clear(runId);
-          this.activitySummarizer.scheduleRunSummaryRefinement({
-            runId,
-            threadId,
-            routineId,
-            ownerContent,
-            assistantContent: rawSummary ?? "",
-            fallbackTitle,
-            heuristicSummary: activitySummary,
-          });
-          this.memory?.triggerExtraction({ threadId, runId, routineId });
-          if (this.notifications) {
-            const routine = routineId
-              ? this.db.select().from(routines).where(eq(routines.id, routineId)).get()
-              : undefined;
-            const hook = finalRow.eventHookId
-              ? this.db.select().from(eventHooks).where(eq(eventHooks.id, finalRow.eventHookId)).get()
-              : undefined;
-            this.notifications.track(
-              this.notifications.notifyRunCompleted({
-                runId,
-                threadId,
-                summary: this.activitySummarizer.latestAssistantSummary(runId),
-                routineId: routine?.id ?? null,
-                routineName: routine?.name ?? (hook ? `Event Hook: ${hook.name}` : null),
-                runKind: resolveRunKind(finalRow.runKind, finalRow.routineId),
-              }),
-            );
-          }
-          this.runQueue.emitRunTerminal(runId, { status: "completed" });
-        }
+        this.controlOps.finalizeCompletedRun({
+          runId,
+          threadId,
+          routineId,
+          finalRow,
+          emitUpdated: () => {
+            this.activity.emitRunUpdated(runId);
+            this.activity.emitActivityUpdated(runId);
+          },
+          onBeforePostComplete: (completedAt) => {
+            this.approvalCoordinator.cancelPendingProxyForRun(runId, completedAt);
+            this.runStepLedger.clear(runId);
+          },
+          onTerminal: () => {
+            this.runQueue.emitRunTerminal(runId, { status: "completed" });
+          },
+        });
       }
     } finally {
+      this.controlOps.clearRun(runId);
       this.runQueue.releaseController(runId);
     }
   }
