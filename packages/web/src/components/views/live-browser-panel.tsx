@@ -1,12 +1,15 @@
-import { Hand, Keyboard, Maximize2, Minimize2, Monitor, X } from "lucide-react";
+import { Monitor } from "lucide-react";
 import type { BrowserStateDto } from "@muse/shared";
 import { useLiveBrowser } from "../../hooks/use-live-browser";
 import { browserAvailability, browserHost, browserIsAvailable } from "../../lib/browser-activity";
 import { useI18n } from "../../lib/i18n";
 import { cn } from "../../lib/utils";
 import { BrowserAvailabilityNotice } from "../common/browser-availability-notice";
+import {
+  LiveBrowserTakeoverBar,
+  LiveBrowserToolbar,
+} from "../common/live-browser-toolbar";
 import { AlertBanner } from "../ui/alert-banner";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 
@@ -72,102 +75,26 @@ export function LiveBrowserPanel({
             ),
       )}
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-fill-divider px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 data-testid="browser-run-context" className="truncate text-[14px] font-semibold text-text-primary">
-              {displayTitle}
-            </h3>
-            {resolvedHost ? (
-              <Badge tone="outline" size="sm" data-testid="browser-header-host" className="max-w-[180px] truncate font-mono">
-                {resolvedHost}
-              </Badge>
-            ) : null}
-          </div>
-          <p data-testid="browser-run-subtitle" className="mt-0.5 truncate text-[11.5px] text-text-secondary">
-            {displaySubtitle}
-          </p>
-          <span data-testid="browser-page-title" className="sr-only">
-            {browser?.title || t("No active page")}
-          </span>
-          <span data-testid="browser-page-url" className="sr-only">
-            {browser?.url || "about:blank"}
-          </span>
-        </div>
-        {!embedded ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onStop ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                data-testid="browser-stop-run"
-                disabled={stopDisabled}
-                onClick={onStop}
-                className="h-8 rounded-full px-3 text-[11.5px]"
-              >
-                {stopLabel ?? t("Stop Run")}
-              </Button>
-            ) : null}
-            {!unavailable ? (
-              locked ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-testid="browser-release"
-                  disabled={actionPending}
-                  onClick={() => void onRelease()}
-                  className="h-8 rounded-full px-3 text-[11.5px]"
-                >
-                  <Hand data-icon="inline-start" />
-                  {t("Return control to Muse")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-testid="browser-takeover"
-                  disabled={actionPending || !browser?.available}
-                  onClick={() => void onTakeover()}
-                  className="h-8 rounded-full px-3 text-[11.5px]"
-                >
-                  <Hand data-icon="inline-start" />
-                  {t("Take control of browser")}
-                </Button>
-              )
-            ) : null}
-            {modal ? (
-              <Button
-                type="button" variant="ghost" size="icon"
-                data-testid="browser-exit-fullscreen"
-                aria-label={t("Exit fullscreen")} title={t("Exit fullscreen")}
-                onClick={onToggleModal} className="size-8 rounded-full"
-              >
-                <Minimize2 />
-              </Button>
-            ) : (
-              <Button
-                type="button" variant="ghost" size="icon"
-                data-testid="browser-toggle-modal"
-                aria-label={t("Expand browser panel")} title={t("Expand browser panel")}
-                onClick={onToggleModal} className="size-8 rounded-full"
-              >
-                <Maximize2 />
-              </Button>
-            )}
-            <Button
-              type="button" variant="ghost" size="icon"
-              data-testid="browser-panel-close"
-              aria-label={t("Hide browser panel")} title={t("Hide browser panel")}
-              onClick={onClose} className="size-8 rounded-full"
-            >
-              <X />
-            </Button>
-          </div>
-        ) : null}
-      </header>
+      <LiveBrowserToolbar
+        title={displayTitle}
+        host={resolvedHost}
+        subtitle={displaySubtitle}
+        pageTitle={browser?.title || t("No active page")}
+        pageUrl={browser?.url || "about:blank"}
+        embedded={embedded}
+        modal={modal}
+        locked={locked}
+        unavailable={unavailable}
+        canTakeover={Boolean(browser?.available)}
+        actionPending={actionPending}
+        onToggleModal={onToggleModal}
+        onClose={onClose}
+        onTakeover={onTakeover}
+        onRelease={onRelease}
+        onStop={onStop}
+        stopLabel={stopLabel}
+        stopDisabled={stopDisabled}
+      />
 
       <div className="relative min-h-0 flex-1 bg-fill-inverted">
         {unavailable ? (
@@ -229,36 +156,11 @@ export function LiveBrowserPanel({
       </div>
 
       {!unavailable && locked ? (
-        <form
+        <LiveBrowserTakeoverBar
+          imeText={imeText}
+          onImeTextChange={setImeText}
           onSubmit={handleImeSubmit}
-          data-testid="browser-ime-form"
-          className="flex shrink-0 items-center gap-1.5 border-t border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-[color-mix(in_srgb,var(--text-warning)_10%,transparent)] px-3 py-2"
-        >
-          <Keyboard className="size-3.5 shrink-0 text-text-warning" />
-          <label htmlFor="browser-ime-input" className="sr-only">
-            {t("Text to paste into the remote browser (supports IME)")}
-          </label>
-          <input
-            id="browser-ime-input"
-            data-testid="browser-ime-input"
-            value={imeText}
-            onChange={(event) => setImeText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) event.stopPropagation();
-            }}
-            placeholder={t("Chinese IME / text to paste into the remote browser")}
-            className="h-7 min-w-0 flex-1 rounded-lg border border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)] bg-fill-primary px-2 text-[11.5px] text-text-primary outline-none placeholder:text-text-warning/50 focus:border-[color-mix(in_srgb,var(--text-warning)_25%,transparent)]"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            data-testid="browser-ime-send"
-            disabled={!imeText.trim()}
-            className="h-7 rounded-lg px-2.5"
-          >
-            {t("Paste")}
-          </Button>
-        </form>
+        />
       ) : null}
 
       {error ? (
