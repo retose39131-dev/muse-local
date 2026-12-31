@@ -882,8 +882,8 @@
       "ownerTicket": "27"
     },
     "packages/control-plane/src/event-hooks/runner.ts": {
-      "maxLines": 1178,
-      "targetLines": 260,
+      "maxLines": 149,
+      "targetLines": 149,
       "ownerTicket": "27"
     },
     "packages/control-plane/src/artifacts/space-action-runner.ts": {
@@ -897,8 +897,8 @@
       "ownerTicket": "27"
     },
     "packages/control-plane/src/event-hooks/service.ts": {
-      "maxLines": 751,
-      "targetLines": 260,
+      "maxLines": 296,
+      "targetLines": 296,
       "ownerTicket": "27"
     },
     "packages/control-plane/src/agent/muse-db-tool.ts": {
@@ -907,13 +907,13 @@
       "ownerTicket": "27"
     },
     "packages/control-plane/src/chat/background-subagent-store.ts": {
-      "maxLines": 706,
-      "targetLines": 260,
+      "maxLines": 248,
+      "targetLines": 248,
       "ownerTicket": "27"
     },
     "packages/control-plane/src/data-controls/forget-service.ts": {
-      "maxLines": 659,
-      "targetLines": 260,
+      "maxLines": 258,
+      "targetLines": 258,
       "ownerTicket": "27"
     }
   },
