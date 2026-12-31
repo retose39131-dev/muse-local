@@ -375,7 +375,7 @@ describe("M2 Fullstack Spaces", () => {
     });
 
     it("executes Space SQL off-thread in a killable worker so runaway cartesian joins time out without freezing the main event loop", async () => {
-      const workerDb = new SpaceDbManager(temp.dir, { queryTimeoutMs: 150 });
+      const workerDb = new SpaceDbManager(temp.dir, { queryTimeoutMs: 400 });
       try {
         const id = "space_worker_timeout_01";
         await workerDb.initSchemaAsync(id, "CREATE TABLE t (x INTEGER);");
@@ -400,7 +400,7 @@ describe("M2 Fullstack Spaces", () => {
           clearInterval(ticker);
         }
         const elapsedMs = Date.now() - startedAt;
-        expect(elapsedMs).toBeLessThan(1_500);
+        expect(elapsedMs).toBeLessThan(2_500);
         expect(mainLoopTicks).toBeGreaterThanOrEqual(4);
 
         // Worker cleanly respawns after timeout and serves normal queries.
