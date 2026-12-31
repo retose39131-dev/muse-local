@@ -98,9 +98,9 @@ function normalizeHostListOrThrow(rawHosts: readonly string[]): string[] {
   }
   const normalized: string[] = [];
   for (const raw of rawHosts) {
+    let host: string;
     try {
-      const host = normalizeHostPattern(raw);
-      if (!normalized.includes(host)) normalized.push(host);
+      host = normalizeHostPattern(raw);
     } catch (error) {
       throw new AppError(
         400,
@@ -108,6 +108,14 @@ function normalizeHostListOrThrow(rawHosts: readonly string[]): string[] {
         error instanceof Error ? error.message : String(error),
       );
     }
+    if (host.startsWith("*.") && !host.slice(2).includes(".")) {
+      throw new AppError(
+        400,
+        "INVALID_API_ACCESS_HOST",
+        `Wildcard host pattern "${raw}" is too broad; specify at least a second-level domain`,
+      );
+    }
+    if (!normalized.includes(host)) normalized.push(host);
   }
   return normalized;
 }
@@ -158,7 +166,7 @@ function resolveHeaderPrefix(
 ): string | null {
   if (rawPrefix !== undefined) {
     if (rawPrefix === null || rawPrefix.length === 0) return null;
-    if (/[\r\n]/.test(rawPrefix) || rawPrefix.length > 40) {
+    if (/[\r\n\0]/.test(rawPrefix) || rawPrefix.length > 40) {
       throw new AppError(400, "VALIDATION_ERROR", "Invalid headerPrefix");
     }
     return rawPrefix;
@@ -238,6 +246,20 @@ export class ApiAccessService {
     return request;
   }
 
+  private cleanupRowSecrets(row: ApiAccessRow, deleteStandInToken = true): void {
+    this.vault.deleteSecret(row.vaultScope, row.vaultName);
+    this.vault.deleteSecret(API_ACCESS_PLACEHOLDER_VAULT_SCOPE, row.id);
+    if (deleteStandInToken && row.standInTokenId) {
+      try {
+        this.standInTokens.delete(row.standInTokenId);
+      } catch (error) {
+        if (!(error instanceof AppError && error.code === "STANDIN_TOKEN_NOT_FOUND")) {
+          throw error;
+        }
+      }
+    }
+  }
+
   createRequest(input: CreateApiAccessRequestInput): ApiAccessRequestDto {
     const serviceName = requireTrimmed(input.serviceName, 120, "serviceName is required");
     const providerKind = input.providerKind ?? "bearer_token";
@@ -298,8 +320,17 @@ export class ApiAccessService {
     if (row.status !== "pending") {
       throw new AppError(409, "API_ACCESS_REQUEST_NOT_PENDING", `API access request ${id} is ${row.status} and cannot be fulfilled`);
     }
-    if (typeof input.secret !== "string" || input.secret.trim().length === 0 || input.secret.length > 8_192) {
-      throw new AppError(400, "VALIDATION_ERROR", "API secret must be 1 to 8192 characters");
+    if (
+      typeof input.secret !== "string" ||
+      input.secret.trim().length === 0 ||
+      input.secret.length > 8_192 ||
+      /[\r\n\0]/.test(input.secret)
+    ) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "API secret must be 1 to 8192 characters without CR, LF, or null bytes",
+      );
     }
 
     const allowedHosts =
@@ -373,17 +404,7 @@ export class ApiAccessService {
 
   revoke(id: string): ApiAccessRequestDto {
     const row = this.requireRow(id);
-    this.vault.deleteSecret(row.vaultScope, row.vaultName);
-    this.vault.deleteSecret(API_ACCESS_PLACEHOLDER_VAULT_SCOPE, row.id);
-    if (row.standInTokenId) {
-      try {
-        this.standInTokens.delete(row.standInTokenId);
-      } catch (error) {
-        if (!(error instanceof AppError && error.code === "STANDIN_TOKEN_NOT_FOUND")) {
-          throw error;
-        }
-      }
-    }
+    this.cleanupRowSecrets(row);
     this.db
       .update(apiAccessRequests)
       .set({ status: "revoked", standInTokenId: null, updatedAt: this.nowMs() })
@@ -393,7 +414,28 @@ export class ApiAccessService {
   }
 
   checkAccess(id: string): ApiAccessCheckResponse {
-    const request = this.get(id);
+    const row = this.requireRow(id);
+    let request = toDto(row);
+    if (request.status === "fulfilled") {
+      const tokenActive = Boolean(
+        request.standInTokenId && this.standInTokens.get(request.standInTokenId),
+      );
+      if (!tokenActive) {
+        this.cleanupRowSecrets(row, false);
+        this.db
+          .update(apiAccessRequests)
+          .set({ status: "revoked", standInTokenId: null, updatedAt: this.nowMs() })
+          .where(eq(apiAccessRequests.id, row.id))
+          .run();
+        request = this.broadcastUpdated(this.get(row.id));
+        return {
+          request,
+          ready: false,
+          standInToken: null,
+          usageHint: buildUsageHint(request, null),
+        };
+      }
+    }
     // Security boundary: ONLY read the proxy stand-in placeholder, NEVER the real Vault secret.
     const standInToken =
       request.status === "fulfilled"
@@ -401,5 +443,14 @@ export class ApiAccessService {
         : null;
     const ready = request.status === "fulfilled" && Boolean(standInToken);
     return { request, ready, standInToken, usageHint: buildUsageHint(request, standInToken) };
+  }
+
+  /** Removes all API access Vault secrets, Stand-in Tokens, and DB rows without broadcasting stale revoked events. */
+  resetAllQuietly(): void {
+    const rows = this.db.select().from(apiAccessRequests).all();
+    for (const row of rows) {
+      this.cleanupRowSecrets(row);
+    }
+    this.db.delete(apiAccessRequests).run();
   }
 }

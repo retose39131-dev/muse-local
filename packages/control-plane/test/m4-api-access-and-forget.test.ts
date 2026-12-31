@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import {
-  FORGET_DOMAINS, MAIN_THREAD_ID, type ApiAccessCheckResponse,
+  FORGET_DOMAINS, MAIN_THREAD_ID,
+  apiAccessFulfillRequestSchema, apiAccessRequestCreateSchema,
+  type ApiAccessCheckResponse,
   type ApiAccessFulfillResponse, type ApiAccessRequestListResponse,
   type ApiAccessRequestResponse, type ForgetPlanListResponse,
   type ForgetPlanResponse, type RealtimeServerEvent,
@@ -17,7 +19,7 @@ import { FORGET_TOOL_NAMES, createForgetAgentTools } from "../src/data-controls/
 import { openDatabase } from "../src/db/client.js";
 import {
   apiAccessRequests, artifacts, eventHooks, ideas, messages,
-  routines, systemFiles, threadContextState, threads,
+  routines, runs, systemFiles, threadContextState, threads,
 } from "../src/db/schema.js";
 import { AppError } from "../src/errors.js";
 import { FeedService } from "../src/feed/service.js";
@@ -32,6 +34,10 @@ import { MemoryService } from "../src/memory/service.js";
 import type { RealtimeHub } from "../src/realtime/hub.js";
 import type { SandboxClientLike } from "../src/sandbox/client.js";
 import { evaluatePolicy } from "../src/sentinel/policy.js";
+import { classifyActionRisk } from "../src/sentinel/policy-risk.js";
+import { isUntrustedOutputTool } from "../src/sentinel/prompt-injection.js";
+import { SentinelService } from "../src/sentinel/service.js";
+import { classifyTaintSource } from "../src/sentinel/taint.js";
 import { substituteStandInTokens } from "../src/sentinel/proxy-standin.js";
 import { StandInTokenService } from "../src/sentinel/standin-service.js";
 import { SystemFilesService } from "../src/system-files/service.js";
@@ -330,7 +336,7 @@ describe("M4 Slice 1: ForgetService (two-phase cross-domain deletion)", () => {
     const fixture = createForgetFixture();
     try {
       const seeded = fixture.seedAllTenDomains();
-      const plan = fixture.forget.createPlan({ query: "project helios", threadId: MAIN_THREAD_ID, runId: "run-forget-1" });
+      const plan = await fixture.forget.createPlan({ query: "project helios", threadId: MAIN_THREAD_ID, runId: "run-forget-1" });
       expect(plan.id).toMatch(/^forget_/);
       expect(plan.domains).toEqual([...FORGET_DOMAINS]);
       expect(plan.counts).toEqual({
@@ -383,7 +389,7 @@ describe("M4 Slice 1: ForgetService (two-phase cross-domain deletion)", () => {
     const fixture = createForgetFixture({ planTtlMs: 60_000 });
     try {
       for (let i = 1; i <= 4; i += 1) fixture.memory.create({ content: `Acme note #${i}` });
-      const capped = fixture.forget.createPlan({ query: "acme", domains: ["memories"], maxPerDomain: 2 });
+      const capped = await fixture.forget.createPlan({ query: "acme", domains: ["memories"], maxPerDomain: 2 });
       expect(capped.counts.memories).toBe(2);
       expect(fixture.forget.cancelPlan(capped.id).status).toBe("cancelled");
       await expect(fixture.forget.confirmPlan(capped.id)).rejects.toThrowError(
@@ -391,9 +397,9 @@ describe("M4 Slice 1: ForgetService (two-phase cross-domain deletion)", () => {
       );
 
       fixture.advanceMs(1_000);
-      const expiring = fixture.forget.createPlan({ query: "acme", domains: ["memories"] });
+      const expiring = await fixture.forget.createPlan({ query: "acme", domains: ["memories"] });
       fixture.advanceMs(1_000);
-      const expiringRead = fixture.forget.createPlan({ query: "acme", domains: ["memories"] });
+      const expiringRead = await fixture.forget.createPlan({ query: "acme", domains: ["memories"] });
       fixture.advanceMs(60_001);
       expect(fixture.forget.getPlan(expiringRead.id).status).toBe("expired");
       await expect(fixture.forget.confirmPlan(expiring.id)).rejects.toThrowError(
@@ -483,6 +489,628 @@ describe("M4 Slice 1: Forget tools & HTTP routes", () => {
       expect(cancelRes.status).toBe(200);
       expect(cancelRes.headers.get("cache-control")).toBe("no-store");
       expect(((await cancelRes.json()) as ForgetPlanResponse).plan.status).toBe("cancelled");
+    } finally {
+      fixture.close();
+    }
+  });
+});
+
+describe("M4 Security Fixes — Slice A: Sentinel forget_confirm hard-lock, domain targets, copy & credentials escalation", () => {
+  it("classifies forget_confirm as sensitive_write destructive_delete, hard-locks against Allow rules, binds path to planId, and formats Owner copy", () => {
+    const fixture = createForgetFixture();
+    try {
+      const sentinel = new SentinelService(fixture.handle.db, {
+        clock: () => new Date(BASE_TIME),
+      });
+      const tools = createForgetAgentTools(fixture.forget);
+      const confirmTool = tools.find((t) => t.name === FORGET_TOOL_NAMES.confirm)!;
+      const cancelTool = tools.find((t) => t.name === FORGET_TOOL_NAMES.cancel)!;
+
+      // Accurate domain targets (no "agent" spoofing)
+      expect(cancelTool.buildAction({ planId: "forget_plan_1" }).target).toBe("forget");
+      expect(evaluatePolicy(cancelTool.buildAction({ planId: "forget_plan_1" }), []).effect).toBe("allow");
+
+      const apiFixture = createApiAccessFixture();
+      try {
+        const apiTools = createApiAccessAgentTools(apiFixture.service);
+        const reqTool = apiTools.find((t) => t.name === API_ACCESS_TOOL_NAMES.request)!;
+        const checkTool = apiTools.find((t) => t.name === API_ACCESS_TOOL_NAMES.check)!;
+
+        expect(reqTool.buildAction({ serviceName: "GitHub" }).target).toBe("credentials");
+        expect(evaluatePolicy(reqTool.buildAction({ serviceName: "GitHub" }), []).effect).toBe("allow");
+
+        // credentials_check_api_access escalates to ask when Run has prompt_injection_detected taint
+        const checkAction = checkTool.buildAction({ requestId: "api_req_1" });
+        expect(evaluatePolicy(checkAction, [], { runTainted: true, runTaintSources: ["private_memory"] }).effect).toBe("allow");
+        expect(
+          evaluatePolicy(checkAction, [], {
+            runTainted: true,
+            runTaintSources: ["prompt_injection_detected"],
+          }),
+        ).toMatchObject({
+          effect: "ask",
+          reasonCode: "prompt_injection_egress_requires_approval",
+        });
+        expect(
+          evaluatePolicy(checkAction, [], {
+            runTainted: true,
+            runTaintSources: ["private_memory", "prompt_injection_detected"],
+          }).effect,
+        ).toBe("ask");
+      } finally {
+        apiFixture.close();
+      }
+
+      // forget_confirm risk classification & per-plan path binding
+      const confirmPlanA = confirmTool.buildAction({ planId: "forget_plan_A", expectedTotalCount: 3 });
+      const confirmPlanB = confirmTool.buildAction({ planId: "forget_plan_B", expectedTotalCount: 2 });
+      expect(confirmPlanA.path).toBe("forget_plan_A");
+      expect(confirmPlanB.path).toBe("forget_plan_B");
+      expect(classifyActionRisk(confirmPlanA)).toEqual({
+        riskLevel: "sensitive_write",
+        category: "destructive_delete",
+      });
+
+      // Explicit Allow policy CANNOT permanently bypass forget_confirm
+      const allowAllForget = sentinel.policies.create({
+        name: "Allow forget confirm",
+        effect: "allow",
+        target: "forget",
+        action: "forget_confirm",
+      });
+      expect(evaluatePolicy(confirmPlanA, [allowAllForget])).toMatchObject({
+        effect: "ask",
+        source: "default",
+        reasonCode: "sensitive_write_always_requires_approval",
+        reasonParams: { category: "destructive_delete" },
+      });
+
+      // Explicit Deny policy STILL wins over ask
+      const denyForget = sentinel.policies.create({
+        name: "Deny forget confirm",
+        effect: "deny",
+        target: "forget",
+        action: "forget_confirm",
+      });
+      expect(evaluatePolicy(confirmPlanA, [allowAllForget, denyForget]).effect).toBe("deny");
+      sentinel.policies.delete(denyForget.id);
+
+      // Approval DTO has canAlwaysAllow: false + clear Owner copy with planId
+      fixture.handle.db
+        .insert(runs)
+        .values({
+          id: "run-forget-lock",
+          threadId: MAIN_THREAD_ID,
+          status: "running",
+          title: "Forget lock run",
+          runKind: "chat",
+          inputTokens: 0,
+          outputTokens: 0,
+          createdAt: BASE_TIME,
+          startedAt: BASE_TIME,
+        })
+        .run();
+      const approval = sentinel.approvals.create({
+        runId: "run-forget-lock",
+        threadId: MAIN_THREAD_ID,
+        toolCallId: "tc-forget-A",
+        toolName: FORGET_TOOL_NAMES.confirm,
+        action: confirmPlanA,
+        createdAt: BASE_TIME,
+        expiresAt: BASE_TIME + 60_000,
+      });
+      expect(approval.riskLevel).toBe("sensitive_write");
+      expect(approval.riskCategory).toBe("destructive_delete");
+      expect(approval.canAlwaysAllow).toBe(false);
+      expect(approval.humanTitle).toContain("forget_plan_A");
+      expect(approval.humanDescription).toContain("forget_plan_A");
+      expect(approval.humanDescription).toContain("3");
+
+      // Task-scoped approval for plan A MUST NOT auto-approve plan B in the same Run
+      sentinel.approvals.decide(approval.id, {
+        status: "approved",
+        decisionScope: "task",
+        remember: true,
+        decidedAt: BASE_TIME + 1_000,
+      });
+      expect(sentinel.evaluate(confirmPlanA, { runId: "run-forget-lock" }).effect).toBe("allow");
+      expect(sentinel.evaluate(confirmPlanB, { runId: "run-forget-lock" }).effect).toBe("ask");
+    } finally {
+      fixture.close();
+    }
+  });
+});
+
+describe("M4 Security Fixes — Slice B: Sentinel taint propagation & prompt-injection coverage", () => {
+  it("marks private_memory taint for forget_plan (unless memories excluded), feed_regenerate, and muse_db queries referencing forget_plans", () => {
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "forget",
+        method: "forget_plan",
+        access: "read",
+        params: { query: "secret" },
+      }),
+    ).toBe("private_memory");
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "forget",
+        method: "forget_plan",
+        access: "read",
+        params: { query: "secret", domains: ["goals", "memories"] },
+      }),
+    ).toBe("private_memory");
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "forget",
+        method: "forget_plan",
+        access: "read",
+        params: { query: "secret", domains: ["goals", "ideas"] },
+      }),
+    ).toBeNull();
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "feed",
+        method: "feed_regenerate",
+        access: "write",
+        params: { count: 2 },
+      }),
+    ).toBe("private_memory");
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: "SELECT id, targets_json FROM forget_plans LIMIT 5" },
+      }),
+    ).toBe("private_memory");
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: 'SELECT id FROM main."forget_plans" LIMIT 5' },
+      }),
+    ).toBe("private_memory");
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: "SELECT 'forget_plans' AS note FROM threads LIMIT 1" },
+      }),
+    ).toBeNull();
+
+    expect(
+      classifyTaintSource({
+        kind: "tool",
+        target: "agent",
+        method: "muse_db",
+        access: "read",
+        params: { sql: "SELECT path FROM system_files JOIN forget_plans LIMIT 1" },
+      }),
+    ).toBe("protected_system_file");
+  });
+
+  it("includes self_improvement_run, self_improvement_status, and feed_regenerate in UNTRUSTED_OUTPUT_TOOLS", () => {
+    expect(isUntrustedOutputTool("self_improvement_run")).toBe(true);
+    expect(isUntrustedOutputTool("self_improvement_status")).toBe(true);
+    expect(isUntrustedOutputTool("feed_regenerate")).toBe(true);
+  });
+});
+
+describe("M4 Security Fixes — Slice C: ForgetService TOCTOU lock, streaming messages, partial persistence & Sandbox files", () => {
+  it("guards against concurrent confirmPlan/cancelPlan with 409 FORGET_PLAN_IN_PROGRESS and releases lock in finally", async () => {
+    const fixture = createForgetFixture();
+    try {
+      let releaseFirstDelete!: () => void;
+      const firstDeleteGate = new Promise<void>((resolve) => {
+        releaseFirstDelete = resolve;
+      });
+      let deleteStarted!: () => void;
+      const deleteStartedPromise = new Promise<void>((resolve) => {
+        deleteStarted = resolve;
+      });
+
+      const now = BASE_TIME;
+      fixture.handle.db.insert(artifacts).values({
+        id: "art-lock-1",
+        title: "Lock target artifact",
+        fileName: "lock.md",
+        sourcePath: "lock.md",
+        storagePath: "art-lock-1",
+        kind: "document",
+        mimeType: "text/markdown",
+        size: 12,
+        threadId: MAIN_THREAD_ID,
+        runId: null,
+        createdAt: now,
+      }).run();
+
+      const gatedForget = new ForgetService({
+        db: fixture.handle.db,
+        memory: fixture.memory,
+        goals: fixture.goalsService,
+        feed: fixture.feedService,
+        ideas: fixture.ideasService,
+        routines: { delete: () => {} },
+        artifacts: {
+          delete: async (id) => {
+            deleteStarted();
+            await firstDeleteGate;
+            fixture.handle.db.delete(artifacts).where(eq(artifacts.id, id)).run();
+          },
+        },
+        clock: () => new Date(now),
+      });
+
+      const plan = await gatedForget.createPlan({ query: "lock target", domains: ["artifacts"] });
+      expect(plan.totalCount).toBe(1);
+
+      const firstConfirm = gatedForget.confirmPlan(plan.id);
+      await deleteStartedPromise;
+
+      await expect(gatedForget.confirmPlan(plan.id)).rejects.toThrowError(
+        expect.objectContaining({ status: 409, code: "FORGET_PLAN_IN_PROGRESS" }),
+      );
+      expect(() => gatedForget.cancelPlan(plan.id)).toThrowError(
+        expect.objectContaining({ status: 409, code: "FORGET_PLAN_IN_PROGRESS" }),
+      );
+
+      releaseFirstDelete();
+      const confirmed = await firstConfirm;
+      expect(confirmed).toMatchObject({ status: "confirmed", totalDeleted: 1 });
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("excludes streaming messages on scan and gracefully skips MESSAGE_STREAMING during confirmPlan", async () => {
+    const fixture = createForgetFixture();
+    try {
+      const now = BASE_TIME;
+      const streamingMsg = fixture.handle.db
+        .insert(messages)
+        .values({ threadId: MAIN_THREAD_ID, role: "assistant", content: "Streaming Zephyr draft", status: "streaming", createdAt: now, updatedAt: now })
+        .returning()
+        .get();
+      const completeMsg1 = fixture.handle.db
+        .insert(messages)
+        .values({ threadId: MAIN_THREAD_ID, role: "owner", content: "Complete Zephyr note 1", status: "complete", createdAt: now + 1, updatedAt: now + 1 })
+        .returning()
+        .get();
+      const completeMsg2 = fixture.handle.db
+        .insert(messages)
+        .values({ threadId: MAIN_THREAD_ID, role: "owner", content: "Complete Zephyr note 2", status: "complete", createdAt: now + 2, updatedAt: now + 2 })
+        .returning()
+        .get();
+
+      const forget = new ForgetService({
+        db: fixture.handle.db,
+        memory: fixture.memory,
+        goals: fixture.goalsService,
+        feed: fixture.feedService,
+        ideas: fixture.ideasService,
+        routines: { delete: () => {} },
+        artifacts: { delete: async () => {} },
+        chat: {
+          deleteThread: () => {},
+          deleteMessage: (_threadId, messageId) => {
+            if (messageId === completeMsg1.id) {
+              throw new AppError(409, "MESSAGE_STREAMING", "Streaming now");
+            }
+            fixture.handle.db.delete(messages).where(eq(messages.id, messageId)).run();
+          },
+        },
+        clock: () => new Date(now),
+      });
+
+      const plan = await forget.createPlan({ query: "zephyr", domains: ["messages"] });
+      expect(plan.targets.map((t) => Number(t.id)).sort((a, b) => a - b)).toEqual([completeMsg1.id, completeMsg2.id]);
+      expect(plan.targets.some((t) => Number(t.id) === streamingMsg.id)).toBe(false);
+
+      const confirmed = await forget.confirmPlan(plan.id);
+      expect(confirmed).toMatchObject({ status: "confirmed", totalDeleted: 1 });
+      const remaining = fixture.handle.db.select({ id: messages.id }).from(messages).all().map((r) => r.id);
+      expect(remaining).toContain(streamingMsg.id);
+      expect(remaining).toContain(completeMsg1.id);
+      expect(remaining).not.toContain(completeMsg2.id);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("persists partial deletedCounts/totalDeleted into resultJson when an error occurs mid-confirmPlan", async () => {
+    const fixture = createForgetFixture();
+    try {
+      const now = BASE_TIME;
+      fixture.handle.db.insert(artifacts).values({
+        id: "art-partial-1",
+        title: "Partial Phoenix artifact",
+        fileName: "phoenix.md",
+        sourcePath: "phoenix.md",
+        storagePath: "art-partial-1",
+        kind: "document",
+        mimeType: "text/markdown",
+        size: 16,
+        threadId: MAIN_THREAD_ID,
+        runId: null,
+        createdAt: now,
+      }).run();
+      const mem = fixture.memory.create({ content: "Partial Phoenix memory" });
+
+      let failMemoryDelete = true;
+      const forget = new ForgetService({
+        db: fixture.handle.db,
+        memory: {
+          delete: (id) => {
+            if (failMemoryDelete) throw new Error("Simulated mid-confirm DB failure");
+            fixture.memory.delete(id);
+          },
+        },
+        goals: fixture.goalsService,
+        feed: fixture.feedService,
+        ideas: fixture.ideasService,
+        routines: { delete: () => {} },
+        artifacts: {
+          delete: async (id) => {
+            const res = fixture.handle.db.delete(artifacts).where(eq(artifacts.id, id)).run();
+            if (res.changes === 0) throw new AppError(404, "ARTIFACT_NOT_FOUND", "Not found");
+          },
+        },
+        clock: () => new Date(now),
+      });
+
+      const plan = await forget.createPlan({ query: "partial phoenix", domains: ["artifacts", "memories"] });
+      expect(plan.totalCount).toBe(2);
+
+      await expect(forget.confirmPlan(plan.id)).rejects.toThrowError("Simulated mid-confirm DB failure");
+
+      const afterFail = forget.getPlan(plan.id);
+      expect(afterFail.status).toBe("pending");
+      expect(afterFail.totalDeleted).toBe(1);
+      expect(afterFail.deletedCounts).toMatchObject({ artifacts: 1, memories: 0 });
+      expect(fixture.memory.get(mem.id)).not.toBeNull();
+
+      // Lock was released in finally, so retrying after fault clears completes cleanly
+      failMemoryDelete = false;
+      const retried = await forget.confirmPlan(plan.id);
+      expect(retried).toMatchObject({ status: "confirmed", totalDeleted: 2 });
+      expect(retried.deletedCounts).toMatchObject({ artifacts: 1, memories: 1 });
+      expect(fixture.memory.get(mem.id)).toBeNull();
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("scans and deletes real Sandbox non-core .md/.txt files while skipping core files, dotfiles, artifacts/, spaces/, hooks/ and capping at 200 reads", async () => {
+    const fixture = createForgetFixture();
+    try {
+      const files = new Map<string, string>([
+        ["people/alice-lin.md", "Alice Lin leads Project Nebula"],
+        ["groups/nebula-core.md", "Core team for Project Nebula"],
+        ["notes/nebula-todo.txt", "Follow up on Project Nebula launch"],
+        ["people/bob.md", "Bob works on gardening"],
+        ["SOUL.md", "Core SOUL mentioning Project Nebula"],
+        ["nested/MEMORY.md", "Nested core name mentioning Project Nebula"],
+        [".hidden.md", "Dotfile mentioning Project Nebula"],
+        [".muse/private.md", "Hidden dir mentioning Project Nebula"],
+        ["artifacts/nebula-doc.md", "Artifact dir mentioning Project Nebula"],
+        ["spaces/nebula-space.md", "Spaces dir mentioning Project Nebula"],
+        ["hooks/nebula-hook.md", "Hooks dir mentioning Project Nebula"],
+      ]);
+      const deletedPaths: string[] = [];
+      const readPaths: string[] = [];
+
+      const mockSandbox = {
+        isConfigured: () => true,
+        glob: async (pattern: string) => {
+          const ext = pattern.endsWith(".txt") ? ".txt" : ".md";
+          return {
+            path: ".",
+            pattern,
+            matches: [...files.keys()].filter((p) => p.endsWith(ext)).sort(),
+          };
+        },
+        readFile: async (filePath: string) => {
+          readPaths.push(filePath);
+          const content = files.get(filePath);
+          if (content === undefined) throw new AppError(404, "NOT_FOUND", "missing");
+          return { path: filePath, content, size: content.length, truncated: false };
+        },
+        deleteFile: async (filePath: string) => {
+          deletedPaths.push(filePath);
+          const deleted = files.delete(filePath);
+          if (!deleted) throw new AppError(404, "NOT_FOUND", "missing");
+          return { path: filePath, deleted: true };
+        },
+      } as unknown as SandboxClientLike;
+
+      const forget = new ForgetService({
+        db: fixture.handle.db,
+        memory: fixture.memory,
+        goals: fixture.goalsService,
+        feed: fixture.feedService,
+        ideas: fixture.ideasService,
+        routines: { delete: () => {} },
+        artifacts: { delete: async () => {} },
+        sandboxClient: mockSandbox,
+        clock: () => new Date(BASE_TIME),
+      });
+
+      const plan = await forget.createPlan({ query: "project nebula", domains: ["system_files"] });
+      expect(plan.targets.map((t) => t.id).sort()).toEqual([
+        "groups/nebula-core.md",
+        "notes/nebula-todo.txt",
+        "people/alice-lin.md",
+      ]);
+
+      const confirmed = await forget.confirmPlan(plan.id);
+      expect(confirmed).toMatchObject({ status: "confirmed", totalDeleted: 3 });
+      expect(deletedPaths.sort()).toEqual([
+        "groups/nebula-core.md",
+        "notes/nebula-todo.txt",
+        "people/alice-lin.md",
+      ]);
+      // Protected & excluded files are untouched
+      expect(files.has("SOUL.md")).toBe(true);
+      expect(files.has("nested/MEMORY.md")).toBe(true);
+      expect(files.has(".hidden.md")).toBe(true);
+      expect(files.has(".muse/private.md")).toBe(true);
+      expect(files.has("artifacts/nebula-doc.md")).toBe(true);
+      expect(files.has("spaces/nebula-space.md")).toBe(true);
+      expect(files.has("hooks/nebula-hook.md")).toBe(true);
+      expect(files.has("people/bob.md")).toBe(true);
+
+      // Verify 200-file scan cap
+      readPaths.length = 0;
+      for (let i = 0; i < 230; i += 1) {
+        files.set(`bulk/note-${String(i).padStart(3, "0")}.md`, "unrelated content");
+      }
+      await forget.createPlan({ query: "never-matches-anything", domains: ["system_files"] });
+      expect(readPaths.length).toBeLessThanOrEqual(200);
+    } finally {
+      fixture.close();
+    }
+  });
+});
+
+describe("M4 Security Fixes — Slice D: ApiAccessService & shared schema hardening", () => {
+  it("hardens apiAccessFulfillRequestSchema.secret and apiAccessRequestCreateSchema.docsUrl", () => {
+    expect(apiAccessFulfillRequestSchema.safeParse({ secret: "   " }).success).toBe(false);
+    expect(apiAccessFulfillRequestSchema.safeParse({ secret: "tok\r\nX-Evil: 1" }).success).toBe(false);
+    expect(apiAccessFulfillRequestSchema.safeParse({ secret: "tok\nnext" }).success).toBe(false);
+    expect(apiAccessFulfillRequestSchema.safeParse({ secret: "tok\0null" }).success).toBe(false);
+    expect(apiAccessFulfillRequestSchema.safeParse({ secret: "valid_api_token_123" }).success).toBe(true);
+
+    const emptyDocs = apiAccessRequestCreateSchema.parse({
+      serviceName: "GitHub",
+      allowedHosts: ["api.github.com"],
+      description: "Read issues",
+      docsUrl: "",
+    });
+    expect(emptyDocs.docsUrl).toBeNull();
+
+    const blankDocs = apiAccessRequestCreateSchema.parse({
+      serviceName: "GitHub",
+      allowedHosts: ["api.github.com"],
+      description: "Read issues",
+      docsUrl: "   ",
+    });
+    expect(blankDocs.docsUrl).toBeNull();
+
+    expect(
+      apiAccessRequestCreateSchema.safeParse({
+        serviceName: "GitHub",
+        allowedHosts: ["api.github.com"],
+        description: "Read issues",
+        docsUrl: "https://:80",
+      }).success,
+    ).toBe(false);
+    expect(
+      apiAccessRequestCreateSchema.safeParse({
+        serviceName: "GitHub",
+        allowedHosts: ["api.github.com"],
+        description: "Read issues",
+        docsUrl: "https://bad host/docs",
+      }).success,
+    ).toBe(false);
+    expect(
+      apiAccessRequestCreateSchema.safeParse({
+        serviceName: "GitHub",
+        allowedHosts: ["api.github.com"],
+        description: "Read issues",
+        docsUrl: "ftp://docs.example.com",
+      }).success,
+    ).toBe(false);
+    expect(
+      apiAccessRequestCreateSchema.parse({
+        serviceName: "GitHub",
+        allowedHosts: ["api.github.com"],
+        description: "Read issues",
+        docsUrl: "https://docs.github.com/en/rest",
+      }).docsUrl,
+    ).toBe("https://docs.github.com/en/rest");
+  });
+
+  it("rejects CR/LF/NUL secrets and single-label wildcards, reconciles externally deleted Stand-in Tokens in checkAccess, and resets quietly", () => {
+    const fixture = createApiAccessFixture();
+    try {
+      for (const badWildcard of ["*.com", "*.ORG.", "*.localhost"]) {
+        expect(() =>
+          fixture.service.createRequest({
+            serviceName: "Too Broad",
+            providerKind: "bearer_token",
+            allowedHosts: [badWildcard],
+            headerName: "Authorization",
+            description: "Should fail",
+          }),
+        ).toThrowError(expect.objectContaining({ status: 400, code: "INVALID_API_ACCESS_HOST" }));
+      }
+
+      const req = fixture.service.createRequest({
+        serviceName: "GitHub API",
+        providerKind: "bearer_token",
+        allowedHosts: ["api.github.com"],
+        headerName: "Authorization",
+        description: "Read repos",
+      });
+
+      for (const badSecret of ["   ", "sk_live\r\nX-Injected: yes", "sk_live\nline2", "sk_live\0nul"]) {
+        expect(() => fixture.service.fulfill(req.id, { secret: badSecret })).toThrowError(
+          expect.objectContaining({ status: 400, code: "VALIDATION_ERROR" }),
+        );
+      }
+      expect(() =>
+        fixture.service.fulfill(req.id, { secret: "valid_secret", allowedHosts: ["*.com"] }),
+      ).toThrowError(expect.objectContaining({ status: 400, code: "INVALID_API_ACCESS_HOST" }));
+
+      const fulfilled = fixture.service.fulfill(req.id, { secret: "ghp_real_secret_external_revoke" });
+      expect(fixture.service.checkAccess(req.id).ready).toBe(true);
+
+      // Externally delete the Stand-in Token via Sentinel
+      fixture.standInTokens.delete(fulfilled.standInTokenId);
+
+      const reconciled = fixture.service.checkAccess(req.id);
+      expect(reconciled.ready).toBe(false);
+      expect(reconciled.standInToken).toBeNull();
+      expect(reconciled.request.status).toBe("revoked");
+      expect(reconciled.request.standInTokenId).toBeNull();
+      expect(reconciled.usageHint).toMatch(/revoked/i);
+      expect(fixture.vault.getSecret(req.vaultScope, req.vaultName)).toBeNull();
+      expect(fixture.vault.getSecret("api_access_placeholder", req.id)).toBeNull();
+      expect(fixture.service.get(req.id).status).toBe("revoked");
+
+      // resetAllQuietly wipes Vault secrets, Stand-in Tokens, and DB rows WITHOUT broadcasting stale revoked events
+      const req2 = fixture.service.createRequest({
+        serviceName: "Linear API",
+        providerKind: "bearer_token",
+        allowedHosts: ["api.linear.app"],
+        headerName: "Authorization",
+        description: "Query Linear",
+      });
+      const fulfilled2 = fixture.service.fulfill(req2.id, { secret: "lin_real_secret_for_quiet_reset" });
+      fixture.events.length = 0;
+
+      fixture.service.resetAllQuietly();
+
+      expect(fixture.service.list()).toHaveLength(0);
+      expect(fixture.vault.getSecret(req2.vaultScope, req2.vaultName)).toBeNull();
+      expect(fixture.vault.getSecret("api_access_placeholder", req2.id)).toBeNull();
+      expect(fixture.standInTokens.get(fulfilled2.standInTokenId)).toBeNull();
+      expect(fixture.events).toHaveLength(0);
     } finally {
       fixture.close();
     }

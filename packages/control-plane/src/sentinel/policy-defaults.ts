@@ -21,13 +21,7 @@ export {
 } from "./policy-default-helpers.js";
 
 const BUILTIN_ALLOWED_TOOL_TARGETS = new Set([
-  "thread",
-  "memory",
-  "goal",
-  "feed",
-  "idea",
-  "artifact",
-  "agent",
+  "thread", "memory", "goal", "feed", "idea", "artifact", "agent",
 ]);
 
 function defaultConnectorDecision(
@@ -88,6 +82,7 @@ function defaultToolDecision(
   options: EvaluatePolicyOptions,
 ): PolicyDecision {
   const target = action.target.toLowerCase();
+  const method = action.method.toLowerCase();
   if (target === "sandbox") {
     return createDefaultDecision("allow", "sandbox_tools_allowed");
   }
@@ -106,9 +101,14 @@ function defaultToolDecision(
   if (target === "routine") return createDefaultDecision("allow", "routine_tools_allowed");
   if (target === "event_hook_script") return createDefaultDecision("ask", "hook_http_requires_approval");
   if (target === "event_hook") return createDefaultDecision("allow", "event_hook_tools_allowed");
-  if (BUILTIN_ALLOWED_TOOL_TARGETS.has(target)) return createDefaultDecision("allow", "builtin_tools_allowed", { target });
+  if (
+    BUILTIN_ALLOWED_TOOL_TARGETS.has(target) ||
+    (target === "credentials" && method === "credentials_request_api_access") ||
+    (target === "forget" && method === "forget_cancel")
+  ) {
+    return createDefaultDecision("allow", "builtin_tools_allowed", { target });
+  }
   if (target === "system_file") {
-    const method = action.method.toLowerCase();
     if (
       action.access === "read" ||
       method.startsWith("read") ||

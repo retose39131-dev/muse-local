@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+interface WhatwgUrlLike {
+  readonly protocol: string;
+  readonly hostname: string;
+}
+
+declare const URL: new (input: string) => WhatwgUrlLike;
+
+function isValidHttpDocsUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const API_ACCESS_PROVIDER_KINDS = [
   "api_key",
   "bearer_token",
@@ -30,9 +49,10 @@ export const apiAccessRequestCreateSchema = z.object({
     .string()
     .trim()
     .max(2_048)
-    .refine((value) => /^https?:\/\/[^\s/?#]+/i.test(value), {
+    .refine((value) => value.length === 0 || isValidHttpDocsUrl(value), {
       message: "docsUrl must use http:// or https://",
     })
+    .transform((value) => (value.length === 0 ? null : value))
     .nullable()
     .optional(),
 });
@@ -42,7 +62,16 @@ export type ApiAccessRequestCreateInput = z.infer<
 >;
 
 export const apiAccessFulfillRequestSchema = z.object({
-  secret: z.string().min(1, "API secret is required").max(8_192),
+  secret: z
+    .string()
+    .min(1, "API secret is required")
+    .max(8_192)
+    .refine((value) => value.trim().length > 0, {
+      message: "API secret cannot be blank",
+    })
+    .refine((value) => !/[\r\n\0]/.test(value), {
+      message: "API secret must not contain CR, LF, or null bytes",
+    }),
   allowedHosts: z.array(z.string().trim().min(1).max(255)).min(1).max(20).optional(),
   allowedMethods: z.array(z.string().trim().min(1).max(16)).max(12).nullable().optional(),
 });

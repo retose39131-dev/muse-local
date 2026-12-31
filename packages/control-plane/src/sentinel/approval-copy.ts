@@ -249,6 +249,15 @@ export function approvalHumanTitle(
     return `允许 Muse 使用 ${lowerTarget}`;
   }
   if (row.actionKind === "tool") {
+    if (lowerTarget === "forget" && method === "forget_confirm") {
+      const planId =
+        readStringParam(params, "planId") ??
+        readStringParam(params, "id") ??
+        (row.path?.trim() || null);
+      return planId
+        ? `确认永久遗忘清理计划（${truncateText(planId, 48)}）`
+        : "确认执行永久遗忘清理计划";
+    }
     if (isSystemFileApproval(row)) {
       return `修改核心系统文件 ${systemFilePath(row, params)}`;
     }
@@ -323,6 +332,23 @@ function baseApprovalHumanDescription(
         username ? ` 账号 ${username}` : "",
       ].join("");
       return `Muse 想要使用安全存储中的网站凭证${target}自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。`;
+    }
+    if (
+      row.target.toLowerCase() === "forget" &&
+      row.method.toLowerCase() === "forget_confirm"
+    ) {
+      const planId =
+        stringParam("planId") ??
+        stringParam("id") ??
+        (row.path?.trim() || null);
+      const count =
+        typeof params.expectedTotalCount === "number" &&
+        Number.isInteger(params.expectedTotalCount)
+          ? params.expectedTotalCount
+          : null;
+      const planPart = planId ? `「${truncateText(planId, 64)}」` : "";
+      const countPart = count !== null ? `（共 ${count} 条已锁定目标）` : "";
+      return `Muse 想要执行遗忘清理计划${planPart}${countPart}，永久删除该计划中已锁定的跨领域记录。此操作不可撤销，请确认计划范围后再批准。`;
     }
     if (isSystemFileApproval(row)) {
       const file = systemFilePath(row, params);

@@ -42,10 +42,13 @@ export function createApiAccessAgentTools(
     description:
       "Request host-bound API access from the Owner without ever asking for or handling plaintext secrets in chat. Creates a pending request in Settings -> Credentials; once the Owner fulfills it, call credentials_check_api_access to receive a safe Stand-in Token placeholder (muse_st_...) that SentinelProxy substitutes automatically on allowedHosts.",
     paramsSchema: apiAccessRequestCreateSchema,
+    inputSchema: z.toJSONSchema(apiAccessRequestCreateSchema, {
+      io: "input",
+    }) as Record<string, unknown>,
     buildAction(params): SentinelAction {
       return {
         kind: "tool",
-        target: "agent",
+        target: "credentials",
         method: API_ACCESS_TOOL_NAMES.request,
         access: "write",
         params,

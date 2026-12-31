@@ -1,58 +1,23 @@
-import {
-  formatSentinelReason,
-  type PolicyDto,
-  type SentinelReasonParams,
-} from "@muse/shared";
-import {
-  compareRules,
-  normalizeAction,
-  normalizeRuleField,
-  ruleMatches,
-  type SentinelAction,
-} from "./policy-matching.js";
-import {
-  browserPermissionKeyForTool,
-  classifyNormalizedRisk,
-  systemFileNameFromParams,
-} from "./policy-risk.js";
+import { formatSentinelReason, type PolicyDto, type SentinelReasonParams } from "@muse/shared";
+import { compareRules, normalizeAction, normalizeRuleField, ruleMatches, type SentinelAction } from "./policy-matching.js";
+import { browserPermissionKeyForTool, classifyNormalizedRisk, systemFileNameFromParams } from "./policy-risk.js";
 import {
   defaultDecision, taintedEgressHostFor, taintedEgressReasonCode,
   type EvaluatePolicyOptions, type PolicyDecision,
 } from "./policy-defaults.js";
 
 export {
-  compareRules,
-  hostFromParams,
-  matchPath,
-  matchToolPath,
-  normalizeAction,
-  normalizeRuleField,
-  ruleMatches,
-  ruleSpecificity,
-  toolPathFromParams,
+  compareRules, hostFromParams, matchPath, matchToolPath, normalizeAction,
+  normalizeRuleField, ruleMatches, ruleSpecificity, toolPathFromParams,
 } from "./policy-matching.js";
-export type {
-  NormalizedAction,
-  SentinelAction,
-  SentinelClientKind,
-} from "./policy-matching.js";
+export type { NormalizedAction, SentinelAction, SentinelClientKind } from "./policy-matching.js";
 export {
-  browserPermissionKeyForTool,
-  classifyActionRisk,
-  classifyConnectorAccess,
-  classifyNormalizedRisk,
-  systemFileNameFromParams,
+  browserPermissionKeyForTool, classifyActionRisk, classifyConnectorAccess,
+  classifyNormalizedRisk, systemFileNameFromParams,
 } from "./policy-risk.js";
 export type { ActionRisk } from "./policy-risk.js";
-export {
-  defaultDecision,
-  isBrowserBackgroundTelemetry,
-  isLoopbackIpv4Literal,
-} from "./policy-defaults.js";
-export type {
-  EvaluatePolicyOptions,
-  PolicyDecision,
-} from "./policy-defaults.js";
+export { defaultDecision, isBrowserBackgroundTelemetry, isLoopbackIpv4Literal } from "./policy-defaults.js";
+export type { EvaluatePolicyOptions, PolicyDecision } from "./policy-defaults.js";
 
 /**
  * Evaluates a Sentinel action against the ordered policy set.
@@ -110,10 +75,12 @@ export function evaluatePolicy(
   }
 
   const risk = classifyNormalizedRisk(normalized);
+  const lowerTarget = normalized.target.toLowerCase();
   if (
     risk.riskLevel === "sensitive_write" &&
     (risk.category === "credential_fill" ||
-      risk.category === "protected_system_file")
+      risk.category === "protected_system_file" ||
+      (risk.category === "destructive_delete" && lowerTarget === "forget"))
   ) {
     return {
       effect: "ask",
@@ -125,6 +92,24 @@ export function evaluatePolicy(
       }),
       reasonCode: "sensitive_write_always_requires_approval",
       reasonParams: { category: risk.category },
+    };
+  }
+
+  if (
+    normalized.kind === "tool" &&
+    lowerTarget === "credentials" &&
+    normalized.action === "credentials_check_api_access" &&
+    options.runTaintSources?.includes("prompt_injection_detected")
+  ) {
+    const reasonParams: SentinelReasonParams = { host: "credentials_check_api_access" };
+    return {
+      effect: "ask",
+      source: "default",
+      policyId: null,
+      policyName: null,
+      reason: formatSentinelReason("prompt_injection_egress_requires_approval", reasonParams),
+      reasonCode: "prompt_injection_egress_requires_approval",
+      reasonParams,
     };
   }
 

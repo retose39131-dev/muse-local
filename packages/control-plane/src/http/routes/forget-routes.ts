@@ -59,7 +59,7 @@ export function registerForgetRoutes(
     const parsed = await readValidatedBody(c, createForgetPlanBodySchema);
     if (!parsed.ok) return parsed.response;
     const body: ForgetPlanResponse = {
-      plan: forget.createPlan(parsed.data),
+      plan: await forget.createPlan(parsed.data),
     };
     return c.json(body, 201);
   });

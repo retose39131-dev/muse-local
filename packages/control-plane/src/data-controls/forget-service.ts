@@ -28,13 +28,16 @@ import type { IdeasService } from "../ideas/service.js";
 import type { MemoryService } from "../memory/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { RoutineService } from "../routines/service.js";
+import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SystemFilesService } from "../system-files/service.js";
 
 export const DEFAULT_FORGET_PLAN_TTL_MS = 15 * 60_000;
 const DEFAULT_MAX_PER_DOMAIN = 50;
 const MAX_PER_DOMAIN_LIMIT = 100;
 const MAX_SNIPPET_LENGTH = 160;
+const MAX_SANDBOX_SYSTEM_FILES_SCAN = 200;
 const CORE_SYSTEM_FILE_SET = new Set(SYSTEM_FILE_NAMES.map((n) => n.toLowerCase()));
+const EXCLUDED_SANDBOX_SYSTEM_FILE_ROOTS = new Set(["artifacts", "spaces", "hooks"]);
 const EXECUTION_ORDER: readonly ForgetDomain[] = [
   "artifacts", "event_hooks", "routines", "goals", "feed",
   "ideas", "memories", "system_files", "messages", "threads",
@@ -53,6 +56,7 @@ export interface ForgetServiceOptions {
   eventHooks?: Pick<EventHookService, "delete">;
   artifacts: Pick<ArtifactService, "delete">;
   systemFiles?: Pick<SystemFilesService, "getCoreContentSync">;
+  sandboxClient?: SandboxClientLike;
   chat?: Pick<ChatOrchestrator, "deleteThread"> & Partial<Pick<ChatOrchestrator, "deleteMessage">>;
   realtime?: Pick<RealtimeHub, "broadcast">;
   clock?: () => Date;
@@ -77,11 +81,47 @@ function isForgetPlanStatus(value: string): value is ForgetPlanStatus {
   return (FORGET_PLAN_STATUSES as readonly string[]).includes(value);
 }
 
+function normalizeWorkspaceFilePath(filePath: string): string {
+  return filePath.trim().replace(/\\/g, "/").replace(/^(?:\.\/|\/)+/, "");
+}
+
 export function isCoreSystemFilePath(filePath: string): boolean {
-  const normalized = filePath.trim().replace(/\\/g, "/").replace(/^(?:\.\/|\/)+/, "");
+  const normalized = normalizeWorkspaceFilePath(filePath);
   if (!normalized) return true;
   const base = normalized.split("/").pop() ?? normalized;
   return CORE_SYSTEM_FILE_SET.has(normalized.toLowerCase()) || CORE_SYSTEM_FILE_SET.has(base.toLowerCase());
+}
+
+function isEligibleSandboxSystemFilePath(filePath: string): boolean {
+  const normalized = normalizeWorkspaceFilePath(filePath);
+  if (!normalized || isCoreSystemFilePath(normalized)) return false;
+  const segments = normalized.split("/");
+  if (
+    segments.some(
+      (segment) =>
+        !segment || segment === "." || segment === ".." || segment.startsWith("."),
+    )
+  ) {
+    return false;
+  }
+  if (EXCLUDED_SANDBOX_SYSTEM_FILE_ROOTS.has(segments[0]!.toLowerCase())) {
+    return false;
+  }
+  const lower = normalized.toLowerCase();
+  return lower.endsWith(".md") || lower.endsWith(".txt");
+}
+
+function isSandboxNotFoundError(error: unknown): boolean {
+  if (isNotFoundError(error)) return true;
+  if (typeof error !== "object" || error === null) return false;
+  const status = "status" in error ? (error as { status?: unknown }).status : undefined;
+  const code = "code" in error ? (error as { code?: unknown }).code : undefined;
+  return (
+    status === 404 ||
+    code === "NOT_FOUND" ||
+    code === "ENOENT" ||
+    code === "SANDBOX_NOT_CONFIGURED"
+  );
 }
 
 function baseName(filePath: string): string {
@@ -180,10 +220,12 @@ export class ForgetService {
   private readonly routines: Pick<RoutineService, "delete">;
   private readonly eventHooks?: Pick<EventHookService, "delete">;
   private readonly artifacts: Pick<ArtifactService, "delete">;
+  private readonly sandboxClient?: SandboxClientLike;
   private readonly chat?: Pick<ChatOrchestrator, "deleteThread"> & Partial<Pick<ChatOrchestrator, "deleteMessage">>;
   private readonly realtime?: Pick<RealtimeHub, "broadcast">;
   private readonly clock: () => Date;
   private readonly planTtlMs: number;
+  private readonly inFlightPlans = new Set<string>();
 
   constructor(options: ForgetServiceOptions) {
     this.db = options.db;
@@ -194,6 +236,7 @@ export class ForgetService {
     this.routines = options.routines;
     this.eventHooks = options.eventHooks;
     this.artifacts = options.artifacts;
+    this.sandboxClient = options.sandboxClient;
     this.chat = options.chat;
     this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
@@ -236,7 +279,66 @@ export class ForgetService {
     return plan;
   }
 
-  private scanDomain(domain: ForgetDomain, needle: string, maxPerDomain: number): ForgetTargetItem[] {
+  private async scanSandboxSystemFiles(
+    needle: string,
+    maxRemaining: number,
+    seenLowerPaths: ReadonlySet<string>,
+  ): Promise<ForgetTargetItem[]> {
+    if (
+      maxRemaining <= 0 ||
+      !this.sandboxClient?.isConfigured() ||
+      !this.sandboxClient.glob
+    ) {
+      return [];
+    }
+
+    const candidates: string[] = [];
+    const seenCandidates = new Set<string>(seenLowerPaths);
+    for (const pattern of ["**/*.md", "**/*.txt"] as const) {
+      try {
+        const result = await this.sandboxClient.glob(pattern);
+        for (const rawPath of result.matches) {
+          const normalized = normalizeWorkspaceFilePath(rawPath);
+          const lower = normalized.toLowerCase();
+          if (seenCandidates.has(lower) || !isEligibleSandboxSystemFilePath(normalized)) {
+            continue;
+          }
+          seenCandidates.add(lower);
+          candidates.push(normalized);
+        }
+      } catch {
+        // Best-effort scan when Sandbox is temporarily unreachable.
+      }
+    }
+    candidates.sort();
+
+    const hits: ForgetTargetItem[] = [];
+    let scanned = 0;
+    for (const filePath of candidates) {
+      if (scanned >= MAX_SANDBOX_SYSTEM_FILES_SCAN || hits.length >= maxRemaining) {
+        break;
+      }
+      scanned += 1;
+      let content = "";
+      try {
+        const read = await this.sandboxClient.readFile(filePath);
+        content = read.content;
+      } catch {
+        continue;
+      }
+      const name = baseName(filePath);
+      if (!matchesAny(needle, [filePath, name, content])) continue;
+      hits.push({
+        domain: "system_files",
+        id: filePath,
+        label: name,
+        snippet: buildSnippet(content || filePath, needle),
+      });
+    }
+    return hits;
+  }
+
+  private async scanDomain(domain: ForgetDomain, needle: string, maxPerDomain: number): Promise<ForgetTargetItem[]> {
     switch (domain) {
       case "memories":
         return collectMatches(
@@ -264,10 +366,13 @@ export class ForgetService {
         return collectMatches(
           this.db.select().from(messages).orderBy(desc(messages.createdAt), desc(messages.id)).all(),
           domain, needle, maxPerDomain,
-          (r) => ({ id: String(r.id), label: `Message #${r.id} (${r.threadId})`, snippetSource: r.content, fields: [r.content] }),
+          (r) =>
+            r.status === "streaming"
+              ? null
+              : { id: String(r.id), label: `Message #${r.id} (${r.threadId})`, snippetSource: r.content, fields: [r.content] },
         );
-      case "system_files":
-        return collectMatches(
+      case "system_files": {
+        const dbHits = collectMatches(
           this.db.select().from(systemFiles).orderBy(asc(systemFiles.path)).all(),
           domain, needle, maxPerDomain,
           (r) => {
@@ -276,6 +381,15 @@ export class ForgetService {
             return { id: r.path, label: name, snippetSource: r.content || r.path, fields: [r.path, name, r.content] };
           },
         );
+        if (dbHits.length >= maxPerDomain) return dbHits;
+        const seenLower = new Set(dbHits.map((hit) => normalizeWorkspaceFilePath(hit.id).toLowerCase()));
+        const sandboxHits = await this.scanSandboxSystemFiles(
+          needle,
+          maxPerDomain - dbHits.length,
+          seenLower,
+        );
+        return [...dbHits, ...sandboxHits];
+      }
       case "artifacts":
         return collectMatches(
           this.db.select().from(artifacts).orderBy(desc(artifacts.createdAt), asc(artifacts.id)).all(),
@@ -316,7 +430,7 @@ export class ForgetService {
     }
   }
 
-  createPlan(input: CreateForgetPlanInput): ForgetPlanDto {
+  async createPlan(input: CreateForgetPlanInput): Promise<ForgetPlanDto> {
     const query = input.query.trim();
     if (!query || query.length > 500) {
       throw new AppError(400, "VALIDATION_ERROR", "Query is required");
@@ -341,7 +455,7 @@ export class ForgetService {
     const counts = emptyCounts();
     const targets: ForgetTargetItem[] = [];
     for (const domain of domains) {
-      const domainHits = this.scanDomain(domain, needle, maxPerDomain);
+      const domainHits = await this.scanDomain(domain, needle, maxPerDomain);
       counts[domain] = domainHits.length;
       targets.push(...domainHits);
     }
@@ -377,9 +491,21 @@ export class ForgetService {
   }
 
   cancelPlan(planId: string): ForgetPlanDto {
-    this.requirePendingRow(planId, "cancelled");
-    this.db.update(forgetPlans).set({ status: "cancelled" }).where(eq(forgetPlans.id, planId)).run();
-    return this.broadcastUpdated(this.getPlan(planId));
+    if (this.inFlightPlans.has(planId)) {
+      throw new AppError(
+        409,
+        "FORGET_PLAN_IN_PROGRESS",
+        `Forget plan ${planId} is already in progress`,
+      );
+    }
+    this.inFlightPlans.add(planId);
+    try {
+      this.requirePendingRow(planId, "cancelled");
+      this.db.update(forgetPlans).set({ status: "cancelled" }).where(eq(forgetPlans.id, planId)).run();
+      return this.broadcastUpdated(this.getPlan(planId));
+    } finally {
+      this.inFlightPlans.delete(planId);
+    }
   }
 
   private async deleteTarget(target: ForgetTargetItem): Promise<boolean> {
@@ -405,16 +531,46 @@ export class ForgetService {
         const memoryId = Number(target.id);
         return Number.isInteger(memoryId) && memoryId > 0 ? deleteIgnoringNotFound(() => this.memory.delete(memoryId)) : false;
       }
-      case "system_files":
+      case "system_files": {
         // Re-verify core System File boundary immediately before deleting.
         if (isCoreSystemFilePath(target.id)) return false;
-        return this.db.delete(systemFiles).where(eq(systemFiles.path, target.id)).run().changes > 0;
+        const dbDeleted =
+          this.db.delete(systemFiles).where(eq(systemFiles.path, target.id)).run().changes > 0;
+        let sandboxDeleted = false;
+        if (
+          this.sandboxClient?.isConfigured() &&
+          this.sandboxClient.deleteFile &&
+          isEligibleSandboxSystemFilePath(target.id)
+        ) {
+          try {
+            const res = await this.sandboxClient.deleteFile(target.id);
+            sandboxDeleted = res.deleted !== false;
+          } catch (error) {
+            if (!isSandboxNotFoundError(error)) throw error;
+          }
+        }
+        return dbDeleted || sandboxDeleted;
+      }
       case "messages": {
         const msgId = Number(target.id);
         if (!Number.isInteger(msgId) || msgId <= 0) return false;
-        const existing = this.db.select({ id: messages.id, threadId: messages.threadId }).from(messages).where(eq(messages.id, msgId)).get();
-        if (!existing) return false;
-        if (this.chat?.deleteMessage) return deleteIgnoringNotFound(() => this.chat!.deleteMessage!(existing.threadId, msgId));
+        const existing = this.db
+          .select({ id: messages.id, threadId: messages.threadId, status: messages.status })
+          .from(messages)
+          .where(eq(messages.id, msgId))
+          .get();
+        if (!existing || existing.status === "streaming") return false;
+        if (this.chat?.deleteMessage) {
+          try {
+            this.chat.deleteMessage(existing.threadId, msgId);
+            return true;
+          } catch (error) {
+            if (isNotFoundError(error) || (error instanceof AppError && error.code === "MESSAGE_STREAMING")) {
+              return false;
+            }
+            throw error;
+          }
+        }
         this.db.update(messages).set({ replyToMessageId: null }).where(eq(messages.replyToMessageId, msgId)).run();
         const deleted = this.db.delete(messages).where(eq(messages.id, msgId)).run().changes > 0;
         if (deleted) this.realtime?.broadcast({ type: "thread.message.deleted", threadId: existing.threadId, messageId: msgId });
@@ -438,40 +594,65 @@ export class ForgetService {
   }
 
   async confirmPlan(planId: string, input?: ForgetConfirmRequest): Promise<ForgetPlanDto> {
-    const plan = toDto(this.requirePendingRow(planId, "confirmed"));
-    if (input?.expectedTotalCount !== undefined && input.expectedTotalCount !== plan.totalCount) {
-      throw new AppError(409, "FORGET_PLAN_COUNT_MISMATCH", `Expected ${input.expectedTotalCount} targets, but forget plan ${planId} has ${plan.totalCount}`);
+    if (this.inFlightPlans.has(planId)) {
+      throw new AppError(
+        409,
+        "FORGET_PLAN_IN_PROGRESS",
+        `Forget plan ${planId} is already in progress`,
+      );
     }
-
-    const byDomain = new Map<ForgetDomain, ForgetTargetItem[]>();
-    for (const target of plan.targets) {
-      const bucket = byDomain.get(target.domain);
-      if (bucket) bucket.push(target);
-      else byDomain.set(target.domain, [target]);
-    }
-
-    const deletedCounts: Partial<ForgetDomainCounts> = {};
-    for (const domain of plan.domains) deletedCounts[domain] = 0;
-    let totalDeleted = 0;
-
-    for (const domain of EXECUTION_ORDER) {
-      const domainTargets = byDomain.get(domain);
-      if (!domainTargets?.length) continue;
-      const seen = new Set<string>();
-      for (const target of domainTargets) {
-        if (seen.has(target.id)) continue;
-        seen.add(target.id);
-        if (await this.deleteTarget(target)) {
-          deletedCounts[domain] = (deletedCounts[domain] ?? 0) + 1;
-          totalDeleted += 1;
-        }
+    this.inFlightPlans.add(planId);
+    try {
+      const plan = toDto(this.requirePendingRow(planId, "confirmed"));
+      if (input?.expectedTotalCount !== undefined && input.expectedTotalCount !== plan.totalCount) {
+        throw new AppError(409, "FORGET_PLAN_COUNT_MISMATCH", `Expected ${input.expectedTotalCount} targets, but forget plan ${planId} has ${plan.totalCount}`);
       }
-    }
 
-    const resultPayload: ForgetResultPayload = { deletedCounts, totalDeleted };
-    this.db.update(forgetPlans)
-      .set({ status: "confirmed", confirmedAt: this.nowMs(), resultJson: JSON.stringify(resultPayload) })
-      .where(eq(forgetPlans.id, planId)).run();
-    return this.broadcastUpdated(this.getPlan(planId));
+      const byDomain = new Map<ForgetDomain, ForgetTargetItem[]>();
+      for (const target of plan.targets) {
+        const bucket = byDomain.get(target.domain);
+        if (bucket) bucket.push(target);
+        else byDomain.set(target.domain, [target]);
+      }
+
+      const deletedCounts: Partial<ForgetDomainCounts> = {};
+      for (const domain of plan.domains) {
+        deletedCounts[domain] = plan.deletedCounts?.[domain] ?? 0;
+      }
+      let totalDeleted = plan.totalDeleted ?? 0;
+
+      try {
+        for (const domain of EXECUTION_ORDER) {
+          const domainTargets = byDomain.get(domain);
+          if (!domainTargets?.length) continue;
+          const seen = new Set<string>();
+          for (const target of domainTargets) {
+            if (seen.has(target.id)) continue;
+            seen.add(target.id);
+            if (await this.deleteTarget(target)) {
+              deletedCounts[domain] = (deletedCounts[domain] ?? 0) + 1;
+              totalDeleted += 1;
+            }
+          }
+        }
+      } catch (error) {
+        if (totalDeleted > 0) {
+          const partialPayload: ForgetResultPayload = { deletedCounts, totalDeleted };
+          this.db.update(forgetPlans)
+            .set({ resultJson: JSON.stringify(partialPayload) })
+            .where(eq(forgetPlans.id, planId)).run();
+          this.broadcastUpdated(this.getPlan(planId));
+        }
+        throw error;
+      }
+
+      const resultPayload: ForgetResultPayload = { deletedCounts, totalDeleted };
+      this.db.update(forgetPlans)
+        .set({ status: "confirmed", confirmedAt: this.nowMs(), resultJson: JSON.stringify(resultPayload) })
+        .where(eq(forgetPlans.id, planId)).run();
+      return this.broadcastUpdated(this.getPlan(planId));
+    } finally {
+      this.inFlightPlans.delete(planId);
+    }
   }
 }

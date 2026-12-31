@@ -27,6 +27,14 @@ function systemFileNameFromAction(action: SentinelAction): string | null {
   return action.path ? normalizeSystemFileName(action.path) : null;
 }
 
+function sqlReferencesTable(sql: string, tableName: string): boolean {
+  const cleaned = sql
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/'(?:''|[^'])*'/g, " ");
+  return new RegExp(`\\b${tableName}\\b`, "i").test(cleaned);
+}
+
 /**
  * Classifies whether a completed tool read touched data that must taint its
  * Run's egress decisions: protected System Files, private Memory or mailbox
@@ -37,10 +45,14 @@ export function classifyTaintSource(
 ): RunTaintSource | null {
   const normalized = normalizeAction(action);
   if (normalized.kind === "tool") {
-    if (normalized.method.toLowerCase() === "muse_db") {
+    const method = normalized.method.toLowerCase();
+    if (method === "muse_db") {
       const sql = normalized.params.sql;
       if (typeof sql === "string") {
-        return classifyMuseDbTaintSource(sql);
+        const source = classifyMuseDbTaintSource(sql);
+        if (source) return source;
+        if (sqlReferencesTable(sql, "forget_plans")) return "private_memory";
+        return null;
       }
     }
     const target = normalized.target.toLowerCase();
@@ -54,6 +66,20 @@ export function classifyTaintSource(
       }
     }
     if (target === "memory" && normalized.access === "read") {
+      return "private_memory";
+    }
+    if (method === "forget_plan") {
+      const domains = normalized.params.domains;
+      const excludesMemories =
+        Array.isArray(domains) &&
+        domains.length > 0 &&
+        !domains.some(
+          (domain) =>
+            typeof domain === "string" && domain.trim().toLowerCase() === "memories",
+        );
+      if (!excludesMemories) return "private_memory";
+    }
+    if (method === "feed_regenerate") {
       return "private_memory";
     }
   }

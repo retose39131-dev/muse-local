@@ -63,7 +63,7 @@ export function createForgetAgentTools(service: ForgetService): AgentTool[] {
         );
       }
       try {
-        const plan = service.createPlan({
+        const plan = await service.createPlan({
           ...parsed.data,
           threadId: context.threadId,
           runId: context.runId,
@@ -86,11 +86,13 @@ export function createForgetAgentTools(service: ForgetService): AgentTool[] {
       "Phase 2 (HIGH-IMPACT, Sentinel ask): execute permanent deletion ONLY on the exact pinned target IDs of a pending Forget Plan created by forget_plan. Pass expectedTotalCount to guard against mismatch.",
     paramsSchema: forgetConfirmParamsSchema,
     buildAction(params): SentinelAction {
+      const planId = pickString(params, ["planId", "id"]);
       return {
         kind: "tool",
         target: "forget",
         method: FORGET_TOOL_NAMES.confirm,
         access: "write",
+        ...(planId ? { path: planId } : {}),
         params,
       };
     },
@@ -139,7 +141,7 @@ export function createForgetAgentTools(service: ForgetService): AgentTool[] {
     buildAction(params): SentinelAction {
       return {
         kind: "tool",
-        target: "agent",
+        target: "forget",
         method: FORGET_TOOL_NAMES.cancel,
         access: "write",
         params,

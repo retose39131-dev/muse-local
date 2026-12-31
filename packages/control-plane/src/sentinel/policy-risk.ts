@@ -64,7 +64,8 @@ export function classifyNormalizedRisk(action: NormalizedAction): ActionRisk {
   if (
     (action.kind === "http" && action.httpMethod === "DELETE") ||
     (action.kind === "connector" &&
-      /(^|_)(delete|remove|destroy|trash|purge)(_|$)/.test(method))
+      /(^|_)(delete|remove|destroy|trash|purge)(_|$)/.test(method)) ||
+    (action.kind === "tool" && target === "forget" && method === "forget_confirm")
   ) {
     return { riskLevel: "sensitive_write", category: "destructive_delete" };
   }
