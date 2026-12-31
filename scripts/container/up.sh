@@ -27,11 +27,46 @@ fi
 MASTER_KEY_DIR="$(cd "$(dirname "$MASTER_KEY_FILE")" && pwd)"
 MASTER_KEY_NAME="$(basename "$MASTER_KEY_FILE")"
 
-if [ "${MUSE_SKIP_BUILD:-0}" != "1" ]; then
+validate_bool_flag() {
+  local name="$1"
+  local val="$2"
+  if [ "$val" != "0" ] && [ "$val" != "1" ]; then
+    die "${name} must be 0 or 1 (got '${val}')."
+  fi
+}
+
+validate_bool_flag "MUSE_SKIP_BUILD" "${MUSE_SKIP_BUILD:-0}"
+validate_bool_flag "MUSE_BUILD_CONTROL" "${MUSE_BUILD_CONTROL:-1}"
+validate_bool_flag "MUSE_BUILD_SANDBOX" "${MUSE_BUILD_SANDBOX:-1}"
+validate_bool_flag "MUSE_PRUNE_IMAGES" "${MUSE_PRUNE_IMAGES:-1}"
+
+build_control=1
+build_sandbox=1
+if [ "${MUSE_SKIP_BUILD:-0}" = "1" ]; then
+  build_control=0
+  build_sandbox=0
+else
+  build_control="${MUSE_BUILD_CONTROL:-1}"
+  build_sandbox="${MUSE_BUILD_SANDBOX:-1}"
+fi
+
+if [ "$build_control" -eq 0 ] && ! container image inspect "$CONTROL_IMAGE" >/dev/null 2>&1; then
+  die "Image ${CONTROL_IMAGE} not found locally; omit MUSE_SKIP_BUILD=1 / MUSE_BUILD_CONTROL=0 to build it first."
+fi
+if [ "$build_sandbox" -eq 0 ] && ! container image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1; then
+  die "Image ${SANDBOX_IMAGE} not found locally; omit MUSE_SKIP_BUILD=1 / MUSE_BUILD_SANDBOX=0 to build it first."
+fi
+
+built_any=0
+if [ "$build_control" -eq 1 ]; then
   log "building ${CONTROL_IMAGE} (Dockerfile.control)"
   container build -t "$CONTROL_IMAGE" -f "${ROOT_DIR}/docker/Dockerfile.control" "$ROOT_DIR"
+  built_any=1
+fi
+if [ "$build_sandbox" -eq 1 ]; then
   log "building ${SANDBOX_IMAGE} (Dockerfile.sandbox)"
   container build -t "$SANDBOX_IMAGE" -f "${ROOT_DIR}/docker/Dockerfile.sandbox" "$ROOT_DIR"
+  built_any=1
 fi
 
 ensure_network_internal "$INTERNAL_NETWORK"
@@ -166,6 +201,13 @@ for i in $(seq 1 30); do
   fi
   sleep 1
 done
+
+if [ "$built_any" -eq 1 ] && [ "${MUSE_PRUNE_IMAGES:-1}" = "1" ]; then
+  log "pruning dangling images superseded by this build"
+  if ! container image prune >/dev/null 2>&1; then
+    log "warning: 'container image prune' failed; run it manually to reclaim dangling image snapshots"
+  fi
+fi
 
 cat <<EOF
 

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS builder
+FROM node:22-bookworm-slim AS base
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -9,15 +9,34 @@ RUN apt-get update \
 RUN npm install -g pnpm@12.9.1
 
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/control-plane/package.json packages/control-plane/package.json
 COPY packages/sandbox/package.json packages/sandbox/package.json
 COPY packages/web/package.json packages/web/package.json
-RUN pnpm install --frozen-lockfile
 
-COPY . .
-RUN pnpm build
+FROM base AS prod-deps
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store,sharing=locked \
+    pnpm --filter-prod @muse/control-plane... install --prod --frozen-lockfile --store-dir=/pnpm-store
+
+FROM base AS builder
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store,sharing=locked \
+    pnpm --filter @muse/shared --filter @muse/control-plane --filter @muse/web install --frozen-lockfile --store-dir=/pnpm-store
+
+COPY tsconfig.base.json ./
+COPY packages/shared/tsconfig.json packages/shared/tsconfig.json
+COPY packages/shared/src packages/shared/src
+COPY packages/control-plane/tsconfig.json packages/control-plane/tsconfig.json
+COPY packages/control-plane/src packages/control-plane/src
+COPY packages/control-plane/drizzle packages/control-plane/drizzle
+COPY packages/control-plane/scripts/copy-migrations.mjs packages/control-plane/scripts/copy-migrations.mjs
+COPY packages/web/index.html packages/web/vite.config.ts packages/web/tsconfig.json packages/web/
+COPY packages/web/public packages/web/public
+COPY packages/web/src packages/web/src
+
+RUN pnpm --filter @muse/shared build \
+  && pnpm --filter @muse/control-plane build \
+  && pnpm --filter @muse/web build
 
 FROM node:22-bookworm-slim AS runtime
 
@@ -37,17 +56,17 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=prod-deps /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=prod-deps /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=prod-deps /app/packages/control-plane/package.json ./packages/control-plane/package.json
+COPY --from=prod-deps /app/packages/control-plane/node_modules ./packages/control-plane/node_modules
+RUN mkdir -p /data
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=builder /app/packages/control-plane/package.json ./packages/control-plane/package.json
 COPY --from=builder /app/packages/control-plane/drizzle ./packages/control-plane/drizzle
 COPY --from=builder /app/packages/control-plane/dist ./packages/control-plane/dist
-COPY --from=builder /app/packages/control-plane/node_modules ./packages/control-plane/node_modules
 COPY --from=builder /app/packages/web/dist ./packages/web/dist
-RUN mkdir -p /data
 
 VOLUME ["/data"]
 EXPOSE 8787

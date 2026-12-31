@@ -1,20 +1,30 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS builder
+FROM node:22-bookworm-slim AS base
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN npm install -g pnpm@12.9.1
 
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/control-plane/package.json packages/control-plane/package.json
 COPY packages/sandbox/package.json packages/sandbox/package.json
 COPY packages/web/package.json packages/web/package.json
-RUN pnpm install --frozen-lockfile
 
-COPY packages/shared ./packages/shared
-COPY packages/sandbox ./packages/sandbox
+FROM base AS prod-deps
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store,sharing=locked \
+    pnpm --filter-prod @muse/sandbox... install --prod --frozen-lockfile --store-dir=/pnpm-store
+
+FROM base AS builder
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store,sharing=locked \
+    pnpm --filter @muse/sandbox... install --frozen-lockfile --store-dir=/pnpm-store
+
+COPY tsconfig.base.json ./
+COPY packages/shared/tsconfig.json packages/shared/tsconfig.json
+COPY packages/shared/src packages/shared/src
+COPY packages/sandbox/tsconfig.json packages/sandbox/tsconfig.json
+COPY packages/sandbox/src packages/sandbox/src
 RUN pnpm --filter @muse/shared build && pnpm --filter @muse/sandbox build
 
 FROM node:22-bookworm-slim AS runtime
@@ -64,17 +74,17 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=builder /app/packages/sandbox/package.json ./packages/sandbox/package.json
-COPY --from=builder /app/packages/sandbox/dist ./packages/sandbox/dist
-COPY --from=builder /app/packages/sandbox/node_modules ./packages/sandbox/node_modules
+COPY --from=prod-deps /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=prod-deps /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=prod-deps /app/packages/sandbox/package.json ./packages/sandbox/package.json
+COPY --from=prod-deps /app/packages/sandbox/node_modules ./packages/sandbox/node_modules
 COPY docker/sandbox-entrypoint.sh /usr/local/bin/muse-sandbox-entrypoint.sh
 RUN chmod +x /usr/local/bin/muse-sandbox-entrypoint.sh \
   && mkdir -p /sandbox/workspace /sandbox/artifacts /sandbox/browser-profile
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/sandbox/dist ./packages/sandbox/dist
 
 VOLUME ["/sandbox"]
 EXPOSE 8788 6080

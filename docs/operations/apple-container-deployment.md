@@ -61,7 +61,9 @@ scripts/container/verify-all.sh
 ## 日常操作与一键启停
 
 ```bash
-scripts/container/up.sh                              # 构建并启动双容器（幂等重建容器，保留持久卷）
+scripts/container/up.sh                              # 构建并启动双容器（幂等重建容器，保留持久卷，并自动清理悬空旧镜像）
+MUSE_BUILD_SANDBOX=0 scripts/container/up.sh         # 仅重新构建 muse-control 镜像（仍会按序重启双容器；改了 packages/shared 需同时构建）
+MUSE_BUILD_CONTROL=0 scripts/container/up.sh         # 仅重新构建 muse-sandbox 镜像（仍会按序重启双容器；改了 packages/shared 需同时构建）
 MUSE_SKIP_BUILD=1 scripts/container/up.sh            # 跳过镜像构建，只按当前镜像重建并启动
 scripts/container/verify-all.sh                      # 全量冒烟验收
 scripts/container/status.sh                          # 容器状态、内部 IP 与健康检查
@@ -69,6 +71,8 @@ scripts/container/down.sh                            # 停止并删除容器，�
 scripts/container/down.sh --volumes                  # 同时删除 muse-control-data 与 muse-sandbox-data
 scripts/container/down.sh --all                      # 同时删除持久卷与 muse-internal 网络
 ```
+
+磁盘空间维护：Apple `container` 会把每个镜像解包成独立 ext4 快照，且 `buildkit` 稀疏虚拟磁盘只涨不缩。`up.sh` 默认在重建完成后执行 `container image prune` 回收悬空旧快照（可设 `MUSE_PRUNE_IMAGES=0` 关闭）。若长期反复构建后 `container system df` 显示 `Containers` 总占用（主要来自 `buildkit`）过大，可执行 `container builder delete --force` 重建干净的构建器（不影响业务持久卷，下次构建会自动拉起新 builder 并重建缓存）。
 
 日常升级流程：执行 `scripts/container/down.sh`，拉取或修改代码后执行 `scripts/container/up.sh`，再执行 `scripts/container/verify-all.sh`。`up.sh` 会按「先 Control、再 Sandbox、写 URL 文件」顺序重建容器对，持久卷内的历史 **Thread**、**Memory**、**Vault**、**Routine** 与 **Approval** 不受影响。
 
@@ -156,7 +160,7 @@ tailscale serve --bg 8787
 | `MUSE_SANDBOX_WORKSPACE_ROOT` | `/sandbox/workspace`（镜像内） | Sandbox 受限文件与 Shell 工作区根目录 |
 | `MUSE_SANDBOX_BROWSER_PROFILE` | `/sandbox/browser-profile`（镜像内） | Sandbox 持久化浏览器 Profile 目录 |
 
-编排脚本额外识别的变量：`MUSE_PORT`（宿主发布端口）、`MUSE_STATE_DIR`、`MUSE_MASTER_KEY_FILE`、`MUSE_SKIP_BUILD=1`、`MUSE_INTERNAL_NETWORK`、`MUSE_CONTROL_CONTAINER`、`MUSE_SANDBOX_CONTAINER`、`MUSE_OUTBOUND_NETWORK`。
+编排脚本额外识别的变量：`MUSE_PORT`（宿主发布端口）、`MUSE_STATE_DIR`、`MUSE_MASTER_KEY_FILE`、`MUSE_SKIP_BUILD=1`、`MUSE_BUILD_CONTROL`（默认 `1`）、`MUSE_BUILD_SANDBOX`（默认 `1`）、`MUSE_PRUNE_IMAGES`（默认 `1`，构建完成后自动执行 `container image prune`）、`MUSE_INTERNAL_NETWORK`、`MUSE_CONTROL_CONTAINER`、`MUSE_SANDBOX_CONTAINER`、`MUSE_OUTBOUND_NETWORK`。
 
 ## 故障排查
 
