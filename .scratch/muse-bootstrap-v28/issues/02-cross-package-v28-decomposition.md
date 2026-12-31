@@ -1,6 +1,6 @@
 # Ticket #02: Cross-Package Four-Module Deep Decomposition (Self-Improvement, Space Bootstrap, Shared Event Hooks & `useSpaceState`)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v28/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -19,7 +19,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `self-improvement/service.ts <= 260`, `space-action-bootstrap.ts <= 240`, `packages/shared/src/event-hooks.ts <= 250`, and `use-space-state.ts <= 260` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[no-unguarded-hook-async-effect]`, `[control-plane-test-typecheck]`, and `[web-test-typecheck]` all pass cleanly.
-- [ ] Both new TDD suites pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `self-improvement/service.ts <= 260`, `space-action-bootstrap.ts <= 240`, `packages/shared/src/event-hooks.ts <= 250`, and `use-space-state.ts <= 260` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[no-unguarded-hook-async-effect]`, `[control-plane-test-typecheck]`, and `[web-test-typecheck]` all pass cleanly.
+- [x] Both new TDD suites pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T19:36:36.959Z] Integrated at 132459f via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
