@@ -955,6 +955,46 @@
       "maxLines": 128,
       "targetLines": 128,
       "ownerTicket": "28"
+    },
+    "packages/control-plane/src/credentials/api-access-service.ts": {
+      "maxLines": 457,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/sandbox/src/browser-transfer-actions.ts": {
+      "maxLines": 457,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/agent/muse-db-guard.ts": {
+      "maxLines": 452,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/self-improvement/loops.ts": {
+      "maxLines": 446,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/llm/retry.ts": {
+      "maxLines": 444,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/browser/governed-tool-runner.ts": {
+      "maxLines": 443,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/web/src/lib/space-state-protocol.ts": {
+      "maxLines": 442,
+      "targetLines": 260,
+      "ownerTicket": "29"
+    },
+    "packages/control-plane/src/goals/goal-subgoals-service.ts": {
+      "maxLines": 415,
+      "targetLines": 260,
+      "ownerTicket": "29"
     }
   },
   "rawHexAllowlist": {

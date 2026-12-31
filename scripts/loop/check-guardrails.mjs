@@ -7237,6 +7237,538 @@ export function firstToken(tokens: readonly SqlToken[]) {
   }
 }
 
+// 4a-quater-ter. Space state protocol isolation: use-space-state.ts delegates
+// state canonicalization/serialization/queueing to lib/space-state-protocol.ts,
+// the protocol module stays React/components-free, and
+// space-action-bootstrap.ts composes hardened sandbox/RPC fragments without
+// regressing --disable-proto=throw or prototype-isolation guards
+// (principle-encode-lessons-in-structure).
+function scanSpaceStateProtocolIsolation(sources) {
+  const issues = [];
+  const hookRel = "packages/web/src/hooks/use-space-state.ts";
+  const protocolRel = "packages/web/src/lib/space-state-protocol.ts";
+  const bootstrapRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap.ts";
+  const sandboxRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap-sandbox.ts";
+  const rpcRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap-rpc.ts";
+  const processRel =
+    "packages/control-plane/src/artifacts/space-action-process.ts";
+
+  const requiredProtocolExports = [
+    "canonicalizeSpaceState",
+    "serializeSpaceState",
+    "enqueueSpaceMessage",
+  ];
+  const requiredHookHelpers = [
+    "serializeSpaceState",
+    "enqueueSpaceMessage",
+    "parseSpaceIframeMessage",
+    "planSpaceRealtimeEvent",
+  ];
+  const hasExportModifier = (node) =>
+    Boolean(
+      node.modifiers?.some(
+        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+      ),
+    );
+  const collectTopLevelExports = (sf) => {
+    const names = new Set();
+    for (const stmt of sf.statements) {
+      if (
+        ts.isFunctionDeclaration(stmt) &&
+        stmt.name &&
+        hasExportModifier(stmt)
+      ) {
+        names.add(stmt.name.text);
+      }
+      if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) names.add(decl.name.text);
+        }
+      }
+    }
+    return names;
+  };
+  const collectDeclaredNames = (sf) => {
+    const names = new Set();
+    const visit = (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name) {
+        names.add(node.name.text);
+      }
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+        names.add(node.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return names;
+  };
+
+  const protocolSource = sources[protocolRel];
+  let protocolExports = new Set();
+  if (typeof protocolSource !== "string") {
+    issues.push(`missing ${protocolRel}`);
+  } else {
+    const sf = parseGuardSource(protocolSource, "space-state-protocol.ts");
+    protocolExports = collectTopLevelExports(sf);
+    for (const required of requiredProtocolExports) {
+      if (!protocolExports.has(required)) {
+        issues.push(`${protocolRel} must export ${required}()`);
+      }
+    }
+    const specifiers = new Set(collectGuardModuleSpecifiers(sf));
+    const visitImportTypes = (node) => {
+      if (
+        ts.isImportTypeNode(node) &&
+        ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteral(node.argument.literal)
+      ) {
+        specifiers.add(node.argument.literal.text);
+      }
+      ts.forEachChild(node, visitImportTypes);
+    };
+    visitImportTypes(sf);
+    for (const specifier of specifiers) {
+      if (/^(?:react|react-dom)(?:\/|$)/.test(specifier)) {
+        issues.push(
+          `${protocolRel} must stay React-free (found import "${specifier}")`,
+        );
+      }
+      if (/(?:^|\/)components(?:\/|$)/.test(specifier)) {
+        issues.push(
+          `${protocolRel} must stay a pure lib module with zero components imports (found "${specifier}")`,
+        );
+      }
+    }
+  }
+
+  const hookSource = sources[hookRel];
+  if (typeof hookSource !== "string") {
+    issues.push(`missing ${hookRel}`);
+  } else {
+    const hookSf = parseGuardSource(hookSource, "use-space-state.ts");
+    const hookClean = stripSourceComments(hookSource);
+    const bindings = collectRuntimeImportBindings(
+      hookSf,
+      "../lib/space-state-protocol",
+    );
+    const importedNames = new Set(bindings.map((binding) => binding.imported));
+    const missing = requiredHookHelpers.filter(
+      (name) => !importedNames.has(name),
+    );
+    if (missing.length > 0) {
+      issues.push(
+        `${hookRel} must import runtime ${missing.join(", ")} from "../lib/space-state-protocol"`,
+      );
+    }
+    for (const name of requiredHookHelpers) {
+      const binding = bindings.find((entry) => entry.imported === name);
+      if (!binding) continue;
+      if (
+        !new RegExp(`\\b${escapeGuardRegex(binding.local)}\\s*\\(`).test(
+          hookClean,
+        )
+      ) {
+        issues.push(
+          `${hookRel} must invoke ${name}() from "../lib/space-state-protocol"`,
+        );
+      }
+    }
+    const declaredNames = collectDeclaredNames(hookSf);
+    for (const name of protocolExports) {
+      if (declaredNames.has(name)) {
+        issues.push(
+          `${hookRel} must delegate ${name}() to "../lib/space-state-protocol" instead of duplicating it inline`,
+        );
+      }
+    }
+    if (/\bJSON\.stringify\s*\(/.test(hookClean)) {
+      issues.push(
+        `${hookRel} must delegate state serialization to serializeSpaceState() instead of inline JSON.stringify()`,
+      );
+    }
+    if (/Object\.keys\s*\([^)]*\)\.sort\s*\(/.test(hookClean)) {
+      issues.push(
+        `${hookRel} must delegate state canonicalization to "../lib/space-state-protocol" instead of inline sorted Object.keys()`,
+      );
+    }
+    if (
+      /\.push\s*\([^)]*\)[\s\S]{0,120}\.length\s*>\s*\d+[\s\S]{0,120}\.shift\s*\(/.test(
+        hookClean,
+      ) ||
+      /\bMAX_QUEUED_MESSAGES\b/.test(hookClean)
+    ) {
+      issues.push(
+        `${hookRel} must delegate bounded queueing to enqueueSpaceMessage() instead of inline queue trimming`,
+      );
+    }
+  }
+
+  const bootstrapSource = sources[bootstrapRel];
+  if (typeof bootstrapSource !== "string") {
+    issues.push(`missing ${bootstrapRel}`);
+  } else {
+    const sf = parseGuardSource(bootstrapSource, "space-action-bootstrap.ts");
+    const sandboxBindings = collectRuntimeImportBindings(
+      sf,
+      "./space-action-bootstrap-sandbox.js",
+    ).filter((binding) => binding.imported === "SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT");
+    const rpcBindings = collectRuntimeImportBindings(
+      sf,
+      "./space-action-bootstrap-rpc.js",
+    ).filter((binding) => binding.imported === "SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT");
+    if (sandboxBindings.length === 0 || rpcBindings.length === 0) {
+      const missingFragments = [];
+      if (sandboxBindings.length === 0) {
+        missingFragments.push(
+          "SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT from ./space-action-bootstrap-sandbox.js",
+        );
+      }
+      if (rpcBindings.length === 0) {
+        missingFragments.push(
+          "SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT from ./space-action-bootstrap-rpc.js",
+        );
+      }
+      issues.push(
+        `${bootstrapRel} must import runtime ${missingFragments.join(" and ")}`,
+      );
+    } else {
+      const expectedSandbox = sandboxBindings[0].local;
+      const expectedRpc = rpcBindings[0].local;
+      let assemblyFound = false;
+      for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt) || !hasExportModifier(stmt)) {
+          continue;
+        }
+        for (const decl of stmt.declarationList.declarations) {
+          if (
+            !ts.isIdentifier(decl.name) ||
+            decl.name.text !== "SPACE_ACTION_BOOTSTRAP_SCRIPT"
+          ) {
+            continue;
+          }
+          const init = decl.initializer;
+          if (init && ts.isTemplateExpression(init)) {
+            const names = init.templateSpans.map((span) =>
+              ts.isIdentifier(span.expression) ? span.expression.text : null,
+            );
+            if (
+              names.length === 2 &&
+              names[0] === expectedSandbox &&
+              names[1] === expectedRpc
+            ) {
+              assemblyFound = true;
+            }
+          }
+        }
+      }
+      if (!assemblyFound) {
+        issues.push(
+          `${bootstrapRel} must compose exported SPACE_ACTION_BOOTSTRAP_SCRIPT from the sandbox then RPC fragment template expressions`,
+        );
+      }
+    }
+  }
+
+  const sandboxSource = sources[sandboxRel];
+  if (typeof sandboxSource !== "string") {
+    issues.push(`missing ${sandboxRel}`);
+  } else {
+    const clean = stripSourceComments(sandboxSource);
+    for (const marker of [
+      "neutralizeProtoMethods",
+      "objectFreeze(Module)",
+      "Module.registerHooks",
+      "Module._load",
+    ]) {
+      if (!clean.includes(marker)) {
+        issues.push(
+          `${sandboxRel} must retain prototype-isolation guard ${marker}`,
+        );
+      }
+    }
+  }
+
+  const rpcSource = sources[rpcRel];
+  if (typeof rpcSource !== "string") {
+    issues.push(`missing ${rpcRel}`);
+  } else {
+    const clean = stripSourceComments(rpcSource);
+    for (const marker of ["sendFrame", "callRpc", "compileAction"]) {
+      if (!clean.includes(marker)) {
+        issues.push(`${rpcRel} must retain hardened RPC bridge marker ${marker}`);
+      }
+    }
+  }
+
+  const processSource = sources[processRel];
+  if (typeof processSource !== "string") {
+    issues.push(`missing ${processRel}`);
+  } else {
+    const clean = stripSourceComments(processSource);
+    if (!/["']--disable-proto=throw["']/.test(clean)) {
+      issues.push(
+        `${processRel} must launch the Space action child with --disable-proto=throw`,
+      );
+    }
+  }
+
+  return issues;
+}
+
+{
+  const hookRel = "packages/web/src/hooks/use-space-state.ts";
+  const protocolRel = "packages/web/src/lib/space-state-protocol.ts";
+  const bootstrapRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap.ts";
+  const sandboxRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap-sandbox.ts";
+  const rpcRel =
+    "packages/control-plane/src/artifacts/space-action-bootstrap-rpc.ts";
+  const processRel =
+    "packages/control-plane/src/artifacts/space-action-process.ts";
+
+  const validProtocol = `export function canonicalizeSpaceState(value: unknown): unknown {
+  return value;
+}
+export function serializeSpaceState(state: Record<string, unknown>): string {
+  return JSON.stringify(canonicalizeSpaceState(state));
+}
+export function enqueueSpaceMessage(queue: unknown[], message: unknown): void {
+  queue.push(message);
+}
+export function parseSpaceIframeMessage() {
+  return null;
+}
+export function planSpaceRealtimeEvent() {
+  return null;
+}
+`;
+  const validHook = `import {
+  enqueueSpaceMessage,
+  parseSpaceIframeMessage,
+  planSpaceRealtimeEvent,
+  serializeSpaceState,
+} from "../lib/space-state-protocol";
+export function useSpaceState() {
+  serializeSpaceState({});
+  enqueueSpaceMessage([], {});
+  parseSpaceIframeMessage();
+  planSpaceRealtimeEvent();
+  return null;
+}
+`;
+  const validBootstrap = `import { SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT } from "./space-action-bootstrap-rpc.js";
+import { SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT } from "./space-action-bootstrap-sandbox.js";
+export const SPACE_ACTION_BOOTSTRAP_SCRIPT = \`\${SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT}\${SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT}\`;
+`;
+  const validSandbox = `export const SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT = String.raw\`
+neutralizeProtoMethods(proto);
+objectFreeze(Module);
+Module.registerHooks({});
+Module._load = () => {};
+\`;
+`;
+  const validRpc = `export const SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT = String.raw\`
+sendFrame();
+callRpc();
+compileAction();
+\`;
+`;
+  const validProcess = `export const args = ["--permission", "--no-addons", "--disable-proto=throw"];\n`;
+  const validSources = {
+    [hookRel]: validHook,
+    [protocolRel]: validProtocol,
+    [bootstrapRel]: validBootstrap,
+    [sandboxRel]: validSandbox,
+    [rpcRel]: validRpc,
+    [processRel]: validProcess,
+  };
+  const fixtures = [
+    {
+      name: "accepts delegated Space state protocol and composed hardened bootstrap assembly",
+      sources: validSources,
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "catches missing space-state-protocol.ts",
+      sources: Object.fromEntries(
+        Object.entries(validSources).filter(([key]) => key !== protocolRel),
+      ),
+      expectCount: 1,
+      expectSubstrings: ["missing packages/web/src/lib/space-state-protocol.ts"],
+    },
+    {
+      name: "catches protocol importing React",
+      sources: {
+        ...validSources,
+        [protocolRel]: `${validProtocol}import { useState } from "react";\n`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["must stay React-free"],
+    },
+    {
+      name: "catches protocol importing from components",
+      sources: {
+        ...validSources,
+        [protocolRel]: `${validProtocol}import { Panel } from "../components/ui/panel";\n`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["zero components imports"],
+    },
+    {
+      name: "catches protocol missing serializeSpaceState export",
+      sources: {
+        ...validSources,
+        [protocolRel]: validProtocol.replace(
+          "export function serializeSpaceState",
+          "function serializeSpaceState",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must export serializeSpaceState()"],
+    },
+    {
+      name: "catches hook missing runtime serializeSpaceState import",
+      sources: {
+        ...validSources,
+        [hookRel]: validHook.replace("  serializeSpaceState,\n", ""),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must import runtime serializeSpaceState"],
+    },
+    {
+      name: "catches hook type-only protocol import",
+      sources: {
+        ...validSources,
+        [hookRel]: validHook.replace(
+          'import {\n  enqueueSpaceMessage,\n  parseSpaceIframeMessage,\n  planSpaceRealtimeEvent,\n  serializeSpaceState,\n} from "../lib/space-state-protocol";',
+          'import type {\n  enqueueSpaceMessage,\n  parseSpaceIframeMessage,\n  planSpaceRealtimeEvent,\n  serializeSpaceState,\n} from "../lib/space-state-protocol";',
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must import runtime"],
+    },
+    {
+      name: "catches hook duplicating canonicalizeSpaceState inline",
+      sources: {
+        ...validSources,
+        [hookRel]: `${validHook}function canonicalizeSpaceState(value: unknown) {\n  return value;\n}\n`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["must delegate canonicalizeSpaceState()"],
+    },
+    {
+      name: "catches hook inline JSON.stringify serialization",
+      sources: {
+        ...validSources,
+        [hookRel]: `${validHook}const leaked = JSON.stringify({});\n`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["inline JSON.stringify()"],
+    },
+    {
+      name: "catches hook inline bounded queue trimming",
+      sources: {
+        ...validSources,
+        [hookRel]: validHook.replace(
+          "  return null;",
+          "  const queue: unknown[] = [];\n  queue.push({});\n  if (queue.length > 32) queue.shift();\n  return null;",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["inline queue trimming"],
+    },
+    {
+      name: "catches bootstrap missing hardened fragment imports",
+      sources: {
+        ...validSources,
+        [bootstrapRel]:
+          'export const SPACE_ACTION_BOOTSTRAP_SCRIPT = ";";\n',
+      },
+      expectCount: 1,
+      expectSubstrings: ["must import runtime SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT"],
+    },
+    {
+      name: "catches bootstrap composing RPC before sandbox fragment",
+      sources: {
+        ...validSources,
+        [bootstrapRel]: validBootstrap.replace(
+          "${SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT}${SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT}",
+          "${SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT}${SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT}",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must compose exported SPACE_ACTION_BOOTSTRAP_SCRIPT"],
+    },
+    {
+      name: "catches bootstrap string concatenation instead of template assembly",
+      sources: {
+        ...validSources,
+        [bootstrapRel]: validBootstrap.replace(
+          "`${SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT}${SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT}`",
+          "SPACE_ACTION_BOOTSTRAP_SANDBOX_SCRIPT + SPACE_ACTION_BOOTSTRAP_RPC_SCRIPT",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must compose exported SPACE_ACTION_BOOTSTRAP_SCRIPT"],
+    },
+    {
+      name: "catches sandbox fragment missing prototype neutralization guard",
+      sources: {
+        ...validSources,
+        [sandboxRel]: validSandbox.replace("neutralizeProtoMethods(proto);\n", ""),
+      },
+      expectCount: 1,
+      expectSubstrings: ["prototype-isolation guard neutralizeProtoMethods"],
+    },
+    {
+      name: "catches RPC fragment missing hardened bridge marker",
+      sources: {
+        ...validSources,
+        [rpcRel]: validRpc.replace("callRpc();\n", ""),
+      },
+      expectCount: 1,
+      expectSubstrings: ["RPC bridge marker callRpc"],
+    },
+    {
+      name: "catches Space action spawn missing --disable-proto=throw",
+      sources: {
+        ...validSources,
+        [processRel]: validProcess.replace(", \"--disable-proto=throw\"", ""),
+      },
+      expectCount: 1,
+      expectSubstrings: ["--disable-proto=throw"],
+    },
+  ];
+
+  for (const fixture of fixtures) {
+    const found = scanSpaceStateProtocolIsolation(fixture.sources);
+    const missingSub = fixture.expectSubstrings.find(
+      (sub) => !found.some((issue) => issue.includes(sub)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[space-state-protocol-isolation] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const liveSources = {};
+  for (const fileRel of [hookRel, protocolRel, bootstrapRel, sandboxRel, rpcRel, processRel]) {
+    const fullPath = path.join(REPO_ROOT, fileRel);
+    if (existsSync(fullPath)) {
+      liveSources[fileRel] = readFileSync(fullPath, "utf8");
+    }
+  }
+  for (const issue of scanSpaceStateProtocolIsolation(liveSources)) {
+    violations.push(`[space-state-protocol-isolation] ${issue}`);
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
