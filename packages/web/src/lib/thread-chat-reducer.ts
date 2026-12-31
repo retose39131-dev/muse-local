@@ -10,6 +10,7 @@ import {
   type RunDto,
   type RunStatus,
   type RunStepDto,
+  type ThreadCommandResponse,
 } from "@muse/shared";
 
 export interface ThreadRealtimeEvent {
@@ -17,6 +18,8 @@ export interface ThreadRealtimeEvent {
   threadId?: string;
   message?: ChatMessageDto;
   messageId?: number;
+  clearedAfterMessageId?: number;
+  clearedAt?: string;
   delta?: string;
   run?: RunDto;
   runId?: string;
@@ -115,6 +118,35 @@ export function mergeStep(run: RunDto, step: RunStepDto): RunDto {
   return { ...run, steps };
 }
 
+function isRunVisibleAfterClearBoundary(
+  run: RunDto,
+  clearedAfterMessageId: number,
+  clearedAtMs: number,
+): boolean {
+  if (isActiveStatus(run.status)) return true;
+  if (run.triggerMessageId !== null) {
+    return run.triggerMessageId > clearedAfterMessageId;
+  }
+  return Number.isFinite(clearedAtMs) && Date.parse(run.createdAt) > clearedAtMs;
+}
+
+function isWidgetVisibleAfterClearBoundary(
+  widget: ChatWidgetDto,
+  clearedAfterMessageId: number,
+  clearedAtMs: number,
+  survivingRunIds: ReadonlySet<string>,
+): boolean {
+  if (typeof widget.messageId === "number") {
+    return widget.messageId > clearedAfterMessageId;
+  }
+  if (widget.runId && survivingRunIds.has(widget.runId)) {
+    return true;
+  }
+  if (!Number.isFinite(clearedAtMs)) return false;
+  const createdMs = Date.parse(widget.createdAt);
+  return Number.isFinite(createdMs) && createdMs > clearedAtMs;
+}
+
 export function applyRun(
   state: MainChatStateResponse,
   incoming: RunDto,
@@ -124,6 +156,17 @@ export function applyRun(
     : state.activeRun?.id === incoming.id
       ? null
       : state.activeRun;
+
+  const clearedId = state.clearedAfterMessageId ?? null;
+  const clearedAtMs = state.clearedAt ? Date.parse(state.clearedAt) : Number.NaN;
+  if (
+    clearedId !== null &&
+    !isRunVisibleAfterClearBoundary(incoming, clearedId, clearedAtMs)
+  ) {
+    const latestRun =
+      state.latestRun?.id === incoming.id ? null : state.latestRun;
+    return { ...state, activeRun, latestRun };
+  }
 
   let latestRun = state.latestRun;
   if (!latestRun || latestRun.id === incoming.id) {
@@ -163,14 +206,94 @@ export function applyStep(
   return { ...state, activeRun, latestRun };
 }
 
+export function applyThreadCleared(
+  state: MainChatStateResponse,
+  clearedAfterMessageId: number,
+  clearedAt?: string,
+): MainChatStateResponse {
+  if (
+    typeof state.clearedAfterMessageId === "number" &&
+    clearedAfterMessageId < state.clearedAfterMessageId
+  ) {
+    return state;
+  }
+  const nextClearedAt = clearedAt ?? state.clearedAt ?? null;
+  const clearedAtMs = nextClearedAt ? Date.parse(nextClearedAt) : Number.NaN;
+  const messages = state.messages.filter(
+    (message) => message.id > clearedAfterMessageId,
+  );
+  const survivingRunIds = new Set<string>();
+  for (const message of messages) {
+    if (message.runId) survivingRunIds.add(message.runId);
+  }
+  if (state.activeRun) survivingRunIds.add(state.activeRun.id);
+  const widgets = (state.widgets ?? []).filter((widget) =>
+    isWidgetVisibleAfterClearBoundary(
+      widget,
+      clearedAfterMessageId,
+      clearedAtMs,
+      survivingRunIds,
+    ),
+  );
+  let latestRun = state.latestRun;
+  if (
+    latestRun &&
+    latestRun.id !== state.activeRun?.id &&
+    !isRunVisibleAfterClearBoundary(latestRun, clearedAfterMessageId, clearedAtMs)
+  ) {
+    latestRun = null;
+  }
+  return {
+    ...state,
+    messages,
+    latestRun,
+    widgets,
+    clearedAfterMessageId,
+    clearedAt: nextClearedAt,
+  };
+}
+
+export function applyThreadCommandResponse(
+  state: MainChatStateResponse,
+  response: ThreadCommandResponse,
+): MainChatStateResponse {
+  if (response.cleared) {
+    const boundary =
+      response.clearedAfterMessageId ??
+      Math.max(0, ...response.messages.map((message) => message.id));
+    const clearedAt =
+      response.messages[response.messages.length - 1]?.createdAt;
+    return applyThreadCleared(state, boundary, clearedAt);
+  }
+  let messages = state.messages;
+  for (const message of response.messages) {
+    messages = upsertMessage(messages, message);
+  }
+  return { ...state, messages };
+}
+
 export function applyThreadRealtimeEvent(
   state: MainChatStateResponse,
   event: ThreadRealtimeEvent,
 ): MainChatStateResponse {
   switch (event.type) {
+    case "thread.cleared": {
+      if (typeof event.clearedAfterMessageId !== "number") return state;
+      return applyThreadCleared(
+        state,
+        event.clearedAfterMessageId,
+        event.clearedAt,
+      );
+    }
     case "thread.message.created":
     case "thread.message.updated": {
       if (!event.message) return state;
+      if (
+        typeof state.clearedAfterMessageId === "number" &&
+        event.message.id <= state.clearedAfterMessageId
+      ) {
+        return state;
+      }
       return {
         ...state,
         messages: upsertMessage(state.messages, event.message),
@@ -259,6 +382,26 @@ export function applyThreadRealtimeEvent(
     }
     case "widget.created": {
       if (!event.widget) return state;
+      if (typeof state.clearedAfterMessageId === "number") {
+        const survivingRunIds = new Set<string>();
+        for (const message of state.messages) {
+          if (message.runId) survivingRunIds.add(message.runId);
+        }
+        if (state.activeRun) survivingRunIds.add(state.activeRun.id);
+        const clearedAtMs = state.clearedAt
+          ? Date.parse(state.clearedAt)
+          : Number.NaN;
+        if (
+          !isWidgetVisibleAfterClearBoundary(
+            event.widget,
+            state.clearedAfterMessageId,
+            clearedAtMs,
+            survivingRunIds,
+          )
+        ) {
+          return state;
+        }
+      }
       const widgets = state.widgets ?? [];
       const index = widgets.findIndex((item) => item.id === event.widget!.id);
       const next =

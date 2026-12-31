@@ -14,6 +14,7 @@ import { api } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import {
   applyHttpRunUpdate,
+  applyThreadCommandResponse,
   upsertMessage,
 } from "../lib/thread-chat-reducer";
 import {
@@ -148,13 +149,9 @@ export function useThreadMessageActions({
         if (!isCurrentThread(activeThreadId)) return false;
         setState((current) => {
           if (!current || current.thread.id !== activeThreadId) return current;
-          let messages = current.messages;
-          for (const message of response.messages) {
-            messages = upsertMessage(messages, message);
-          }
-          return { ...current, messages };
+          return applyThreadCommandResponse(current, response);
         });
-        return true;
+        return response.cleared !== false;
       } catch (caught) {
         if (isCurrentThread(activeThreadId)) {
           setError(errorMessage(caught, "Unable to run the command"));

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import type {
   AttachmentDto,
   ChatMessageDto,
@@ -15,6 +15,7 @@ import {
   type MessageRow,
   type ThreadRow,
 } from "./run-model.js";
+import { getThreadClearBoundary } from "./thread-clear-boundary.js";
 
 export function resolveMessageOption(row: MessageRow, option: string): string {
   if (row.role !== "assistant") {
@@ -103,17 +104,20 @@ export function countUnreadAssistantMessages(
   row: ThreadRow,
 ): number {
   const cutoff = row.lastReadAt ?? 0;
+  const clearBoundary = getThreadClearBoundary(db, row.id);
+  const conditions = [
+    eq(messages.threadId, row.id),
+    eq(messages.role, "assistant"),
+    sql`${messages.createdAt} > ${cutoff}`,
+    sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
+  ];
+  if (clearBoundary) {
+    conditions.push(gt(messages.id, clearBoundary.clearedAfterMessageId));
+  }
   const result = db
     .select({ value: sql<number>`count(*)` })
     .from(messages)
-    .where(
-      and(
-        eq(messages.threadId, row.id),
-        eq(messages.role, "assistant"),
-        sql`${messages.createdAt} > ${cutoff}`,
-        sql`(${messages.content} != '' OR (${messages.options} IS NOT NULL AND ${messages.options} != '[]'))`,
-      ),
-    )
+    .where(and(...conditions))
     .get();
   return Number(result?.value ?? 0);
 }
@@ -167,15 +171,18 @@ export function matchesThreadQuery(
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   if ((row.title ?? "").toLowerCase().includes(needle)) return true;
+  const clearBoundary = getThreadClearBoundary(db, row.id);
+  const conditions = [
+    eq(messages.threadId, row.id),
+    sql`instr(lower(${messages.content}), ${needle}) > 0`,
+  ];
+  if (clearBoundary) {
+    conditions.push(gt(messages.id, clearBoundary.clearedAfterMessageId));
+  }
   const match = db
     .select({ id: messages.id })
     .from(messages)
-    .where(
-      and(
-        eq(messages.threadId, row.id),
-        sql`instr(lower(${messages.content}), ${needle}) > 0`,
-      ),
-    )
+    .where(and(...conditions))
     .limit(1)
     .get();
   return match !== undefined;
@@ -197,7 +204,10 @@ export function listDisplayThreadMessageRows(
   db: MuseDatabase,
   threadId: string,
 ): MessageRow[] {
+  const clearBoundary = getThreadClearBoundary(db, threadId);
+  const minId = clearBoundary?.clearedAfterMessageId ?? 0;
   return listThreadMessageRows(db, threadId).filter((row) => {
+    if (minId > 0 && row.id <= minId) return false;
     if (row.role === "owner") return true;
     if (row.role !== "assistant") return false;
     if (
@@ -226,10 +236,16 @@ export function findLatestOwnerQuery(
   db: MuseDatabase,
   threadId: string,
 ): string {
+  const clearBoundary = getThreadClearBoundary(db, threadId);
+  const minId = clearBoundary?.clearedAfterMessageId ?? 0;
   const rows = db
     .select()
     .from(messages)
-    .where(eq(messages.threadId, threadId))
+    .where(
+      minId > 0
+        ? and(eq(messages.threadId, threadId), gt(messages.id, minId))
+        : eq(messages.threadId, threadId),
+    )
     .orderBy(desc(messages.id))
     .all();
   return (

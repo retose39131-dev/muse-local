@@ -208,6 +208,8 @@ export interface MainChatStateResponse {
   approvals: ApprovalDto[];
   artifacts: ArtifactDto[];
   widgets?: ChatWidgetDto[];
+  clearedAfterMessageId?: number | null;
+  clearedAt?: string | null;
 }
 
 export interface SendMessageResponse {
@@ -232,4 +234,6 @@ export interface MessageReactionResponse {
 
 export interface ThreadCommandResponse {
   messages: ChatMessageDto[];
+  cleared?: boolean;
+  clearedAfterMessageId?: number;
 }

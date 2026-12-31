@@ -1,17 +1,32 @@
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   USAGE_ROLES,
   type UsageRecordDto,
   type UsageRole,
   type UsageTotalsDto,
 } from "@muse/shared";
+import {
+  CHARS_PER_TOKEN,
+  COMPACTION_SUMMARY_PREFIX,
+  getThreadClearBoundary,
+  runAfterBoundarySql,
+} from "../chat/thread-clear-boundary.js";
 import type { MuseDatabase } from "../db/client.js";
 import {
+  messages,
   runSteps,
   runSubagents,
   runs,
+  threadContextState,
   usageRecords,
 } from "../db/schema.js";
+
+const usageTotalsSelect = {
+  inputTokens: sql<number>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
+  outputTokens: sql<number>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
+  costMicros: sql<number>`coalesce(sum(${usageRecords.costMicros}), 0)`,
+  calls: sql<number>`count(*)`,
+};
 
 export type UsageRow = typeof usageRecords.$inferSelect;
 
@@ -128,33 +143,95 @@ export function toRecordDto(row: UsageRow): UsageRecordDto {
   };
 }
 
+function estimateFallbackContextTokens(
+  db: MuseDatabase,
+  threadId: string,
+  boundaryId: number,
+  summary: string | null,
+): number {
+  let chars = 0;
+  const trimmedSummary = summary?.trim() ?? "";
+  if (trimmedSummary.length > 0) {
+    chars += `${COMPACTION_SUMMARY_PREFIX}${trimmedSummary}`.length;
+  }
+  const rows = db
+    .select({
+      content: messages.content,
+      toolCalls: messages.toolCalls,
+      toolName: messages.toolName,
+      toolCallId: messages.toolCallId,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.threadId, threadId),
+        gt(messages.id, boundaryId),
+        isNull(messages.command),
+      ),
+    )
+    .all();
+  for (const row of rows) {
+    chars +=
+      row.content.length +
+      (row.toolCalls?.length ?? 0) +
+      (row.toolName?.length ?? 0) +
+      (row.toolCallId?.length ?? 0);
+  }
+  return chars > 0 ? Math.ceil(chars / CHARS_PER_TOKEN) : 0;
+}
+
 export function buildThreadTokenStatus(
   db: MuseDatabase,
   threadId: string,
 ): ThreadTokenStatus {
+  const contextState = db
+    .select({
+      clearedAfterMessageId: threadContextState.clearedAfterMessageId,
+      summary: threadContextState.summary,
+      summaryThroughMessageId: threadContextState.summaryThroughMessageId,
+      updatedAt: threadContextState.updatedAt,
+    })
+    .from(threadContextState)
+    .where(eq(threadContextState.threadId, threadId))
+    .get();
+  const clearBoundary = getThreadClearBoundary(db, threadId);
+
   const total = normalizeTotals(
-    db
-      .select({
-        inputTokens: usageSumInput,
-        outputTokens: usageSumOutput,
-        costMicros: usageSumCost,
-        calls: usageSumCalls,
-      })
-      .from(usageRecords)
-      .get(),
+    db.select(usageTotalsSelect).from(usageRecords).get(),
   );
+
   const session = normalizeTotals(
-    db
-      .select({
-        inputTokens: usageSumInput,
-        outputTokens: usageSumOutput,
-        costMicros: usageSumCost,
-        calls: usageSumCalls,
-      })
-      .from(usageRecords)
-      .where(eq(usageRecords.threadId, threadId))
-      .get(),
+    clearBoundary
+      ? db
+          .select(usageTotalsSelect)
+          .from(usageRecords)
+          .leftJoin(runs, eq(usageRecords.runId, runs.id))
+          .where(
+            and(
+              eq(usageRecords.threadId, threadId),
+              or(
+                and(
+                  isNotNull(usageRecords.runId),
+                  runAfterBoundarySql(
+                    clearBoundary.clearedAfterMessageId,
+                    clearBoundary.clearedAt,
+                  ),
+                ),
+                and(
+                  isNull(usageRecords.runId),
+                  gt(usageRecords.createdAt, clearBoundary.clearedAt),
+                ),
+              ),
+            ),
+          )
+          .get()
+      : db
+          .select(usageTotalsSelect)
+          .from(usageRecords)
+          .where(eq(usageRecords.threadId, threadId))
+          .get(),
   );
+
   const subagentRow = db
     .select({
       inputTokens: sql<number>`coalesce(sum(${runSubagents.inputTokens}), 0)`,
@@ -162,25 +239,66 @@ export function buildThreadTokenStatus(
     })
     .from(runSubagents)
     .innerJoin(runs, eq(runSubagents.runId, runs.id))
-    .where(eq(runs.threadId, threadId))
+    .where(
+      clearBoundary
+        ? and(
+            eq(runs.threadId, threadId),
+            runAfterBoundarySql(
+              clearBoundary.clearedAfterMessageId,
+              clearBoundary.clearedAt,
+            ),
+          )
+        : eq(runs.threadId, threadId),
+    )
     .get();
+
+  const summaryThroughMessageId = contextState?.summaryThroughMessageId ?? 0;
+  const clearedId = clearBoundary?.clearedAfterMessageId ?? 0;
+  const contextBoundaryId = Math.max(clearedId, summaryThroughMessageId);
+  const contextBoundaryAt = contextState?.updatedAt ?? 0;
+  const isCompactionBoundary = summaryThroughMessageId > clearedId;
+
+  const latestStepConditions = [
+    eq(runs.threadId, threadId),
+    eq(runSteps.kind, "model"),
+    isNull(runSteps.subagentIndex),
+    isNotNull(runSteps.inputTokens),
+  ];
+  if (contextBoundaryId > 0) {
+    if (isCompactionBoundary) {
+      latestStepConditions.push(
+        runAfterBoundarySql(contextBoundaryId, contextBoundaryAt),
+        sql`coalesce(${runSteps.completedAt}, ${runSteps.startedAt}) >= ${contextBoundaryAt}`,
+      );
+    } else {
+      latestStepConditions.push(
+        runAfterBoundarySql(
+          contextBoundaryId,
+          clearBoundary?.clearedAt ?? contextBoundaryAt,
+        ),
+      );
+    }
+  }
   const latestStep = db
     .select({ inputTokens: runSteps.inputTokens })
     .from(runSteps)
     .innerJoin(runs, eq(runSteps.runId, runs.id))
-    .where(
-      and(
-        eq(runs.threadId, threadId),
-        eq(runSteps.kind, "model"),
-        isNull(runSteps.subagentIndex),
-        isNotNull(runSteps.inputTokens),
-      ),
-    )
+    .where(and(...latestStepConditions))
     .orderBy(desc(runSteps.id))
     .limit(1)
     .get();
+
   const contextWindow = DEFAULT_CONTEXT_WINDOW_TOKENS;
-  const contextUsed = Math.max(0, Number(latestStep?.inputTokens ?? 0));
+  const contextUsed = latestStep
+    ? Math.max(0, Number(latestStep.inputTokens ?? 0))
+    : contextBoundaryId > 0
+      ? estimateFallbackContextTokens(
+          db,
+          threadId,
+          contextBoundaryId,
+          contextState?.summary ?? null,
+        )
+      : 0;
   const contextPercent =
     contextWindow > 0
       ? Math.min(100, (contextUsed / contextWindow) * 100)

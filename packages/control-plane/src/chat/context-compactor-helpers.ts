@@ -3,7 +3,10 @@ import type { LlmConversationMessage } from "../llm/gateway.js";
 import { normalizeConversationToolSequence } from "../llm/llm-message-adapter.js";
 import { formatAttachmentManifest } from "./attachment-service.js";
 import { parseToolCalls, type MessageRow } from "./run-model.js";
+import { COMPACTION_SUMMARY_PREFIX } from "./thread-clear-boundary.js";
 import { prepareVisionAttachments } from "./vision.js";
+
+export { COMPACTION_SUMMARY_PREFIX };
 
 export interface ThreadContextSnapshot {
   boundary: number;
@@ -78,7 +81,7 @@ export async function buildConversationMessages(
   if (snapshot.summary) {
     result.push({
       role: "system",
-      content: `Conversation summary of earlier context:\n${snapshot.summary}`,
+      content: `${COMPACTION_SUMMARY_PREFIX}${snapshot.summary}`,
     });
   }
   for (const row of snapshot.messages) {

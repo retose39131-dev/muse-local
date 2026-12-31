@@ -18,8 +18,8 @@ import {
   parseToolCalls,
   type MessageRow,
 } from "./run-model.js";
+import { CHARS_PER_TOKEN } from "./thread-clear-boundary.js";
 
-const CHARS_PER_TOKEN = 3.5;
 const IMAGE_PART_TOKENS = 1024;
 const DEFAULT_SOFT_THRESHOLD_TOKENS = 80_000;
 const DEFAULT_KEEP_RECENT_MESSAGES = 6;

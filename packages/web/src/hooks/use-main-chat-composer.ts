@@ -213,7 +213,13 @@ export function useMainChatComposer({
     resetComposerAfterCommand();
     setCommandNotice(null);
     if (name === "status" || name === "compact" || name === "clear") {
-      await chat.sendThreadCommand(`/${name}`, usageDisplay.enabled);
+      const ok = await chat.sendThreadCommand(`/${name}`, usageDisplay.enabled);
+      if (name === "clear" && ok) {
+        setCommandNotice({
+          tone: "ok",
+          text: t("Thread cleared."),
+        });
+      }
     }
   };
 

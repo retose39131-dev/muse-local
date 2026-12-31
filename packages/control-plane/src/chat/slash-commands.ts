@@ -1,13 +1,16 @@
-import type {
-  ChatMessageDto,
-  ThreadCommandRequest,
-  ThreadCommandResponse,
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  ACTIVITY_RUN_STATUSES,
+  type ChatMessageDto,
+  type ThreadCommandRequest,
+  type ThreadCommandResponse,
 } from "@muse/shared";
 import type { MuseDatabase } from "../db/client.js";
-import { messages } from "../db/schema.js";
+import { messages, runs } from "../db/schema.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { UsageService } from "../usage/service.js";
+import { foregroundThreadRunCondition } from "./activity-projector.js";
 import type { ContextCompactor } from "./context-compactor.js";
 import { toMessageDto, type MessageRow, type ThreadRow } from "./run-model.js";
 
@@ -56,6 +59,7 @@ export class SlashCommandEngine {
     content: string;
     command: string;
     now: number;
+    broadcast?: boolean;
   }): MessageRow {
     const row = this.db
       .insert(messages)
@@ -74,12 +78,14 @@ export class SlashCommandEngine {
       })
       .returning()
       .get();
-    this.realtime.broadcast({
-      type: "thread.message.created",
-      threadId: input.threadId,
-      runId: null,
-      message: toMessageDto(row),
-    });
+    if (input.broadcast ?? true) {
+      this.realtime.broadcast({
+        type: "thread.message.created",
+        threadId: input.threadId,
+        runId: null,
+        message: toMessageDto(row),
+      });
+    }
     return row;
   }
 
@@ -101,6 +107,65 @@ export class SlashCommandEngine {
     ].join("\n");
   }
 
+  private hasBlockingRun(threadId: string): boolean {
+    return (
+      this.db
+        .select({ id: runs.id })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.threadId, threadId),
+            inArray(runs.status, [...ACTIVITY_RUN_STATUSES]),
+            foregroundThreadRunCondition(),
+          ),
+        )
+        .limit(1)
+        .get() !== undefined
+    );
+  }
+
+  private executeClear(threadId: string): ThreadCommandResponse {
+    const blocked = this.hasBlockingRun(threadId);
+    const ownerRow = this.insertCommandMessage({
+      threadId,
+      role: "owner",
+      content: "/clear",
+      command: "clear",
+      now: this.nowMs(),
+      broadcast: blocked,
+    });
+    const assistantNow = this.nowMs();
+    const assistantRow = this.insertCommandMessage({
+      threadId,
+      role: "assistant",
+      content: blocked
+        ? "当前有任务正在运行，无法清除对话，请先停止当前任务。"
+        : "对话已清除。",
+      command: "clear",
+      now: assistantNow,
+      broadcast: blocked,
+    });
+    if (!blocked) {
+      this.compactor.clear(threadId, assistantRow.id, assistantNow);
+      this.realtime.broadcast({
+        type: "thread.cleared",
+        threadId,
+        clearedAfterMessageId: assistantRow.id,
+        clearedAt: new Date(assistantNow).toISOString(),
+      });
+    }
+    this.broadcastThreadUpdated(threadId, assistantNow);
+    const serialized: ChatMessageDto[] = [
+      toMessageDto(ownerRow),
+      toMessageDto(assistantRow),
+    ];
+    return {
+      messages: serialized,
+      cleared: !blocked,
+      ...(!blocked ? { clearedAfterMessageId: assistantRow.id } : {}),
+    };
+  }
+
   async execute(
     threadId: string,
     request: ThreadCommandRequest,
@@ -108,6 +173,10 @@ export class SlashCommandEngine {
     this.requireThread(threadId);
     const command = request.command;
     const commandName = command.slice(1);
+    if (commandName === "clear") {
+      return this.executeClear(threadId);
+    }
+
     const ownerRow = this.insertCommandMessage({
       threadId,
       role: "owner",
@@ -118,15 +187,11 @@ export class SlashCommandEngine {
 
     let responseContent: string;
     let compactSummary: string | null = null;
-    let shouldClear = false;
     if (commandName === "status") {
       responseContent = this.statusContent(
         threadId,
         request.usageDisplay ?? false,
       );
-    } else if (commandName === "clear") {
-      responseContent = "对话已清除。";
-      shouldClear = true;
     } else {
       const compacted = await this.compactor.compact(threadId);
       responseContent = compacted.content;
@@ -141,9 +206,7 @@ export class SlashCommandEngine {
       command: commandName,
       now: assistantNow,
     });
-    if (shouldClear) {
-      this.compactor.clear(threadId, assistantRow.id, assistantNow);
-    } else if (compactSummary !== null) {
+    if (compactSummary !== null) {
       this.compactor.saveSummary(
         threadId,
         assistantRow.id,

@@ -722,8 +722,8 @@
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-thread-message-actions.ts": {
-      "maxLines": 191,
-      "targetLines": 191,
+      "maxLines": 188,
+      "targetLines": 188,
       "ownerTicket": "23"
     },
     "packages/web/src/hooks/use-memory.ts": {
