@@ -6,6 +6,7 @@ export interface MessageActionItem {
   label: string;
   icon: ComponentType<{ className?: string }>;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  onMouseDown?: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
   danger?: boolean;
 }
@@ -41,6 +42,7 @@ export function MessageActions({
             data-testid={item.testId}
             aria-label={item.label}
             title={item.label}
+            onMouseDown={(event) => item.onMouseDown?.(event)}
             onClick={(event) => item.onClick(event)}
             className={cn(
               "inline-flex size-7 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-fill-secondary hover:text-text-primary",

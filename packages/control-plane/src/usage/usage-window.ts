@@ -39,8 +39,16 @@ export const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
 
 export interface ThreadTokenStatus {
   totalTokens: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
   sessionTokens: number;
+  sessionMainInputTokens: number;
+  sessionMainOutputTokens: number;
   subagentTokens: number;
+  subagentInputTokens: number;
+  subagentOutputTokens: number;
+  sessionAggregateInputTokens: number;
+  sessionAggregateOutputTokens: number;
   contextUsed: number;
   contextWindow: number;
   contextPercent: number;
@@ -232,23 +240,56 @@ export function buildThreadTokenStatus(
           .get(),
   );
 
-  const subagentRow = db
+  const subagentBoundaryFilter = clearBoundary
+    ? and(
+        eq(runs.threadId, threadId),
+        runAfterBoundarySql(
+          clearBoundary.clearedAfterMessageId,
+          clearBoundary.clearedAt,
+        ),
+      )
+    : eq(runs.threadId, threadId);
+
+  const fgSubagentRow = db
     .select({
       inputTokens: sql<number>`coalesce(sum(${runSubagents.inputTokens}), 0)`,
       outputTokens: sql<number>`coalesce(sum(${runSubagents.outputTokens}), 0)`,
     })
     .from(runSubagents)
     .innerJoin(runs, eq(runSubagents.runId, runs.id))
+    .where(and(subagentBoundaryFilter, sql`${runs.runKind} != 'subagent'`))
+    .get();
+
+  const bgSubagentTableRow = db
+    .select({
+      inputTokens: sql<number>`coalesce(sum(${runSubagents.inputTokens}), 0)`,
+      outputTokens: sql<number>`coalesce(sum(${runSubagents.outputTokens}), 0)`,
+    })
+    .from(runSubagents)
+    .innerJoin(runs, eq(runSubagents.runId, runs.id))
+    .where(and(subagentBoundaryFilter, eq(runs.runKind, "subagent")))
+    .get();
+
+  const bgSubagentUsageRow = db
+    .select({
+      inputTokens: sql<number>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
+      outputTokens: sql<number>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
+    })
+    .from(usageRecords)
+    .innerJoin(runs, eq(usageRecords.runId, runs.id))
     .where(
-      clearBoundary
-        ? and(
-            eq(runs.threadId, threadId),
-            runAfterBoundarySql(
-              clearBoundary.clearedAfterMessageId,
-              clearBoundary.clearedAt,
-            ),
-          )
-        : eq(runs.threadId, threadId),
+      and(
+        eq(usageRecords.threadId, threadId),
+        eq(runs.runKind, "subagent"),
+        ...(clearBoundary
+          ? [
+              runAfterBoundarySql(
+                clearBoundary.clearedAfterMessageId,
+                clearBoundary.clearedAt,
+              ),
+            ]
+          : []),
+      ),
     )
     .get();
 
@@ -303,12 +344,42 @@ export function buildThreadTokenStatus(
     contextWindow > 0
       ? Math.min(100, (contextUsed / contextWindow) * 100)
       : 100;
+  const fgSubagentInput = Number(fgSubagentRow?.inputTokens ?? 0);
+  const fgSubagentOutput = Number(fgSubagentRow?.outputTokens ?? 0);
+  const bgSubagentInput = Math.max(
+    Number(bgSubagentTableRow?.inputTokens ?? 0),
+    Number(bgSubagentUsageRow?.inputTokens ?? 0),
+  );
+  const bgSubagentOutput = Math.max(
+    Number(bgSubagentTableRow?.outputTokens ?? 0),
+    Number(bgSubagentUsageRow?.outputTokens ?? 0),
+  );
+  const subagentInputTokens = fgSubagentInput + bgSubagentInput;
+  const subagentOutputTokens = fgSubagentOutput + bgSubagentOutput;
+  const sessionMainInputTokens = Math.max(
+    0,
+    session.inputTokens - subagentInputTokens,
+  );
+  const sessionMainOutputTokens = Math.max(
+    0,
+    session.outputTokens - subagentOutputTokens,
+  );
+  const sessionAggregateInputTokens =
+    sessionMainInputTokens + subagentInputTokens;
+  const sessionAggregateOutputTokens =
+    sessionMainOutputTokens + subagentOutputTokens;
   return {
     totalTokens: total.inputTokens + total.outputTokens,
+    totalInputTokens: total.inputTokens,
+    totalOutputTokens: total.outputTokens,
     sessionTokens: session.inputTokens + session.outputTokens,
-    subagentTokens:
-      Number(subagentRow?.inputTokens ?? 0) +
-      Number(subagentRow?.outputTokens ?? 0),
+    sessionMainInputTokens,
+    sessionMainOutputTokens,
+    subagentTokens: subagentInputTokens + subagentOutputTokens,
+    subagentInputTokens,
+    subagentOutputTokens,
+    sessionAggregateInputTokens,
+    sessionAggregateOutputTokens,
     contextUsed,
     contextWindow,
     contextPercent,

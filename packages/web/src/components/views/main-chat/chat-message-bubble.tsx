@@ -1,13 +1,27 @@
+import { useRef, useState, type MouseEvent } from "react";
 import { AlertCircle } from "lucide-react";
-import type { ArtifactDto, ChatMessageDto, ChatWidgetDto, ReplyPreviewDto } from "@muse/shared";
+import type {
+  ArtifactDto,
+  ChatMessageDto,
+  ChatWidgetDto,
+  ReplyPreviewDto,
+} from "@muse/shared";
+import { selectedTextWithin } from "../../../lib/dom-selection";
 import { formatCompactTokens } from "../../../lib/format";
 import { useI18n } from "../../../lib/i18n";
 import { cn } from "../../../lib/utils";
 import { RichMessageContent } from "../../rich-cards";
 import { AttachmentGallery } from "../../common/attachment-gallery";
 import { ChatBubble, type BubbleGroupPosition } from "../../common/chat-bubble";
+import {
+  MessageReactionPills,
+  MessageReplyQuote,
+} from "../../common/message-meta";
 import { QuickOptionList } from "../../common/quick-option-list";
-import { ChatMessageActions } from "./chat-message-actions";
+import {
+  ChatMessageActions,
+  type ExternalMessageContextMenu,
+} from "./chat-message-actions";
 import { ChatMessageMedia } from "./chat-message-media";
 
 export interface ChatMessageBubbleProps {
@@ -25,33 +39,34 @@ export interface ChatMessageBubbleProps {
   onDeleteArtifact?: (artifact: ArtifactDto) => void;
   onDeleteWidget?: (widget: ChatWidgetDto) => void;
   onReply: (message: ChatMessageDto) => void;
-  onCopy: (message: ChatMessageDto) => void;
+  onCopy: (message: ChatMessageDto, selectedText?: string) => void;
+  onShare?: (message: ChatMessageDto) => void;
+  onViewSources?: (message: ChatMessageDto) => void;
   onToggleReaction: (messageId: number, emoji: string) => void;
   onDeleteMessage: (messageId: number) => void;
   onJumpToMessage: (messageId: number) => void;
 }
 
-export function ChatMessageBubble({
-  message,
-  groupPosition,
-  sending,
-  copied,
-  highlighted,
-  onQuickOption,
-  artifacts = [],
-  widgets = [],
-  deletingWidgetIds,
-  onOpenArtifact,
-  onDeleteArtifact,
-  onDeleteWidget,
-  onReply,
-  onCopy,
-  onToggleReaction,
-  onDeleteMessage,
-  onJumpToMessage,
-  showUsage,
-}: ChatMessageBubbleProps) {
-  const { t, locale } = useI18n();
+export function ChatMessageBubble(props: ChatMessageBubbleProps) {
+  const {
+    message,
+    groupPosition,
+    sending,
+    copied,
+    highlighted,
+    showUsage,
+    onQuickOption,
+    artifacts = [],
+    widgets = [],
+    deletingWidgetIds,
+    onOpenArtifact,
+    onDeleteArtifact,
+    onDeleteWidget,
+  } = props;
+  const { t } = useI18n();
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const [contextMenu, setContextMenu] =
+    useState<ExternalMessageContextMenu | null>(null);
   const isOwner = message.role === "owner";
   if (!isOwner && message.status === "failed" && message.content.length === 0) {
     return null;
@@ -59,15 +74,28 @@ export function ChatMessageBubble({
   const attachments = message.attachments ?? [];
   const options = message.options ?? [];
   const replyTo: ReplyPreviewDto | null = message.replyTo;
+  const handleBubbleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      selectedText: selectedTextWithin(event.currentTarget),
+    });
+  };
   const actions = (
     <ChatMessageActions
       message={message}
       isOwner={isOwner}
       copied={copied}
-      onReply={onReply}
-      onCopy={onCopy}
-      onToggleReaction={onToggleReaction}
-      onDeleteMessage={onDeleteMessage}
+      externalMenu={contextMenu}
+      onCloseExternalMenu={() => setContextMenu(null)}
+      getSelectedText={() => selectedTextWithin(bubbleRef.current)}
+      onReply={props.onReply}
+      onCopy={props.onCopy}
+      onShare={props.onShare}
+      onViewSources={props.onViewSources}
+      onToggleReaction={props.onToggleReaction}
+      onDeleteMessage={props.onDeleteMessage}
     />
   );
 
@@ -85,38 +113,25 @@ export function ChatMessageBubble({
       )}
     >
       {isOwner ? actions : null}
-      <div
-        className={cn(
-          "flex min-w-0 flex-col",
-          isOwner ? "items-end" : "w-full items-start",
-        )}
-      >
+      <div className={cn("flex min-w-0 flex-col", isOwner ? "items-end" : "w-full items-start")}>
         {message.content || attachments.length > 0 || (!isOwner && options.length > 0) ? (
-          <ChatBubble role={isOwner ? "owner" : "assistant"} groupPosition={groupPosition}>
+          <ChatBubble
+            ref={bubbleRef}
+            role={isOwner ? "owner" : "assistant"}
+            groupPosition={groupPosition}
+            onContextMenu={handleBubbleContextMenu}
+          >
             {replyTo ? (
-              <button
-                type="button"
-                data-testid="message-reply-quote"
-                data-reply-to-id={replyTo.id}
-                onClick={() => onJumpToMessage(replyTo.id)}
-                className={cn(
-                  "mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-8 border-l-2 px-2 py-1 text-left text-caption-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
-                  isOwner
-                    ? "border-chat-user-text/20 bg-chat-user-text/10 text-chat-user-text/70"
-                    : "border-fill-divider bg-fill-secondary text-text-secondary",
-                )}
-              >
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">
-                    {replyTo.role === "owner" ? t("You") : "Muse"}{locale === "zh-CN" ? "：" : ": "}
-                  </span>
-                  {replyTo.content}
-                </span>
-              </button>
+              <MessageReplyQuote
+                replyTo={replyTo}
+                isOwner={isOwner}
+                onJump={props.onJumpToMessage}
+              />
             ) : null}
             <RichMessageContent
               content={message.content}
               streaming={message.status === "streaming"}
+              allowStatusCard={!isOwner && message.runId === null}
             />
             {attachments.length > 0 ? <AttachmentGallery attachments={attachments} /> : null}
             {!isOwner && options.length > 0 ? (
@@ -137,10 +152,7 @@ export function ChatMessageBubble({
             ) : null}
           </ChatBubble>
         ) : null}
-
-        {!isOwner &&
-        showUsage &&
-        (message.inputTokens > 0 || message.outputTokens > 0) ? (
+        {!isOwner && showUsage && (message.inputTokens > 0 || message.outputTokens > 0) ? (
           <span
             data-testid="message-token-stats"
             className="mt-1 px-1 text-caption-2 tabular-nums text-text-tertiary"
@@ -149,31 +161,11 @@ export function ChatMessageBubble({
             {formatCompactTokens(message.outputTokens)} out
           </span>
         ) : null}
-
-        {message.reactions && message.reactions.length > 0 ? (
-          <div
-            data-testid="message-reactions"
-            className={cn(
-              "mt-1 flex flex-wrap gap-1",
-              isOwner ? "justify-end" : "justify-start",
-            )}
-          >
-            {message.reactions.map((reaction) => (
-              <button
-                key={reaction.emoji}
-                type="button"
-                data-testid="message-reaction-pill"
-                data-emoji={reaction.emoji}
-                aria-label={t("Remove reaction {emoji}", { emoji: reaction.emoji })}
-                onClick={() => onToggleReaction(message.id, reaction.emoji)}
-                className="inline-flex h-6 items-center gap-1 rounded-full border border-fill-divider bg-fill-secondary px-2 text-caption-1 text-text-secondary transition-colors duration-150 hover:bg-fill-secondary-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-              >
-                <span>{reaction.emoji}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
-
+        <MessageReactionPills
+          reactions={message.reactions ?? []}
+          alignEnd={isOwner}
+          onToggle={(emoji) => props.onToggleReaction(message.id, emoji)}
+        />
         {!isOwner ? (
           <ChatMessageMedia
             artifacts={artifacts}

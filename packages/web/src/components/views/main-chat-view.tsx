@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ArtifactDto } from "@muse/shared";
 import { isHtmlArtifact } from "../../lib/artifacts";
 import { artifactsByMessage, partitionWidgetsForMessages } from "../../lib/chat-artifacts";
@@ -7,17 +7,17 @@ import { cn } from "../../lib/utils";
 import { useMainChatBrowserDock } from "../../hooks/use-main-chat-browser-dock";
 import { useMainChatComposer } from "../../hooks/use-main-chat-composer";
 import { useMainChatMessages } from "../../hooks/use-main-chat-messages";
+import { useMessageOverlays } from "../../hooks/use-message-overlays";
 import type { PrefillDraftRequest } from "../../hooks/use-shell-space-stage";
 import { useThreadChat } from "../../hooks/use-thread-chat";
 import { useThreadWidgets } from "../../hooks/use-thread-widgets";
 import { useUsageDisplay } from "../../hooks/use-usage-display";
-import { ArtifactPreviewModal } from "../artifact-preview";
 import { ApprovalCard } from "../approval-card";
-import { TaskDetailModal } from "../task-detail-modal";
 import { ChatBrowserPanel, ChatBrowserTaskCard } from "./main-chat/chat-browser-dock";
 import { ChatComposerDock } from "./main-chat/chat-composer-dock";
 import { ChatEmptyState, ChatLoadingState } from "./main-chat/chat-empty-state";
 import { ChatMessageList } from "./main-chat/chat-message-list";
+import { ChatMessageOverlays } from "./main-chat/chat-message-overlays";
 import { RunIndicator } from "./main-chat/run-indicator";
 
 interface MainChatViewProps {
@@ -80,8 +80,7 @@ export function MainChatView({
     onBrowserDockChange,
   });
   const threadWidgets = useThreadWidgets(chat.refresh);
-  const [previewArtifact, setPreviewArtifact] = useState<ArtifactDto | null>(null);
-  const [taskDetailRunId, setTaskDetailRunId] = useState<string | null>(null);
+  const messageOverlays = useMessageOverlays({ threadId });
   const sentPendingRef = useRef<number | null>(null);
 
   const displayOwner = ownerName ?? t("Owner");
@@ -185,12 +184,14 @@ export function MainChatView({
             onQuickOption={messageActions.handleQuickOption}
             onReply={composer.handleReply}
             onCopy={messageActions.handleCopy}
+            onShare={messageOverlays.openShare}
+            onViewSources={messageOverlays.openSources}
             onToggleReaction={messageActions.handleToggleReaction}
             onDeleteMessage={handleDeleteMessage}
             onJumpToMessage={messageActions.handleJumpToMessage}
             onOpenArtifact={(artifact) => {
               if (isHtmlArtifact(artifact) && onOpenSpace) onOpenSpace(artifact);
-              else setPreviewArtifact(artifact);
+              else messageOverlays.openArtifact(artifact);
             }}
             onDeleteArtifact={(artifact) => void chat.deleteArtifact(artifact.id)}
             onDeleteWidget={(widget) => void threadWidgets.deleteWidget(widget.id)}
@@ -205,7 +206,7 @@ export function MainChatView({
             displayRun.status === "waiting_takeover") ? (
             <RunIndicator
               run={displayRun}
-              onOpenDetail={() => setTaskDetailRunId(displayRun.id)}
+              onOpenDetail={() => messageOverlays.openTaskDetail(displayRun.id)}
               onRelax={() => void chat.relaxRunBudget(displayRun.id)}
               actionPending={chat.actionPending !== null}
             />
@@ -276,12 +277,7 @@ export function MainChatView({
         onStop={activeRun && browserDock.browserTask.active ? () => void chat.stopRun(activeRun.id, "cancel") : undefined}
         stopDisabled={chat.actionPending !== null}
       />
-      {previewArtifact ? (
-        <ArtifactPreviewModal artifact={previewArtifact} onClose={() => setPreviewArtifact(null)} />
-      ) : null}
-      {taskDetailRunId ? (
-        <TaskDetailModal runId={taskDetailRunId} onClose={() => setTaskDetailRunId(null)} />
-      ) : null}
+      <ChatMessageOverlays overlays={messageOverlays} />
     </div>
   );
 }

@@ -7,6 +7,8 @@ import {
   type RichCard,
 } from "@muse/shared";
 import { cn } from "../lib/utils";
+import { parseSlashStatusMessage } from "../lib/slash-status";
+import { SlashStatusCard } from "./common/slash-status-card";
 import { MarkdownContent } from "./ui/markdown-content";
 import { Progress } from "./ui/progress";
 
@@ -193,10 +195,18 @@ export function RichCardView({ card }: { card: RichCard }) {
 export function RichMessageContent({
   content,
   streaming = false,
+  allowStatusCard = false,
 }: {
   content: string;
   streaming?: boolean;
+  allowStatusCard?: boolean;
 }) {
+  if (!streaming && allowStatusCard) {
+    const statusCard = parseSlashStatusMessage(content);
+    if (statusCard) {
+      return <SlashStatusCard status={statusCard} />;
+    }
+  }
   const segments = parseRichMessage(content);
   const cursor = streaming ? (
     <span

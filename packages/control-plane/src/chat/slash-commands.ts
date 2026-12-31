@@ -92,9 +92,17 @@ export class SlashCommandEngine {
     const model = route.model?.trim() || "unconfigured";
     return [
       `model=${model}`,
+      `total_input_tokens=${status.totalInputTokens}`,
+      `total_output_tokens=${status.totalOutputTokens}`,
       `total_tokens=${status.totalTokens}`,
+      `session_input_tokens=${status.sessionMainInputTokens}`,
+      `session_output_tokens=${status.sessionMainOutputTokens}`,
       `session_tokens=${status.sessionTokens}`,
+      `session_subagent_input_tokens=${status.subagentInputTokens}`,
+      `session_subagent_output_tokens=${status.subagentOutputTokens}`,
       `subagent_tokens=${status.subagentTokens}`,
+      `session_aggregate_input_tokens=${status.sessionAggregateInputTokens}`,
+      `session_aggregate_output_tokens=${status.sessionAggregateOutputTokens}`,
       `context_used=${status.contextUsed}`,
       `context_window=${status.contextWindow}`,
       `context_percent=${status.contextPercent.toFixed(1)}%`,

@@ -42,7 +42,7 @@
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
-      "maxLines": 288,
+      "maxLines": 284,
       "targetLines": 650,
       "ownerTicket": "04"
     },
@@ -737,8 +737,8 @@
       "ownerTicket": "23"
     },
     "packages/web/src/components/views/main-chat/chat-message-bubble.tsx": {
-      "maxLines": 192,
-      "targetLines": 192,
+      "maxLines": 184,
+      "targetLines": 184,
       "ownerTicket": "23"
     },
     "packages/control-plane/src/chat/takeover-browser-ops.ts": {

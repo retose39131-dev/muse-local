@@ -207,9 +207,17 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
     });
     const statusText = body.messages[1]!.content;
     expect(statusText).toContain("model=claude-sonnet-4-5");
+    expect(statusText).toContain("total_input_tokens=11");
+    expect(statusText).toContain("total_output_tokens=5");
     expect(statusText).toContain("total_tokens=16");
+    expect(statusText).toContain("session_input_tokens=11");
+    expect(statusText).toContain("session_output_tokens=5");
     expect(statusText).toContain("session_tokens=16");
+    expect(statusText).toContain("session_subagent_input_tokens=0");
+    expect(statusText).toContain("session_subagent_output_tokens=0");
     expect(statusText).toContain("subagent_tokens=0");
+    expect(statusText).toContain("session_aggregate_input_tokens=11");
+    expect(statusText).toContain("session_aggregate_output_tokens=5");
     expect(statusText).toContain("context_used=11");
     expect(statusText).toContain("context_window=200000");
     expect(statusText).toContain("context_percent=");
@@ -682,5 +690,109 @@ describe("Ticket 04 slash commands in the Control Plane", () => {
 
     const afterAutoCompact = await command(harness, { command: "/status" });
     expect(afterAutoCompact.messages[1]!.content).toContain("context_used=14321");
+  });
+
+  it("/status separates main, inline subagent, and crashed background subagent tokens without double-counting", async () => {
+    const gateway = new ScriptedLlmGateway();
+    gateway.enqueue(
+      streamText(["Main reply"], {
+        usage: { inputTokens: 1_000, outputTokens: 200 },
+      }),
+    );
+    harness = await createHarness(temp, gateway);
+    const sent = await sendMessage(harness, "Run with subagents");
+    await waitForRunStatus(harness, sent.run.id, "completed");
+
+    // Inline subagent recorded in both usage_records (on parent run) and run_subagents
+    const now = Date.now();
+    harness.cp.db
+      .insert(usageRecords)
+      .values({
+        provider: "openai",
+        model: "gpt-test",
+        role: "reasoning",
+        threadId: "main",
+        runId: sent.run.id,
+        routineId: null,
+        inputTokens: 400,
+        outputTokens: 60,
+        costMicros: 0,
+        createdAt: now,
+      })
+      .run();
+    harness.cp.db
+      .insert(runSubagents)
+      .values({
+        runId: sent.run.id,
+        subagentIndex: 1,
+        label: "Inline researcher",
+        task: "Inspect sources",
+        status: "completed",
+        inputTokens: 400,
+        outputTokens: 60,
+        startedAt: now,
+        completedAt: now,
+      })
+      .run();
+
+    // Background custom runner that logged usage_records before failing with 0 in run_subagents
+    harness.cp.db
+      .insert(runs)
+      .values({
+        id: "run-bg-failed",
+        threadId: "main",
+        title: "Deep research worker",
+        status: "failed",
+        runKind: "subagent",
+        triggerMessageId: null,
+        routineId: null,
+        inputTokens: 0,
+        outputTokens: 0,
+        createdAt: now + 5,
+        startedAt: now + 5,
+        completedAt: now + 10,
+      })
+      .run();
+    harness.cp.db
+      .insert(runSubagents)
+      .values({
+        runId: "run-bg-failed",
+        subagentIndex: 1,
+        label: "Background worker",
+        task: "Browse",
+        status: "failed",
+        inputTokens: 0,
+        outputTokens: 0,
+        startedAt: now + 5,
+        completedAt: now + 10,
+      })
+      .run();
+    harness.cp.db
+      .insert(usageRecords)
+      .values({
+        provider: "openai",
+        model: "gpt-test",
+        role: "reasoning",
+        threadId: "main",
+        runId: "run-bg-failed",
+        routineId: null,
+        inputTokens: 300,
+        outputTokens: 40,
+        costMicros: 0,
+        createdAt: now + 7,
+      })
+      .run();
+
+    const status = await command(harness, { command: "/status" });
+    const text = status.messages[1]!.content;
+    expect(text).toContain("total_input_tokens=1700");
+    expect(text).toContain("total_output_tokens=300");
+    expect(text).toContain("session_input_tokens=1000");
+    expect(text).toContain("session_output_tokens=200");
+    expect(text).toContain("session_subagent_input_tokens=700");
+    expect(text).toContain("session_subagent_output_tokens=100");
+    expect(text).toContain("session_aggregate_input_tokens=1700");
+    expect(text).toContain("session_aggregate_output_tokens=300");
+    expect(text).toContain("subagent_tokens=800");
   });
 });

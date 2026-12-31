@@ -24,7 +24,9 @@ export interface ChatMessageListProps {
   bottomRef: RefObject<HTMLDivElement | null>;
   onQuickOption: (messageId: number, sendText: string) => void;
   onReply: (message: ChatMessageDto) => void;
-  onCopy: (message: ChatMessageDto) => void;
+  onCopy: (message: ChatMessageDto, selectedText?: string) => void;
+  onShare?: (message: ChatMessageDto) => void;
+  onViewSources?: (message: ChatMessageDto) => void;
   onToggleReaction: (messageId: number, emoji: string) => void;
   onDeleteMessage: (messageId: number) => void;
   onJumpToMessage: (messageId: number) => void;
@@ -50,6 +52,8 @@ export function ChatMessageList({
   onQuickOption,
   onReply,
   onCopy,
+  onShare,
+  onViewSources,
   onToggleReaction,
   onDeleteMessage,
   onJumpToMessage,
@@ -94,6 +98,8 @@ export function ChatMessageList({
             onQuickOption={onQuickOption}
             onReply={onReply}
             onCopy={onCopy}
+            onShare={onShare}
+            onViewSources={onViewSources}
             onToggleReaction={onToggleReaction}
             onDeleteMessage={onDeleteMessage}
             onJumpToMessage={onJumpToMessage}

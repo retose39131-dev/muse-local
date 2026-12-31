@@ -196,9 +196,17 @@ describe("Ticket 04 slash command menu in a real browser", () => {
     vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
     const statusText = [
       "model=claude-sonnet-4-5",
+      "total_input_tokens=11",
+      "total_output_tokens=5",
       "total_tokens=16",
+      "session_input_tokens=11",
+      "session_output_tokens=5",
       "session_tokens=16",
-      "subagent_tokens=0",
+      "session_subagent_input_tokens=2",
+      "session_subagent_output_tokens=1",
+      "subagent_tokens=3",
+      "session_aggregate_input_tokens=13",
+      "session_aggregate_output_tokens=6",
       "context_used=11",
       "context_window=200000",
       "context_percent=0.0%",
@@ -281,7 +289,14 @@ describe("Ticket 04 slash command menu in a real browser", () => {
     );
     fireEvent.keyDown(textarea, { key: "Enter" });
 
-    await screen.findByText(/model=claude-sonnet-4-5/);
+    const statusCard = await screen.findByTestId("slash-status-card");
+    expect(statusCard.textContent).toContain("Model");
+    expect(statusCard.textContent).toContain("claude-sonnet-4-5");
+    expect(statusCard.textContent).toContain("Total input tokens");
+    expect(statusCard.textContent).toContain("Session aggregate input tokens");
+    expect(statusCard.textContent).toContain("13");
+    expect(statusCard.textContent).toContain("Context usage");
+    expect(statusCard.textContent).toContain("off");
     expect(screen.queryByTestId("slash-command-menu")).toBeNull();
     expect(textarea.value).toBe("");
     const commandCall = calls.find(
@@ -615,7 +630,9 @@ describe("Ticket 04 slash command menu in a real browser", () => {
 
     fireEvent.change(textarea, { target: { value: "/status" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
-    await screen.findByText(/context_used=0/);
+    const card = await screen.findByTestId("slash-status-card");
+    expect(card.textContent).toContain("Context used tokens");
+    expect(card.textContent).toContain("0%");
     expect(screen.getByText("旧回答")).toBeTruthy();
 
     clearRefused = true;

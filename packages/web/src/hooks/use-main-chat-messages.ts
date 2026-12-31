@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { ChatMessageDto } from "@muse/shared";
+import { copyTextToClipboard } from "../lib/clipboard";
 import type { ThreadChatController } from "./use-thread-chat";
 
 export interface UseMainChatMessagesOptions {
@@ -20,6 +21,7 @@ export function useMainChatMessages({
   );
   const copyTimerRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   const scrollToBottom = useCallback(
     (behavior: ScrollBehavior = "auto") => {
@@ -48,7 +50,9 @@ export function useMainChatMessages({
   }, [messages.length]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (highlightTimerRef.current !== null) {
         window.clearTimeout(highlightTimerRef.current);
@@ -56,16 +60,19 @@ export function useMainChatMessages({
     };
   }, []);
 
-  const handleCopy = (message: ChatMessageDto) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(message.content).catch(() => undefined);
-    }
-    setCopiedMessageId(message.id);
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopiedMessageId(null);
-      copyTimerRef.current = null;
-    }, 1600);
+  const handleCopy = (message: ChatMessageDto, selectedText?: string) => {
+    const text = selectedText?.trim() || message.content;
+    void copyTextToClipboard(text)
+      .then(() => {
+        if (!mountedRef.current) return;
+        setCopiedMessageId(message.id);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+          if (mountedRef.current) setCopiedMessageId(null);
+          copyTimerRef.current = null;
+        }, 1600);
+      })
+      .catch(() => undefined);
   };
 
   const handleDeleteMessage = (messageId: number) => {
