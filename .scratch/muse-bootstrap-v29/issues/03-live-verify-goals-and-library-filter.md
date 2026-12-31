@@ -1,6 +1,6 @@
 # Ticket #03: Live Verification Expansion to 70 Checks (Goals Subgoals/Progress & Library Filter Live UI)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v29/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -18,7 +18,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` implements Check 70 (`feature.goals_subgoals_progress_and_library_filter_live`), records `evidence.goalsSubgoalsAndLibraryFilter`, captures `screenshots/66-goals-subgoals-and-library-filter.png`, and cleans up the disposable Goal in `finally`.
-- [ ] `[verify-goals-subgoals-and-library-filter]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+- [x] `scripts/verify-muse.mjs` implements Check 70 (`feature.goals_subgoals_progress_and_library_filter_live`), records `evidence.goalsSubgoalsAndLibraryFilter`, captures `screenshots/66-goals-subgoals-and-library-filter.png`, and cleans up the disposable Goal in `finally`.
+- [x] `[verify-goals-subgoals-and-library-filter]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-31T23:26:59.383Z] Integrated at 3e34394 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
