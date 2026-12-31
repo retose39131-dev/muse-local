@@ -1,6 +1,6 @@
 # Ticket #01: Security, LLM & Browser Control Plane Four-Module Deep Decomposition (v29 Targets)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v29/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -18,7 +18,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `api-access-service.ts <= 260`, `muse-db-guard.ts <= 260`, `llm/retry.ts <= 250`, and `governed-tool-runner.ts <= 260` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[sql-guard-single-tokenizer]`, `[control-plane-test-typecheck]`, and all existing tests pass cleanly.
-- [ ] `packages/control-plane/test/ticket01-v29-security-llm-browser-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `api-access-service.ts <= 260`, `muse-db-guard.ts <= 260`, `llm/retry.ts <= 250`, and `governed-tool-runner.ts <= 260` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[sql-guard-single-tokenizer]`, `[control-plane-test-typecheck]`, and all existing tests pass cleanly.
+- [x] `packages/control-plane/test/ticket01-v29-security-llm-browser-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T21:59:59.009Z] Integrated at 4179d5b via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
