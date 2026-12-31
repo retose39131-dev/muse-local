@@ -42,7 +42,7 @@ export interface LlmStreamRequest {
   routineId?: string | null;
   step: number;
   /** Optional background task purpose (for example activity_summary). */
-  purpose?: "activity_summary" | "context_compaction";
+  purpose?: "activity_summary" | "context_compaction" | "feed_regenerate";
   messages: LlmConversationMessage[];
   tools?: LlmToolDescriptor[];
   signal?: AbortSignal;

@@ -636,6 +636,19 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成 Markdown 安全产物发布验证。" };
           }
+        } else if (combined.includes("VERIFY_M4_FEED_TOPIC")) {
+          reply = {
+            text: JSON.stringify([
+              {
+                title: "Verify M4 Curated Briefing",
+                content: "Structured live briefing regenerated via /api/feed/regenerate.",
+                summary: "Verify M4 summary",
+                category: "AI",
+                tags: ["m4", "verify"],
+                source: "Muse Feed Curation",
+              },
+            ]),
+          };
         } else if (lastUserContent.includes("VERIFY_M3_BG_WORKER")) {
           reply = { text: "Background M3 audit complete: 0 anomalies." };
         } else if (
@@ -18349,6 +18362,221 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.backgroundSubagentsAndResilience),
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Check 66: Milestone 4 — API Access Vault+Stand-in Token, Two-Phase Forget,
+    //           Real Goal Subgoals/Progress, Feed Regenerate & Self-Improvement Loops.
+    // -----------------------------------------------------------------------
+    {
+      let m4Capture = null;
+      let m4ApiReqId = null;
+      let m4GoalId = null;
+      let m4FeedPostIds = [];
+      let m4MemoryIds = [];
+      const m4SyntheticSecret = "verify-m4-synthetic-api-secret-987654";
+      try {
+        // 1. API Access request -> fulfill -> zero plaintext leak -> revoke
+        const reqCreateRes = await context.request.post(
+          `${baseUrl}/api/credentials/api-access-requests`,
+          {
+            data: {
+              serviceName: "Verify M4 Linear API",
+              providerKind: "bearer_token",
+              allowedHosts: ["api.linear.app"],
+              allowedMethods: ["GET"],
+              description: "Live verify M4 API access request",
+            },
+          },
+        );
+        const reqCreateNoStore = (reqCreateRes.headers()["cache-control"] ?? "").includes("no-store");
+        const reqCreateBody = await reqCreateRes.json().catch(() => null);
+        m4ApiReqId = reqCreateBody?.request?.id ?? null;
+
+        const fulfillRes = await context.request.post(
+          `${baseUrl}/api/credentials/api-access-requests/${encodeURIComponent(m4ApiReqId)}/fulfill`,
+          { data: { secret: m4SyntheticSecret } },
+        );
+        const fulfillNoStore = (fulfillRes.headers()["cache-control"] ?? "").includes("no-store");
+        const fulfillRaw = await fulfillRes.text();
+        const fulfillBody = JSON.parse(fulfillRaw);
+        const getReqRaw = await (
+          await context.request.get(
+            `${baseUrl}/api/credentials/api-access-requests/${encodeURIComponent(m4ApiReqId)}`,
+          )
+        ).text();
+        const apiSecretZeroLeak =
+          !fulfillRaw.includes(m4SyntheticSecret) &&
+          !getReqRaw.includes(m4SyntheticSecret);
+
+        const revokeRes = await context.request.delete(
+          `${baseUrl}/api/credentials/api-access-requests/${encodeURIComponent(m4ApiReqId)}`,
+        );
+
+        // 2. Two-phase cross-domain Forget (preview -> confirm -> core files & main thread safe)
+        const forgetNeedle = "verify-m4-forget-needle-token";
+        await context.request.post(`${baseUrl}/api/memories`, {
+          data: { category: "note", content: `${forgetNeedle} memory item` },
+        });
+        await context.request.post(`${baseUrl}/api/feed`, {
+          data: { title: `${forgetNeedle} post`, content: "Ephemeral forget verify item" },
+        });
+        const planRes = await context.request.post(`${baseUrl}/api/forget/plans`, {
+          data: { query: forgetNeedle },
+        });
+        const planNoStore = (planRes.headers()["cache-control"] ?? "").includes("no-store");
+        const planBody = await planRes.json().catch(() => null);
+        const planId = planBody?.plan?.id ?? null;
+        const confirmRes = await context.request.post(
+          `${baseUrl}/api/forget/plans/${encodeURIComponent(planId)}/confirm`,
+          { data: { expectedTotalCount: planBody?.plan?.totalCount } },
+        );
+        const confirmNoStore = (confirmRes.headers()["cache-control"] ?? "").includes("no-store");
+        const confirmBody = await confirmRes.json().catch(() => null);
+
+        // 3. Real Goal Subgoals + Dated Progress Entries
+        const goalRes = await context.request.post(`${baseUrl}/api/goals`, {
+          data: { title: "Verify M4 Real Progress Goal" },
+        });
+        m4GoalId = (await goalRes.json().catch(() => null))?.goal?.id ?? null;
+        const sub1Res = await context.request.post(
+          `${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}/subgoals`,
+          { data: { title: "Subgoal A" } },
+        );
+        const sub1Id = (await sub1Res.json().catch(() => null))?.subgoal?.id ?? null;
+        await context.request.post(
+          `${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}/subgoals`,
+          { data: { title: "Subgoal B" } },
+        );
+        const toggleSubRes = await context.request.patch(
+          `${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}/subgoals/${encodeURIComponent(sub1Id)}`,
+          { data: { completed: true } },
+        );
+        const toggleSubBody = await toggleSubRes.json().catch(() => null);
+        const progRes = await context.request.post(
+          `${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}/progress`,
+          { data: { entryDate: "2026-12-31", note: "M4 实机验证记录", source: "owner" } },
+        );
+        const progListRes = await context.request.get(
+          `${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}/progress`,
+        );
+        const progListBody = await progListRes.json().catch(() => null);
+
+        // 4. Feed Regenerate + Autonomous Self-Improvement Loops
+        const regenRes = await context.request.post(`${baseUrl}/api/feed/regenerate`, {
+          data: { count: 1, topic: "VERIFY_M4_FEED_TOPIC" },
+        });
+        const regenNoStore = (regenRes.headers()["cache-control"] ?? "").includes("no-store");
+        const regenBody = await regenRes.json().catch(() => null);
+        m4FeedPostIds = (regenBody?.posts ?? []).map((p) => p.id).filter(Boolean);
+
+        const dup1 = await (
+          await context.request.post(`${baseUrl}/api/memories`, {
+            data: { category: "note", content: "verify-m4-dup-memory-item" },
+          })
+        ).json();
+        const dup2 = await (
+          await context.request.post(`${baseUrl}/api/memories`, {
+            data: { category: "note", content: "verify-m4-dup-memory-item" },
+          })
+        ).json();
+        const personMem = await (
+          await context.request.post(`${baseUrl}/api/memories`, {
+            data: { category: "person", content: "Person: Verify M4 Contact — Principal Engineer" },
+          })
+        ).json();
+        m4MemoryIds = [dup1?.memory?.id, dup2?.memory?.id, personMem?.memory?.id].filter(Boolean);
+
+        const selfImpRes = await context.request.post(`${baseUrl}/api/self-improvement/run`, {
+          data: { tasks: ["memory_consolidation", "people_dossiers", "skill_review"] },
+        });
+        const selfImpNoStore = (selfImpRes.headers()["cache-control"] ?? "").includes("no-store");
+        const selfImpBody = await selfImpRes.json().catch(() => null);
+
+        m4Capture = {
+          apiReqStatus: reqCreateRes.status(),
+          reqCreateNoStore,
+          fulfillStatus: fulfillRes.status(),
+          fulfillNoStore,
+          tokenPrefixOk: String(fulfillBody?.tokenPrefix ?? "").startsWith("muse_st_"),
+          apiSecretZeroLeak,
+          revokeStatus: revokeRes.status(),
+          forgetPlanStatus: planRes.status(),
+          planNoStore,
+          forgetTotalCount: planBody?.plan?.totalCount ?? 0,
+          forgetMainProtected: (planBody?.plan?.counts?.threads ?? -1) === 0,
+          forgetCoreFilesProtected: (planBody?.plan?.counts?.system_files ?? -1) === 0,
+          forgetConfirmStatus: confirmRes.status(),
+          confirmNoStore,
+          forgetDeleted: confirmBody?.plan?.totalDeleted ?? 0,
+          goalSubgoalProgress: toggleSubBody?.goal?.progress ?? -1,
+          goalSubgoalCount: toggleSubBody?.goal?.subgoalCount ?? 0,
+          goalProgressLogged: (progListBody?.entries ?? []).some((e) => e.entryDate === "2026-12-31"),
+          goalProgressPostStatus: progRes.status(),
+          feedRegenStatus: regenRes.status(),
+          regenNoStore,
+          feedRegenCount: regenBody?.generated ?? 0,
+          selfImpStatus: selfImpRes.status(),
+          selfImpNoStore,
+          selfImpRunStatus: selfImpBody?.run?.status ?? null,
+          selfImpDeduplicated: Number(selfImpBody?.run?.details?.memory_consolidation?.deduplicated ?? 0),
+          selfImpDossierWritten: Array.isArray(selfImpBody?.run?.details?.people_dossiers?.updatedFiles)
+            ? selfImpBody.run.details.people_dossiers.updatedFiles.includes("people/verify-m4-contact.md")
+            : false,
+        };
+      } finally {
+        if (m4GoalId) {
+          await context.request.delete(`${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}`).catch(() => null);
+        }
+        for (const postId of m4FeedPostIds) {
+          await context.request.delete(`${baseUrl}/api/feed/${encodeURIComponent(postId)}`).catch(() => null);
+        }
+        for (const memId of m4MemoryIds) {
+          await context.request.delete(`${baseUrl}/api/memories/${encodeURIComponent(String(memId))}`).catch(() => null);
+        }
+        await context.request
+          .delete(`${baseUrl}/api/sandbox/files?path=${encodeURIComponent("people/verify-m4-contact.md")}`)
+          .catch(() => null);
+      }
+
+      evidence.milestone4Live = {
+        ...m4Capture,
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.m4_api_access_forget_goals_feed_loops",
+        m4Capture?.apiReqStatus === 201 &&
+          m4Capture?.reqCreateNoStore === true &&
+          m4Capture?.fulfillStatus === 200 &&
+          m4Capture?.fulfillNoStore === true &&
+          m4Capture?.tokenPrefixOk === true &&
+          m4Capture?.apiSecretZeroLeak === true &&
+          (m4Capture?.revokeStatus === 200 || m4Capture?.revokeStatus === 204) &&
+          m4Capture?.forgetPlanStatus === 201 &&
+          m4Capture?.planNoStore === true &&
+          m4Capture?.forgetTotalCount >= 2 &&
+          m4Capture?.forgetMainProtected === true &&
+          m4Capture?.forgetCoreFilesProtected === true &&
+          m4Capture?.forgetConfirmStatus === 200 &&
+          m4Capture?.confirmNoStore === true &&
+          m4Capture?.forgetDeleted >= 2 &&
+          m4Capture?.goalSubgoalProgress === 50 &&
+          m4Capture?.goalSubgoalCount === 2 &&
+          m4Capture?.goalProgressPostStatus === 201 &&
+          m4Capture?.goalProgressLogged === true &&
+          m4Capture?.feedRegenStatus === 201 &&
+          m4Capture?.regenNoStore === true &&
+          m4Capture?.feedRegenCount === 1 &&
+          m4Capture?.selfImpStatus === 201 &&
+          m4Capture?.selfImpNoStore === true &&
+          m4Capture?.selfImpRunStatus === "completed" &&
+          m4Capture?.selfImpDeduplicated >= 1 &&
+          m4Capture?.selfImpDossierWritten === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.milestone4Live),
       );
     }
 

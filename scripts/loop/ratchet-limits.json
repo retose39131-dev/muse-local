@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 474,
-      "targetLines": 474,
+      "maxLines": 470,
+      "targetLines": 470,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -522,8 +522,8 @@
       "ownerTicket": "18"
     },
     "packages/control-plane/src/goals/service.ts": {
-      "maxLines": 244,
-      "targetLines": 244,
+      "maxLines": 238,
+      "targetLines": 238,
       "ownerTicket": "18"
     },
     "packages/control-plane/src/http/routes/google-connector-routes.ts": {

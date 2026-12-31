@@ -36,6 +36,9 @@ const DENIED = new Set<string>([
   PRESENT_OPTIONS_TOOL_NAME,
   "browser_browse",
   "browser_deep_research",
+  "forget_confirm",
+  "credentials_check_api_access",
+  "self_improvement_configure",
 ]);
 
 /**

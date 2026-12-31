@@ -12,9 +12,9 @@ export const MUSE_DB_MAX_BYTES = 32_768;
 
 export const MUSE_DB_ALLOWED_TABLES: ReadonlySet<string> = new Set([
   "threads", "messages", "runs", "run_steps", "run_subagents", "background_subagents",
-  "routines", "event_hooks", "event_hook_events", "memories", "goals",
+  "routines", "event_hooks", "event_hook_events", "memories", "goals", "goal_subgoals", "goal_progress_entries",
   "feed_posts", "ideas", "artifacts", "space_definitions", "spaces_actions",
-  "chat_widgets", "system_files", "notification_logs",
+  "chat_widgets", "system_files", "notification_logs", "api_access_requests", "forget_plans", "self_improvement_runs",
   "usage_records", "thread_todos", "message_reactions", "attachments", "run_steering",
 ]);
 
@@ -709,7 +709,7 @@ export function createMuseDbTool(input: MuseDbToolInput): AgentTool {
   return {
     name: MUSE_DB_TOOL_NAME,
     description:
-      "Execute a bounded read-only diagnostic SQLite SELECT/WITH query against allowlisted Muse tables (threads, messages, runs, run_steps, run_subagents, background_subagents, routines, event_hooks, event_hook_events, memories, goals, feed_posts, ideas, artifacts, space_definitions, spaces_actions, chat_widgets, system_files, notification_logs, usage_records, thread_todos, message_reactions, attachments, run_steering). Secrets, credentials, auth, and Sentinel tables are strictly blocked. Results are capped at maxRows (default 50, max 100) and 32 KB JSON.",
+      "Execute a bounded read-only diagnostic SQLite SELECT/WITH query against allowlisted Muse tables (threads, messages, runs, run_steps, run_subagents, background_subagents, routines, event_hooks, event_hook_events, memories, goals, goal_subgoals, goal_progress_entries, feed_posts, ideas, artifacts, space_definitions, spaces_actions, chat_widgets, system_files, notification_logs, api_access_requests, forget_plans, self_improvement_runs, usage_records, thread_todos, message_reactions, attachments, run_steering). Secrets, credentials, auth, and Sentinel tables are strictly blocked. Results are capped at maxRows (default 50, max 100) and 32 KB JSON.",
     paramsSchema: museDbParamsSchema,
     buildAction(params): SentinelAction {
       return {

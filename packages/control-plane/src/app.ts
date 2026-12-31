@@ -72,6 +72,7 @@ import { UsageService } from "./usage/service.js";
 import { Vault } from "./vault/vault.js";
 import { SearchSettingsService } from "./web/search-settings.js";
 import { ChatWidgetService } from "./widgets/service.js";
+import { createMilestone4Services, registerMilestone4Routes, type Milestone4Services } from "./register-m4-services.js";
 
 const websocketAttachers = new WeakMap<
   Hono<MuseAppEnv>,
@@ -118,6 +119,7 @@ export interface CreateControlPlaneOptions {
   eventHookFetchImpl?: typeof fetch;
   heartbeatIntervalMs?: number;
   heartbeatSweepIntervalMs?: number;
+  selfImprovementSweepIntervalMs?: number;
   mcpRestartDelayMs?: number;
   mcpMaxRestarts?: number;
   mcpRequestTimeoutMs?: number;
@@ -164,6 +166,7 @@ export interface ControlPlane {
   searchSettings: SearchSettingsService;
   ownerSettings: OwnerSettingsService;
   dataControls: DataControlsService;
+  apiAccess: Milestone4Services["apiAccess"]; forget: Milestone4Services["forget"]; goalSubgoals: Milestone4Services["goalSubgoals"]; feedRegenerate: Milestone4Services["feedRegenerate"]; selfImprovement: Milestone4Services["selfImprovement"];
   close: () => void;
 }
 
@@ -294,26 +297,10 @@ export function createControlPlane(
       ? { requestTimeoutMs: options.mcpRequestTimeoutMs }
       : {}),
   });
-  const attachments = new AttachmentService({
-    db: handle.db,
-    sandboxClient,
-    clock,
-  });
-  const assistant = new AssistantService({
-    db: handle.db,
-    dataDir: options.dataDir,
-    clock,
-    startWarming: true,
-  });
+  const attachments = new AttachmentService({ db: handle.db, sandboxClient, clock });
+  const assistant = new AssistantService({ db: handle.db, dataDir: options.dataDir, clock, startWarming: true });
   assistant.markReady();
-  const systemFiles = new SystemFilesService({
-    db: handle.db,
-    clock,
-    sandboxClient,
-    assistant,
-    memory,
-    realtime,
-  });
+  const systemFiles = new SystemFilesService({ db: handle.db, clock, sandboxClient, assistant, memory, realtime });
   const readSandboxFileBytes = async (workspacePath: string, signal?: AbortSignal): Promise<Uint8Array> => {
     if (typeof sandboxClient.readFileRaw === "function") {
       return Buffer.from((await sandboxClient.readFileRaw(workspacePath, { signal })).contentBase64, "base64");
@@ -376,10 +363,17 @@ export function createControlPlane(
     dataDir: options.dataDir, realtime, sentinel, tools, llmGateway, models, usage, clock,
   });
   spaceRuntimeRef = spaceRuntime;
+  const m4 = createMilestone4Services({
+    db: handle.db, vault, sentinel, realtime, clock, memory, goals, feed, ideas, routines, eventHooks,
+    artifacts, systemFiles, chat, sandboxClient, skills, models, gateway: llmGateway, usage,
+    selfImprovementSweepIntervalMs: options.selfImprovementSweepIntervalMs,
+  });
   registerDomainAndDiscoveryTools({
-    tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, feed, ideas,
-    systemFiles, artifacts, spaceRuntime, widgets, sandboxClient, searchSettings, sentinel, routines,
-    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp, backgroundSubagents, models, gateway: llmGateway, usage, llmRetryPolicy: options.llmRetryPolicy, clock,
+    tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, goalSubgoals: m4.goalSubgoals,
+    feed, feedRegenerate: m4.feedRegenerate, ideas, systemFiles, artifacts, spaceRuntime, widgets,
+    sandboxClient, searchSettings, sentinel, routines, eventHooks, todoStore, toolNamespaces, skills,
+    connectors, mcp, backgroundSubagents, apiAccess: m4.apiAccess, forget: m4.forget,
+    selfImprovement: m4.selfImprovement, models, gateway: llmGateway, usage, llmRetryPolicy: options.llmRetryPolicy, clock,
   });
   const heartbeat = new HeartbeatService({
     db: handle.db, clock, systemFiles, orchestrator: chat,
@@ -391,7 +385,7 @@ export function createControlPlane(
     db: handle.db, clock, serviceName: SERVICE_NAMES.controlPlane, version, chat, memory,
     goals, routines, eventHooks, artifacts, assistant, models, ownerSettings, notifications,
     searchSettings, sentinel, sandboxClient, realtime,
-    onBeforeReset: () => { backgroundSubagents.cancelAll(); }, onResetCleanup: () => spaceRuntime.resetAllSpaceData(),
+    onBeforeReset: () => { backgroundSubagents.cancelAll(); }, onResetCleanup: async () => { m4.resetData(); await spaceRuntime.resetAllSpaceData(); },
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();
@@ -416,6 +410,7 @@ export function createControlPlane(
   registerWidgetRoutes(app, { widgets });
   registerSubagentRoutes(app, { backgroundSubagents });
   registerEventHookRoutes(app, { eventHooks });
+  registerMilestone4Routes(app, m4);
   registerSentinelRoutes(app, { sentinel, chat, credentials });
   registerConnectorRoutes(app, { connectors, mcp, clock });
   registerSettingsRoutes(app, {
@@ -464,8 +459,9 @@ export function createControlPlane(
     vncProxy, tools, toolNamespaces, todoStore, skills, attachments, artifacts,
     spaceRuntime, widgets, mcp, assistant, goals, ideas, systemFiles, heartbeat,
     feed, searchSettings, ownerSettings, dataControls,
+    apiAccess: m4.apiAccess, forget: m4.forget, goalSubgoals: m4.goalSubgoals, feedRegenerate: m4.feedRegenerate, selfImprovement: m4.selfImprovement,
     close: () => {
-      heartbeat.close(); eventHooks.close(); routines.close(); backgroundSubagents.close(); chat.close();
+      m4.close(); heartbeat.close(); eventHooks.close(); routines.close(); backgroundSubagents.close(); chat.close();
       memory.close(); spaceRuntime.close(); void sentinelProxy.close();
       vncProxy.close(); void mcp.close(); realtime.close(); handle.close();
     },

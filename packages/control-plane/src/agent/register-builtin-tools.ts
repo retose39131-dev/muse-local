@@ -16,16 +16,24 @@ import { createThreadAgentTools } from "../chat/thread-tools.js";
 import type { GoogleWorkspaceConnectorService } from "../connectors/service.js";
 import { createGoogleConnectorTools } from "../connectors/tools.js";
 import type { McpConnectorService } from "../connectors/mcp/service.js";
+import type { ApiAccessService } from "../credentials/api-access-service.js";
+import { createApiAccessAgentTools } from "../credentials/api-access-tools.js";
 import type { WebsiteCredentialService } from "../credentials/service.js";
+import type { ForgetService } from "../data-controls/forget-service.js";
+import { createForgetAgentTools } from "../data-controls/forget-tools.js";
 import type { MuseDatabase } from "../db/client.js";
 import type { EventHookService } from "../event-hooks/service.js";
 import { createEventHookAgentTools } from "../event-hooks/tools.js";
+import type { FeedRegenerateService } from "../feed/feed-regenerate-service.js";
 import type { FeedService } from "../feed/service.js";
 import { createFeedAgentTools } from "../feed/tools.js";
+import type { GoalSubgoalsService } from "../goals/goal-subgoals-service.js";
 import type { GoalService } from "../goals/service.js";
 import { createGoalAgentTools } from "../goals/tools.js";
 import type { IdeasService } from "../ideas/service.js";
 import { createIdeaAgentTools } from "../ideas/tools.js";
+import type { SelfImprovementService } from "../self-improvement/service.js";
+import { createSelfImprovementTools } from "../self-improvement/tools.js";
 import type { LlmGateway } from "../llm/gateway.js";
 import type { LlmRetryPolicy } from "../llm/retry.js";
 import type { ModelSettingsService } from "../llm/settings.js";
@@ -101,7 +109,9 @@ export function registerDomainAndDiscoveryTools(input: {
   chat: ChatOrchestrator;
   memory: MemoryService;
   goals: GoalService;
+  goalSubgoals?: GoalSubgoalsService;
   feed: FeedService;
+  feedRegenerate?: FeedRegenerateService;
   ideas: IdeasService;
   systemFiles: SystemFilesService;
   artifacts: ArtifactService;
@@ -118,6 +128,9 @@ export function registerDomainAndDiscoveryTools(input: {
   connectors: GoogleWorkspaceConnectorService;
   mcp: McpConnectorService;
   backgroundSubagents: BackgroundSubagentService;
+  apiAccess?: ApiAccessService;
+  forget?: ForgetService;
+  selfImprovement?: SelfImprovementService;
   models: ModelSettingsService;
   gateway: LlmGateway;
   usage: UsageService;
@@ -127,9 +140,12 @@ export function registerDomainAndDiscoveryTools(input: {
   registerMissing(input.tools, [
     ...createThreadAgentTools(input.chat),
     ...createMemoryAgentTools(input.memory),
-    ...createGoalAgentTools(input.goals),
-    ...createFeedAgentTools(input.feed),
+    ...createGoalAgentTools(input.goals, input.goalSubgoals),
+    ...createFeedAgentTools(input.feed, input.feedRegenerate),
     ...createIdeaAgentTools(input.ideas),
+    ...(input.apiAccess ? createApiAccessAgentTools(input.apiAccess) : []),
+    ...(input.forget ? createForgetAgentTools(input.forget) : []),
+    ...(input.selfImprovement ? createSelfImprovementTools(input.selfImprovement) : []),
     ...createSystemFileAgentTools(input.systemFiles),
     ...createArtifactLibraryTools(input.artifacts, input.sandboxClient),
     ...createSpaceRuntimeTools(input.spaceRuntime),

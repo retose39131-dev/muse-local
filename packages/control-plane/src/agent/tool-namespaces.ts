@@ -147,8 +147,8 @@ export function classifyToolNamespace(toolName: string): ToolNamespace {
   ) {
     return "artifacts";
   }
-  if (name.includes("_goal")) return "goals";
-  if (name.includes("_feed_post")) return "feed";
+  if (name.includes("_goal") || name.startsWith("goal_")) return "goals";
+  if (name.includes("_feed_post") || name.startsWith("feed_")) return "feed";
   if (name.includes("_idea")) return "ideas";
   if (name.includes("routine") || name.includes("reminder") || name.startsWith("cron_")) {
     return "routines";

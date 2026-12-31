@@ -615,8 +615,14 @@ describe("Ticket 32 Goal check-in Routine scheduling, progress and delete tool",
     const goalAfterRun = goalsAfterRun.body.goals.find(
       (item) => item.id === created.body.goal.id,
     );
-    expect(goalAfterRun?.progress).toBeGreaterThan(0);
+    expect(goalAfterRun?.progress).toBe(0);
     expect(goalAfterRun?.lastCheckInAt).toBeTruthy();
+    const progressAfterRun = await api<{ entries: Array<{ source: string }> }>(
+      harness,
+      `/api/goals/${created.body.goal.id}/progress`,
+    );
+    expect(progressAfterRun.status).toBe(200);
+    expect(progressAfterRun.body.entries.some((e) => e.source === "routine")).toBe(true);
 
     // Deleting the Goal cleans up the linked Routine.
     const deleted = await api(harness, `/api/goals/${created.body.goal.id}`, {
