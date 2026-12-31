@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 505,
-      "targetLines": 505,
+      "maxLines": 492,
+      "targetLines": 492,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -377,8 +377,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/service.ts": {
-      "maxLines": 274,
-      "targetLines": 274,
+      "maxLines": 254,
+      "targetLines": 254,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/artifacts/builtin-tools.ts": {
@@ -757,8 +757,8 @@
       "ownerTicket": "23"
     },
     "packages/control-plane/src/data-controls/service.ts": {
-      "maxLines": 196,
-      "targetLines": 196,
+      "maxLines": 183,
+      "targetLines": 183,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/routines/cron.ts": {
