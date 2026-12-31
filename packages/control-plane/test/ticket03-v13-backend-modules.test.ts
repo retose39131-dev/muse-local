@@ -261,7 +261,7 @@ describe("Ticket 03 v13 shared sentinel decomposition", () => {
     ).toBe(true);
     expect(
       approvalDecisionRequestSchema.safeParse({ action: "deny" }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       approvalDecisionRequestSchema.safeParse({
         action: "deny",

@@ -369,7 +369,7 @@ export class NotificationService {
   }
 
   async notifyRunCompleted(input: {
-    runId: string;
+    runId: string | null;
     threadId: string;
     summary?: string | null;
     routineId?: string | null;
@@ -383,11 +383,8 @@ export class NotificationService {
   }
 
   async notifyRoutinePaused(input: {
-    routineId: string;
-    routineName: string;
-    threadId: string;
-    reason: string;
-    message: string;
+    routineId: string; routineName: string; threadId: string;
+    reason: string; message: string; sourceKind?: "routine" | "event_hook";
   }): Promise<NotificationTestResponse> {
     return this.dispatch(buildRoutinePausedDispatch(input));
   }

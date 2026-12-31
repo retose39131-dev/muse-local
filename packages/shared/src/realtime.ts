@@ -9,6 +9,7 @@ import type {
 import type { ApprovalDto } from "./sentinel.js";
 import type { ArtifactDto } from "./artifacts.js";
 import type { RoutineDto } from "./routines.js";
+import type { EventHookDto, EventHookEventDto } from "./event-hooks.js";
 import type { ActivityDto, SubagentDto } from "./activities.js";
 import type { GoalDto } from "./goals.js";
 import type { FeedPostDto } from "./feed.js";
@@ -106,6 +107,10 @@ export type RealtimeServerEvent =
   | { type: "routine.created"; routine: RoutineDto }
   | { type: "routine.updated"; routine: RoutineDto }
   | { type: "routine.deleted"; routineId: string }
+  | { type: "event_hook.created"; hook: EventHookDto }
+  | { type: "event_hook.updated"; hook: EventHookDto }
+  | { type: "event_hook.deleted"; hookId: string }
+  | { type: "event_hook.triggered"; hook: EventHookDto; event: EventHookEventDto }
   | { type: "goal.created"; goal: GoalDto }
   | { type: "goal.updated"; goal: GoalDto }
   | { type: "goal.deleted"; goalId: string }

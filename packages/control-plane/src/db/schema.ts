@@ -233,6 +233,9 @@ export const runs = sqliteTable(
     routineId: text("routine_id").references(() => routines.id, {
       onDelete: "set null",
     }),
+    eventHookId: text("event_hook_id").references(() => eventHooks.id, {
+      onDelete: "set null",
+    }),
     runKind: text("run_kind").notNull().default("chat"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),
@@ -442,6 +445,10 @@ export const sentinelApprovals = sqliteTable(
     remember: integer("remember", { mode: "boolean" }).notNull().default(false),
     decisionScope: text("decision_scope"),
     policyId: text("policy_id"),
+    policyDomain: text("policy_domain"),
+    sourceKind: text("source_kind"),
+    sourceId: text("source_id"),
+    sourceName: text("source_name"),
     createdAt: integer("created_at").notNull(),
     expiresAt: integer("expires_at").notNull(),
     decidedAt: integer("decided_at"),
@@ -913,4 +920,81 @@ export const permissionPresetSettings = sqliteTable(
     networkDefault: text("network_default").notNull().default("partial"),
     updatedAt: integer("updated_at").notNull(),
   },
+);
+
+export const eventHooks = sqliteTable(
+  "event_hooks",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    method: text("method").notNull().default("GET"),
+    headers: text("headers"),
+    body: text("body"),
+    cronExpression: text("cron_expression").notNull(),
+    timezone: text("timezone"),
+    extractMode: text("extract_mode").notNull().default("json_items"),
+    itemsPath: text("items_path"),
+    idField: text("id_field"),
+    titleField: text("title_field"),
+    urlField: text("url_field"),
+    urlTemplate: text("url_template"),
+    summaryField: text("summary_field"),
+    regexMatch: text("regex_match"),
+    actionMode: text("action_mode").notNull().default("run"),
+    instruction: text("instruction").notNull().default(""),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    seedOnFirstRun: integer("seed_on_first_run", { mode: "boolean" })
+      .notNull()
+      .default(true),
+    baselineStatus: text("baseline_status").notNull().default("unseeded"),
+    seenIds: text("seen_ids").notNull().default("[]"),
+    lastDigest: text("last_digest"),
+    lastSnapshot: text("last_snapshot"),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    failureThreshold: integer("failure_threshold").notNull().default(5),
+    pausedReason: text("paused_reason"),
+    pendingApprovalId: text("pending_approval_id"),
+    triggerCount: integer("trigger_count").notNull().default(0),
+    lastCheckedAt: integer("last_checked_at"),
+    lastTriggeredAt: integer("last_triggered_at"),
+    lastRunId: text("last_run_id"),
+    lastStatus: text("last_status"),
+    lastError: text("last_error"),
+    nextCheckAt: integer("next_check_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("event_hooks_enabled_next_check_idx").on(
+      table.enabled,
+      table.nextCheckAt,
+    ),
+    index("event_hooks_thread_idx").on(table.threadId),
+  ],
+);
+
+export const eventHookEvents = sqliteTable(
+  "event_hook_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    hookId: text("hook_id")
+      .notNull()
+      .references(() => eventHooks.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    newItemCount: integer("new_item_count").notNull().default(0),
+    items: text("items").notNull().default("[]"),
+    runId: text("run_id"),
+    summary: text("summary"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("event_hook_events_hook_created_idx").on(
+      table.hookId,
+      table.createdAt,
+    ),
+  ],
 );

@@ -465,6 +465,7 @@ describe("Ticket 02 v7 shadcn/ui primitives in a real browser", () => {
         scope: "always",
       }),
     );
+    await user.click(screen.getByTestId("approval-compact-expand"));
     await user.click(screen.getByTestId("approval-deny-toggle"));
     expect(screen.getByTestId("approval-compact-details")).toBeTruthy();
     fireEvent.change(screen.getByTestId("approval-deny-feedback"), {

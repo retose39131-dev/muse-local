@@ -259,6 +259,7 @@ describe("Followup v3 Ticket 02 compact pending approval card", () => {
     expect(screen.queryByTestId("approval-risk-preview")).toBeNull();
     expect(screen.queryByTestId("approval-risk-badge")).toBeNull();
 
+    fireEvent.click(screen.getByTestId("approval-compact-expand"));
     fireEvent.click(screen.getByTestId("approval-deny-toggle"));
     expect(screen.getByTestId("approval-compact-details")).toBeTruthy();
     expect(screen.getByTestId("approval-deny-feedback")).toBeTruthy();
@@ -379,6 +380,7 @@ describe("Followup v3 Ticket 02 MainChatView pending-only compact approvals", ()
     render(<MainChatView threadId="main" />, { wrapper });
     const card = await screen.findByTestId("approval-card");
     expect(card.getAttribute("data-density")).toBe("compact");
+    fireEvent.click(within(card).getByTestId("approval-compact-expand"));
     fireEvent.click(within(card).getByTestId("approval-deny-toggle"));
     fireEvent.change(within(card).getByTestId("approval-deny-feedback"), {
       target: { value: "先别提交" },

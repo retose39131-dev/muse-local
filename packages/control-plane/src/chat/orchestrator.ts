@@ -28,7 +28,7 @@ import { AgentToolRegistry } from "../agent/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { AttachmentService } from "./attachment-service.js";
 import type { MuseDatabase } from "../db/client.js";
-import { messages, routines, runSteps, runs } from "../db/schema.js";
+import { eventHooks, messages, routines, runSteps, runs } from "../db/schema.js";
 import { deriveModelStatusPhrase } from "./presentation.js";
 import type {
   LlmConversationMessage,
@@ -480,19 +480,15 @@ export class ChatOrchestrator {
    * Thread. The Routine instruction is written as a visible Owner-role
    * message so the Run can be replayed from the Thread history.
    */
-  startRoutineRun(input: {
-    routineId: string;
-    routineName: string;
-    threadId: string;
-    instruction: string;
-  }): RunDto {
+  startRoutineRun(input: { routineId: string; routineName: string; threadId: string; instruction: string }): RunDto {
     return this.runQueue.startRoutineRun(input);
   }
 
-  startHeartbeatRun(input: {
-    instruction: string;
-    content: string;
-  }): RunDto {
+  startEventHookRun(input: { eventHookId: string; hookName: string; threadId: string; content: string }): RunDto {
+    return this.runQueue.startEventHookRun(input);
+  }
+
+  startHeartbeatRun(input: { instruction: string; content: string }): RunDto {
     return this.runQueue.startHeartbeatRun(input);
   }
 
@@ -1102,11 +1098,10 @@ export class ChatOrchestrator {
           this.memory?.triggerExtraction({ threadId, runId, routineId });
           if (this.notifications) {
             const routine = routineId
-              ? this.db
-                  .select()
-                  .from(routines)
-                  .where(eq(routines.id, routineId))
-                  .get()
+              ? this.db.select().from(routines).where(eq(routines.id, routineId)).get()
+              : undefined;
+            const hook = finalRow.eventHookId
+              ? this.db.select().from(eventHooks).where(eq(eventHooks.id, finalRow.eventHookId)).get()
               : undefined;
             this.notifications.track(
               this.notifications.notifyRunCompleted({
@@ -1114,7 +1109,7 @@ export class ChatOrchestrator {
                 threadId,
                 summary: this.activitySummarizer.latestAssistantSummary(runId),
                 routineId: routine?.id ?? null,
-                routineName: routine?.name ?? null,
+                routineName: routine?.name ?? (hook ? `Event Hook: ${hook.name}` : null),
                 runKind: resolveRunKind(finalRow.runKind, finalRow.routineId),
               }),
             );

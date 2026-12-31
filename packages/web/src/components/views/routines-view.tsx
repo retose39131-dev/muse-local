@@ -7,6 +7,7 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/empty-state";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
+import { EventHooksSection } from "../event-hooks/event-hooks-section";
 import { RoutineCard, isRoutineBusy } from "../routines/routine-card";
 import { RoutineEditForm, RoutineFormCard } from "../routines/routine-form-card";
 
@@ -44,39 +45,18 @@ export function RoutinesView({ embedded = false }: { embedded?: boolean } = {}) 
   }
 
   const createDraft = {
-    name,
-    onNameChange: setName,
-    scheduleType,
-    onScheduleTypeChange: setScheduleType,
-    cronExpression,
-    onCronExpressionChange: setCronExpression,
-    runAt,
-    onRunAtChange: setRunAt,
-    timezone,
-    onTimezoneChange: setTimezone,
-    instruction,
-    onInstructionChange: setInstruction,
-    threadId,
-    onThreadIdChange: setThreadId,
-    failureThreshold,
-    onFailureThresholdChange: setFailureThreshold,
+    name, onNameChange: setName, scheduleType, onScheduleTypeChange: setScheduleType,
+    cronExpression, onCronExpressionChange: setCronExpression, runAt, onRunAtChange: setRunAt,
+    timezone, onTimezoneChange: setTimezone, instruction, onInstructionChange: setInstruction,
+    threadId, onThreadIdChange: setThreadId, failureThreshold, onFailureThresholdChange: setFailureThreshold,
   };
   const editDraft = {
-    name: editName,
-    onNameChange: setEditName,
-    scheduleType: editScheduleType,
-    onScheduleTypeChange: setEditScheduleType,
-    cronExpression: editCron,
-    onCronExpressionChange: setEditCron,
-    runAt: editRunAt,
-    onRunAtChange: setEditRunAt,
-    timezone: editTimezone,
-    onTimezoneChange: setEditTimezone,
-    instruction: editInstruction,
-    onInstructionChange: setEditInstruction,
-    threadId: editThreadId,
-    onThreadIdChange: setEditThreadId,
-    failureThreshold: editThreshold,
+    name: editName, onNameChange: setEditName, scheduleType: editScheduleType,
+    onScheduleTypeChange: setEditScheduleType, cronExpression: editCron,
+    onCronExpressionChange: setEditCron, runAt: editRunAt, onRunAtChange: setEditRunAt,
+    timezone: editTimezone, onTimezoneChange: setEditTimezone, instruction: editInstruction,
+    onInstructionChange: setEditInstruction, threadId: editThreadId,
+    onThreadIdChange: setEditThreadId, failureThreshold: editThreshold,
     onFailureThresholdChange: setEditThreshold,
   };
 
@@ -196,6 +176,11 @@ export function RoutinesView({ embedded = false }: { embedded?: boolean } = {}) 
             </div>
           )}
         </section>
+
+        <EventHooksSection
+          threadOptions={threadOptions}
+          ownerTimezone={ownerTimezone}
+        />
       </div>
     </div>
   );

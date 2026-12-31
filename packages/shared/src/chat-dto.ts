@@ -20,7 +20,7 @@ export const RUN_STATUSES = [
 
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
-export const RUN_KINDS = ["chat", "routine", "heartbeat"] as const;
+export const RUN_KINDS = ["chat", "routine", "event_hook", "heartbeat"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
 export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = [
@@ -182,6 +182,7 @@ export interface RunDto {
   status: RunStatus;
   triggerMessageId: number | null;
   routineId: string | null;
+  eventHookId?: string | null;
   runKind: RunKind;
   error: string | null;
   inputTokens: number;

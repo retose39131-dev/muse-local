@@ -169,7 +169,7 @@ export function resolveStepIconKind(
     return "file";
   }
   if (name.includes("memory")) return "memory";
-  if (name.includes("routine")) return "routine";
+  if (name.includes("routine") || name.includes("event_hook")) return "routine";
   if (
     name.startsWith("gmail_") ||
     name.startsWith("calendar_") ||

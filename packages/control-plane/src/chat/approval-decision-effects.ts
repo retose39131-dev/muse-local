@@ -129,9 +129,10 @@ export function resolveApprovalDecision(input: {
 }): Omit<DecideApprovalPatch, "decidedAt"> {
   const { sentinel, tools, approval, request } = input;
   if (request.action === "deny") {
+    const trimmed = request.feedback?.trim() ?? "";
     return {
       status: "denied",
-      feedback: request.feedback.trim(),
+      feedback: trimmed || null,
       remember: false,
     };
   }

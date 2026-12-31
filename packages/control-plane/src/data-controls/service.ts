@@ -9,15 +9,8 @@ import type { AssistantService } from "../assistant/service.js";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import type { MuseDatabase } from "../db/client.js";
 import {
-  artifacts,
-  feedPosts,
-  goals,
-  ideas,
-  memories,
-  routines,
-  runTaints,
-  systemFiles,
-  threads,
+  artifacts, eventHooks, feedPosts, goals, ideas, memories, routines,
+  runTaints, systemFiles, threads,
 } from "../db/schema.js";
 import type { GoalService } from "../goals/service.js";
 import type { ModelSettingsService } from "../llm/settings.js";
@@ -25,6 +18,7 @@ import type { MemoryService } from "../memory/service.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { RoutineService } from "../routines/service.js";
+import type { EventHookService } from "../event-hooks/service.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SearchSettingsService } from "../web/search-settings.js";
 import type { OwnerSettingsService } from "../settings/owner-settings.js";
@@ -45,6 +39,7 @@ export interface DataControlsServiceOptions {
   memory: MemoryService;
   goals: GoalService;
   routines: RoutineService;
+  eventHooks?: EventHookService;
   artifacts: ArtifactService;
   assistant: AssistantService;
   models: ModelSettingsService;
@@ -69,6 +64,7 @@ export class DataControlsService {
   private readonly memory: MemoryService;
   private readonly goals: GoalService;
   private readonly routines: RoutineService;
+  private readonly eventHooks?: EventHookService;
   private readonly artifacts: ArtifactService;
   private readonly assistant: AssistantService;
   private readonly models: ModelSettingsService;
@@ -88,6 +84,7 @@ export class DataControlsService {
     this.memory = options.memory;
     this.goals = options.goals;
     this.routines = options.routines;
+    this.eventHooks = options.eventHooks;
     this.artifacts = options.artifacts;
     this.assistant = options.assistant;
     this.models = options.models;
@@ -167,15 +164,11 @@ export class DataControlsService {
       .all()
       .map((row) => row.id);
 
+    this.eventHooks?.deleteAll();
     this.db.transaction((tx) => {
-      tx.delete(goals).run();
-      tx.delete(routines).run();
-      tx.delete(ideas).run();
-      tx.delete(feedPosts).run();
-      tx.delete(memories).run();
-      tx.delete(systemFiles).run();
-      tx.delete(artifacts).run();
-      tx.delete(runTaints).run();
+      tx.delete(goals).run(); tx.delete(eventHooks).run(); tx.delete(routines).run();
+      tx.delete(ideas).run(); tx.delete(feedPosts).run(); tx.delete(memories).run();
+      tx.delete(systemFiles).run(); tx.delete(artifacts).run(); tx.delete(runTaints).run();
       tx.delete(threads).run();
     });
 

@@ -105,17 +105,14 @@ export class ActivityProjector {
       status: row.status as RunStatus,
       triggerMessageId: row.triggerMessageId,
       routineId: row.routineId,
+      eventHookId: row.eventHookId ?? null,
       runKind: resolveRunKind(row.runKind, row.routineId),
       error: row.error,
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       createdAt: new Date(row.createdAt).toISOString(),
-      startedAt:
-        row.startedAt !== null ? new Date(row.startedAt).toISOString() : null,
-      completedAt:
-        row.completedAt !== null
-          ? new Date(row.completedAt).toISOString()
-          : null,
+      startedAt: row.startedAt !== null ? new Date(row.startedAt).toISOString() : null,
+      completedAt: row.completedAt !== null ? new Date(row.completedAt).toISOString() : null,
       steps: this.runSteps.list(row.id).map(toStepDto),
     };
   }

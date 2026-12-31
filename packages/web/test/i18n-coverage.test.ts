@@ -685,6 +685,8 @@ const RUNTIME_DYNAMIC_ALLOWLIST = new Set([
   "log.error",
   "originIssue",
   "routine.lastError",
+  "hook.lastError",
+  "result.error",
   "entry.reason",
   "row.role",
   "error.message",

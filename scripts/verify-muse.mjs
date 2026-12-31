@@ -17754,6 +17754,175 @@ async function main() {
       );
     }
 
+    // -----------------------------------------------------------------------
+    // Check #63: Live Event Hooks (SSRF guard, tool.hooks approval provenance,
+    // coalescing, structured metadata in drawer, one-click deny, Routines UI).
+    // -----------------------------------------------------------------------
+    {
+      let hookId = null;
+      let eventHookCapture = null;
+      try {
+        const ssrfRes = await context.request.post(`${baseUrl}/api/event-hooks`, {
+          data: {
+            name: "SSRF loopback test",
+            url: "http://127.0.0.1:8787/api/health",
+            cronExpression: "*/30 * * * *",
+          },
+          timeout: 5_000,
+        });
+        const createRes = await context.request.post(`${baseUrl}/api/event-hooks`, {
+          data: {
+            name: "bilibili 15049360 Watch",
+            url: "https://api.bilibili.com/x/web-interface/nav",
+            cronExpression: "*/30 * * * *",
+            extractMode: "json_items",
+            itemsPath: "data.list.vlist",
+            idField: "bvid",
+            titleField: "title",
+            instruction: "有新投稿时汇总标题与链接通知主人",
+          },
+          timeout: 5_000,
+        });
+        const created = await createRes.json().catch(() => null);
+        hookId = created?.hook?.id ?? null;
+
+        const check1Res = await context.request.post(
+          `${baseUrl}/api/event-hooks/${encodeURIComponent(hookId ?? "")}/check`,
+          { timeout: 5_000 },
+        );
+        const check1 = await check1Res.json().catch(() => null);
+        const check2Res = await context.request.post(
+          `${baseUrl}/api/event-hooks/${encodeURIComponent(hookId ?? "")}/check`,
+          { timeout: 5_000 },
+        );
+        const check2 = await check2Res.json().catch(() => null);
+
+        const pendingRes = await context.request.get(
+          `${baseUrl}/api/approvals?status=pending`,
+          { timeout: 5_000 },
+        );
+        const pendingList = (await pendingRes.json().catch(() => null))?.approvals ?? [];
+        const hookApproval = pendingList.find((a) => a.id === check1?.approvalId) ?? null;
+
+        await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="approval-tray-review"]', { timeout: 10_000 });
+        await page.locator('[data-testid="approval-tray-review"]').click();
+        const drawerItem = page.locator('[data-testid="drawer-approval-item"]').first();
+        await drawerItem.waitFor({ state: "visible", timeout: 8_000 });
+        await drawerItem.locator('[data-testid="approval-compact-expand"]').click();
+        const metaText = (
+          (await drawerItem.locator('[data-testid="approval-metadata-rows"]').textContent()) ?? ""
+        ).replace(/\s+/g, " ").trim();
+        const sourceText = (
+          (await drawerItem.locator('[data-testid="approval-source-attribution"]').textContent()) ?? ""
+        ).replace(/\s+/g, " ").trim();
+        await page.screenshot({
+          path: path.join(screenshotsDir, "61-event-hook-tool-hooks-approval.png"),
+        });
+
+        // One-click deny directly from the drawer card without mandatory feedback.
+        await drawerItem.locator('[data-testid="approval-deny-now"]').click();
+        await page.waitForFunction(
+          async ({ url, id }) => {
+            const r = await fetch(`${url}/api/approvals/${encodeURIComponent(id)}`);
+            if (!r.ok) return false;
+            const j = await r.json();
+            return j?.approval?.status === "denied";
+          },
+          { url: baseUrl, id: check1?.approvalId ?? "" },
+          { timeout: 8_000 },
+        );
+        const deniedApproval = (
+          await (
+            await context.request.get(
+              `${baseUrl}/api/approvals/${encodeURIComponent(check1?.approvalId ?? "")}`,
+              { timeout: 5_000 },
+            )
+          ).json()
+        )?.approval ?? null;
+        const hookAfterDeny = (
+          await (
+            await context.request.get(
+              `${baseUrl}/api/event-hooks/${encodeURIComponent(hookId ?? "")}`,
+              { timeout: 5_000 },
+            )
+          ).json()
+        )?.hook ?? null;
+
+        await page.locator('[data-testid="assistant-drawer-close"]').click().catch(() => {});
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', { timeout: 5_000 });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', { timeout: 5_000 });
+        await page.locator('[data-testid="settings-nav-notifications"]').click();
+        await page.waitForSelector('[data-testid="channels-open-routines"]', { timeout: 8_000 });
+        await page.locator('[data-testid="channels-open-routines"]').click();
+        const hookCard = page.locator('[data-testid="event-hook-card"]').first();
+        await hookCard.waitFor({ state: "visible", timeout: 8_000 });
+        const hookCardText = ((await hookCard.textContent()) ?? "").replace(/\s+/g, " ").trim();
+        await closeSettingsModal();
+
+        eventHookCapture = {
+          ssrfStatus: ssrfRes.status(),
+          createStatus: createRes.status(),
+          createNoStore: String(createRes.headers()["cache-control"] ?? "").toLowerCase().includes("no-store"),
+          baselineStatus: created?.hook?.baselineStatus ?? null,
+          check1Outcome: check1?.outcome ?? null,
+          coalescedSameApproval: Boolean(check1?.approvalId && check1?.approvalId === check2?.approvalId),
+          approvalPolicyDomain: hookApproval?.policyDomain ?? null,
+          approvalSourceKind: hookApproval?.sourceKind ?? null,
+          approvalSourceName: hookApproval?.sourceName ?? null,
+          metaText,
+          sourceText,
+          deniedStatus: deniedApproval?.status ?? null,
+          deniedFeedback: deniedApproval?.feedback ?? null,
+          hookStatusAfterDeny: hookAfterDeny?.lastStatus ?? null,
+          hookCardVisible: hookCardText.includes("bilibili 15049360 Watch"),
+        };
+      } finally {
+        if ((await page.locator('[data-testid="settings-modal"]').count()) > 0) {
+          await closeSettingsModal().catch(() => {});
+        }
+        if (hookId) {
+          await context.request
+            .delete(`${baseUrl}/api/event-hooks/${encodeURIComponent(hookId)}`, {
+              timeout: 5_000,
+            })
+            .catch(() => null);
+        }
+        await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" }).catch(() => {});
+      }
+
+      evidence.eventHooksAndOneClickDeny = {
+        ...eventHookCapture,
+        screenshot: "screenshots/61-event-hook-tool-hooks-approval.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.event_hooks_and_one_click_deny",
+        eventHookCapture?.ssrfStatus === 400 &&
+          eventHookCapture?.createStatus === 201 &&
+          eventHookCapture?.createNoStore === true &&
+          eventHookCapture?.baselineStatus === "unseeded" &&
+          eventHookCapture?.check1Outcome === "waiting_approval" &&
+          eventHookCapture?.coalescedSameApproval === true &&
+          eventHookCapture?.approvalPolicyDomain === "tool.hooks" &&
+          eventHookCapture?.approvalSourceKind === "event_hook" &&
+          eventHookCapture?.approvalSourceName === "Event Hook: bilibili 15049360 Watch" &&
+          Boolean(eventHookCapture?.metaText?.includes("api.bilibili.com")) &&
+          Boolean(eventHookCapture?.metaText?.includes("tool.hooks")) &&
+          Boolean(eventHookCapture?.sourceText?.includes("Event Hook: bilibili 15049360 Watch")) &&
+          eventHookCapture?.deniedStatus === "denied" &&
+          eventHookCapture?.deniedFeedback === null &&
+          eventHookCapture?.hookStatusAfterDeny === "approval_denied" &&
+          eventHookCapture?.hookCardVisible === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.eventHooksAndOneClickDeny),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,

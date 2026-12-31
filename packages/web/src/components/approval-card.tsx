@@ -1,25 +1,9 @@
 import { useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ShieldAlert,
-  ShoppingCart,
-} from "lucide-react";
-import type {
-  ApprovalDecisionRequest,
-  ApprovalDto,
-} from "@muse/shared";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ShieldAlert, ShoppingCart } from "lucide-react";
+import type { ApprovalDecisionRequest, ApprovalDto } from "@muse/shared";
 import { useApprovalCard } from "../hooks/use-approval-card";
 import { formatApprovalParams } from "../lib/approval-form";
-import {
-  compactApprovalSummary,
-  resolveApprovalDescription,
-  resolveApprovalTitle,
-  riskDetailRows,
-  statusStyle,
-} from "../lib/approval-display";
+import { compactApprovalSummary, resolveApprovalDescription, resolveApprovalTitle, riskDetailRows, statusStyle } from "../lib/approval-display";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import { AdvancedActions } from "./approval/approval-actions";
@@ -54,7 +38,8 @@ export function ApprovalCard({
   const {
     mode, setMode, editText, setEditText, feedback, setFeedback,
     localError, setLocalError, handleApprove, handleApproveTask,
-    handleApproveSite, handleApproveAlways, handleEditSubmit, handleDenySubmit,
+    handleApproveSite, handleApproveAlways, handleEditSubmit,
+    handleDenyNow, handleDenySubmit,
     effectiveParams, editParams, editString, updateEditParam,
     isEmailEdit, isCalendarEdit, isPending, canAlwaysAllow,
   } = useApprovalCard(approval, onDecide);
@@ -149,7 +134,7 @@ export function ApprovalCard({
           )}
           {showDetails ? (
             <div className={cn(isCompact && "mt-2")}>
-              {isCompact ? (
+              {isCompact && isSensitiveWrite ? (
                 <p className="break-words text-[11.5px] leading-5 text-text-secondary">
                   {displayDescription}
                 </p>
@@ -182,6 +167,7 @@ export function ApprovalCard({
         >
           <ApprovalDetails
             approval={approval}
+            description={displayDescription}
             effectiveParams={effectiveParams}
             isSensitiveWrite={isSensitiveWrite}
             riskRows={riskRows}
@@ -209,17 +195,6 @@ export function ApprovalCard({
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant="secondary"
-                size="sm"
-                data-testid="approval-deny-toggle"
-                disabled={pending}
-                onClick={startDeny}
-                className="h-8 rounded-full px-3.5 text-[12.5px] font-semibold"
-              >
-                {t("Deny")}
-              </Button>
-              <Button
-                type="button"
                 size="sm"
                 data-testid="approval-approve"
                 disabled={pending}
@@ -228,6 +203,17 @@ export function ApprovalCard({
               >
                 <Check data-icon="inline-start" />
                 {t("Allow once")}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="approval-deny-now"
+                disabled={pending}
+                onClick={handleDenyNow}
+                className="h-8 rounded-full px-3.5 text-[12.5px] font-semibold"
+              >
+                {t("Deny")}
               </Button>
               {!expanded && canAlwaysAllow ? (
                 <Button
@@ -271,6 +257,7 @@ export function ApprovalCard({
                   onApproveTask={handleApproveTask}
                   onApproveSite={handleApproveSite}
                   onApproveAlways={handleApproveAlways}
+                  onDenyWithFeedback={startDeny}
                   onEdit={startEdit}
                   t={t}
                 />
@@ -278,17 +265,6 @@ export function ApprovalCard({
             ) : (
               <div className="flex flex-col gap-2.5">
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="lg"
-                    data-testid="approval-deny-toggle"
-                    disabled={pending}
-                    onClick={startDeny}
-                    className="w-full"
-                  >
-                    {t("Deny")}
-                  </Button>
                   <Button
                     type="button"
                     size="lg"
@@ -300,6 +276,17 @@ export function ApprovalCard({
                     <Check data-icon="inline-start" />
                     {t("Allow once")}
                   </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    data-testid="approval-deny-now"
+                    disabled={pending}
+                    onClick={handleDenyNow}
+                    className="w-full"
+                  >
+                    {t("Deny")}
+                  </Button>
                 </div>
                 <AdvancedActions
                   approval={approval}
@@ -308,6 +295,7 @@ export function ApprovalCard({
                   onApproveTask={handleApproveTask}
                   onApproveSite={handleApproveSite}
                   onApproveAlways={handleApproveAlways}
+                  onDenyWithFeedback={startDeny}
                   onEdit={startEdit}
                   t={t}
                 />

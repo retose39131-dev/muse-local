@@ -33,9 +33,11 @@ import type {
   WebhookTestResponse,
   WebhookUpdateRequest,
 } from "@muse/shared";
+import { eventHooksApi } from "./event-hooks";
 import { request } from "./http";
 
 export const proactiveApi = {
+  ...eventHooksApi,
   goals: () => request<GoalListResponse>("/api/goals"),
   feedPosts: (limit = 100) =>
     request<FeedPostListResponse>(`/api/feed?limit=${limit}`),

@@ -73,13 +73,15 @@ export function useApprovalCard(
     });
   };
 
+  const handleDenyNow = () => {
+    void runDecision({ action: "deny" });
+  };
+
   const handleDenySubmit = () => {
     const trimmed = feedback.trim();
-    if (!trimmed) {
-      setLocalError(t("Tell Muse why you are denying this action."));
-      return;
-    }
-    void runDecision({ action: "deny", feedback: trimmed });
+    void runDecision(
+      trimmed ? { action: "deny", feedback: trimmed } : { action: "deny" },
+    );
   };
 
   const effectiveParams =
@@ -124,6 +126,7 @@ export function useApprovalCard(
     handleApproveSite,
     handleApproveAlways,
     handleEditSubmit,
+    handleDenyNow,
     handleDenySubmit,
     effectiveParams,
     editParams,

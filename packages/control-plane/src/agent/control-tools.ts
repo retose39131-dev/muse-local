@@ -81,7 +81,7 @@ export function createPresentOptionsTool(): AgentTool {
   return {
     name: PRESENT_OPTIONS_TOOL_NAME,
     description:
-      "Present a short list of interactive quick-reply option cards/tabs for the Owner at the end of your reply. MUST be used whenever you ask the Owner to choose between options (typically 2–5): each option has a short label, the exact sendText to send as the Owner's next message, and an optional subtitle. Do not write numbered or bulleted choice lists in plain prose when this tool applies.",
+      "Present 1–5 interactive dashed quick-reply action button(s) embedded at the bottom of your assistant message. MUST be used both when asking the Owner to choose between 2–5 options AND whenever offering a clear single-step next action (1 option, such as retrying after a timeout/approval, immediately checking/seeding an Event Hook, or confirming a follow-up step). Each option has a short label, the exact sendText sent as the Owner's next message, and an optional subtitle. Do not duplicate the choice list as numbered prose.",
     paramsSchema: presentOptionsParamsSchema,
     buildAction(params) {
       return controlAction(PRESENT_OPTIONS_TOOL_NAME, params);

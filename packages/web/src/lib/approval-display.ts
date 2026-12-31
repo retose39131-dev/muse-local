@@ -114,6 +114,12 @@ function localizedActionTitle(approval: ApprovalDto, t: Translate): string {
     return t("Allow Muse to use {target}", { target: approval.target });
   }
   if (approval.actionKind === "http") {
+    if (
+      approval.sourceKind === "routine" ||
+      approval.sourceKind === "event_hook"
+    ) {
+      return t("Allow Muse to access the web for this scheduled task?");
+    }
     return t("Allow access to {target}", { target: approval.target });
   }
   if (approval.actionKind === "tool" && approval.toolName) {
@@ -140,6 +146,20 @@ export function resolveApprovalTitle(
     : actionTitle;
 }
 
+function appendLocalizedSource(
+  approval: ApprovalDto,
+  text: string,
+  t: Translate,
+): string {
+  const isScheduled =
+    approval.sourceKind === "routine" || approval.sourceKind === "event_hook";
+  if (!isScheduled || !approval.sourceName) return text;
+  if (text.includes(approval.sourceName)) return text;
+  return `${text} ${t('This request comes from scheduled task "{name}".', {
+    name: approval.sourceName,
+  })}`;
+}
+
 export function resolveApprovalDescription(
   approval: ApprovalDto,
   t: Translate,
@@ -148,6 +168,17 @@ export function resolveApprovalDescription(
   if (shouldKeepBackendCopy(approval.humanDescription, locale)) {
     return approval.humanDescription;
   }
+  return appendLocalizedSource(
+    approval,
+    fallbackApprovalDescription(approval, t),
+    t,
+  );
+}
+
+function fallbackApprovalDescription(
+  approval: ApprovalDto,
+  t: Translate,
+): string {
   const params = approval.editedParams ?? approval.params;
   const method = approval.method.toLowerCase();
   if (approval.actionKind === "http") {

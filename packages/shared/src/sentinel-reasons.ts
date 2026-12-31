@@ -8,6 +8,7 @@ export const SENTINEL_REASON_CODES = [
   "script_connect_requires_approval",
   "passthrough_connect_allowed",
   "script_http_requires_approval",
+  "hook_http_requires_approval",
   "public_web_get_allowed",
   "browser_telemetry_allowed",
   "http_write_requires_approval",
@@ -15,6 +16,7 @@ export const SENTINEL_REASON_CODES = [
   "browser_permission_effect",
   "browser_tools_allowed",
   "routine_tools_allowed",
+  "event_hook_tools_allowed",
   "builtin_tools_allowed",
   "system_file_read_allowed",
   "protected_system_file_requires_approval",
@@ -58,6 +60,8 @@ export const SENTINEL_REASON_TEMPLATES: Record<SentinelReasonCode, string> = {
     "Default: Passthrough domain-level connection is allowed",
   script_http_requires_approval:
     "Default: Script outbound HTTP requests require approval",
+  hook_http_requires_approval:
+    "Default: Event Hook outbound HTTP requests require Owner approval",
   public_web_get_allowed: "Default: Public web GET browsing is allowed",
   browser_telemetry_allowed:
     "Default: Browser background telemetry requests are low-risk and allowed",
@@ -68,6 +72,7 @@ export const SENTINEL_REASON_TEMPLATES: Record<SentinelReasonCode, string> = {
   browser_tools_allowed:
     "Default: Browser control tools are allowed; outbound requests are governed by the Sentinel proxy",
   routine_tools_allowed: "Default: Routine management tools are allowed",
+  event_hook_tools_allowed: "Default: Event Hook management tools are allowed",
   builtin_tools_allowed: "Default: Built-in {target} tools are allowed",
   system_file_read_allowed: "Default: Reading System Files is allowed",
   protected_system_file_requires_approval:

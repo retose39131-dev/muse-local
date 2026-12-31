@@ -190,6 +190,17 @@ function browserTransferDescription(
   return null;
 }
 
+function isScheduledSource(row: ApprovalRow): boolean {
+  return row.sourceKind === "routine" || row.sourceKind === "event_hook";
+}
+
+function appendScheduledAttribution(row: ApprovalRow, text: string): string {
+  const sourceName = row.sourceName?.trim();
+  if (!isScheduledSource(row) || !sourceName) return text;
+  if (text.includes(sourceName)) return text;
+  return `${text} 该请求来自预定任务“${sourceName}”。`;
+}
+
 export function approvalHumanTitle(
   row: ApprovalRow,
   iconKind: ApprovalIconKind,
@@ -199,6 +210,9 @@ export function approvalHumanTitle(
   const lowerTarget = target.toLowerCase();
   const method = row.method.toLowerCase();
   if (row.actionKind === "http") {
+    if (isScheduledSource(row)) {
+      return "允许 Muse 访问网页来完成这项定时任务？";
+    }
     return `把信息分享给 ${target}`;
   }
   if (row.actionKind === "tool" && method === "browser_fill_credential") {
@@ -246,6 +260,17 @@ export function approvalHumanTitle(
 }
 
 export function approvalHumanDescription(
+  row: ApprovalRow,
+  params: Record<string, unknown>,
+  iconKind: ApprovalIconKind,
+): string {
+  return appendScheduledAttribution(
+    row,
+    baseApprovalHumanDescription(row, params, iconKind),
+  );
+}
+
+function baseApprovalHumanDescription(
   row: ApprovalRow,
   params: Record<string, unknown>,
   iconKind: ApprovalIconKind,

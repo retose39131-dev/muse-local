@@ -186,7 +186,7 @@ export function buildBudgetExceededDispatch(input: {
 }
 
 export function buildRunCompletedDispatch(input: {
-  runId: string;
+  runId: string | null;
   threadId: string;
   summary?: string | null;
   routineId?: string | null;
@@ -212,17 +212,15 @@ export function buildRunCompletedDispatch(input: {
       approvalId: null,
     };
   }
+  const title =
+    input.runKind === "heartbeat" ? "Heartbeat completed"
+      : input.runKind === "event_hook" ? input.routineName?.trim() || "Event Hook triggered"
+        : "Run completed";
   return {
     event: "run_completed",
-    title:
-      input.runKind === "heartbeat" ? "Heartbeat completed" : "Run completed",
-    body: hasSummary
-      ? summary!.slice(0, 240)
-      : "Muse finished the background Run.",
-    deepLink: buildThreadDeepLink({
-      threadId: input.threadId,
-      runId: input.runId,
-    }),
+    title,
+    body: hasSummary ? summary!.slice(0, 240) : "Muse finished the background Run.",
+    deepLink: buildThreadDeepLink({ threadId: input.threadId, runId: input.runId }),
     threadId: input.threadId,
     runId: input.runId,
     approvalId: null,
@@ -235,15 +233,14 @@ export function buildRoutinePausedDispatch(input: {
   threadId: string;
   reason: string;
   message: string;
+  sourceKind?: "routine" | "event_hook";
 }): NotificationDispatchInput {
+  const isHook = input.sourceKind === "event_hook";
   return {
     event: "routine_paused",
-    title: "Routine paused",
-    body: `Routine “${input.routineName}” was paused (${input.reason}): ${input.message}`.slice(
-      0,
-      480,
-    ),
-    deepLink: `/routines?routine=${encodeURIComponent(input.routineId)}`,
+    title: isHook ? "Event Hook paused" : "Routine paused",
+    body: `${isHook ? "Event Hook" : "Routine"} “${input.routineName}” was paused (${input.reason}): ${input.message}`.slice(0, 480),
+    deepLink: isHook ? "/routines" : `/routines?routine=${encodeURIComponent(input.routineId)}`,
     threadId: input.threadId,
     runId: null,
     approvalId: null,

@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { ApprovalDto } from "@muse/shared";
 import type { Translate } from "../../lib/approval-display";
 import { Button } from "../ui/button";
+import { Field, FieldLabel } from "../ui/form-field";
 import { Textarea } from "../ui/textarea";
 
 export function DenyApprovalPanel({
@@ -23,21 +24,20 @@ export function DenyApprovalPanel({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <label
-        htmlFor={`approval-deny-${approval.id}`}
-        className="block text-[11.5px] font-medium text-text-secondary"
-      >
-        {t("Feedback for Muse")}
-      </label>
-      <Textarea
-        id={`approval-deny-${approval.id}`}
-        data-testid="approval-deny-feedback"
-        rows={2}
-        value={feedback}
-        onChange={(event) => setFeedback(event.target.value)}
-        placeholder={t("Explain why this action should not run…")}
-        className="min-h-0 text-[12.5px] leading-5"
-      />
+      <Field>
+        <FieldLabel htmlFor={`approval-deny-${approval.id}`}>
+          {t("Feedback for Muse (optional)")}
+        </FieldLabel>
+        <Textarea
+          id={`approval-deny-${approval.id}`}
+          data-testid="approval-deny-feedback"
+          rows={2}
+          value={feedback}
+          onChange={(event) => setFeedback(event.target.value)}
+          placeholder={t("Explain why this action should not run…")}
+          className="min-h-0 text-[12.5px] leading-5"
+        />
+      </Field>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

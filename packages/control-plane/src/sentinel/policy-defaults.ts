@@ -64,16 +64,15 @@ function defaultHttpDecision(
   if (action.params.operation === "web_search") {
     return createDefaultDecision("allow", "web_search_allowed");
   }
+  if (action.client === "hook") {
+    return createDefaultDecision("ask", "hook_http_requires_approval");
+  }
   if (action.httpMethod === "CONNECT") {
     return action.client === "script"
       ? createDefaultDecision("ask", "script_connect_requires_approval")
       : createDefaultDecision("allow", "passthrough_connect_allowed");
   }
-  if (
-    action.httpMethod === "GET" ||
-    action.httpMethod === "HEAD" ||
-    action.httpMethod === "OPTIONS"
-  ) {
+  if (action.httpMethod === "GET" || action.httpMethod === "HEAD" || action.httpMethod === "OPTIONS") {
     return action.client === "script"
       ? createDefaultDecision("ask", "script_http_requires_approval")
       : createDefaultDecision("allow", "public_web_get_allowed");
@@ -105,12 +104,9 @@ function defaultToolDecision(
     }
     return createDefaultDecision("allow", "browser_tools_allowed");
   }
-  if (target === "routine") {
-    return createDefaultDecision("allow", "routine_tools_allowed");
-  }
-  if (BUILTIN_ALLOWED_TOOL_TARGETS.has(target)) {
-    return createDefaultDecision("allow", "builtin_tools_allowed", { target });
-  }
+  if (target === "routine") return createDefaultDecision("allow", "routine_tools_allowed");
+  if (target === "event_hook") return createDefaultDecision("allow", "event_hook_tools_allowed");
+  if (BUILTIN_ALLOWED_TOOL_TARGETS.has(target)) return createDefaultDecision("allow", "builtin_tools_allowed", { target });
   if (target === "system_file") {
     const method = action.method.toLowerCase();
     if (

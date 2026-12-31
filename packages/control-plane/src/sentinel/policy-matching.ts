@@ -4,7 +4,7 @@ import {
   type SentinelActionKind,
 } from "@muse/shared";
 
-export type SentinelClientKind = "browser" | "script" | "unknown";
+export type SentinelClientKind = "browser" | "script" | "hook" | "unknown";
 
 export interface SentinelAction {
   kind: SentinelActionKind;

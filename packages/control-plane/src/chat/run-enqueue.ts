@@ -24,6 +24,7 @@ export interface EnqueueRunInput {
   title: string;
   runKind: RunKind;
   routineId: string | null;
+  eventHookId?: string | null;
   replyToMessageId?: number | null;
   attachmentIds?: string[];
   includeAttachments?: boolean;
@@ -89,6 +90,7 @@ export function createRunEnqueuer(deps: RunEnqueueDeps): RunEnqueuer {
           summary: null,
           triggerMessageId: inserted.id,
           routineId: input.routineId,
+          eventHookId: input.eventHookId ?? null,
           runKind: input.runKind,
           error: null,
           inputTokens: 0,

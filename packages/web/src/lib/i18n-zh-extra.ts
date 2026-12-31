@@ -1751,4 +1751,58 @@ export const zhExtra: Record<string, string> = {
     "这将永久删除此文档，且无法撤销。",
   "Update the Space \"{title}\" (ID: {id}) in my Library: ":
     "请更新资源库中的空间「{title}」（ID: {id}）：",
+  "Scheduled task": "预定任务",
+  "Scheduled task: {name}": "来自预定任务：{name}",
+  "Allow Muse to access the web for this scheduled task?":
+    "允许 Muse 访问网页来完成这项定时任务？",
+  'This request comes from scheduled task "{name}".':
+    "该请求来自预定任务“{name}”。",
+  "Feedback for Muse (optional)": "给 Muse 的反馈（可选）",
+  "Event Hooks": "事件钩子",
+  "Stateful monitors with baseline seeding and cursor deduplication under Sentinel tool.hooks. Empty checks burn zero model tokens.":
+    "由 Sentinel tool.hooks 策略管控的有状态监测器，自带基线播种与游标去重；无更新时不消耗模型 Token。",
+  "Baseline seeded": "基线已建立",
+  "Baseline seeded ({count} items)": "基线已建立（{count} 条）",
+  "Awaiting baseline": "待建立基线",
+  "Check now": "立即检测",
+  "Attention needed": "需要关注",
+  "Cursor / Triggers": "游标 / 触发次数",
+  "{seen} seen · {triggers} triggered": "已记录 {seen} 条 · 已触发 {triggers} 次",
+  "{count} item(s)": "{count} 条更新",
+  "Recent hook events": "最近触发记录",
+  "No hook events yet.": "暂无事件记录。",
+  "Hook name": "钩子名称",
+  "e.g. Release Feed Watch": "例如：版本发布监测",
+  "Extractor mode": "提取方式",
+  "JSON items": "JSON 列表",
+  "RSS / Atom": "RSS / Atom 订阅",
+  "JSON value": "JSON 值变化",
+  "Page text diff": "网页文本变化",
+  "Regex filter": "正则过滤（可选）",
+  "On new update": "检测到新增时",
+  "Start Agent Run": "启动 Agent 任务汇报",
+  "Direct Thread alert": "直接发送对话提醒（零 Token）",
+  "Items path": "列表路径",
+  "ID field": "唯一 ID 字段",
+  "Title field": "标题字段",
+  "URL template": "链接模板",
+  "Follow-up instruction": "后续处理指令",
+  "Summarize new updates and notify me when new items appear.":
+    "检测到新增内容时，汇总标题与链接并通知我。",
+  "Create Event Hook": "创建事件钩子",
+  "No Event Hooks yet. Create one above or ask Muse in chat to monitor an API, RSS feed, or webpage.":
+    "还没有事件钩子。你可以在上方创建，或直接在聊天里让 Muse 监测某个接口、RSS 源或网页。",
+  "Event Hook name and URL are required.": "钩子名称和监测地址必填。",
+  "Event Hook created. Run a check to seed its baseline.":
+    "事件钩子已创建。点击“立即检测”即可建立初始基线。",
+  "Approval required under tool.hooks before this Event Hook can fetch.":
+    "该事件钩子需要通过 Sentinel（tool.hooks）审批后才能发起外网请求。",
+  "Baseline seeded ({count} items). Future checks will only report new updates.":
+    "基线已建立（已记录 {count} 条），后续检测仅在有新增时汇报。",
+  "Detected {count} new update(s).": "检测到 {count} 条新增更新。",
+  "Checked cleanly — no new updates.": "检测完成，暂无新增更新。",
+  "Default: Event Hook outbound HTTP requests require Owner approval":
+    "默认规则：事件钩子的出站 HTTP 请求需要主人审批",
+  "Default: Event Hook management tools are allowed":
+    "默认规则：事件钩子管理工具默认允许",
 };

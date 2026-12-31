@@ -34,6 +34,10 @@ _Avoid_: Job、Task、Workflow、Execution
 按时间周期或事件条件自动触发的后台自动化规则，每次触发会创建一次 **Run**，并将进度、产物或待审批事项回推到指定 **Thread**。
 _Avoid_: Cron、Schedule、Automation、Trigger
 
+**Event Hook（事件钩子）**:
+面向外部 HTTP 接口、RSS/Atom 订阅或网页内容的有状态周期监测原语，经 **Sentinel** `tool.hooks` 策略域授权后在 **Control Plane** 内完成基线播种（Baseline Seeding）与游标去重（Cursor Deduplication），仅在检测到新增条目或内容变化时才触发 **Run** 或主动通知，避免空轮询消耗模型额度。
+_Avoid_: Webhook Poller、Scraper、Cron Job
+
 **Reminder（一次性提醒）**:
 仅触发一次的 **Routine** 特例，持有绝对 `runAt` 时间点；到点创建一次 **Run** 后自动标记完成并停用，不再重复触发。
 _Avoid_: Alarm、Timer、Cron job

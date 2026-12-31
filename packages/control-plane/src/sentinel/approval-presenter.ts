@@ -6,16 +6,9 @@ import type {
   ApprovalStatus,
   SentinelActionKind,
 } from "@muse/shared";
-import {
-  approvalHumanDescription,
-  approvalHumanTitle,
-  type ApprovalRow,
-} from "./approval-copy.js";
-import {
-  classifyActionRisk,
-  normalizeAction,
-  type SentinelAction,
-} from "./policy.js";
+import { approvalHumanDescription, approvalHumanTitle, type ApprovalRow } from "./approval-copy.js";
+import { projectApprovalProvenance } from "./approval-provenance.js";
+import { classifyActionRisk, normalizeAction, type SentinelAction } from "./policy.js";
 
 export {
   approvalHumanDescription,
@@ -175,12 +168,9 @@ export function projectApprovalDto(
     remember: row.remember,
     policyId: row.policyId,
     policyRevoked: options.policyRevoked ?? false,
+    ...projectApprovalProvenance(row, effectiveParams),
     humanTitle: approvalHumanTitle(row, iconKind, effectiveParams),
-    humanDescription: approvalHumanDescription(
-      row,
-      effectiveParams,
-      iconKind,
-    ),
+    humanDescription: approvalHumanDescription(row, effectiveParams, iconKind),
     iconKind,
     createdAt: new Date(row.createdAt).toISOString(),
     expiresAt: new Date(row.expiresAt).toISOString(),

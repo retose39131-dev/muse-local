@@ -52,6 +52,28 @@ export function RiskPreview({
             </dd>
           </div>
         ))}
+        {approval.sourceName &&
+        (approval.sourceKind === "routine" || approval.sourceKind === "event_hook") ? (
+          <div className="flex gap-2">
+            <dt className="w-28 shrink-0 text-text-secondary">
+              {t("Scheduled task")}
+            </dt>
+            <dd
+              data-testid="approval-source-attribution"
+              className="min-w-0 flex-1 break-words font-medium text-text-primary"
+            >
+              {approval.sourceName}
+            </dd>
+          </div>
+        ) : null}
+        {approval.policyDomain ? (
+          <div className="flex gap-2">
+            <dt className="w-28 shrink-0 text-text-secondary">{t("Policy")}</dt>
+            <dd className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-text-primary">
+              {approval.policyDomain}
+            </dd>
+          </div>
+        ) : null}
         <div className="flex gap-2">
           <dt className="w-28 shrink-0 text-text-secondary">{t("Impact")}</dt>
           <dd className="min-w-0 flex-1 text-text-primary">

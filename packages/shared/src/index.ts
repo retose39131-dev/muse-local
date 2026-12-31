@@ -17,6 +17,7 @@ export * from "./browser.js";
 export * from "./notifications.js";
 export * from "./artifacts.js";
 export * from "./routines.js";
+export * from "./event-hooks.js";
 export * from "./settings.js";
 export * from "./timezone.js";
 export * from "./heartbeat.js";

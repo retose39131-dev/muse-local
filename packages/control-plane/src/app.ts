@@ -25,6 +25,8 @@ import type { GoogleWorkspaceEndpoints } from "./connectors/google-api.js";
 import { DataControlsService } from "./data-controls/service.js";
 import { openDatabase, type MuseDatabase } from "./db/client.js";
 import { AppError } from "./errors.js";
+import { EventHookService } from "./event-hooks/service.js";
+import { createEventHookAgentTools } from "./event-hooks/tools.js";
 import { FeedService } from "./feed/service.js";
 import { createFeedAgentTools } from "./feed/tools.js";
 import { GoalService } from "./goals/service.js";
@@ -41,6 +43,7 @@ import {
 } from "./http/routes/auth-routes.js";
 import { registerChatRoutes } from "./http/routes/chat-routes.js";
 import { registerConnectorRoutes } from "./http/routes/connectors-routes.js";
+import { registerEventHookRoutes } from "./http/routes/event-hooks-routes.js";
 import { registerSandboxRoutes } from "./http/routes/sandbox-routes.js";
 import { registerSentinelRoutes } from "./http/routes/sentinel-routes.js";
 import { registerSettingsRoutes } from "./http/routes/settings-routes.js";
@@ -115,6 +118,8 @@ export interface CreateControlPlaneOptions {
   sandboxVncPort?: number;
   notificationFetchTimeoutMs?: number;
   routineSweepIntervalMs?: number;
+  eventHookSweepIntervalMs?: number;
+  eventHookFetchImpl?: typeof fetch;
   heartbeatIntervalMs?: number;
   heartbeatSweepIntervalMs?: number;
   mcpRestartDelayMs?: number;
@@ -133,6 +138,7 @@ export interface ControlPlane {
   realtime: RealtimeHub;
   chat: ChatOrchestrator;
   routines: RoutineService;
+  eventHooks: EventHookService;
   memory: MemoryService;
   llmGateway: LlmGateway;
   sandboxClient: SandboxClientLike;
@@ -205,10 +211,7 @@ export function createControlPlane(
     connectorDefaultEffect: (connector, access) =>
       connectors.getAccessEffect(connector, access),
   });
-  const ownerSettings = new OwnerSettingsService({
-    db: handle.db,
-    clock,
-  });
+  const ownerSettings = new OwnerSettingsService({ db: handle.db, clock });
   const notifications = new NotificationService({
     db: handle.db,
     vault,
@@ -351,52 +354,31 @@ export function createControlPlane(
       : {}),
   });
   const routines = new RoutineService({
-    db: handle.db,
-    clock,
-    usage,
-    orchestrator: chat,
-    realtime,
-    notifications,
+    db: handle.db, clock, usage, orchestrator: chat, realtime, notifications,
     getOwnerTimezone: () => ownerSettings.getTimezone(),
-    ...(options.routineSweepIntervalMs !== undefined
-      ? { sweepIntervalMs: options.routineSweepIntervalMs }
-      : {}),
+    ...(options.routineSweepIntervalMs !== undefined ? { sweepIntervalMs: options.routineSweepIntervalMs } : {}),
   });
-  const goals = new GoalService({
-    db: handle.db,
-    realtime,
-    clock,
-    routines,
+  const eventHooks = new EventHookService({
+    db: handle.db, vault, clock, orchestrator: chat, sentinel, realtime, notifications,
+    getOwnerTimezone: () => ownerSettings.getTimezone(),
+    ...(options.eventHookFetchImpl !== undefined ? { fetchImpl: options.eventHookFetchImpl } : {}),
+    ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}),
+    ...(options.eventHookSweepIntervalMs !== undefined ? { sweepIntervalMs: options.eventHookSweepIntervalMs } : {}),
   });
+  const goals = new GoalService({ db: handle.db, realtime, clock, routines });
   chat.registerRunTerminalListener((event) => {
     sentinel.revokeRunProxyToken(event.runId);
-    goals.handleRoutineTerminal({
-      routineId: event.routineId, status: event.status,
-    });
+    goals.handleRoutineTerminal({ routineId: event.routineId, status: event.status });
   });
-  const ideas = new IdeasService({
-    db: handle.db,
-    realtime,
-    clock,
-    models,
-    gateway: llmGateway,
-    usage,
-    memory,
-    goals,
-  });
+  const ideas = new IdeasService({ db: handle.db, realtime, clock, models, gateway: llmGateway, usage, memory, goals });
   for (const tool of [
-    ...createThreadAgentTools(chat),
-    ...createMemoryAgentTools(memory),
-    ...createGoalAgentTools(goals),
-    ...createFeedAgentTools(feed),
-    ...createIdeaAgentTools(ideas),
-    ...createSystemFileAgentTools(systemFiles),
+    ...createThreadAgentTools(chat), ...createMemoryAgentTools(memory),
+    ...createGoalAgentTools(goals), ...createFeedAgentTools(feed),
+    ...createIdeaAgentTools(ideas), ...createSystemFileAgentTools(systemFiles),
     ...createArtifactLibraryTools(artifacts, sandboxClient),
     ...createWebAgentTools({ searchSettings, sentinel }),
+    ...createRoutineAgentTools(routines), ...createEventHookAgentTools(eventHooks),
   ]) {
-    if (!tools.get(tool.name)) tools.register(tool);
-  }
-  for (const tool of createRoutineAgentTools(routines)) {
     if (!tools.get(tool.name)) tools.register(tool);
   }
   const heartbeat = new HeartbeatService({
@@ -421,6 +403,7 @@ export function createControlPlane(
     memory,
     goals,
     routines,
+    eventHooks,
     artifacts,
     assistant,
     models,
@@ -467,31 +450,14 @@ export function createControlPlane(
     attachments,
     sqlite: handle.sqlite,
   });
-  registerWorkspaceRoutes(app, {
-    goals, feed, ideas, artifacts, memory, routines, spaceStates,
-  });
-  registerSentinelRoutes(app, {
-    sentinel,
-    chat,
-    credentials,
-  });
+  registerWorkspaceRoutes(app, { goals, feed, ideas, artifacts, memory, routines, spaceStates });
+  registerEventHookRoutes(app, { eventHooks });
+  registerSentinelRoutes(app, { sentinel, chat, credentials });
   registerConnectorRoutes(app, { connectors, mcp, clock });
   registerSettingsRoutes(app, {
-    version,
-    models,
-    assistant,
-    systemFiles,
-    searchSettings,
-    ownerSettings,
-    routines,
-    heartbeat,
-    auth,
-    chat,
-    sentinel,
-    dataControls,
-    usage,
-    notifications,
-    sandboxClient,
+    version, models, assistant, systemFiles, searchSettings, ownerSettings,
+    routines, eventHooks, heartbeat, auth, chat, sentinel, dataControls,
+    usage, notifications, sandboxClient,
   });
 
   app.all("/api/*", (c) => {
@@ -538,6 +504,7 @@ export function createControlPlane(
     realtime,
     chat,
     routines,
+    eventHooks,
     memory,
     llmGateway,
     sandboxClient,
@@ -563,6 +530,7 @@ export function createControlPlane(
     dataControls,
     close: () => {
       heartbeat.close();
+      eventHooks.close();
       routines.close();
       chat.close();
       memory.close();

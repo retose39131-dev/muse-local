@@ -137,6 +137,7 @@ export class AntiNoiseGate {
     const background =
       Boolean(input.routineId) ||
       input.runKind === "routine" ||
+      input.runKind === "event_hook" ||
       input.runKind === "heartbeat";
     return background && isNoActionSummary(input.summary);
   }

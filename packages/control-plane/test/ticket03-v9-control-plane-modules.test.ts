@@ -977,6 +977,10 @@ describe("Ticket 03 v9 approval presenter", () => {
       remember: true,
       policyId: "policy-1",
       policyRevoked: true,
+      policyDomain: "tool.browser",
+      sourceKind: null,
+      sourceId: null,
+      sourceName: null,
       humanTitle: "使用安全凭证填写登录表单",
       humanDescription:
         "Muse 想要使用安全存储中的网站凭证「GitLab」（gitlab.com） 账号 owner自动填写账号与密码。明文密码不会进入模型上下文或沙箱文件，Sentinel 会先校验当前页面域名与凭证网址一致。",

@@ -264,12 +264,7 @@ export class RunQueueManager {
     return { message, run, steering: false };
   }
 
-  startRoutineRun(input: {
-    routineId: string;
-    routineName: string;
-    threadId: string;
-    instruction: string;
-  }): RunDto {
+  startRoutineRun(input: { routineId: string; routineName: string; threadId: string; instruction: string }): RunDto {
     this.threadStore.ensureMainThread();
     this.threadStore.requireThreadRow(input.threadId);
     this.models.resolveRoute("reasoning");
@@ -277,30 +272,33 @@ export class RunQueueManager {
     const { run } = this.enqueuer.enqueueRun({
       threadId: input.threadId,
       content,
-      title: deriveRunTitle(input.routineName.trim() || input.instruction, {
-        preserveExact: true,
-      }),
+      title: deriveRunTitle(input.routineName.trim() || input.instruction, { preserveExact: true }),
       runKind: "routine",
       routineId: input.routineId,
     });
     return run;
   }
 
-  startHeartbeatRun(input: {
-    instruction: string;
-    content: string;
-  }): RunDto {
+  startEventHookRun(input: { eventHookId: string; hookName: string; threadId: string; content: string }): RunDto {
+    this.threadStore.ensureMainThread();
+    this.threadStore.requireThreadRow(input.threadId);
+    this.models.resolveRoute("reasoning");
+    const { run } = this.enqueuer.enqueueRun({
+      threadId: input.threadId,
+      content: input.content.trim(),
+      title: deriveRunTitle(`Event Hook: ${input.hookName.trim()}`, { preserveExact: true }),
+      runKind: "event_hook",
+      routineId: null,
+      eventHookId: input.eventHookId,
+    });
+    return run;
+  }
+
+  startHeartbeatRun(input: { instruction: string; content: string }): RunDto {
     this.threadStore.ensureMainThread();
     this.models.resolveRoute("reasoning");
     const content = `[Heartbeat]\n${input.instruction.trim()}\n\n${input.content.trim()}`;
-    const { run } = this.enqueuer.enqueueRun({
-      threadId: MAIN_THREAD_ID,
-      content,
-      title: "Heartbeat",
-      runKind: "heartbeat",
-      routineId: null,
-    });
-    return run;
+    return this.enqueuer.enqueueRun({ threadId: MAIN_THREAD_ID, content, title: "Heartbeat", runKind: "heartbeat", routineId: null }).run;
   }
 
   pauseRun(runId: string): RunDto {

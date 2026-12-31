@@ -38,7 +38,7 @@ const UNTRUSTED_OUTPUT_TOOLS = new Set([
   "browser_fill", "browser_scroll", "browser_back", "browser_wait",
   "browser_keyboard", "browser_fill_credential", "browser_tabs",
   "browser_download", "browser_upload", "browser_takeover_sync",
-  "web_fetch", "web_search",
+  "web_fetch", "web_search", "event_hook_check", "event_hook_run", "run_event_hook", "event_hook_fetch",
   "gmail_list_messages", "gmail_search_messages", "gmail_get_message",
   "calendar_list_events",
 ]);

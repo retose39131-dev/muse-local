@@ -1,5 +1,5 @@
-import { Globe, Pencil } from "lucide-react";
-import type { ApprovalDto } from "@muse/shared";
+import { Globe, MessageSquareOff, Pencil } from "lucide-react";
+import { EVENT_HOOK_FETCH_TOOL_NAME, type ApprovalDto } from "@muse/shared";
 import type { Translate } from "../../lib/approval-display";
 import { Button } from "../ui/button";
 
@@ -10,6 +10,7 @@ export function AdvancedActions({
   onApproveTask,
   onApproveSite,
   onApproveAlways,
+  onDenyWithFeedback,
   onEdit,
   t,
 }: {
@@ -19,6 +20,7 @@ export function AdvancedActions({
   onApproveTask: () => void;
   onApproveSite: () => void;
   onApproveAlways: () => void;
+  onDenyWithFeedback?: () => void;
   onEdit: () => void;
   t: Translate;
 }) {
@@ -71,18 +73,34 @@ export function AdvancedActions({
           {t("Sensitive Write cannot be set to Always allow")}
         </span>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-testid="approval-edit-toggle"
-        disabled={pending}
-        onClick={onEdit}
-        className="ml-auto text-[11.5px]"
-      >
-        <Pencil data-icon="inline-start" />
-        {t("Edit & Approve")}
-      </Button>
+      {onDenyWithFeedback ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="approval-deny-toggle"
+          disabled={pending}
+          onClick={onDenyWithFeedback}
+          className="text-[11.5px]"
+        >
+          <MessageSquareOff data-icon="inline-start" />
+          {t("Deny with feedback")}
+        </Button>
+      ) : null}
+      {approval.toolName !== EVENT_HOOK_FETCH_TOOL_NAME ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="approval-edit-toggle"
+          disabled={pending}
+          onClick={onEdit}
+          className="ml-auto text-[11.5px]"
+        >
+          <Pencil data-icon="inline-start" />
+          {t("Edit & Approve")}
+        </Button>
+      ) : null}
     </div>
   );
 }

@@ -491,12 +491,6 @@ describe("Sentinel approvals, suspension, decision and timeout", () => {
     });
     const approval = state.approvals[0]!;
 
-    const emptyFeedback = await decide(harness, approval.id, {
-      action: "deny",
-      feedback: "   ",
-    });
-    expect(emptyFeedback.status).toBe(400);
-
     const denied = await decide(harness, approval.id, {
       action: "deny",
       feedback: "Do not email my boss yet",

@@ -3,6 +3,7 @@ import type { AssistantService } from "../../assistant/service.js";
 import type { AuthService } from "../../auth/service.js";
 import type { ChatOrchestrator } from "../../chat/orchestrator.js";
 import type { DataControlsService } from "../../data-controls/service.js";
+import type { EventHookService } from "../../event-hooks/service.js";
 import type { HeartbeatService } from "../../heartbeat/service.js";
 import type { ModelSettingsService } from "../../llm/settings.js";
 import type { NotificationService } from "../../notifications/service.js";
@@ -30,6 +31,7 @@ export interface SettingsRouteDeps {
   searchSettings: SearchSettingsService;
   ownerSettings: OwnerSettingsService;
   routines: RoutineService;
+  eventHooks?: EventHookService;
   heartbeat: HeartbeatService;
   auth: AuthService;
   chat: ChatOrchestrator;
@@ -52,10 +54,8 @@ export function registerSettingsRoutes(
     sentinel: deps.sentinel,
   });
   registerOwnerSettingsRoutes(app, {
-    searchSettings: deps.searchSettings,
-    ownerSettings: deps.ownerSettings,
-    routines: deps.routines,
-    heartbeat: deps.heartbeat,
+    searchSettings: deps.searchSettings, ownerSettings: deps.ownerSettings,
+    routines: deps.routines, eventHooks: deps.eventHooks, heartbeat: deps.heartbeat,
   });
   registerSystemRoutes(app, {
     version: deps.version,

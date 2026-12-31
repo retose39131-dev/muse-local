@@ -85,7 +85,7 @@ export function ChatMessageBubble({
           isOwner ? "items-end" : "w-full items-start",
         )}
       >
-        {message.content || attachments.length > 0 ? (
+        {message.content || attachments.length > 0 || (!isOwner && options.length > 0) ? (
           <ChatBubble role={isOwner ? "owner" : "assistant"} groupPosition={groupPosition}>
             {replyTo ? (
               <button
@@ -114,6 +114,16 @@ export function ChatMessageBubble({
             />
             {attachments.length > 0 ? (
               <AttachmentGallery attachments={attachments} />
+            ) : null}
+            {!isOwner && options.length > 0 ? (
+              <div className={cn(message.content || attachments.length > 0 ? "mt-3" : "")}>
+                <QuickOptionList
+                  options={options}
+                  selectedValue={message.selectedOption}
+                  onSelect={(sendText) => onQuickOption(message.id, sendText)}
+                  disabled={sending || Boolean(message.selectedOption)}
+                />
+              </div>
             ) : null}
             {!isOwner && message.status === "failed" && message.content ? (
               <p className="mt-1.5 flex items-center gap-1.5 text-caption-1 text-text-destructive">
@@ -176,17 +186,6 @@ export function ChatMessageBubble({
                 }
               />
             ))}
-          </div>
-        ) : null}
-
-        {!isOwner && options.length > 0 ? (
-          <div className="mt-3 w-full max-w-[720px]">
-            <QuickOptionList
-              options={options}
-              selectedValue={message.selectedOption}
-              onSelect={(sendText) => onQuickOption(message.id, sendText)}
-              disabled={sending || Boolean(message.selectedOption)}
-            />
           </div>
         ) : null}
       </div>

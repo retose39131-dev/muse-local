@@ -9,6 +9,7 @@ import {
   type SearchSettingsResponse,
   type SearchTestResponse,
 } from "@muse/shared";
+import type { EventHookService } from "../../event-hooks/service.js";
 import type { HeartbeatService } from "../../heartbeat/service.js";
 import type { RoutineService } from "../../routines/service.js";
 import type { OwnerSettingsService } from "../../settings/owner-settings.js";
@@ -24,6 +25,7 @@ export interface OwnerSettingsRouteDeps {
   searchSettings: SearchSettingsService;
   ownerSettings: OwnerSettingsService;
   routines: RoutineService;
+  eventHooks?: EventHookService;
   heartbeat: HeartbeatService;
 }
 
@@ -31,7 +33,7 @@ export function registerOwnerSettingsRoutes(
   app: Hono<MuseAppEnv>,
   deps: OwnerSettingsRouteDeps,
 ): void {
-  const { searchSettings, ownerSettings, routines, heartbeat } = deps;
+  const { searchSettings, ownerSettings, routines, eventHooks, heartbeat } = deps;
   registerNoStorePaths(app, [
     "/api/settings/search",
     "/api/settings/search/*",
@@ -73,6 +75,7 @@ export function registerOwnerSettingsRoutes(
     if (!parsed.ok) return parsed.response;
     const settings = ownerSettings.updateSettings(parsed.data);
     routines.rescheduleAll();
+    eventHooks?.rescheduleAll();
     const body: OwnerSettingsResponse = settings;
     return c.json(body, 200);
   };

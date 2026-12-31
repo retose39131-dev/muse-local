@@ -1,0 +1,649 @@
+import { eq } from "drizzle-orm";
+import {
+  EVENT_HOOK_FETCH_TOOL_NAME,
+  EVENT_HOOK_POLICY_DOMAIN,
+  formatSentinelReason,
+  type ApprovalDto,
+  type EventHookCheckResponse,
+  type EventHookDetectedItem,
+  type EventHookDto,
+  type EventHookEventDto,
+  type EventHookEventKind,
+} from "@muse/shared";
+import type { ChatOrchestrator } from "../chat/orchestrator.js";
+import type { MuseDatabase } from "../db/client.js";
+import { eventHookEvents, eventHooks } from "../db/schema.js";
+import { AppError } from "../errors.js";
+import type { NotificationService } from "../notifications/service.js";
+import type { RealtimeHub } from "../realtime/hub.js";
+import { formatEventHookSourceName } from "../sentinel/approval-provenance.js";
+import { detectPromptInjection } from "../sentinel/prompt-injection.js";
+import type { SentinelAction } from "../sentinel/policy.js";
+import type { SentinelService } from "../sentinel/service.js";
+import {
+  diffBaseline,
+  formatEventHookNotifyMessage,
+  formatEventHookTriggerPrompt,
+} from "./baseline.js";
+import { extractFromResponse } from "./extractor.js";
+import { fetchEventHookEndpoint } from "./fetcher.js";
+import {
+  buildHookHttpAction,
+  parseSeenIds,
+  toEventHookDto,
+  toEventHookEventDto,
+  type EventHookRow,
+} from "./mapper.js";
+
+export interface EventHookCheckOptions {
+  preApproved?: boolean;
+  approvedAction?: Pick<SentinelAction, "target" | "method" | "path">;
+  runId?: string | null;
+  threadId?: string | null;
+  signal?: AbortSignal;
+}
+
+export interface EventHookRunnerDeps {
+  db: MuseDatabase;
+  clock: () => Date;
+  orchestrator: ChatOrchestrator;
+  sentinel: SentinelService;
+  realtime: RealtimeHub;
+  notifications: NotificationService;
+  fetchFn: typeof fetch;
+  readHookHeaders: (hookId: string) => Record<string, string> | null;
+  approvalTimeoutMs: number;
+  getRow: (id: string) => EventHookRow | undefined;
+  requireRow: (id: string) => EventHookRow;
+  broadcastUpdated: (row: EventHookRow) => EventHookDto;
+  isClosed: () => boolean;
+}
+
+function actionMatchesApproved(
+  current: SentinelAction,
+  approved: Pick<SentinelAction, "target" | "method" | "path">,
+): boolean {
+  return (
+    current.target.toLowerCase() === approved.target.toLowerCase() &&
+    current.method.toUpperCase() === approved.method.toUpperCase() &&
+    (current.path ?? null) === (approved.path ?? null)
+  );
+}
+
+function isModelUnavailableError(error: unknown): boolean {
+  if (!(error instanceof AppError)) return false;
+  return (
+    error.code === "MODEL_ROUTE_NOT_CONFIGURED" ||
+    error.code === "PROVIDER_NOT_CONFIGURED" ||
+    error.code === "NO_MODEL_CONFIGURED" ||
+    error.status === 412
+  );
+}
+
+export class EventHookRunner {
+  private readonly deps: EventHookRunnerDeps;
+  private readonly inFlight = new Set<string>();
+
+  constructor(deps: EventHookRunnerDeps) {
+    this.deps = deps;
+  }
+
+  private nowMs(): number {
+    return this.deps.clock().getTime();
+  }
+
+  private recordEvent(input: {
+    hookId: string;
+    kind: EventHookEventKind;
+    newItemCount?: number;
+    items?: readonly EventHookDetectedItem[];
+    runId?: string | null;
+    summary?: string | null;
+  }): EventHookEventDto {
+    const inserted = this.deps.db
+      .insert(eventHookEvents)
+      .values({
+        hookId: input.hookId,
+        kind: input.kind,
+        newItemCount: input.newItemCount ?? 0,
+        items: JSON.stringify((input.items ?? []).slice(0, 20)),
+        runId: input.runId ?? null,
+        summary: input.summary ?? null,
+        createdAt: this.nowMs(),
+      })
+      .returning()
+      .get();
+    return toEventHookEventDto(inserted);
+  }
+
+  handleApprovalUpdated(approval: ApprovalDto): void {
+    if (this.deps.isClosed() || approval.status === "pending") return;
+    const hook = this.deps.db
+      .select()
+      .from(eventHooks)
+      .where(eq(eventHooks.pendingApprovalId, approval.id))
+      .get();
+    if (!hook) return;
+    const nowMs = this.nowMs();
+    if (approval.status === "approved" || approval.status === "edited") {
+      this.deps.db
+        .update(eventHooks)
+        .set({ pendingApprovalId: null, updatedAt: nowMs })
+        .where(eq(eventHooks.id, hook.id))
+        .run();
+      if (!hook.enabled) return;
+      const currentAction = buildHookHttpAction(hook);
+      const approvedTarget: Pick<SentinelAction, "target" | "method" | "path"> = {
+        target: approval.target,
+        method: approval.method,
+        path: approval.path,
+      };
+      if (!actionMatchesApproved(currentAction, approvedTarget)) return;
+      queueMicrotask(() => {
+        if (this.deps.isClosed()) return;
+        void this.checkNow(hook.id, {
+          preApproved: true,
+          approvedAction: approvedTarget,
+        }).catch(() => undefined);
+      });
+      return;
+    }
+    const status =
+      approval.status === "denied" ? "approval_denied" : "approval_expired";
+    const errorMessage =
+      approval.status === "denied"
+        ? approval.feedback || "Owner denied Event Hook request"
+        : "Approval expired before the Owner responded";
+    this.deps.db
+      .update(eventHooks)
+      .set({
+        pendingApprovalId: null,
+        lastStatus: status,
+        lastError: errorMessage,
+        updatedAt: nowMs,
+      })
+      .where(eq(eventHooks.id, hook.id))
+      .run();
+    const refreshed = this.deps.getRow(hook.id);
+    if (refreshed) this.deps.broadcastUpdated(refreshed);
+  }
+
+  async checkNow(
+    id: string,
+    options: EventHookCheckOptions = {},
+  ): Promise<EventHookCheckResponse> {
+    const row = this.deps.requireRow(id);
+    const nowMs = this.nowMs();
+    if (this.inFlight.has(id)) {
+      return {
+        hook: toEventHookDto(row),
+        outcome:
+          (row.lastStatus as EventHookCheckResponse["outcome"]) ?? "no_change",
+        baselineCount: parseSeenIds(row.seenIds).length,
+        newItems: [],
+        runId: row.lastRunId,
+        approvalId: row.pendingApprovalId,
+        error: null,
+      };
+    }
+
+    const currentAction = buildHookHttpAction(row);
+    const honorPreApproved =
+      Boolean(options.preApproved) &&
+      (!options.approvedAction ||
+        actionMatchesApproved(currentAction, options.approvedAction));
+
+    if (!honorPreApproved) {
+      const gateResult = this.evaluateSentinelGate(row, currentAction, options, nowMs);
+      if (gateResult) return gateResult;
+    }
+
+    this.inFlight.add(id);
+    try {
+      return await this.executeFetchAndDiff(row, options);
+    } finally {
+      this.inFlight.delete(id);
+    }
+  }
+
+  private evaluateSentinelGate(
+    row: EventHookRow,
+    action: SentinelAction,
+    options: EventHookCheckOptions,
+    nowMs: number,
+  ): EventHookCheckResponse | null {
+    const decision = this.deps.sentinel.evaluate(action, {
+      runId: options.runId ?? null,
+    });
+    if (decision.effect === "deny") {
+      this.deps.sentinel.audit.append(action, decision, {
+        threadId: row.threadId,
+        runId: options.runId ?? null,
+        toolCallId: null,
+        toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+        approvalId: null,
+        createdAt: nowMs,
+      });
+      this.deps.db
+        .update(eventHooks)
+        .set({
+          lastCheckedAt: nowMs,
+          lastStatus: "blocked",
+          lastError: decision.reason,
+          pendingApprovalId: null,
+          updatedAt: nowMs,
+        })
+        .where(eq(eventHooks.id, row.id))
+        .run();
+      this.recordEvent({ hookId: row.id, kind: "blocked", summary: decision.reason });
+      const hook = this.deps.broadcastUpdated(this.deps.requireRow(row.id));
+      return {
+        hook,
+        outcome: "blocked",
+        baselineCount: hook.seenCount,
+        newItems: [],
+        runId: null,
+        approvalId: null,
+        error: decision.reason,
+      };
+    }
+    if (decision.effect === "ask") {
+      if (row.pendingApprovalId) {
+        const existing = this.deps.sentinel.approvals.get(row.pendingApprovalId);
+        if (
+          existing &&
+          existing.status === "pending" &&
+          Date.parse(existing.expiresAt) > nowMs
+        ) {
+          const hook = toEventHookDto(row);
+          return {
+            hook,
+            outcome: "waiting_approval",
+            baselineCount: hook.seenCount,
+            newItems: [],
+            runId: null,
+            approvalId: existing.id,
+            error: null,
+          };
+        }
+      }
+      const approval = this.deps.sentinel.approvals.create({
+        runId: options.runId ?? null,
+        threadId: row.threadId,
+        toolCallId: null,
+        toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+        action,
+        policyDomain: EVENT_HOOK_POLICY_DOMAIN,
+        sourceKind: "event_hook",
+        sourceId: row.id,
+        sourceName: formatEventHookSourceName(row.name),
+        createdAt: nowMs,
+        expiresAt: nowMs + this.deps.approvalTimeoutMs,
+      });
+      this.deps.sentinel.audit.append(action, decision, {
+        threadId: row.threadId,
+        runId: options.runId ?? null,
+        toolCallId: null,
+        toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+        approvalId: approval.id,
+        createdAt: nowMs,
+      });
+      this.deps.realtime.broadcast({
+        type: "approval.created",
+        threadId: row.threadId,
+        runId: options.runId ?? null,
+        approval,
+      });
+      this.deps.db
+        .update(eventHooks)
+        .set({
+          pendingApprovalId: approval.id,
+          lastStatus: "waiting_approval",
+          lastError: null,
+          updatedAt: nowMs,
+        })
+        .where(eq(eventHooks.id, row.id))
+        .run();
+      const hook = this.deps.broadcastUpdated(this.deps.requireRow(row.id));
+      return {
+        hook,
+        outcome: "waiting_approval",
+        baselineCount: hook.seenCount,
+        newItems: [],
+        runId: null,
+        approvalId: approval.id,
+        error: null,
+      };
+    }
+    this.deps.sentinel.audit.append(action, decision, {
+      threadId: row.threadId,
+      runId: options.runId ?? null,
+      toolCallId: null,
+      toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+      approvalId: null,
+      createdAt: nowMs,
+    });
+    return null;
+  }
+
+  private async executeFetchAndDiff(
+    row: EventHookRow,
+    options: EventHookCheckOptions,
+  ): Promise<EventHookCheckResponse> {
+    const initialDto = toEventHookDto(row);
+    try {
+      const fetched = await fetchEventHookEndpoint({
+        hookId: row.id,
+        hookSourceName: formatEventHookSourceName(row.name),
+        url: row.url,
+        method: initialDto.method,
+        headers: this.deps.readHookHeaders(row.id),
+        body: row.body,
+        sentinel: this.deps.sentinel,
+        fetchFn: this.deps.fetchFn,
+        threadId: row.threadId,
+        runId: options.runId ?? null,
+        signal: options.signal,
+      });
+      const nowMs = this.nowMs();
+      const latest = this.deps.getRow(row.id);
+      if (!latest) {
+        return {
+          hook: initialDto,
+          outcome: "no_change",
+          baselineCount: initialDto.seenCount,
+          newItems: [],
+          runId: null,
+          approvalId: null,
+          error: null,
+        };
+      }
+      // Discard stale fetch result if URL changed or baseline was reset mid-flight.
+      if (
+        latest.url !== row.url ||
+        (row.baselineStatus === "seeded" && latest.baselineStatus === "unseeded")
+      ) {
+        const dto = toEventHookDto(latest);
+        return {
+          hook: dto,
+          outcome: "no_change",
+          baselineCount: dto.seenCount,
+          newItems: [],
+          runId: null,
+          approvalId: null,
+          error: null,
+        };
+      }
+
+      const latestDto = toEventHookDto(latest);
+      const extracted = extractFromResponse(
+        {
+          url: latest.url,
+          extractMode: latestDto.extractMode,
+          itemsPath: latest.itemsPath,
+          idField: latest.idField,
+          titleField: latest.titleField,
+          urlField: latest.urlField,
+          urlTemplate: latest.urlTemplate,
+          summaryField: latest.summaryField,
+          regexMatch: latest.regexMatch,
+        },
+        fetched.body,
+        fetched.contentType,
+      );
+      const diff = diffBaseline(
+        {
+          baselineStatus: latestDto.baselineStatus,
+          seenIds: parseSeenIds(latest.seenIds),
+          lastDigest: latest.lastDigest,
+        },
+        extracted,
+        latest.seedOnFirstRun,
+      );
+      if (diff.outcome === "baseline_seeded") {
+        this.deps.db
+          .update(eventHooks)
+          .set({
+            baselineStatus: "seeded",
+            seenIds: JSON.stringify(diff.nextSeenIds),
+            lastDigest: diff.nextDigest,
+            lastSnapshot: JSON.stringify(diff.nextSnapshot),
+            consecutiveFailures: 0,
+            pendingApprovalId: null,
+            lastCheckedAt: nowMs,
+            lastStatus: "baseline_seeded",
+            lastError: null,
+            updatedAt: nowMs,
+          })
+          .where(eq(eventHooks.id, latest.id))
+          .run();
+        this.recordEvent({
+          hookId: latest.id,
+          kind: "baseline_seeded",
+          newItemCount: diff.baselineCount,
+          summary: null,
+        });
+        const hook = this.deps.broadcastUpdated(this.deps.requireRow(latest.id));
+        return {
+          hook,
+          outcome: "baseline_seeded",
+          baselineCount: diff.baselineCount,
+          newItems: [],
+          runId: null,
+          approvalId: null,
+          error: null,
+        };
+      }
+      if (diff.outcome === "no_change") {
+        this.deps.db
+          .update(eventHooks)
+          .set({
+            consecutiveFailures: 0,
+            pendingApprovalId: null,
+            lastCheckedAt: nowMs,
+            lastStatus: "no_change",
+            lastError: null,
+            updatedAt: nowMs,
+          })
+          .where(eq(eventHooks.id, latest.id))
+          .run();
+        const hook = this.deps.broadcastUpdated(this.deps.requireRow(latest.id));
+        return {
+          hook,
+          outcome: "no_change",
+          baselineCount: diff.baselineCount,
+          newItems: [],
+          runId: null,
+          approvalId: null,
+          error: null,
+        };
+      }
+
+      const runId = this.dispatchTrigger(latest, diff.newItems, nowMs);
+      this.deps.db
+        .update(eventHooks)
+        .set({
+          baselineStatus: "seeded",
+          seenIds: JSON.stringify(diff.nextSeenIds),
+          lastDigest: diff.nextDigest,
+          lastSnapshot: JSON.stringify(diff.nextSnapshot),
+          consecutiveFailures: 0,
+          pendingApprovalId: null,
+          triggerCount: latest.triggerCount + 1,
+          lastCheckedAt: nowMs,
+          lastTriggeredAt: nowMs,
+          lastRunId: runId,
+          lastStatus: "triggered",
+          lastError: null,
+          updatedAt: nowMs,
+        })
+        .where(eq(eventHooks.id, latest.id))
+        .run();
+      const summary = diff.newItems
+        .slice(0, 3)
+        .map((item) => item.title ?? item.id)
+        .join(", ");
+      const event = this.recordEvent({
+        hookId: latest.id,
+        kind: "triggered",
+        newItemCount: diff.newItems.length,
+        items: diff.newItems,
+        runId,
+        summary,
+      });
+      const hook = this.deps.broadcastUpdated(this.deps.requireRow(latest.id));
+      this.deps.realtime.broadcast({ type: "event_hook.triggered", hook, event });
+      return {
+        hook,
+        outcome: "triggered",
+        baselineCount: diff.baselineCount,
+        newItems: diff.newItems,
+        runId,
+        approvalId: null,
+        error: null,
+      };
+    } catch (error) {
+      return this.recordFailure(row.id, initialDto, error, this.nowMs());
+    }
+  }
+
+  private recordFailure(
+    hookId: string,
+    fallbackDto: EventHookDto,
+    error: unknown,
+    nowMs: number,
+  ): EventHookCheckResponse {
+    const message = error instanceof Error ? error.message : String(error);
+    const current = this.deps.getRow(hookId);
+    if (!current) {
+      return {
+        hook: fallbackDto,
+        outcome: "failed",
+        baselineCount: fallbackDto.seenCount,
+        newItems: [],
+        runId: null,
+        approvalId: null,
+        error: message,
+      };
+    }
+    const failures = current.consecutiveFailures + 1;
+    const shouldPause = current.enabled && failures >= current.failureThreshold;
+    this.deps.db
+      .update(eventHooks)
+      .set({
+        consecutiveFailures: failures,
+        enabled: shouldPause ? false : current.enabled,
+        pausedReason: shouldPause
+          ? "consecutive_failures"
+          : current.pausedReason,
+        pendingApprovalId: null,
+        lastCheckedAt: nowMs,
+        lastStatus: "failed",
+        lastError: message,
+        updatedAt: nowMs,
+      })
+      .where(eq(eventHooks.id, current.id))
+      .run();
+    this.recordEvent({ hookId: current.id, kind: "failed", summary: message });
+    const hook = this.deps.broadcastUpdated(this.deps.requireRow(current.id));
+    if (shouldPause) {
+      this.deps.notifications.track(
+        this.deps.notifications.notifyRoutinePaused({
+          routineId: current.id,
+          routineName: current.name,
+          threadId: current.threadId,
+          reason: "consecutive_failures",
+          message: `Event Hook failed ${failures} consecutive times: ${message}`,
+          sourceKind: "event_hook",
+        }),
+      );
+    }
+    return {
+      hook,
+      outcome: "failed",
+      baselineCount: hook.seenCount,
+      newItems: [],
+      runId: null,
+      approvalId: null,
+      error: message,
+    };
+  }
+
+  private dispatchTrigger(
+    row: EventHookRow,
+    newItems: readonly EventHookDetectedItem[],
+    nowMs: number,
+  ): string | null {
+    const mode = toEventHookDto(row).actionMode;
+    if (mode === "run") {
+      try {
+        const prompt = formatEventHookTriggerPrompt({
+          hookName: row.name,
+          url: row.url,
+          instruction: row.instruction,
+          newItems,
+        });
+        const injection = detectPromptInjection(JSON.stringify(newItems));
+        const run = this.deps.orchestrator.startEventHookRun({
+          eventHookId: row.id,
+          hookName: row.name,
+          threadId: row.threadId,
+          content: prompt,
+        });
+        if (injection.detected) {
+          this.deps.sentinel.markRunTainted(run.id, "prompt_injection_detected");
+          const categories = injection.categories.join(", ");
+          this.deps.sentinel.audit.append(
+            buildHookHttpAction(row),
+            {
+              effect: "ask",
+              source: "security",
+              policyId: null,
+              policyName: null,
+              reason: formatSentinelReason("prompt_injection_detected", {
+                source: formatEventHookSourceName(row.name),
+                categories,
+              }),
+              reasonCode: "prompt_injection_detected",
+              reasonParams: {
+                source: formatEventHookSourceName(row.name),
+                categories,
+              },
+            },
+            {
+              threadId: row.threadId,
+              runId: run.id,
+              toolCallId: null,
+              toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+              approvalId: null,
+              createdAt: nowMs,
+            },
+          );
+        }
+        return run.id;
+      } catch (error) {
+        if (!isModelUnavailableError(error)) throw error;
+      }
+    }
+    const content = formatEventHookNotifyMessage({
+      hookName: row.name,
+      url: row.url,
+      newItems,
+    });
+    this.deps.orchestrator.appendMessageToThread({
+      threadId: row.threadId,
+      role: "assistant",
+      content,
+    });
+    this.deps.notifications.track(
+      this.deps.notifications.notifyRunCompleted({
+        runId: null,
+        threadId: row.threadId,
+        summary: content.slice(0, 240),
+        routineName: formatEventHookSourceName(row.name),
+        runKind: "event_hook",
+      }),
+    );
+    return null;
+  }
+}

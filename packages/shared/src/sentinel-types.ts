@@ -1,5 +1,6 @@
 import { z } from "zod";
-
+import type { ApprovalProvenance } from "./sentinel-provenance.js";
+export * from "./sentinel-provenance.js";
 export const POLICY_EFFECTS = ["allow", "deny", "ask"] as const;
 export type PolicyEffect = (typeof POLICY_EFFECTS)[number];
 
@@ -147,13 +148,11 @@ export const approvalDecisionRequestSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("deny"),
-    feedback: z.string().trim().min(1, "Feedback is required when denying").max(2_000),
+    feedback: z.string().trim().min(1).max(2_000).optional(),
   }),
 ]);
 
-export type ApprovalDecisionRequest = z.infer<
-  typeof approvalDecisionRequestSchema
->;
+export type ApprovalDecisionRequest = z.infer<typeof approvalDecisionRequestSchema>;
 
 export const approvalDenyAllRequestSchema = z.object({
   feedback: z.string().trim().min(1).max(2_000).optional(),
@@ -161,7 +160,7 @@ export const approvalDenyAllRequestSchema = z.object({
 });
 export type ApprovalDenyAllRequest = z.infer<typeof approvalDenyAllRequestSchema>;
 
-export interface ApprovalDto {
+export interface ApprovalDto extends ApprovalProvenance {
   id: string;
   runId: string | null;
   threadId: string | null;

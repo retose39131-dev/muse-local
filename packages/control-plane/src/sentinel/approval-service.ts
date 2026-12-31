@@ -12,14 +12,15 @@ import type { MuseDatabase } from "../db/client.js";
 import { sentinelApprovals, sentinelPolicies } from "../db/schema.js";
 import { AppError } from "../errors.js";
 import type { SentinelAction } from "./policy.js";
+import { projectApprovalDto, type ApprovalRow } from "./approval-presenter.js";
 import {
-  projectApprovalDto,
-  type ApprovalRow,
-} from "./approval-presenter.js";
+  resolveApprovalProvenanceForCreate,
+  type ApprovalProvenanceInput,
+} from "./approval-provenance.js";
 
 export { parseApprovalParams } from "./approval-presenter.js";
 
-export interface CreateApprovalInput {
+export interface CreateApprovalInput extends ApprovalProvenanceInput {
   runId: string | null;
   threadId: string | null;
   toolCallId: string | null;
@@ -95,6 +96,7 @@ export class ApprovalService {
   }
 
   create(input: CreateApprovalInput): ApprovalDto {
+    const provenance = resolveApprovalProvenanceForCreate(this.db, input);
     const row: ApprovalRow = {
       id: randomUUID(),
       runId: input.runId,
@@ -112,6 +114,7 @@ export class ApprovalService {
       remember: false,
       decisionScope: "once",
       policyId: null,
+      ...provenance,
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
       decidedAt: null,
@@ -272,20 +275,11 @@ export class ApprovalService {
     });
   }
 
-  private closePending(
-    condition: SQL,
-    status: ApprovalStatus,
-    now: number,
-  ): ApprovalDto[] {
+  private closePending(condition: SQL, status: ApprovalStatus, now: number): ApprovalDto[] {
     const rows = this.db
       .select()
       .from(sentinelApprovals)
-      .where(
-        and(
-          eq(sentinelApprovals.status, "pending"),
-          condition,
-        ),
-      )
+      .where(and(eq(sentinelApprovals.status, "pending"), condition))
       .all();
     const closed: ApprovalDto[] = [];
     for (const row of rows) {
