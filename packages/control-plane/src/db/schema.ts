@@ -927,7 +927,10 @@ export const eventHooks = sqliteTable(
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
+    kind: text("kind").notNull().default("http"),
     url: text("url").notNull(),
+    scriptPath: text("script_path"),
+    scriptCommand: text("script_command"),
     method: text("method").notNull().default("GET"),
     headers: text("headers"),
     body: text("body"),
@@ -949,6 +952,9 @@ export const eventHooks = sqliteTable(
     seedOnFirstRun: integer("seed_on_first_run", { mode: "boolean" })
       .notNull()
       .default(true),
+    disableAfterRun: integer("disable_after_run", { mode: "boolean" })
+      .notNull()
+      .default(false),
     baselineStatus: text("baseline_status").notNull().default("unseeded"),
     seenIds: text("seen_ids").notNull().default("[]"),
     lastDigest: text("last_digest"),
@@ -957,6 +963,7 @@ export const eventHooks = sqliteTable(
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     failureThreshold: integer("failure_threshold").notNull().default(5),
     pausedReason: text("paused_reason"),
+    backoffUntil: integer("backoff_until"),
     pendingApprovalId: text("pending_approval_id"),
     triggerCount: integer("trigger_count").notNull().default(0),
     lastCheckedAt: integer("last_checked_at"),
@@ -998,3 +1005,11 @@ export const eventHookEvents = sqliteTable(
     ),
   ],
 );
+
+export const threadTodos = sqliteTable("thread_todos", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  items: text("items").notNull().default("[]"),
+  updatedAt: integer("updated_at").notNull(),
+});

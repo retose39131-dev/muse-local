@@ -8,9 +8,12 @@ import {
   MAIN_THREAD_ID,
   type EventHookCheckResponse,
   type EventHookCreateRequest,
+  type EventHookDryRunResponse,
   type EventHookDto,
   type EventHookEventDto,
+  type EventHookKind,
   type EventHookPauseReason,
+  type EventHookScriptCommand,
   type EventHookUpdateRequest,
 } from "@muse/shared";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
@@ -24,17 +27,23 @@ import {
   resolveRoutineTimezone,
   validateTimezone,
 } from "../routines/routine-schedule-time.js";
+import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type { Vault } from "../vault/vault.js";
 import { assertValidHookUrlSyntax } from "./fetcher.js";
 import {
+  buildHookAction,
   buildHookHttpAction,
   toEventHookDto,
   toEventHookEventDto,
   type EventHookRow,
 } from "./mapper.js";
 import { EventHookRunner, type EventHookCheckOptions } from "./runner.js";
+import {
+  assertSafeScriptPath,
+  resolveScriptInterpreter,
+} from "./script-runner.js";
 
 export type { EventHookCheckOptions } from "./runner.js";
 
@@ -49,6 +58,7 @@ export interface EventHookServiceOptions {
   sentinel: SentinelService;
   realtime: RealtimeHub;
   notifications: NotificationService;
+  sandboxClient?: SandboxClientLike;
   getOwnerTimezone?: () => string;
   fetchImpl?: typeof fetch;
   approvalTimeoutMs?: number;
@@ -79,6 +89,38 @@ function validateRegex(pattern: string | null | undefined): string | null {
 
 function vaultHeadersName(hookId: string): string {
   return `${hookId}:headers`;
+}
+
+function resolveValidatedTarget(input: {
+  kind: EventHookKind;
+  url: string | null | undefined;
+  scriptPath: string | null | undefined;
+  scriptCommand: EventHookScriptCommand | null | undefined;
+}): {
+  url: string;
+  scriptPath: string | null;
+  scriptCommand: EventHookScriptCommand | null;
+} {
+  const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
+  if (input.kind === "script") {
+    const safeScriptPath = assertSafeScriptPath(input.scriptPath);
+    resolveScriptInterpreter(safeScriptPath, input.scriptCommand ?? null);
+    const validatedUrl = rawUrl ? assertValidHookUrlSyntax(rawUrl).toString() : "";
+    return {
+      url: validatedUrl,
+      scriptPath: safeScriptPath,
+      scriptCommand: input.scriptCommand ?? null,
+    };
+  }
+  if (!rawUrl) {
+    throw new AppError(400, "INVALID_URL", "Event Hook URL is required");
+  }
+  const validatedUrl = assertValidHookUrlSyntax(rawUrl).toString();
+  return {
+    url: validatedUrl,
+    scriptPath: null,
+    scriptCommand: null,
+  };
 }
 
 export class EventHookService {
@@ -112,6 +154,7 @@ export class EventHookService {
       notifications: options.notifications,
       fetchFn:
         options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
+      sandboxClient: options.sandboxClient,
       readHookHeaders: (hookId) => this.readVaultHeaders(hookId),
       approvalTimeoutMs:
         options.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
@@ -328,10 +371,20 @@ export class EventHookService {
     return buildHookHttpAction(this.requireRow(id));
   }
 
+  buildActionById(id: string): SentinelAction {
+    return buildHookAction(this.requireRow(id));
+  }
+
   create(input: EventHookCreateRequest): EventHookDto {
     const now = this.clock();
     const nowMs = now.getTime();
-    const parsedUrl = assertValidHookUrlSyntax(input.url);
+    const kind: EventHookKind = input.kind ?? "http";
+    const target = resolveValidatedTarget({
+      kind,
+      url: input.url,
+      scriptPath: input.scriptPath,
+      scriptCommand: input.scriptCommand,
+    });
     const cronExpression = (
       input.cronExpression ??
       input.schedule ??
@@ -356,7 +409,10 @@ export class EventHookService {
     const row: EventHookRow = {
       id,
       name: input.name.trim(),
-      url: parsedUrl.toString(),
+      kind,
+      url: target.url,
+      scriptPath: target.scriptPath,
+      scriptCommand: target.scriptCommand,
       method: input.method ?? "GET",
       headers: headerNamesJson,
       body: input.body ?? null,
@@ -374,6 +430,7 @@ export class EventHookService {
       instruction: input.instruction?.trim() ?? "",
       threadId,
       seedOnFirstRun: input.seedOnFirstRun ?? true,
+      disableAfterRun: input.disableAfterRun ?? false,
       baselineStatus: "unseeded",
       seenIds: "[]",
       lastDigest: null,
@@ -383,6 +440,7 @@ export class EventHookService {
       failureThreshold:
         input.failureThreshold ?? DEFAULT_EVENT_HOOK_FAILURE_THRESHOLD,
       pausedReason: enabled ? null : "owner",
+      backoffUntil: null,
       pendingApprovalId: null,
       triggerCount: 0,
       lastCheckedAt: null,
@@ -404,10 +462,21 @@ export class EventHookService {
     const existing = this.requireRow(id);
     const now = this.clock();
     const nowMs = now.getTime();
-    const nextUrl =
-      input.url !== undefined
-        ? assertValidHookUrlSyntax(input.url).toString()
-        : existing.url;
+    const nextKind: EventHookKind =
+      input.kind ?? (existing.kind === "script" ? "script" : "http");
+    const rawNextUrl = input.url !== undefined ? input.url : existing.url;
+    const rawNextScriptPath =
+      input.scriptPath !== undefined ? input.scriptPath : existing.scriptPath;
+    const rawNextScriptCommand =
+      input.scriptCommand !== undefined
+        ? input.scriptCommand
+        : (existing.scriptCommand as EventHookScriptCommand | null);
+    const target = resolveValidatedTarget({
+      kind: nextKind,
+      url: rawNextUrl,
+      scriptPath: rawNextScriptPath,
+      scriptCommand: rawNextScriptCommand,
+    });
     const nextMethod = input.method ?? existing.method;
     const nextCron = (
       input.cronExpression ??
@@ -440,10 +509,14 @@ export class EventHookService {
     const nextHeadersJson = headersChanged
       ? this.writeVaultHeaders(id, input.headers ?? null)
       : existing.headers;
-    const reset = input.resetBaseline === true || nextUrl !== existing.url;
+    const targetChanged =
+      nextKind !== existing.kind ||
+      target.url !== existing.url ||
+      target.scriptPath !== existing.scriptPath;
+    const reset = input.resetBaseline === true || targetChanged;
     const invalidatePendingApproval =
       existing.pendingApprovalId !== null &&
-      (nextUrl !== existing.url ||
+      (targetChanged ||
         nextMethod !== existing.method ||
         headersChanged ||
         nextBody !== existing.body ||
@@ -458,7 +531,10 @@ export class EventHookService {
       .update(eventHooks)
       .set({
         name: input.name !== undefined ? input.name.trim() : existing.name,
-        url: nextUrl,
+        kind: nextKind,
+        url: target.url,
+        scriptPath: target.scriptPath,
+        scriptCommand: target.scriptCommand,
         method: nextMethod,
         headers: nextHeadersJson,
         body: nextBody,
@@ -479,9 +555,11 @@ export class EventHookService {
             : existing.instruction,
         threadId: nextThreadId,
         seedOnFirstRun: input.seedOnFirstRun ?? existing.seedOnFirstRun,
+        disableAfterRun: input.disableAfterRun ?? existing.disableAfterRun,
         failureThreshold: input.failureThreshold ?? existing.failureThreshold,
         enabled: nextEnabled,
         pausedReason: nextEnabled ? null : existing.pausedReason ?? "owner",
+        ...(nextEnabled ? { backoffUntil: null } : {}),
         ...(invalidatePendingApproval ? { pendingApprovalId: null } : {}),
         ...(reset
           ? {
@@ -531,6 +609,7 @@ export class EventHookService {
         enabled: true,
         consecutiveFailures: 0,
         pausedReason: null,
+        backoffUntil: null,
         lastError: null,
         nextCheckAt,
         updatedAt: now.getTime(),
@@ -564,6 +643,13 @@ export class EventHookService {
     return this.runner.checkNow(id, options);
   }
 
+  dryRun(
+    id: string,
+    options: EventHookCheckOptions = {},
+  ): Promise<EventHookDryRunResponse> {
+    return this.runner.dryRun(id, options);
+  }
+
   async tick(now: Date = this.clock()): Promise<EventHookCheckResponse[]> {
     if (this.closed) return [];
     const nowMs = now.getTime();
@@ -583,6 +669,9 @@ export class EventHookService {
         fresh.nextCheckAt === null ||
         fresh.nextCheckAt > nowMs
       ) {
+        continue;
+      }
+      if (fresh.backoffUntil !== null && fresh.backoffUntil > nowMs) {
         continue;
       }
       let nextCheckAt: number;

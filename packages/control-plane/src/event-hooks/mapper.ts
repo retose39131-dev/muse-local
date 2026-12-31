@@ -3,9 +3,11 @@ import {
   EVENT_HOOK_BASELINE_STATUSES,
   EVENT_HOOK_EVENT_KINDS,
   EVENT_HOOK_EXTRACT_MODES,
+  EVENT_HOOK_KINDS,
   EVENT_HOOK_METHODS,
   EVENT_HOOK_PAUSE_REASONS,
   EVENT_HOOK_POLICY_DOMAIN,
+  EVENT_HOOK_SCRIPT_COMMANDS,
   EVENT_HOOK_STATUSES,
   type EventHookActionMode,
   type EventHookBaselineStatus,
@@ -14,8 +16,10 @@ import {
   type EventHookEventDto,
   type EventHookEventKind,
   type EventHookExtractMode,
+  type EventHookKind,
   type EventHookMethod,
   type EventHookPauseReason,
+  type EventHookScriptCommand,
   type EventHookStatus,
 } from "@muse/shared";
 import type { eventHookEvents, eventHooks } from "../db/schema.js";
@@ -87,7 +91,13 @@ export function toEventHookDto(row: EventHookRow): EventHookDto {
   return {
     id: row.id,
     name: row.name,
+    kind: pickEnum<EventHookKind>(row.kind, EVENT_HOOK_KINDS, "http"),
     url: row.url,
+    scriptPath: row.scriptPath,
+    scriptCommand: pickNullableEnum<EventHookScriptCommand>(
+      row.scriptCommand,
+      EVENT_HOOK_SCRIPT_COMMANDS,
+    ),
     method: pickEnum<EventHookMethod>(row.method, EVENT_HOOK_METHODS, "GET"),
     headerNames: parseHookHeaderNames(row.headers),
     body: row.body,
@@ -113,6 +123,7 @@ export function toEventHookDto(row: EventHookRow): EventHookDto {
     instruction: row.instruction,
     threadId: row.threadId,
     seedOnFirstRun: row.seedOnFirstRun,
+    disableAfterRun: row.disableAfterRun,
     baselineStatus: pickEnum<EventHookBaselineStatus>(
       row.baselineStatus,
       EVENT_HOOK_BASELINE_STATUSES,
@@ -128,6 +139,8 @@ export function toEventHookDto(row: EventHookRow): EventHookDto {
       row.pausedReason,
       EVENT_HOOK_PAUSE_REASONS,
     ),
+    backoffUntil:
+      row.backoffUntil !== null ? new Date(row.backoffUntil).toISOString() : null,
     pendingApprovalId: row.pendingApprovalId,
     triggerCount: row.triggerCount,
     lastCheckedAt:
@@ -175,6 +188,26 @@ export function toEventHookEventDto(row: EventHookEventRow): EventHookEventDto {
   };
 }
 
+export function buildHookScriptAction(row: EventHookRow): SentinelAction {
+  return {
+    kind: "tool",
+    target: "sandbox",
+    method: "event_hook_script",
+    path: row.scriptPath,
+    params: {
+      operation: "event_hook_script",
+      policyDomain: EVENT_HOOK_POLICY_DOMAIN,
+      hookId: row.id,
+      eventHookId: row.id,
+      eventHookName: formatEventHookSourceName(row.name),
+      scriptPath: row.scriptPath,
+      scriptCommand: row.scriptCommand,
+    },
+    access: "read",
+    client: "hook",
+  };
+}
+
 export function buildHookHttpAction(row: EventHookRow): SentinelAction {
   let host = "invalid-url";
   let path: string | null = null;
@@ -202,4 +235,10 @@ export function buildHookHttpAction(row: EventHookRow): SentinelAction {
     access: method === "POST" ? "write" : "read",
     client: "hook",
   };
+}
+
+export function buildHookAction(row: EventHookRow): SentinelAction {
+  return row.kind === "script"
+    ? buildHookScriptAction(row)
+    : buildHookHttpAction(row);
 }

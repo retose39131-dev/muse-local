@@ -3,6 +3,7 @@ import {
   eventHookCreateRequestSchema,
   eventHookUpdateRequestSchema,
   type EventHookCheckResponse,
+  type EventHookDryRunResponse,
   type EventHookEventsResponse,
   type EventHookListResponse,
   type EventHookResponse,
@@ -95,6 +96,13 @@ export function registerEventHookRoutes(
 
   app.post("/api/event-hooks/:hookId/check", runCheck);
   app.post("/api/event-hooks/:hookId/run", runCheck);
+
+  app.post("/api/event-hooks/:hookId/dry-run", async (c) => {
+    const body: EventHookDryRunResponse = await eventHooks.dryRun(
+      c.req.param("hookId"),
+    );
+    return c.json(body, 200);
+  });
 
   app.get("/api/event-hooks/:hookId/events", (c) => {
     const rawLimit = c.req.query("limit");
