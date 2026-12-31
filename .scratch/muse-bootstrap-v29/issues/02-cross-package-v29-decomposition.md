@@ -1,6 +1,6 @@
 # Ticket #02: Cross-Package Four-Module Deep Decomposition (Browser Transfer, Self-Improvement Loops, Goal Subgoals & Space Protocol)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v29/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -18,7 +18,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `browser-transfer-actions.ts <= 260`, `self-improvement/loops.ts <= 250`, `goal-subgoals-service.ts <= 250`, and `space-state-protocol.ts <= 250` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[space-state-protocol-isolation]`, `[control-plane-test-typecheck]`, and `[web-test-typecheck]` all pass cleanly.
-- [ ] All 3 new TDD suites pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `browser-transfer-actions.ts <= 260`, `self-improvement/loops.ts <= 250`, `goal-subgoals-service.ts <= 250`, and `space-state-protocol.ts <= 250` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[space-state-protocol-isolation]`, `[control-plane-test-typecheck]`, and `[web-test-typecheck]` all pass cleanly.
+- [x] All 3 new TDD suites pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T22:38:41.663Z] Integrated at 76f20cc via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
