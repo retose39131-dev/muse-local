@@ -44,6 +44,8 @@ export interface MemoryServiceOptions {
   usage?: UsageService;
   realtime?: RealtimeHub;
   clock?: () => Date;
+  onChanged?: () => void;
+  onMemoryChanged?: () => void;
 }
 
 const MAX_RELEVANT_MEMORIES = 8;
@@ -74,6 +76,7 @@ export class MemoryService {
   private readonly gateway: LlmGateway;
   private readonly realtime?: RealtimeHub;
   private readonly clock: () => Date;
+  private onChanged?: () => void;
   private readonly embeddingIndex: MemoryEmbeddingIndex;
   private readonly distiller: MemoryDistiller;
 
@@ -84,6 +87,7 @@ export class MemoryService {
     this.gateway = options.gateway;
     this.realtime = options.realtime;
     this.clock = options.clock ?? (() => new Date());
+    this.onChanged = options.onChanged ?? options.onMemoryChanged;
     ensureMemoryFts(options.sqlite);
     this.embeddingIndex = new MemoryEmbeddingIndex({
       db: options.db,
@@ -104,57 +108,52 @@ export class MemoryService {
       usage: options.usage,
       clock: this.clock,
       isAutoExtractEnabled: () => this.getSettingsRow().autoExtract,
-      onMemoryCreated: (id) => {
-        const dto = this.get(id);
-        if (dto) this.broadcastMemory("created", dto);
-      },
-      onMemoryUpdated: (id) => {
-        const dto = this.get(id);
-        if (dto) this.broadcastMemory("updated", dto);
-      },
+      onMemoryCreated: (id) => this.notifyMemoryChange("created", this.get(id)),
+      onMemoryUpdated: (id) => this.notifyMemoryChange("updated", this.get(id)),
     });
+  }
+
+  setOnChanged(callback?: () => void): void {
+    this.onChanged = callback;
   }
 
   private nowMs(): number {
     return this.clock().getTime();
   }
 
-  private broadcastMemory(
+  private notifyChanged(): void {
+    try {
+      this.onChanged?.();
+    } catch {
+      // Sync hook failures must never break Memory CRUD or distillation.
+    }
+  }
+
+  private notifyMemoryChange(
     action: "created" | "updated" | "deleted",
     memory: MemoryDto | null,
   ): void {
-    this.realtime?.broadcast({
-      type: "memory.updated",
-      action,
-      memory,
-      memoryId: memory?.id ?? null,
-    });
+    if (action === "deleted" || memory) {
+      this.realtime?.broadcast({
+        type: "memory.updated",
+        action,
+        memory,
+        memoryId: memory?.id ?? null,
+      });
+    }
+    this.notifyChanged();
   }
 
   private getSettingsRow(): MemorySettingsRow {
-    const existing = this.db
-      .select()
-      .from(memorySettings)
-      .where(eq(memorySettings.id, 1))
-      .get();
+    const existing = this.db.select().from(memorySettings).where(eq(memorySettings.id, 1)).get();
     if (existing) return existing;
     const now = this.nowMs();
     this.db
       .insert(memorySettings)
-      .values({
-        id: 1,
-        autoExtract: true,
-        embeddingProvider: null,
-        embeddingModel: null,
-        updatedAt: now,
-      })
+      .values({ id: 1, autoExtract: true, embeddingProvider: null, embeddingModel: null, updatedAt: now })
       .onConflictDoNothing()
       .run();
-    const created = this.db
-      .select()
-      .from(memorySettings)
-      .where(eq(memorySettings.id, 1))
-      .get();
+    const created = this.db.select().from(memorySettings).where(eq(memorySettings.id, 1)).get();
     if (!created) throw new Error("Unable to initialize memory settings");
     return created;
   }
@@ -248,11 +247,7 @@ export class MemoryService {
   }
 
   get(id: number): MemoryDto | null {
-    const row = this.db
-      .select()
-      .from(memories)
-      .where(eq(memories.id, id))
-      .get();
+    const row = this.db.select().from(memories).where(eq(memories.id, id)).get();
     return row ? toDto(row) : null;
   }
 
@@ -313,7 +308,7 @@ export class MemoryService {
       .returning()
       .get();
     const dto = toDto(row);
-    this.broadcastMemory("created", dto);
+    this.notifyMemoryChange("created", dto);
     return dto;
   }
 
@@ -326,11 +321,7 @@ export class MemoryService {
       sourceThreadId?: string | null;
     },
   ): MemoryDto {
-    const existing = this.db
-      .select()
-      .from(memories)
-      .where(eq(memories.id, id))
-      .get();
+    const existing = this.db.select().from(memories).where(eq(memories.id, id)).get();
     if (!existing) {
       throw new AppError(404, "MEMORY_NOT_FOUND", `Memory ${id} was not found`);
     }
@@ -357,20 +348,17 @@ export class MemoryService {
       .where(eq(memories.id, id))
       .run();
     const updated = this.get(id)!;
-    this.broadcastMemory("updated", updated);
+    this.notifyMemoryChange("updated", updated);
     return updated;
   }
 
   delete(id: number): void {
     const existing = this.get(id);
-    const result = this.db
-      .delete(memories)
-      .where(eq(memories.id, id))
-      .run();
+    const result = this.db.delete(memories).where(eq(memories.id, id)).run();
     if (result.changes === 0) {
       throw new AppError(404, "MEMORY_NOT_FOUND", `Memory ${id} was not found`);
     }
-    this.broadcastMemory("deleted", existing);
+    this.notifyMemoryChange("deleted", existing);
   }
 
   /** Public Memory search used by the built-in memory_search tool. */
@@ -392,12 +380,9 @@ export class MemoryService {
     markdown: string,
     options: { replace?: boolean } = {},
   ): MemoryImportResponse {
-    return importMemoriesMarkdownIntoDatabase(
-      this.db,
-      markdown,
-      this.nowMs(),
-      options,
-    );
+    const result = importMemoriesMarkdownIntoDatabase(this.db, markdown, this.nowMs(), options);
+    this.notifyChanged();
+    return result;
   }
 
   /**

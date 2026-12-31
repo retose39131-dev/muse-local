@@ -764,7 +764,7 @@ describe("Ticket 03 v14 memory distill parser deep module", () => {
       parseDistilledCandidates(
         JSON.stringify([{ content: "x".repeat(5_000), category: "fact" }]),
       )[0]?.content,
-    ).toHaveLength(4_000);
+    ).toHaveLength(280);
     expect(parseDistilledCandidates("not json at all")).toEqual([]);
     expect(parseDistilledCandidates("")).toEqual([]);
     expect(parseDistilledCandidates('{"memories":[{"content":1}]}')).toEqual(

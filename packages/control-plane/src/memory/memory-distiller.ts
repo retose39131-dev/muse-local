@@ -6,29 +6,14 @@ import type { LlmGateway } from "../llm/gateway.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { UsageService } from "../usage/service.js";
 import {
+  buildBoundedDistillationTranscript,
   buildDistillationMessages,
   classifyMemoryCandidate,
   findMergeTarget,
   parseDistilledCandidates,
 } from "./memory-distill-parser.js";
 
-export {
-  DISTILLATION_SYSTEM_PROMPT,
-  buildDistillationMessages,
-  classifyMemoryCandidate,
-  findMergeTarget,
-  isCategory,
-  memoryTextSimilarity,
-  normalizeMemoryContent,
-  parseDistilledCandidates,
-  stripCodeFence,
-  tokenSet,
-} from "./memory-distill-parser.js";
-export type {
-  ExistingMemorySummary,
-  MemoryCandidateDecision,
-  ParsedCandidate,
-} from "./memory-distill-parser.js";
+export * from "./memory-distill-parser.js";
 
 export interface DistillRunInput {
   threadId: string;
@@ -103,6 +88,7 @@ export class MemoryDistiller {
 
   triggerExtraction(input: DistillRunInput): void {
     if (this.closed) return;
+    if (input.routineId?.trim()) return;
     const promise = Promise.resolve()
       .then(() => this.extractFromRun(input))
       .catch(() => undefined)
@@ -147,6 +133,7 @@ export class MemoryDistiller {
 
   private async extractFromRun(input: DistillRunInput): Promise<void> {
     if (this.closed) return;
+    if (input.routineId?.trim()) return;
     if (!this.isAutoExtractEnabled()) return;
     if (this.usage?.isOverGlobalBudget(this.clock())) return;
     const route = this.resolveExtractionRoute();
@@ -157,17 +144,7 @@ export class MemoryDistiller {
       .where(eq(messages.runId, input.runId))
       .orderBy(asc(messages.id))
       .all();
-    const transcript = rows
-      .filter(
-        (row) =>
-          (row.role === "owner" || row.role === "assistant") &&
-          row.content.trim().length > 0,
-      )
-      .map(
-        (row) =>
-          `${row.role === "owner" ? "Owner" : "Assistant"}: ${row.content.trim()}`,
-      )
-      .join("\n");
+    const transcript = buildBoundedDistillationTranscript(rows);
     if (!transcript) return;
     const messagesForModel = buildDistillationMessages(
       transcript,

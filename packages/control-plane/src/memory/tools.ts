@@ -3,6 +3,7 @@ import { MEMORY_CATEGORIES, type MemoryCategory } from "@muse/shared";
 import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { MemoryService } from "./service.js";
+import { normalizeMemoryContent } from "./memory-distill-parser.js";
 import { pickString, summaryFromResult } from "../agent/tool-utils.js";
 
 export const MEMORY_TOOL_NAMES = {
@@ -12,6 +13,10 @@ export const MEMORY_TOOL_NAMES = {
 } as const;
 
 const categorySchema = z.enum(MEMORY_CATEGORIES);
+
+function previewMemoryContent(content: string): string {
+  return content.length > 80 ? `${content.slice(0, 80)}…` : content;
+}
 
 function memoryAction(
   method: string,
@@ -76,7 +81,7 @@ export function createMemoryAgentTools(memory: MemoryService): AgentTool[] {
   const saveTool: AgentTool = {
     name: MEMORY_TOOL_NAMES.save,
     description:
-      "Persist a durable Memory about the Owner into SQLite + FTS5, sync MEMORY.md and broadcast a realtime update. Use this whenever the Owner asks you to remember a preference, fact, contact, goal or rule. Never store memory only in Sandbox files.",
+      "Persist ONLY durable, concise, atomic facts, preferences, rules, contacts, or goals about the Owner (1–2 crisp sentences, target <= 160 chars) into SQLite + FTS5, sync MEMORY.md, and broadcast a realtime update. NEVER save Artifact/Space specs or Artifact IDs (use list_artifacts), Routine definitions (use routine_list), transient web stats/snapshots, or temporary tool errors. Never store memory only in Sandbox files.",
     paramsSchema: z.object({
       content: z.string().trim().min(1).max(4_000),
       category: categorySchema.optional().default("fact"),
@@ -98,6 +103,23 @@ export function createMemoryAgentTools(memory: MemoryService): AgentTool[] {
         (MEMORY_CATEGORIES as readonly string[]).includes(params.category)
           ? (params.category as MemoryCategory)
           : "fact";
+      const normalized = normalizeMemoryContent(content);
+      const existing = normalized
+        ? memory
+            .list()
+            .find((entry) => normalizeMemoryContent(entry.content) === normalized)
+        : undefined;
+      if (existing) {
+        const updated = memory.update(existing.id, {
+          category: category !== "fact" ? category : existing.category,
+          pinned: params.pinned === true ? true : existing.pinned,
+        });
+        return {
+          memory: updated,
+          deduplicated: true,
+          summary: `已更新记忆：${previewMemoryContent(updated.content)}`,
+        };
+      }
       const created = memory.create({
         content,
         category,
@@ -105,13 +127,9 @@ export function createMemoryAgentTools(memory: MemoryService): AgentTool[] {
         sourceThreadId: context.threadId,
         sourceRunId: context.runId,
       });
-      const preview =
-        created.content.length > 80
-          ? `${created.content.slice(0, 80)}…`
-          : created.content;
       return {
         memory: created,
-        summary: `已保存记忆：${preview}`,
+        summary: `已保存记忆：${previewMemoryContent(created.content)}`,
       };
     },
   };
