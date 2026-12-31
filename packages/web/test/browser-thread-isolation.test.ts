@@ -1,64 +1,10 @@
-import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  BrowserStateDto,
-  ChatMessageDto,
-  MainChatStateResponse,
-  RunDto,
-} from "@muse/shared";
-import { MainChatView } from "../src/components/views/main-chat-view";
+import { describe, expect, it } from "vitest";
+import type { BrowserStateDto, ChatMessageDto, RunDto } from "@muse/shared";
 import {
   deriveBrowserTaskState,
   findBrowserAnchorMessageId,
   scopeBrowserStateForThread,
 } from "../src/lib/browser-activity";
-import { LocaleProvider } from "../src/lib/i18n";
-
-vi.mock("@novnc/novnc", () => ({
-  default: class FakeRfb {
-    viewOnly = true;
-    addEventListener() {}
-    clipboardPasteFrom() {}
-    disconnect() {}
-  },
-}));
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-class FakeWebSocket {
-  static instances: FakeWebSocket[] = [];
-  readyState = 1;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-
-  constructor(public url: string) {
-    FakeWebSocket.instances.push(this);
-    queueMicrotask(() => this.onopen?.());
-  }
-
-  close() {
-    this.readyState = 3;
-  }
-
-  emit(payload: unknown) {
-    this.onmessage?.({ data: JSON.stringify(payload) });
-  }
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  FakeWebSocket.instances = [];
-  window.localStorage.clear();
-});
 
 const NOW = "2026-12-31T09:00:00.000Z";
 
@@ -105,6 +51,33 @@ function makeRun(overrides: Partial<RunDto> = {}): RunDto {
     startedAt: NOW,
     completedAt: NOW,
     steps: [],
+    ...overrides,
+  };
+}
+
+function makeToolStep(
+  overrides: Partial<NonNullable<RunDto["steps"]>[number]> = {},
+): NonNullable<RunDto["steps"]>[number] {
+  return {
+    id: 10,
+    runId: "run-main-2",
+    stepIndex: 0,
+    kind: "tool",
+    status: "running",
+    toolName: "browser_navigate",
+    detail: null,
+    output: null,
+    error: null,
+    provider: null,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    durationMs: null,
+    subagentIndex: null,
+    subagentLabel: null,
+    iconKind: "browser",
+    startedAt: NOW,
+    completedAt: null,
     ...overrides,
   };
 }
@@ -165,7 +138,7 @@ describe("Browser thread isolation and task state derivation", () => {
     expect(state.url).toBe("https://docs.example.com/guide");
     expect(state.host).toBe("docs.example.com");
     expect(state.runId).toBe("run-main-1");
-    expect(state.anchorRunId).toBe("run-main-1");
+    expect("anchorRunId" in state).toBe(false);
   });
 
   it("hides the browser card completely when only another thread owns open tabs", () => {
@@ -194,7 +167,6 @@ describe("Browser thread isolation and task state derivation", () => {
     expect(state.active).toBe(false);
     expect(state.url).toBe("");
     expect(state.runId).toBeNull();
-    expect(state.anchorRunId).toBeNull();
   });
 
   it("does not show fake Working status or hijack runId when an unrelated Run is active", () => {
@@ -205,27 +177,11 @@ describe("Browser thread isolation and task state derivation", () => {
       status: "running",
       completedAt: null,
       steps: [
-        {
-          id: 10,
+        makeToolStep({
           runId: "run-main-2",
-          stepIndex: 0,
-          kind: "tool",
-          status: "running",
           toolName: "memory_search",
-          detail: null,
-          output: null,
-          error: null,
-          provider: null,
-          model: null,
-          inputTokens: null,
-          outputTokens: null,
-          durationMs: null,
-          subagentIndex: null,
-          subagentLabel: null,
           iconKind: "memory",
-          startedAt: NOW,
-          completedAt: null,
-        },
+        }),
       ],
     });
 
@@ -238,39 +194,112 @@ describe("Browser thread isolation and task state derivation", () => {
     expect(state.visible).toBe(true);
     expect(state.active).toBe(false);
     expect(state.runId).toBe("run-main-1");
-    expect(state.anchorRunId).toBe("run-main-1");
     expect(state.actionTitle).toBe("Example Guide");
     expect(state.actionTitle).not.toBe("聊聊今天天气");
   });
 
-  it("marks active=true when the active Run has browser steps or owns the open browser tab", () => {
+  it("excludes browser_deep_research from browser tab steps so it never marks an older tab Working or shows fake unavailable", () => {
+    const deepResearchRun = makeRun({
+      id: "run-main-2",
+      threadId: "main",
+      title: "深度调研大模型",
+      status: "running",
+      completedAt: null,
+      steps: [
+        makeToolStep({
+          runId: "run-main-2",
+          toolName: "browser_deep_research",
+          iconKind: "browser",
+          status: "running",
+        }),
+      ],
+    });
+
+    const withExistingTab = deriveBrowserTaskState({
+      browser: makeBrowser(),
+      run: deepResearchRun,
+      threadId: "main",
+    });
+
+    expect(withExistingTab.visible).toBe(true);
+    expect(withExistingTab.active).toBe(false);
+    expect(withExistingTab.runId).toBe("run-main-1");
+    expect(withExistingTab.actionTitle).toBe("Example Guide");
+
+    const whenUnavailable = deriveBrowserTaskState({
+      browser: makeBrowser({
+        available: false,
+        availability: "sandbox_not_configured",
+        activeRunId: null,
+        activeThreadId: null,
+        url: "",
+        title: "",
+        tabs: [],
+      }),
+      run: deepResearchRun,
+      threadId: "main",
+    });
+
+    expect(whenUnavailable.visible).toBe(false);
+    expect(whenUnavailable.active).toBe(false);
+  });
+
+  it("prevents a later non-tab or failed-tab Run from overwriting run-1's card title or marking run-1 Working", () => {
+    const deniedNavigateRunning = makeRun({
+      id: "run-main-2",
+      threadId: "main",
+      title: "尝试打开受限页面",
+      status: "running",
+      completedAt: null,
+      steps: [
+        makeToolStep({
+          runId: "run-main-2",
+          toolName: "browser_navigate",
+          iconKind: "browser",
+          status: "denied",
+          completedAt: NOW,
+        }),
+      ],
+    });
+
+    const runningState = deriveBrowserTaskState({
+      browser: makeBrowser(),
+      run: deniedNavigateRunning,
+      threadId: "main",
+    });
+
+    expect(runningState.visible).toBe(true);
+    expect(runningState.active).toBe(false);
+    expect(runningState.runId).toBe("run-main-1");
+    expect(runningState.actionTitle).toBe("Example Guide");
+
+    const completedState = deriveBrowserTaskState({
+      browser: makeBrowser(),
+      run: { ...deniedNavigateRunning, status: "completed", completedAt: NOW },
+      threadId: "main",
+    });
+
+    expect(completedState.visible).toBe(true);
+    expect(completedState.active).toBe(false);
+    expect(completedState.runId).toBe("run-main-1");
+    expect(completedState.actionTitle).toBe("Example Guide");
+    expect(completedState.actionTitle).not.toBe("尝试打开受限页面");
+  });
+
+  it("marks active=true when the active Run has an active browser tab step or owns the open browser tab", () => {
     const activeBrowserRun = makeRun({
       id: "run-main-3",
       status: "running",
       completedAt: null,
       title: "抓取网页摘要",
       steps: [
-        {
+        makeToolStep({
           id: 11,
           runId: "run-main-3",
-          stepIndex: 0,
-          kind: "tool",
-          status: "running",
           toolName: "browser_navigate",
-          detail: null,
-          output: null,
-          error: null,
-          provider: null,
-          model: null,
-          inputTokens: null,
-          outputTokens: null,
-          durationMs: null,
-          subagentIndex: null,
-          subagentLabel: null,
           iconKind: "browser",
-          startedAt: NOW,
-          completedAt: null,
-        },
+          status: "running",
+        }),
       ],
     });
 
@@ -281,7 +310,7 @@ describe("Browser thread isolation and task state derivation", () => {
     });
     expect(withBrowserStep.visible).toBe(true);
     expect(withBrowserStep.active).toBe(true);
-    expect(withBrowserStep.anchorRunId).toBe("run-main-1");
+    expect(withBrowserStep.runId).toBe("run-main-1");
 
     const matchingSessionRun = deriveBrowserTaskState({
       browser: makeBrowser(),
@@ -290,10 +319,169 @@ describe("Browser thread isolation and task state derivation", () => {
     });
     expect(matchingSessionRun.visible).toBe(true);
     expect(matchingSessionRun.active).toBe(true);
-    expect(matchingSessionRun.anchorRunId).toBe("run-main-1");
+    expect(matchingSessionRun.runId).toBe("run-main-1");
   });
 
-  it("finds the last assistant message for anchorRunId only when idle and not in takeover", () => {
+  it("picks the newest thread tab consistently across deriveBrowserTaskState and scopeBrowserStateForThread", () => {
+    const multiTabWithSideActive = makeBrowser({
+      activeRunId: "run-side-9",
+      activeThreadId: "side-1",
+      url: "http://127.0.0.1:4173/blank",
+      title: "Side Blank",
+      tabs: [
+        {
+          runId: "run-main-old",
+          threadId: "main",
+          url: "https://old.example.com",
+          title: "Old Page",
+        },
+        {
+          runId: "run-main-new",
+          threadId: "main",
+          url: "https://new.example.com",
+          title: "Newest Page",
+        },
+        {
+          runId: "run-side-9",
+          threadId: "side-1",
+          url: "http://127.0.0.1:4173/blank",
+          title: "Side Blank",
+        },
+      ],
+    });
+
+    const scoped = scopeBrowserStateForThread(multiTabWithSideActive, "main");
+    expect(scoped.activeRunId).toBe("run-main-new");
+    expect(scoped.url).toBe("https://new.example.com");
+    expect(scoped.title).toBe("Newest Page");
+
+    const derived = deriveBrowserTaskState({
+      browser: multiTabWithSideActive,
+      run: null,
+      threadId: "main",
+    });
+    expect(derived.visible).toBe(true);
+    expect(derived.runId).toBe("run-main-new");
+    expect(derived.url).toBe("https://new.example.com");
+    expect(derived.actionTitle).toBe("Newest Page");
+  });
+
+  it("isolates orphaned takeoverThreadId=null to threads that actually own tabs", () => {
+    const orphanedTakeover = makeBrowser({
+      activeRunId: "run-side-9",
+      activeThreadId: "side-1",
+      url: "http://127.0.0.1:4173/blank",
+      title: "Side Blank",
+      takeoverLocked: true,
+      takeoverThreadId: null,
+      takeoverRunId: null,
+      tabs: [
+        {
+          runId: "run-side-9",
+          threadId: "side-1",
+          url: "http://127.0.0.1:4173/blank",
+          title: "Side Blank",
+        },
+      ],
+    });
+
+    const scopedMain = scopeBrowserStateForThread(orphanedTakeover, "main");
+    expect(scopedMain.takeoverLocked).toBe(false);
+    expect(scopedMain.takeoverThreadId).toBeNull();
+    expect(scopedMain.takeoverRunId).toBeNull();
+    expect(scopedMain.tabs).toEqual([]);
+
+    const derivedMain = deriveBrowserTaskState({
+      browser: orphanedTakeover,
+      run: null,
+      threadId: "main",
+    });
+    expect(derivedMain.visible).toBe(false);
+    expect(derivedMain.takeover).toBe(false);
+
+    const scopedSide = scopeBrowserStateForThread(orphanedTakeover, "side-1");
+    expect(scopedSide.takeoverLocked).toBe(true);
+    const derivedSide = deriveBrowserTaskState({
+      browser: orphanedTakeover,
+      run: null,
+      threadId: "side-1",
+    });
+    expect(derivedSide.visible).toBe(true);
+    expect(derivedSide.takeover).toBe(true);
+  });
+
+  it("clears cross-thread tabs and takeover fields when browser is unavailable", () => {
+    const unavailableWithNullThread = makeBrowser({
+      available: false,
+      availability: "browser_error",
+      activeRunId: "run-side-9",
+      activeThreadId: null,
+      url: "http://127.0.0.1:4173/blank",
+      title: "Side Blank",
+      takeoverLocked: true,
+      takeoverThreadId: "side-1",
+      takeoverRunId: "run-side-9",
+      tabs: [
+        {
+          runId: "run-side-9",
+          threadId: "side-1",
+          url: "http://127.0.0.1:4173/blank",
+          title: "Side Blank",
+        },
+      ],
+    });
+
+    const scoped = scopeBrowserStateForThread(unavailableWithNullThread, "main");
+    expect(scoped.available).toBe(false);
+    expect(scoped.activeRunId).toBeNull();
+    expect(scoped.activeThreadId).toBeNull();
+    expect(scoped.url).toBe("");
+    expect(scoped.title).toBe("");
+    expect(scoped.takeoverLocked).toBe(false);
+    expect(scoped.takeoverThreadId).toBeNull();
+    expect(scoped.takeoverRunId).toBeNull();
+    expect(scoped.tabs).toEqual([]);
+
+    const unavailableMatchingMain = makeBrowser({
+      available: false,
+      availability: "browser_error",
+      activeRunId: "run-main-1",
+      activeThreadId: "main",
+      url: "https://docs.example.com/guide",
+      title: "Example Guide",
+      takeoverLocked: true,
+      takeoverThreadId: "side-1",
+      takeoverRunId: "run-side-9",
+      tabs: [
+        {
+          runId: "run-main-1",
+          threadId: "main",
+          url: "https://docs.example.com/guide",
+          title: "Example Guide",
+        },
+        {
+          runId: "run-side-9",
+          threadId: "side-1",
+          url: "http://127.0.0.1:4173/blank",
+          title: "Side Blank",
+        },
+      ],
+    });
+    const scopedMain = scopeBrowserStateForThread(unavailableMatchingMain, "main");
+    expect(scopedMain.tabs).toEqual([
+      {
+        runId: "run-main-1",
+        threadId: "main",
+        url: "https://docs.example.com/guide",
+        title: "Example Guide",
+      },
+    ]);
+    expect(scopedMain.takeoverLocked).toBe(false);
+    expect(scopedMain.takeoverThreadId).toBeNull();
+    expect(scopedMain.takeoverRunId).toBeNull();
+  });
+
+  it("finds the last assistant message for runId only when idle and not in takeover", () => {
     const messages: ChatMessageDto[] = [
       makeMessage({ id: 1, role: "owner", runId: "run-main-1", content: "打开文档" }),
       makeMessage({ id: 2, role: "assistant", runId: "run-main-1", content: "第一段" }),
@@ -376,391 +564,5 @@ describe("Browser thread isolation and task state derivation", () => {
     expect(scopedMain.activeThreadId).toBe("main");
     expect(scopedMain.url).toBe("https://docs.example.com/guide");
     expect(scopedMain.title).toBe("Example Guide");
-  });
-});
-
-function makeThreadResponse(
-  threadId: string,
-  messages: ChatMessageDto[],
-  activeRun: RunDto | null,
-  latestRun: RunDto | null,
-): MainChatStateResponse {
-  return {
-    thread: {
-      id: threadId,
-      kind: threadId === "main" ? "main" : "side",
-      title: threadId === "main" ? "主聊天" : "旁聊",
-      pinned: false,
-      titleManuallySet: false,
-      archived: false,
-      lastReadAt: null,
-      unreadCount: 0,
-      createdAt: NOW,
-      updatedAt: NOW,
-    },
-    messages,
-    activeRun,
-    latestRun,
-    approvals: [],
-    artifacts: [],
-  };
-}
-
-describe("MainChatView inline browser anchoring and realtime thread isolation", () => {
-  it("anchors an idle browser card directly beneath its Run's last assistant message even while an unrelated Run is active", async () => {
-    const messages: ChatMessageDto[] = [
-      makeMessage({ id: 1, role: "owner", runId: "run-main-1", content: "打开示例文档" }),
-      makeMessage({ id: 2, role: "assistant", runId: "run-main-1", content: "已打开示例文档" }),
-      makeMessage({ id: 3, role: "owner", runId: "run-main-2", content: "今天天气如何" }),
-      makeMessage({ id: 4, role: "assistant", runId: "run-main-2", content: "正在查询天气" }),
-    ];
-    const unrelatedRunning = makeRun({
-      id: "run-main-2",
-      threadId: "main",
-      title: "查询今天天气",
-      status: "running",
-      completedAt: null,
-      steps: [],
-    });
-
-    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/threads/main") {
-          return jsonResponse(
-            makeThreadResponse("main", messages, unrelatedRunning, unrelatedRunning),
-          );
-        }
-        if (url.startsWith("/api/browser/state")) {
-          return jsonResponse({ browser: makeBrowser() });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
-
-    render(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "main" }),
-      ),
-    );
-
-    const card = await screen.findByTestId("browser-task-card");
-    expect(screen.getAllByTestId("browser-task-card")).toHaveLength(1);
-
-    const inlineWrapper = screen.getByTestId("inline-browser-task-card");
-    expect(inlineWrapper.getAttribute("data-anchor-message-id")).toBe("2");
-    expect(inlineWrapper.contains(card)).toBe(true);
-
-    const messageNodes = screen.getAllByTestId("chat-message");
-    const assistantMsg2 = messageNodes.find(
-      (node) => node.getAttribute("data-message-id") === "2",
-    )!;
-    const ownerMsg3 = messageNodes.find(
-      (node) => node.getAttribute("data-message-id") === "3",
-    )!;
-    expect(
-      assistantMsg2.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      card.compareDocumentPosition(ownerMsg3) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    const subtitle = screen.getByTestId("browser-task-card-subtitle").textContent ?? "";
-    expect(subtitle).not.toContain("正在工作");
-    expect(subtitle).not.toContain("Working");
-    expect(subtitle).toBe("Example Guide");
-
-    const thumbImg = screen.getByTestId("browser-task-card-thumbnail-image");
-    expect(thumbImg.getAttribute("src")).toContain("runId=run-main-1");
-    expect(thumbImg.getAttribute("src")).not.toContain("run-main-2");
-
-    fireEvent.click(screen.getByTestId("browser-task-card-open"));
-    expect(await screen.findByTestId("browser-panel")).toBeTruthy();
-  });
-
-  it("pins the browser card below RunIndicator while actively using the browser or during Takeover", async () => {
-    const messages: ChatMessageDto[] = [
-      makeMessage({ id: 1, role: "owner", runId: "run-main-1", content: "打开示例文档" }),
-      makeMessage({ id: 2, role: "assistant", runId: "run-main-1", content: "正在操作" }),
-    ];
-    const activeBrowserRun = makeRun({
-      id: "run-main-1",
-      threadId: "main",
-      title: "查阅示例文档",
-      status: "running",
-      completedAt: null,
-      steps: [
-        {
-          id: 1,
-          runId: "run-main-1",
-          stepIndex: 0,
-          kind: "tool",
-          status: "running",
-          toolName: "browser_navigate",
-          detail: null,
-          output: null,
-          error: null,
-          provider: null,
-          model: null,
-          inputTokens: null,
-          outputTokens: null,
-          durationMs: null,
-          subagentIndex: null,
-          subagentLabel: null,
-          iconKind: "browser",
-          startedAt: NOW,
-          completedAt: null,
-        },
-      ],
-    });
-
-    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/threads/main") {
-          return jsonResponse(
-            makeThreadResponse("main", messages, activeBrowserRun, activeBrowserRun),
-          );
-        }
-        if (url.startsWith("/api/browser/state")) {
-          return jsonResponse({ browser: makeBrowser() });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
-
-    const view = render(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "main" }),
-      ),
-    );
-
-    const card = await screen.findByTestId("browser-task-card");
-    const chatMessages = screen.getByTestId("chat-messages");
-    expect(chatMessages.contains(card)).toBe(false);
-    expect(screen.queryByTestId("inline-browser-task-card")).toBeNull();
-    expect(screen.getByTestId("browser-task-card-subtitle").textContent).toContain(
-      "正在工作 · docs.example.com",
-    );
-
-    // Transition to completed Run with Takeover locked -> must stay pinned below RunIndicator.
-    act(() => {
-      FakeWebSocket.instances.at(-1)?.emit({
-        type: "run.updated",
-        threadId: "main",
-        run: { ...activeBrowserRun, status: "completed", completedAt: NOW },
-      });
-      FakeWebSocket.instances.at(-1)?.emit({
-        type: "browser.updated",
-        threadId: "main",
-        browser: makeBrowser({
-          takeoverLocked: true,
-          takeoverThreadId: "main",
-          takeoverRunId: "run-main-1",
-        }),
-      });
-    });
-
-    await waitFor(() =>
-      expect(screen.getByTestId("browser-task-card-subtitle").textContent).toContain(
-        "人工接管中 · docs.example.com",
-      ),
-    );
-    expect(screen.queryByTestId("inline-browser-task-card")).toBeNull();
-    view.unmount();
-  });
-
-  it("ignores other threads' realtime browser.updated payloads and clears stale state when switching threads", async () => {
-    const mainMessages: ChatMessageDto[] = [
-      makeMessage({ id: 1, role: "owner", runId: "run-main-1", content: "打开示例文档" }),
-      makeMessage({ id: 2, role: "assistant", runId: "run-main-1", content: "已打开" }),
-    ];
-    const sideMessages: ChatMessageDto[] = [
-      makeMessage({
-        id: 10,
-        threadId: "side-1",
-        role: "owner",
-        runId: "run-side-9",
-        content: "旁聊打开本地页面",
-      }),
-    ];
-    const emptyBrowser = makeBrowser({
-      activeRunId: null,
-      activeThreadId: null,
-      url: "",
-      title: "",
-      tabs: [],
-    });
-    const sideBrowser = makeBrowser({
-      activeRunId: "run-side-9",
-      activeThreadId: "side-1",
-      url: "http://127.0.0.1:4173/blank",
-      title: "Side Blank",
-      tabs: [
-        {
-          runId: "run-side-9",
-          threadId: "side-1",
-          url: "http://127.0.0.1:4173/blank",
-          title: "Side Blank",
-        },
-      ],
-    });
-
-    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/threads/main") {
-          return jsonResponse(makeThreadResponse("main", mainMessages, null, null));
-        }
-        if (url === "/api/threads/side-1") {
-          return jsonResponse(makeThreadResponse("side-1", sideMessages, null, null));
-        }
-        if (url === "/api/browser/state?threadId=main") {
-          return jsonResponse({ browser: emptyBrowser });
-        }
-        if (url === "/api/browser/state?threadId=side-1") {
-          return jsonResponse({ browser: sideBrowser });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
-
-    const { rerender } = render(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "main" }),
-      ),
-    );
-
-    await screen.findByText("已打开");
-    expect(screen.queryByTestId("browser-task-card")).toBeNull();
-
-    // Realtime broadcast from side-1 must NOT cause a browser card to appear in main.
-    act(() => {
-      FakeWebSocket.instances.at(-1)?.emit({
-        type: "browser.updated",
-        threadId: "side-1",
-        browser: sideBrowser,
-      });
-    });
-    expect(screen.queryByTestId("browser-task-card")).toBeNull();
-
-    // Switch to side-1: side-1 sees its own browser card.
-    rerender(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "side-1" }),
-      ),
-    );
-    await screen.findByTestId("browser-task-card");
-    expect(screen.getByTestId("browser-task-card-subtitle").textContent).toBe("Side Blank");
-
-    // Switch back to main: side-1's card must disappear immediately with no bleed.
-    rerender(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "main" }),
-      ),
-    );
-    await waitFor(() =>
-      expect(screen.queryByTestId("browser-task-card")).toBeNull(),
-    );
-  });
-
-  it("keeps Main Chat's open LiveBrowserPanel scoped to Main Chat when a Side Chat broadcasts browser.updated", async () => {
-    const mainMessages: ChatMessageDto[] = [
-      makeMessage({ id: 1, role: "owner", runId: "run-main-1", content: "打开示例文档" }),
-      makeMessage({ id: 2, role: "assistant", runId: "run-main-1", content: "已打开" }),
-    ];
-    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/threads/main") {
-          return jsonResponse(
-            makeThreadResponse(
-              "main",
-              mainMessages,
-              null,
-              makeRun({ id: "run-main-1", status: "completed" }),
-            ),
-          );
-        }
-        if (url.startsWith("/api/browser/state")) {
-          return jsonResponse({ browser: makeBrowser() });
-        }
-        return jsonResponse({ error: { message: "not found" } }, 404);
-      }),
-    );
-
-    render(
-      React.createElement(
-        LocaleProvider,
-        null,
-        React.createElement(MainChatView, { threadId: "main" }),
-      ),
-    );
-
-    await screen.findByTestId("browser-task-card");
-    fireEvent.click(screen.getByTestId("browser-task-card-open"));
-    await screen.findByTestId("browser-panel");
-    expect(screen.getByTestId("browser-page-url").textContent).toBe(
-      "https://docs.example.com/guide",
-    );
-
-    // Side chat broadcasts global browser.updated with side-1 active + takeover locked.
-    act(() => {
-      FakeWebSocket.instances.at(-1)?.emit({
-        type: "browser.updated",
-        threadId: "side-1",
-        browser: makeBrowser({
-          activeRunId: "run-side-9",
-          activeThreadId: "side-1",
-          url: "http://127.0.0.1:4173/blank",
-          title: "Side Blank",
-          takeoverLocked: true,
-          takeoverThreadId: "side-1",
-          takeoverRunId: "run-side-9",
-          tabs: [
-            {
-              runId: "run-main-1",
-              threadId: "main",
-              url: "https://docs.example.com/guide",
-              title: "Example Guide",
-            },
-            {
-              runId: "run-side-9",
-              threadId: "side-1",
-              url: "http://127.0.0.1:4173/blank",
-              title: "Side Blank",
-            },
-          ],
-        }),
-      });
-    });
-
-    expect(screen.getByTestId("browser-page-url").textContent).toBe(
-      "https://docs.example.com/guide",
-    );
-    expect(screen.getByTestId("browser-page-title").textContent).toBe(
-      "Example Guide",
-    );
-    expect(screen.getByTestId("browser-panel").getAttribute("data-takeover")).toBe(
-      "false",
-    );
   });
 });

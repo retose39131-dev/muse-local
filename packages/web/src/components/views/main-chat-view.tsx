@@ -274,7 +274,7 @@ export function MainChatView({
         onTakeover={chat.takeoverBrowser}
         onRelease={chat.releaseBrowser}
         onRetry={() => void chat.refreshBrowser()}
-        onStop={activeRun ? () => void chat.stopRun(activeRun.id, "cancel") : undefined}
+        onStop={activeRun && browserDock.browserTask.active ? () => void chat.stopRun(activeRun.id, "cancel") : undefined}
         stopDisabled={chat.actionPending !== null}
       />
       {previewArtifact ? (

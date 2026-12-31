@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   deriveBrowserTaskState,
   findBrowserAnchorMessageId,
@@ -26,7 +26,9 @@ export function useMainChatBrowserDock({
 }: UseMainChatBrowserDockOptions) {
   const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
   const [browserModalOpen, setBrowserModalOpen] = useState(false);
-  const [pendingBrowserOpen, setPendingBrowserOpen] = useState(false);
+  const [pendingBrowserOpenThread, setPendingBrowserOpenThread] = useState<
+    string | null
+  >(null);
   const isDesktopDock = useMediaQuery("(min-width: 1280px)");
   const activeRun = chat.state?.activeRun ?? null;
   const latestRun = chat.state?.latestRun ?? null;
@@ -52,14 +54,20 @@ export function useMainChatBrowserDock({
     ? rawThumbnail
     : { src: "", failed: true, onError: rawThumbnail.onError };
 
+  const activeThreadIdRef = useRef(threadId);
   const browserEntryContextRef = useRef({
     desktopDock: isDesktopDock,
     hasSession: browserTask.visible,
   });
-  browserEntryContextRef.current = {
-    desktopDock: isDesktopDock,
-    hasSession: browserTask.visible,
-  };
+
+  useLayoutEffect(() => {
+    activeThreadIdRef.current = threadId;
+    browserEntryContextRef.current = {
+      desktopDock: isDesktopDock,
+      hasSession: browserTask.visible,
+    };
+  }, [threadId, isDesktopDock, browserTask.visible]);
+
   const openBrowserEntry = useCallback(() => {
     const { desktopDock, hasSession } = browserEntryContextRef.current;
     if (desktopDock && hasSession) {
@@ -71,8 +79,14 @@ export function useMainChatBrowserDock({
   }, []);
 
   useEffect(() => {
+    setPendingBrowserOpenThread(null);
+    setBrowserPanelOpen(false);
+    setBrowserModalOpen(false);
+  }, [threadId]);
+
+  useEffect(() => {
     if (browserOpenNonce <= 0) return;
-    setPendingBrowserOpen(true);
+    setPendingBrowserOpenThread(activeThreadIdRef.current);
     onBrowserOpenNonceConsumed?.();
   }, [browserOpenNonce, onBrowserOpenNonceConsumed]);
 
@@ -83,10 +97,10 @@ export function useMainChatBrowserDock({
   }, [browserTaskKey]);
 
   useEffect(() => {
-    if (!pendingBrowserOpen || !chat.browserLoaded) return;
-    setPendingBrowserOpen(false);
+    if (pendingBrowserOpenThread !== threadId || !chat.browserLoaded) return;
+    setPendingBrowserOpenThread(null);
     openBrowserEntry();
-  }, [pendingBrowserOpen, chat.browserLoaded, openBrowserEntry]);
+  }, [pendingBrowserOpenThread, threadId, chat.browserLoaded, openBrowserEntry]);
 
   useEffect(() => {
     if (isDesktopDock) return;

@@ -3,6 +3,7 @@ import {
   type BrowserAvailability,
   type BrowserStateDto,
   type RunDto,
+  type RunStepStatus,
 } from "@muse/shared";
 
 export interface BrowserTaskState {
@@ -13,7 +14,6 @@ export interface BrowserTaskState {
   actionTitle: string;
   url: string;
   runId: string | null;
-  anchorRunId: string | null;
   unavailable: boolean;
   availability: BrowserAvailability | undefined;
   detail: string;
@@ -30,13 +30,37 @@ const BROWSER_STEP_LABELS: Record<string, string> = {
   browser_takeover_sync: "同步页面状态",
 };
 
+const ACTIVE_BROWSER_STEP_STATUSES = new Set<RunStepStatus>([
+  "running",
+  "waiting_approval",
+  "waiting_takeover",
+]);
+
+export function isBrowserTabTool(name: string | null | undefined): boolean {
+  const normalized = name?.trim() ?? "";
+  return (
+    normalized.startsWith("browser_") && normalized !== "browser_deep_research"
+  );
+}
+
+function isBrowserTabStep(step: {
+  kind: string;
+  toolName?: string | null;
+  iconKind?: string | null;
+}): boolean {
+  if (step.kind !== "tool") return false;
+  const toolName = step.toolName?.trim();
+  if (toolName) return isBrowserTabTool(toolName);
+  return step.iconKind === "browser";
+}
+
 function activeBrowserStepLabel(run: RunDto | null): string | null {
   if (!run) return null;
   const steps = [...(run.steps ?? [])].reverse();
   for (const step of steps) {
     if (step.kind !== "tool") continue;
-    const name = step.toolName ?? "";
-    if (!name.startsWith("browser_")) continue;
+    const name = step.toolName?.trim() ?? "";
+    if (!isBrowserTabTool(name)) continue;
     return BROWSER_STEP_LABELS[name] ?? "浏览器操作";
   }
   return null;
@@ -88,29 +112,29 @@ export function scopeBrowserStateForThread(
   browser: BrowserStateDto,
   threadId: string,
 ): BrowserStateDto {
-  if (!browserIsAvailable(browser)) {
-    if (browser.activeThreadId && browser.activeThreadId !== threadId) {
-      return {
-        ...browser,
-        activeRunId: null,
-        activeThreadId: null,
-        url: "",
-        title: "",
-        takeoverLocked: false,
-        takeoverThreadId: null,
-        takeoverRunId: null,
-        tabs: [],
-      };
-    }
-    return browser;
-  }
-
   const threadTabs = (browser.tabs ?? []).filter(
     (tab) => tab.threadId === threadId,
   );
+  const activeMatchesThread = browser.activeThreadId === threadId;
+
+  if (!browserIsAvailable(browser)) {
+    return {
+      ...browser,
+      activeRunId: activeMatchesThread ? (browser.activeRunId ?? null) : null,
+      activeThreadId: activeMatchesThread ? threadId : null,
+      url: activeMatchesThread ? (browser.url ?? "") : "",
+      title: activeMatchesThread ? (browser.title ?? "") : "",
+      takeoverLocked: false,
+      takeoverThreadId: null,
+      takeoverRunId: null,
+      tabs: threadTabs,
+    };
+  }
+
   const takeoverForThread =
     Boolean(browser.takeoverLocked) &&
-    (browser.takeoverThreadId === threadId || browser.takeoverThreadId === null);
+    (browser.takeoverThreadId === threadId ||
+      (browser.takeoverThreadId === null && threadTabs.length > 0));
   const takeoverRunBelongsToOtherThread =
     browser.takeoverRunId !== null &&
     (browser.tabs ?? []).some(
@@ -126,7 +150,6 @@ export function scopeBrowserStateForThread(
   const scopedTakeoverThreadId = takeoverForThread
     ? browser.takeoverThreadId
     : null;
-  const activeMatchesThread = browser.activeThreadId === threadId;
   const fallbackTab =
     (scopedTakeoverRunId
       ? threadTabs.find((tab) => tab.runId === scopedTakeoverRunId)
@@ -168,7 +191,6 @@ export function deriveBrowserTaskState(input: {
     actionTitle: "",
     url: "",
     runId: null,
-    anchorRunId: null,
     unavailable: false,
     availability,
     detail,
@@ -179,21 +201,19 @@ export function deriveBrowserTaskState(input: {
   const runIsActive =
     runForThread !== null &&
     ACTIVE_RUN_STATUSES.includes(runForThread.status);
-  const hasBrowserStep =
-    runForThread !== null &&
-    (runForThread.steps ?? []).some(
-      (step) =>
-        step.kind === "tool" &&
-        (step.iconKind === "browser" ||
-          (step.toolName ?? "").startsWith("browser_")),
-    );
+  const steps = runForThread?.steps ?? [];
+  const hasBrowserStep = steps.some(isBrowserTabStep);
+  const hasActiveBrowserStep = steps.some(
+    (step) =>
+      isBrowserTabStep(step) && ACTIVE_BROWSER_STEP_STATUSES.has(step.status),
+  );
 
-  const browserAvailable = browserIsAvailable(browser);
-  if (!browserAvailable) {
-    if (!browser) return empty;
+  if (!browser) return empty;
+  const scoped = scopeBrowserStateForThread(browser, threadId);
+
+  if (!browserIsAvailable(scoped)) {
     if (runIsActive && hasBrowserStep) {
-      const url =
-        browser.activeThreadId === threadId ? (browser.url ?? "") : "";
+      const url = scoped.url;
       const runId = runForThread?.id ?? null;
       return {
         visible: true,
@@ -206,7 +226,6 @@ export function deriveBrowserTaskState(input: {
           "浏览器不可用",
         url,
         runId,
-        anchorRunId: runId,
         unavailable: true,
         availability: availability ?? "browser_error",
         detail,
@@ -216,42 +235,40 @@ export function deriveBrowserTaskState(input: {
     return empty;
   }
 
-  const takeoverForThread =
-    Boolean(browser?.takeoverLocked) &&
-    (browser?.takeoverThreadId === threadId ||
-      browser?.takeoverThreadId === null);
-  const tabs = browser?.tabs ?? [];
+  const threadTabs = scoped.tabs;
+  const takeoverForThread = Boolean(scoped.takeoverLocked);
+  const activeMatchesThread = scoped.activeThreadId === threadId;
   const threadTab =
-    tabs.find(
-      (tab) => tab.threadId === threadId && tab.runId === browser?.activeRunId,
-    ) ?? tabs.find((tab) => tab.threadId === threadId);
-  const activeMatchesThread = browser?.activeThreadId === threadId;
+    (scoped.activeRunId
+      ? threadTabs.find((tab) => tab.runId === scoped.activeRunId)
+      : undefined) ??
+    (scoped.takeoverRunId
+      ? threadTabs.find((tab) => tab.runId === scoped.takeoverRunId)
+      : undefined) ??
+    threadTabs[threadTabs.length - 1];
   const hasSession =
-    browser != null &&
-    (activeMatchesThread || takeoverForThread || threadTab !== undefined);
+    activeMatchesThread || takeoverForThread || threadTab !== undefined;
 
   if (!hasSession) return empty;
 
-  const url = activeMatchesThread
-    ? browser.url || threadTab?.url || ""
-    : threadTab?.url || "";
-  const tabTitle =
-    (activeMatchesThread ? browser.title : "") || threadTab?.title || "";
+  const url = scoped.url || threadTab?.url || "";
+  const tabTitle = scoped.title || threadTab?.title || "";
   const sessionRunId =
-    (activeMatchesThread ? browser.activeRunId : null) ??
+    scoped.activeRunId ??
     threadTab?.runId ??
-    (takeoverForThread ? browser.takeoverRunId : null);
+    (takeoverForThread ? scoped.takeoverRunId : null);
   const browserActive =
     runIsActive &&
-    (hasBrowserStep ||
-      (sessionRunId !== null && runForThread?.id === sessionRunId));
-  const anchorRunId =
+    (sessionRunId !== null
+      ? runForThread.id === sessionRunId || hasActiveBrowserStep
+      : hasBrowserStep);
+  const runId =
     sessionRunId ?? (runIsActive && hasBrowserStep ? runForThread.id : null);
   const runMatchesSession =
     runForThread !== null &&
-    (hasBrowserStep ||
-      (sessionRunId !== null && runForThread.id === sessionRunId) ||
-      (sessionRunId === null && takeoverForThread));
+    (sessionRunId !== null
+      ? runForThread.id === sessionRunId
+      : hasBrowserStep);
   const actionTitle =
     (runMatchesSession
       ? runForThread.title?.trim() || activeBrowserStepLabel(runForThread)
@@ -265,8 +282,7 @@ export function deriveBrowserTaskState(input: {
     title: "浏览器",
     actionTitle,
     url,
-    runId: anchorRunId,
-    anchorRunId,
+    runId,
     unavailable: false,
     availability: "ready",
     detail,
@@ -282,20 +298,16 @@ export function findBrowserAnchorMessageId(
     status?: string;
     content?: string;
   }>,
-  task: Pick<
-    BrowserTaskState,
-    "visible" | "active" | "takeover" | "anchorRunId" | "runId"
-  >,
+  task: Pick<BrowserTaskState, "visible" | "active" | "takeover" | "runId">,
 ): number | null {
   if (!task.visible || task.active || task.takeover) return null;
-  const targetRunId = task.anchorRunId ?? task.runId;
-  if (!targetRunId) return null;
+  if (!task.runId) return null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (
       message &&
       message.role === "assistant" &&
-      message.runId === targetRunId &&
+      message.runId === task.runId &&
       !(message.status === "failed" && message.content === "")
     ) {
       return message.id;
