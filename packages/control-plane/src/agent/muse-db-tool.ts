@@ -11,7 +11,7 @@ export const MUSE_DB_MAX_ROWS = 100;
 export const MUSE_DB_MAX_BYTES = 32_768;
 
 export const MUSE_DB_ALLOWED_TABLES: ReadonlySet<string> = new Set([
-  "threads", "messages", "runs", "run_steps", "run_subagents",
+  "threads", "messages", "runs", "run_steps", "run_subagents", "background_subagents",
   "routines", "event_hooks", "event_hook_events", "memories", "goals",
   "feed_posts", "ideas", "artifacts", "space_definitions", "spaces_actions",
   "chat_widgets", "system_files", "notification_logs",

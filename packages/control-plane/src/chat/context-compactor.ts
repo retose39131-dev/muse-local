@@ -10,6 +10,7 @@ import {
   buildConversationMessages,
   type ThreadContextSnapshot,
 } from "./context-compactor-helpers.js";
+import { attachBrowserScreenshotVision } from "./vision-tool-results.js";
 
 export type { ThreadContextSnapshot } from "./context-compactor-helpers.js";
 
@@ -22,6 +23,7 @@ export interface ContextCompactorOptions {
   isClosed: () => boolean;
   hasActiveRun: (threadId: string) => boolean;
   attachments?: AttachmentService;
+  readSandboxFileBytes?: (workspacePath: string, signal?: AbortSignal) => Promise<Uint8Array>;
 }
 
 export class ContextCompactor {
@@ -33,16 +35,14 @@ export class ContextCompactor {
   private readonly isClosed: () => boolean;
   private readonly hasActiveRun: (threadId: string) => boolean;
   private readonly attachments?: AttachmentService;
+  private readonly readSandboxFileBytes?: ContextCompactorOptions["readSandboxFileBytes"];
 
   constructor(options: ContextCompactorOptions) {
-    this.db = options.db;
-    this.clock = options.clock;
-    this.models = options.models;
-    this.gateway = options.gateway;
-    this.usage = options.usage;
-    this.isClosed = options.isClosed;
-    this.hasActiveRun = options.hasActiveRun;
+    this.db = options.db; this.clock = options.clock; this.models = options.models;
+    this.gateway = options.gateway; this.usage = options.usage;
+    this.isClosed = options.isClosed; this.hasActiveRun = options.hasActiveRun;
     this.attachments = options.attachments;
+    this.readSandboxFileBytes = options.readSandboxFileBytes;
   }
 
   private nowMs(): number {
@@ -198,21 +198,18 @@ export class ContextCompactor {
     return { content: "对话上下文已压缩。", summary };
   }
 
-  async buildConversation(
-    threadId: string,
-    signal?: AbortSignal,
-  ): Promise<LlmConversationMessage[]> {
+  async buildConversation(threadId: string, signal?: AbortSignal): Promise<LlmConversationMessage[]> {
     const snapshot = this.snapshot(threadId);
     const attachmentsService = this.attachments;
-    const attachmentsByMessageId = attachmentsService
-      ? attachmentsService.listByMessageIds(threadId)
-      : undefined;
-    return buildConversationMessages(snapshot, {
+    const attachmentsByMessageId = attachmentsService ? attachmentsService.listByMessageIds(threadId) : undefined;
+    const base = await buildConversationMessages(snapshot, {
       attachmentsByMessageId,
       readAttachmentBytes: attachmentsService
-        ? (attachment) =>
-            attachmentsService.readBytesForAttachment(attachment, { signal })
+        ? (attachment) => attachmentsService.readBytesForAttachment(attachment, { signal })
         : undefined,
     });
+    return this.readSandboxFileBytes
+      ? attachBrowserScreenshotVision(base, { readSandboxFileBytes: this.readSandboxFileBytes, signal })
+      : base;
   }
 }

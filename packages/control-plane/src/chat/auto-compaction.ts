@@ -3,10 +3,16 @@ import type {
   LlmGateway,
   LlmToolDescriptor,
 } from "../llm/gateway.js";
+import { isContextLengthError, type LlmRetryPolicy } from "../llm/retry.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { UsageService } from "../usage/service.js";
 import type { ContextCompactor } from "./context-compactor.js";
 import { buildCompactionPromptMessages } from "./context-compactor-helpers.js";
+import {
+  streamModelTurn,
+  type ModelStreamTurn,
+  type StreamModelTurnInput,
+} from "./model-stream.js";
 import {
   createAbortError,
   nextWithAbort,
@@ -367,5 +373,87 @@ export class AutoCompactionCoordinator {
       estimatedTokensBefore,
       summaryThroughMessageId: split.summaryThroughMessageId,
     };
+  }
+}
+
+export interface StreamTurnWithAutoCompactionInput {
+  autoCompactor: AutoCompactionCoordinator;
+  gateway: LlmGateway;
+  request: StreamModelTurnInput["request"];
+  signal: AbortSignal;
+  rebuildConversation: () => Promise<LlmConversationMessage[]>;
+  onCompacting?: () => void;
+  onTextDelta?: StreamModelTurnInput["onTextDelta"];
+  retryPolicy?: Partial<LlmRetryPolicy>;
+}
+
+/**
+ * Wraps `streamModelTurn` with proactive pre-turn auto-compaction and one-shot
+ * reactive recovery on provider context-length overflow (only before any text
+ * delta is emitted).
+ */
+export async function streamModelTurnWithAutoCompaction(
+  input: StreamTurnWithAutoCompactionInput,
+): Promise<ModelStreamTurn> {
+  let messages = input.request.messages;
+  const proactive = await input.autoCompactor.maybeCompact({
+    threadId: input.request.threadId,
+    runId: input.request.runId,
+    routineId: input.request.routineId ?? null,
+    conversation: messages,
+    tools: input.request.tools,
+    signal: input.signal,
+  });
+  if (proactive.compacted) {
+    input.onCompacting?.();
+    messages = await input.rebuildConversation();
+  }
+
+  let emittedAnyDelta = false;
+  const wrappedOnTextDelta: StreamModelTurnInput["onTextDelta"] = input.onTextDelta
+    ? (update) => {
+        emittedAnyDelta = true;
+        input.onTextDelta!(update);
+      }
+    : undefined;
+
+  try {
+    return await streamModelTurn({
+      gateway: input.gateway,
+      request: { ...input.request, messages },
+      signal: input.signal,
+      onTextDelta: wrappedOnTextDelta,
+      retryPolicy: input.retryPolicy,
+    });
+  } catch (error) {
+    if (
+      emittedAnyDelta ||
+      input.signal.aborted ||
+      !isContextLengthError(error)
+    ) {
+      throw error;
+    }
+    input.onCompacting?.();
+    const reactive = await input.autoCompactor.maybeCompact({
+      threadId: input.request.threadId,
+      runId: input.request.runId,
+      routineId: input.request.routineId ?? null,
+      conversation: messages,
+      tools: input.request.tools,
+      signal: input.signal,
+      force: true,
+      keepRecentMessages: 2,
+    });
+    if (!reactive.compacted) {
+      throw error;
+    }
+    const compactedMessages = await input.rebuildConversation();
+    return await streamModelTurn({
+      gateway: input.gateway,
+      request: { ...input.request, messages: compactedMessages },
+      signal: input.signal,
+      onTextDelta: wrappedOnTextDelta,
+      retryPolicy: input.retryPolicy,
+    });
   }
 }

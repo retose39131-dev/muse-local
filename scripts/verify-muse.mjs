@@ -636,6 +636,48 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成 Markdown 安全产物发布验证。" };
           }
+        } else if (lastUserContent.includes("VERIFY_M3_BG_WORKER")) {
+          reply = { text: "Background M3 audit complete: 0 anomalies." };
+        } else if (
+          lastUserContent.includes("browser_screenshot visual frame") &&
+          combined.includes("VERIFY_M3_SUBAGENT_VISION")
+        ) {
+          const hasPng = lastUserContent.includes("data:image/png;base64,");
+          const hasCacheKey =
+            typeof body?.prompt_cache_key === "string" &&
+            body.prompt_cache_key.startsWith("muse-");
+          reply = {
+            text: `${hasPng ? "VERIFY_M3_VISION_PNG_CONFIRMED" : "VERIFY_M3_VISION_MISSING"} | ${hasCacheKey ? "VERIFY_M3_CACHE_KEY_OK" : "VERIFY_M3_CACHE_KEY_MISSING"}`,
+          };
+        } else if (lastUserContent.includes("VERIFY_M3_SUBAGENT_VISION")) {
+          const results = toolResultsSince("VERIFY_M3_SUBAGENT_VISION");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_m3_subagent_spawn",
+                  name: "subagent_spawn",
+                  input: {
+                    task: "VERIFY_M3_BG_WORKER Run asynchronous background check",
+                    label: "Verify M3 Audit",
+                    handoff: "notify",
+                  },
+                },
+                {
+                  id: "call_verify_m3_navigate",
+                  name: "browser_navigate",
+                  input: { url: `${fixtureBaseUrl}/login` },
+                },
+                {
+                  id: "call_verify_m3_screenshot",
+                  name: "browser_screenshot",
+                  input: { path: "screenshots/verify-m3-vision.png" },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "VERIFY_M3_VISION_MISSING" };
+          }
         } else if (lastUserContent.includes("VERIFY_M2_FULLSTACK_SPACE")) {
           const results = toolResultsSince("VERIFY_M2_FULLSTACK_SPACE");
           if (results.length === 0) {
@@ -18196,6 +18238,117 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.fullstackSpaceWidgetSidebar),
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Check 63: Background Sub-agents + Multimodal Screenshot Vision +
+    //           Prompt Cache Key + Sub-agent HTTP Routes (no-store).
+    // -----------------------------------------------------------------------
+    {
+      let m3Capture = null;
+      let m3ThreadId = null;
+      const m3ScreenshotPath = "screenshots/verify-m3-vision.png";
+      try {
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: "Verify M3 Subagent & Vision Thread" },
+        });
+        m3ThreadId = (await threadRes.json().catch(() => null))?.thread?.id ?? null;
+
+        const runRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(m3ThreadId)}/messages`,
+          { data: { content: "VERIFY_M3_SUBAGENT_VISION 验证后台子智能体与视觉回传" } },
+        );
+        const runId = (await runRes.json().catch(() => null))?.run?.id ?? null;
+        const deadline = Date.now() + 25_000;
+        let runStatus = null;
+        while (Date.now() < deadline) {
+          const poll = await context.request.get(`${baseUrl}/api/runs/${encodeURIComponent(runId)}`);
+          const pollBody = await poll.json().catch(() => null);
+          runStatus = pollBody?.status ?? null;
+          if (runStatus === "completed" || runStatus === "failed") break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+
+        // Wait for background sub-agent to finish asynchronously & verify notify handoff
+        let subagent = null;
+        let subagentsNoStore = false;
+        const subDeadline = Date.now() + 15_000;
+        while (Date.now() < subDeadline) {
+          const listRes = await context.request.get(
+            `${baseUrl}/api/subagents?threadId=${encodeURIComponent(m3ThreadId)}`,
+          );
+          subagentsNoStore = (listRes.headers()["cache-control"] ?? "").includes("no-store");
+          const listBody = await listRes.json().catch(() => null);
+          const matched = (listBody?.subagents ?? []).find(
+            (s) => s.label === "Verify M3 Audit",
+          );
+          if (matched) subagent = matched;
+          if (subagent?.status === "completed" || subagent?.status === "failed") break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+
+        const threadStateRes = await context.request.get(
+          `${baseUrl}/api/threads/${encodeURIComponent(m3ThreadId)}`,
+        );
+        const threadMessages =
+          (await threadStateRes.json().catch(() => null))?.messages ?? [];
+        const assistantTexts = threadMessages
+          .filter((m) => m.role === "assistant")
+          .map((m) => String(m.content ?? ""));
+        const combinedAssistant = assistantTexts.join("\n");
+
+        const missingCancelRes = await context.request.post(
+          `${baseUrl}/api/subagents/nonexistent-m3-check/cancel`,
+        );
+
+        m3Capture = {
+          runStatus,
+          visionPngConfirmed: combinedAssistant.includes("VERIFY_M3_VISION_PNG_CONFIRMED"),
+          promptCacheKeyConfirmed: combinedAssistant.includes("VERIFY_M3_CACHE_KEY_OK"),
+          subagentsNoStore,
+          subagentStatus: subagent?.status ?? null,
+          subagentSummaryOk: Boolean(
+            subagent?.summary?.includes("Background M3 audit complete"),
+          ),
+          notifyHandoffPresent: combinedAssistant.includes("Background M3 audit complete"),
+          missingCancelStatus: missingCancelRes.status(),
+          missingCancelNoStore: (
+            missingCancelRes.headers()["cache-control"] ?? ""
+          ).includes("no-store"),
+        };
+      } finally {
+        await context.request
+          .delete(
+            `${baseUrl}/api/sandbox/files?path=${encodeURIComponent(m3ScreenshotPath)}`,
+          )
+          .catch(() => null);
+        if (m3ThreadId) {
+          await context.request
+            .delete(`${baseUrl}/api/threads/${encodeURIComponent(m3ThreadId)}`)
+            .catch(() => null);
+        }
+      }
+
+      evidence.backgroundSubagentsAndResilience = {
+        ...m3Capture,
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.background_subagents_and_resilience",
+        m3Capture?.runStatus === "completed" &&
+          m3Capture?.visionPngConfirmed === true &&
+          m3Capture?.promptCacheKeyConfirmed === true &&
+          m3Capture?.subagentsNoStore === true &&
+          m3Capture?.subagentStatus === "completed" &&
+          m3Capture?.subagentSummaryOk === true &&
+          m3Capture?.notifyHandoffPresent === true &&
+          m3Capture?.missingCancelStatus === 404 &&
+          m3Capture?.missingCancelNoStore === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.backgroundSubagentsAndResilience),
       );
     }
 

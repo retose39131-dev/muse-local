@@ -19,6 +19,7 @@ import { AssistantService } from "./assistant/service.js";
 import { BrowserSessionService } from "./browser/service.js";
 import { VncWebSocketProxy } from "./browser/vnc-proxy.js";
 import { AttachmentService } from "./chat/attachment-service.js";
+import { BackgroundSubagentService } from "./chat/background-subagent-service.js";
 import { ChatOrchestrator } from "./chat/orchestrator.js";
 import { CONTROL_PLANE_VERSION, defaultWebDistDir, type CookieSecurePreference } from "./config.js";
 import { GoogleWorkspaceConnectorService } from "./connectors/service.js";
@@ -44,10 +45,12 @@ import { registerEventHookRoutes } from "./http/routes/event-hooks-routes.js";
 import { registerSandboxRoutes } from "./http/routes/sandbox-routes.js";
 import { registerSentinelRoutes } from "./http/routes/sentinel-routes.js";
 import { registerSettingsRoutes } from "./http/routes/settings-routes.js";
+import { registerSubagentRoutes } from "./http/routes/subagent-routes.js";
 import { registerWidgetRoutes } from "./http/routes/widget-routes.js";
 import { registerWorkspaceRoutes } from "./http/routes/workspace-routes.js";
 import { IdeasService } from "./ideas/service.js";
 import { CloudLlmGateway, type LlmGateway } from "./llm/gateway.js";
+import type { LlmRetryPolicy } from "./llm/retry.js";
 import { ModelSettingsService } from "./llm/settings.js";
 import { McpConnectorService } from "./connectors/mcp/service.js";
 import { MemoryService } from "./memory/service.js";
@@ -99,6 +102,8 @@ export interface CreateControlPlaneOptions {
   tools?: readonly AgentTool[] | AgentToolRegistry;
   toolNamespaces?: ToolNamespaceCatalog;
   deferredToolLoading?: boolean;
+  autoCompactThresholdTokens?: number;
+  llmRetryPolicy?: Partial<LlmRetryPolicy>;
   maxRunSteps?: number;
   approvalTimeoutMs?: number;
   approvalSweepIntervalMs?: number;
@@ -128,6 +133,7 @@ export interface ControlPlane {
   usage: UsageService;
   realtime: RealtimeHub;
   chat: ChatOrchestrator;
+  backgroundSubagents: BackgroundSubagentService;
   routines: RoutineService;
   eventHooks: EventHookService;
   memory: MemoryService;
@@ -311,30 +317,31 @@ export function createControlPlane(
     memory,
     realtime,
   });
+  const readSandboxFileBytes = async (workspacePath: string, signal?: AbortSignal): Promise<Uint8Array> => {
+    if (typeof sandboxClient.readFileRaw === "function") {
+      return Buffer.from((await sandboxClient.readFileRaw(workspacePath, { signal })).contentBase64, "base64");
+    }
+    return Buffer.from((await sandboxClient.readFile(workspacePath, { signal })).content, "utf8");
+  };
   const chat = new ChatOrchestrator({
-    db: handle.db,
-    clock,
-    models,
-    gateway: llmGateway,
-    realtime,
-    sentinel,
-    usage,
-    memory,
-    tools,
-    toolNamespaces,
-    deferredToolLoading: options.deferredToolLoading,
-    attachments,
-    browserSession,
-    notifications,
-    artifacts,
-    widgets,
+    db: handle.db, clock, models, gateway: llmGateway, realtime, sentinel, usage,
+    memory, tools, toolNamespaces, deferredToolLoading: options.deferredToolLoading,
+    attachments, browserSession, notifications, artifacts, widgets, readSandboxFileBytes,
+    autoCompactThresholdTokens: options.autoCompactThresholdTokens, llmRetryPolicy: options.llmRetryPolicy,
     soulProvider: () => assistant.getSoulMarkdown(),
     systemFilesProvider: () => systemFiles.getPromptFiles(),
     ownerTimezoneProvider: () => ownerSettings.getTimezone(),
     feedGuidanceProvider: () => feed.getSettings().guidance,
-    approvalTimeoutMs: options.approvalTimeoutMs,
-    approvalSweepIntervalMs: options.approvalSweepIntervalMs,
+    approvalTimeoutMs: options.approvalTimeoutMs, approvalSweepIntervalMs: options.approvalSweepIntervalMs,
   });
+  const backgroundSubagents = new BackgroundSubagentService({
+    db: handle.db, clock, models, gateway: llmGateway, usage, tools, sentinel, realtime,
+    onHandoffFollowupRun: ({ threadId, subagent, prompt }) => ({
+      runId: chat.startSubagentHandoffRun({ subagentLabel: subagent.label, threadId, content: prompt }).id,
+    }),
+    onHandoffNotify: ({ threadId, content }) => { chat.appendMessageToThread({ threadId, role: "assistant", content }); },
+  });
+  backgroundSubagents.recoverOrphans();
   const sentinelProxy = new SentinelProxy({
     sentinel, vault, ca, realtime, clock,
     resolveActiveRunId: () =>
@@ -374,19 +381,12 @@ export function createControlPlane(
   registerDomainAndDiscoveryTools({
     tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, feed, ideas,
     systemFiles, artifacts, spaceRuntime, widgets, sandboxClient, searchSettings, sentinel, routines,
-    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp,
+    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp, backgroundSubagents, models, gateway: llmGateway, usage, clock,
   });
   const heartbeat = new HeartbeatService({
-    db: handle.db,
-    clock,
-    systemFiles,
-    orchestrator: chat,
-    ...(options.heartbeatIntervalMs !== undefined
-      ? { intervalMs: options.heartbeatIntervalMs }
-      : {}),
-    ...(options.heartbeatSweepIntervalMs !== undefined
-      ? { sweepIntervalMs: options.heartbeatSweepIntervalMs }
-      : {}),
+    db: handle.db, clock, systemFiles, orchestrator: chat,
+    ...(options.heartbeatIntervalMs !== undefined ? { intervalMs: options.heartbeatIntervalMs } : {}),
+    ...(options.heartbeatSweepIntervalMs !== undefined ? { sweepIntervalMs: options.heartbeatSweepIntervalMs } : {}),
   });
   const version = options.version ?? CONTROL_PLANE_VERSION;
   const dataControls = new DataControlsService({
@@ -397,10 +397,7 @@ export function createControlPlane(
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();
-  const sessionMaxAgeSeconds = Math.max(
-    1,
-    Math.floor((options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS) / 1000),
-  );
+  const sessionMaxAgeSeconds = Math.max(1, Math.floor((options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS) / 1000));
 
   const app = new Hono<MuseAppEnv>();
 
@@ -412,27 +409,14 @@ export function createControlPlane(
     c.header("permissions-policy", "camera=(), microphone=(), geolocation=()");
   });
 
-  registerPublicAuthRoutes(app, {
-    version,
-    auth,
-    cookieSecure,
-    sessionMaxAgeSeconds,
-  });
+  registerPublicAuthRoutes(app, { version, auth, cookieSecure, sessionMaxAgeSeconds });
   registerAuthGuard(app, auth);
   registerAuthenticatedAuthRoutes(app, { auth, cookieSecure });
-  registerSandboxRoutes(app, {
-    sandboxClient,
-    systemFiles,
-    browserSession,
-    chat,
-  });
-  registerChatRoutes(app, {
-    chat,
-    attachments,
-    sqlite: handle.sqlite,
-  });
+  registerSandboxRoutes(app, { sandboxClient, systemFiles, browserSession, chat });
+  registerChatRoutes(app, { chat, attachments, sqlite: handle.sqlite });
   registerWorkspaceRoutes(app, { goals, feed, ideas, artifacts, memory, routines, spaceStates, spaceRuntime, realtime });
   registerWidgetRoutes(app, { widgets });
+  registerSubagentRoutes(app, { backgroundSubagents });
   registerEventHookRoutes(app, { eventHooks });
   registerSentinelRoutes(app, { sentinel, chat, credentials });
   registerConnectorRoutes(app, { connectors, mcp, clock });
@@ -477,13 +461,13 @@ export function createControlPlane(
 
   return {
     app, db: handle.db, sqlite: handle.sqlite, vault, auth, models, usage,
-    realtime, chat, routines, eventHooks, memory, llmGateway, sandboxClient,
+    realtime, chat, backgroundSubagents, routines, eventHooks, memory, llmGateway, sandboxClient,
     sentinel, connectors, notifications, ca, sentinelProxy, browserSession,
     vncProxy, tools, toolNamespaces, todoStore, skills, attachments, artifacts,
     spaceRuntime, widgets, mcp, assistant, goals, ideas, systemFiles, heartbeat,
     feed, searchSettings, ownerSettings, dataControls,
     close: () => {
-      heartbeat.close(); eventHooks.close(); routines.close(); chat.close();
+      heartbeat.close(); eventHooks.close(); routines.close(); backgroundSubagents.close(); chat.close();
       memory.close(); spaceRuntime.close(); void sentinelProxy.close();
       vncProxy.close(); void mcp.close(); realtime.close(); handle.close();
     },

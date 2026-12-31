@@ -61,6 +61,10 @@ const NAMESPACE_DESCRIPTIONS: Record<ToolNamespace, string> = {
 const CORE_TOOL_NAMES = new Set([
   "present_options",
   "spawn_subagent",
+  "subagent_spawn",
+  "subagent_list",
+  "subagent_get",
+  "subagent_cancel",
   "todo_write",
   "todo_read",
   "nothing_to_do",

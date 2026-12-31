@@ -7,7 +7,10 @@ import { createSpaceRuntimeTools } from "../artifacts/space-runtime-tools.js";
 import { createPublishArtifactTool } from "../artifacts/tool.js";
 import type { ChatWidgetService } from "../widgets/service.js";
 import { createWidgetAgentTools } from "../widgets/tools.js";
+import { createBrowserResearchTools } from "../browser/research-tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
+import type { BackgroundSubagentService } from "../chat/background-subagent-service.js";
+import { createBackgroundSubagentTools } from "../chat/background-subagent-tools.js";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import { createThreadAgentTools } from "../chat/thread-tools.js";
 import type { GoogleWorkspaceConnectorService } from "../connectors/service.js";
@@ -23,7 +26,10 @@ import type { GoalService } from "../goals/service.js";
 import { createGoalAgentTools } from "../goals/tools.js";
 import type { IdeasService } from "../ideas/service.js";
 import { createIdeaAgentTools } from "../ideas/tools.js";
+import type { LlmGateway } from "../llm/gateway.js";
+import type { ModelSettingsService } from "../llm/settings.js";
 import type { MemoryService } from "../memory/service.js";
+import type { UsageService } from "../usage/service.js";
 import { createMemoryAgentTools } from "../memory/tools.js";
 import type { RoutineService } from "../routines/service.js";
 import { createRoutineAgentTools } from "../routines/tools.js";
@@ -110,6 +116,11 @@ export function registerDomainAndDiscoveryTools(input: {
   skills: SkillsService;
   connectors: GoogleWorkspaceConnectorService;
   mcp: McpConnectorService;
+  backgroundSubagents: BackgroundSubagentService;
+  models: ModelSettingsService;
+  gateway: LlmGateway;
+  usage: UsageService;
+  clock?: () => Date;
 }): void {
   registerMissing(input.tools, [
     ...createThreadAgentTools(input.chat),
@@ -122,6 +133,31 @@ export function registerDomainAndDiscoveryTools(input: {
     ...createSpaceRuntimeTools(input.spaceRuntime),
     ...createSidebarAgentTools(input.artifacts),
     ...createWidgetAgentTools(input.widgets),
+    ...createBackgroundSubagentTools(input.backgroundSubagents),
+    ...createBrowserResearchTools({
+      tools: input.tools,
+      sentinel: input.sentinel,
+      models: input.models,
+      gateway: input.gateway,
+      usage: input.usage,
+      sandboxClient: input.sandboxClient,
+      clock: input.clock,
+      spawnBackground: (spawnInput) =>
+        input.backgroundSubagents.spawn({
+          threadId: spawnInput.threadId,
+          parentRunId: spawnInput.parentRunId,
+          task: spawnInput.task,
+          label: spawnInput.label,
+          kind: spawnInput.kind,
+          handoffMode: "followup_run",
+          customRunner: (ctx) =>
+            spawnInput.runner({
+              workerRunId: ctx.workerRunId,
+              threadId: ctx.threadId,
+              signal: ctx.signal,
+            }),
+        }),
+    }),
     ...createWebAgentTools({
       searchSettings: input.searchSettings,
       sentinel: input.sentinel,

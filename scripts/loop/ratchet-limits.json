@@ -7,8 +7,8 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 1120,
-      "targetLines": 1120,
+      "maxLines": 1117,
+      "targetLines": 1117,
       "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/subagent-executor.ts": {
@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 492,
-      "targetLines": 492,
+      "maxLines": 476,
+      "targetLines": 476,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -322,8 +322,8 @@
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/run-queue-manager.ts": {
-      "maxLines": 339,
-      "targetLines": 339,
+      "maxLines": 329,
+      "targetLines": 329,
       "ownerTicket": "13"
     },
     "packages/shared/src/sentinel.ts": {
@@ -352,8 +352,8 @@
       "ownerTicket": "13"
     },
     "packages/control-plane/src/llm/gateway.ts": {
-      "maxLines": 284,
-      "targetLines": 284,
+      "maxLines": 277,
+      "targetLines": 277,
       "ownerTicket": "13"
     },
     "packages/control-plane/src/chat/presentation.ts": {
@@ -787,8 +787,8 @@
       "ownerTicket": "24"
     },
     "packages/control-plane/src/chat/context-compactor.ts": {
-      "maxLines": 219,
-      "targetLines": 219,
+      "maxLines": 216,
+      "targetLines": 216,
       "ownerTicket": "24"
     },
     "packages/control-plane/src/connectors/mcp/mcp-tool-bridge.ts": {

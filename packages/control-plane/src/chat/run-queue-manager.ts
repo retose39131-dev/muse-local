@@ -301,38 +301,28 @@ export class RunQueueManager {
     return this.enqueuer.enqueueRun({ threadId: MAIN_THREAD_ID, content, title: "Heartbeat", runKind: "heartbeat", routineId: null }).run;
   }
 
-  pauseRun(runId: string): RunDto {
-    return this.lifecycle.stopRun(runId, "paused");
+  startSubagentHandoffRun(input: { subagentLabel: string; threadId: string; content: string }): RunDto {
+    this.threadStore.ensureMainThread();
+    this.threadStore.requireThreadRow(input.threadId);
+    this.models.resolveRoute("reasoning");
+    return this.enqueuer.enqueueRun({
+      threadId: input.threadId,
+      content: input.content.trim(),
+      title: deriveRunTitle(`Sub-agent: ${input.subagentLabel.trim()}`, { preserveExact: true }),
+      runKind: "subagent",
+      routineId: null,
+    }).run;
   }
 
-  cancelRun(runId: string): RunDto {
-    return this.lifecycle.stopRun(runId, "cancelled");
-  }
-
-  pendingSteeringCount(runId: string): number {
-    return this.lifecycle.pendingSteeringCount(runId);
-  }
-
-  consumePendingSteering(
-    runId: string,
-    startStepIndex: number,
-  ): { count: number; nextStepIndex: number } {
+  pauseRun(runId: string): RunDto { return this.lifecycle.stopRun(runId, "paused"); }
+  cancelRun(runId: string): RunDto { return this.lifecycle.stopRun(runId, "cancelled"); }
+  pendingSteeringCount(runId: string): number { return this.lifecycle.pendingSteeringCount(runId); }
+  consumePendingSteering(runId: string, startStepIndex: number): { count: number; nextStepIndex: number } {
     return this.lifecycle.consumePendingSteering(runId, startStepIndex);
   }
-
-  updateRunStatusPhrase(runId: string, phrase: string): void {
-    this.lifecycle.updateRunStatusPhrase(runId, phrase);
-  }
-
-  markRunBudgetExceeded(
-    runId: string,
-    message: string,
-    budgetKind: BudgetExceededKind | null = null,
-  ): void {
+  updateRunStatusPhrase(runId: string, phrase: string): void { this.lifecycle.updateRunStatusPhrase(runId, phrase); }
+  markRunBudgetExceeded(runId: string, message: string, budgetKind: BudgetExceededKind | null = null): void {
     this.lifecycle.markRunBudgetExceeded(runId, message, budgetKind);
   }
-
-  failRun(runId: string, message: string): void {
-    this.lifecycle.failRun(runId, message);
-  }
+  failRun(runId: string, message: string): void { this.lifecycle.failRun(runId, message); }
 }

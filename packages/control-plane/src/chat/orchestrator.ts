@@ -16,11 +16,8 @@ import type { AttachmentService } from "./attachment-service.js";
 import type { MuseDatabase } from "../db/client.js";
 import { messages, runSteps, runs } from "../db/schema.js";
 import { deriveModelStatusPhrase } from "./presentation.js";
-import type {
-  LlmConversationMessage,
-  LlmGateway,
-  LlmToolCall,
-} from "../llm/gateway.js";
+import type { LlmConversationMessage, LlmGateway, LlmToolCall } from "../llm/gateway.js";
+import type { LlmRetryPolicy } from "../llm/retry.js";
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { MemoryService } from "../memory/service.js";
 import type { ArtifactService } from "../artifacts/service.js";
@@ -32,8 +29,8 @@ import type { UsageService } from "../usage/service.js";
 import { ActivityProjector } from "./activity-projector.js";
 import { ActivitySummarizer } from "./activity-summarizer.js";
 import { ApprovalCoordinator } from "./approval-coordinator.js";
+import { AutoCompactionCoordinator, streamModelTurnWithAutoCompaction } from "./auto-compaction.js";
 import { ContextCompactor } from "./context-compactor.js";
-import { streamModelTurn } from "./model-stream.js";
 import { buildModelStepDetail, type RunRow } from "./run-model.js";
 import { RunControlOps } from "./run-control-ops.js";
 import { RunDetailProjector } from "./run-detail-projector.js";
@@ -73,6 +70,9 @@ export interface ChatOrchestratorOptions {
   notifications?: NotificationService;
   artifacts?: ArtifactService;
   widgets?: Pick<ChatWidgetService, "list">;
+  readSandboxFileBytes?: (workspacePath: string, signal?: AbortSignal) => Promise<Uint8Array>;
+  autoCompactThresholdTokens?: number;
+  llmRetryPolicy?: Partial<LlmRetryPolicy>;
   approvalTimeoutMs?: number;
   approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
@@ -102,6 +102,8 @@ export class ChatOrchestrator {
   private readonly ownerTimezoneProvider?: () => string;
   private readonly feedGuidanceProvider?: () => string | null;
   private readonly contextCompactor: ContextCompactor;
+  private readonly autoCompactor: AutoCompactionCoordinator;
+  private readonly llmRetryPolicy?: Partial<LlmRetryPolicy>;
   private readonly slashCommands: SlashCommandEngine;
   private readonly activitySummarizer: ActivitySummarizer;
   private readonly toolExecution: ToolExecutionService;
@@ -145,14 +147,16 @@ export class ChatOrchestrator {
         this.runQueue.cleanupThreadRuns(threadId, now),
     });
     this.contextCompactor = new ContextCompactor({
-      db: options.db,
-      clock: options.clock,
-      models: options.models,
-      gateway: options.gateway,
-      usage: options.usage,
-      isClosed: () => this.closed,
+      db: options.db, clock: options.clock, models: options.models, gateway: options.gateway,
+      usage: options.usage, isClosed: () => this.closed,
       hasActiveRun: (threadId) => this.hasActiveRun(threadId),
-      attachments: options.attachments,
+      attachments: options.attachments, readSandboxFileBytes: options.readSandboxFileBytes,
+    });
+    this.llmRetryPolicy = options.llmRetryPolicy;
+    this.autoCompactor = new AutoCompactionCoordinator({
+      contextCompactor: this.contextCompactor, clock: options.clock, models: options.models,
+      gateway: options.gateway, usage: options.usage, isClosed: () => this.closed,
+      ...(options.autoCompactThresholdTokens !== undefined ? { softThresholdTokens: options.autoCompactThresholdTokens } : {}),
     });
     this.slashCommands = new SlashCommandEngine({
       db: options.db,
@@ -245,30 +249,20 @@ export class ChatOrchestrator {
       },
     });
     this.controlOps = new RunControlOps({
-      db: options.db,
-      clock: options.clock,
-      realtime: options.realtime,
-      threadStore: this.threadStore,
-      activitySummarizer: this.activitySummarizer,
-      memory: options.memory,
-      notifications: options.notifications,
+      db: options.db, clock: options.clock, realtime: options.realtime,
+      threadStore: this.threadStore, activitySummarizer: this.activitySummarizer,
+      memory: options.memory, notifications: options.notifications,
     });
     this.toolExecution = new ToolExecutionService({
-      db: options.db,
-      clock: options.clock,
-      tools: this.tools,
-      realtime: options.realtime,
-      taint: this.sentinel.taint,
-      audit: this.sentinel.audit,
+      db: options.db, clock: options.clock, tools: this.tools, realtime: options.realtime,
+      taint: this.sentinel.taint, audit: this.sentinel.audit,
       resolveProxyAuth: (runId) => this.sentinel.issueRunProxyToken(runId),
       getRunRow: (runId) => this.getRunRow(runId),
       serializeMessage: (row) => this.threadStore.serializeMessage(row),
       executeSubagent: (input) => this.subagents.execute(input),
       markNothingToDo: (input) => this.controlOps.markNothingToDo(input.runId),
-      reactToOwnerMessage: (input) =>
-        this.controlOps.reactToOwnerMessage(input),
-      updateRunStep: (stepId, patch) =>
-        this.runStepLedger.update(stepId, patch),
+      reactToOwnerMessage: (input) => this.controlOps.reactToOwnerMessage(input),
+      updateRunStep: (stepId, patch) => this.runStepLedger.update(stepId, patch),
       emitRunStep: (step) => this.runStepLedger.emit(step),
       emitRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
     });
@@ -492,6 +486,10 @@ export class ChatOrchestrator {
 
   startHeartbeatRun(input: { instruction: string; content: string }): RunDto {
     return this.runQueue.startHeartbeatRun(input);
+  }
+
+  startSubagentHandoffRun(input: { subagentLabel: string; threadId: string; content: string }): RunDto {
+    return this.runQueue.startSubagentHandoffRun(input);
   }
 
   pauseRun(runId: string): RunDto {
@@ -723,10 +721,11 @@ export class ChatOrchestrator {
           feedGuidance,
           deferredNamespacesSummary,
         });
-        const conversation: LlmConversationMessage[] = [
+        const buildConversationForTurn = async (): Promise<LlmConversationMessage[]> => [
           ...systemMessages,
-          ...baseConversation,
+          ...(await this.contextCompactor.buildConversation(threadId, controller.signal)),
         ];
+        const conversation: LlmConversationMessage[] = [...systemMessages, ...baseConversation];
         const stepStartedAt = this.nowMs();
         nextStepIndex = Math.max(nextStepIndex, this.runStepLedger.peekNextStepIndex(runId));
         this.runQueue.updateRunStatusPhrase(runId, deriveModelStatusPhrase());
@@ -751,17 +750,15 @@ export class ChatOrchestrator {
 
         try {
           const suppressStreaming = this.controlOps.isSilentRun(runId);
-          const turn = await streamModelTurn({
+          const turn = await streamModelTurnWithAutoCompaction({
+            autoCompactor: this.autoCompactor,
             gateway: this.gateway,
+            rebuildConversation: buildConversationForTurn,
+            onCompacting: () => this.runQueue.updateRunStatusPhrase(runId, "正在自动压缩较早对话上下文…"),
+            retryPolicy: this.llmRetryPolicy,
             request: {
-              role: route.role,
-              provider: route.provider,
-              model: route.model,
-              threadId,
-              runId,
-              routineId,
-              step: modelStepCount,
-              messages: conversation,
+              role: route.role, provider: route.provider, model: route.model, threadId, runId,
+              routineId, step: modelStepCount, messages: conversation,
               tools:
                 this.deferredToolLoading && this.toolNamespaces
                   ? this.toolNamespaces.descriptorsForRun(runId, { deferredMode: true })
