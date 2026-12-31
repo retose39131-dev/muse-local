@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 527,
-      "targetLines": 527,
+      "maxLines": 525,
+      "targetLines": 525,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -277,8 +277,8 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
-      "maxLines": 335,
-      "targetLines": 335,
+      "maxLines": 331,
+      "targetLines": 331,
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-model-providers.ts": {
