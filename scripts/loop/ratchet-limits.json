@@ -917,23 +917,23 @@
       "ownerTicket": "27"
     },
     "packages/control-plane/src/event-hooks/script-runner.ts": {
-      "maxLines": 607,
-      "targetLines": 260,
+      "maxLines": 84,
+      "targetLines": 84,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/background-subagent-service.ts": {
-      "maxLines": 578,
-      "targetLines": 260,
+      "maxLines": 197,
+      "targetLines": 197,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/auto-compaction.ts": {
-      "maxLines": 564,
-      "targetLines": 260,
+      "maxLines": 259,
+      "targetLines": 259,
       "ownerTicket": "28"
     },
     "packages/control-plane/src/chat/background-subagent-loop.ts": {
-      "maxLines": 564,
-      "targetLines": 260,
+      "maxLines": 204,
+      "targetLines": 204,
       "ownerTicket": "28"
     },
     "packages/web/src/hooks/use-space-state.ts": {
