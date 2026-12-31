@@ -76,8 +76,8 @@ export interface ChatOrchestratorOptions {
   approvalTimeoutMs?: number; approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
   systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
-  ownerTimezoneProvider?: () => string;
-  feedGuidanceProvider?: () => string | null;
+  ownerTimezoneProvider?: () => string; feedGuidanceProvider?: () => string | null;
+  skillsCatalogProvider?: (signal?: AbortSignal) => Promise<string | null> | string | null; connectorsSummaryProvider?: () => string | null;
 }
 
 export class ChatOrchestrator {
@@ -98,8 +98,8 @@ export class ChatOrchestrator {
   private readonly artifacts?: ArtifactService;
   private readonly soulProvider?: () => string;
   private readonly systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
-  private readonly ownerTimezoneProvider?: () => string;
-  private readonly feedGuidanceProvider?: () => string | null;
+  private readonly ownerTimezoneProvider?: () => string; private readonly feedGuidanceProvider?: () => string | null;
+  private readonly skillsCatalogProvider?: (signal?: AbortSignal) => Promise<string | null> | string | null; private readonly connectorsSummaryProvider?: () => string | null;
   private readonly contextCompactor: ContextCompactor;
   private readonly autoCompactor: AutoCompactionCoordinator;
   private readonly llmRetryPolicy?: Partial<LlmRetryPolicy>;
@@ -136,8 +136,8 @@ export class ChatOrchestrator {
     this.artifacts = options.artifacts;
     this.soulProvider = options.soulProvider;
     this.systemFilesProvider = options.systemFilesProvider;
-    this.ownerTimezoneProvider = options.ownerTimezoneProvider;
-    this.feedGuidanceProvider = options.feedGuidanceProvider;
+    this.ownerTimezoneProvider = options.ownerTimezoneProvider; this.feedGuidanceProvider = options.feedGuidanceProvider;
+    this.skillsCatalogProvider = options.skillsCatalogProvider; this.connectorsSummaryProvider = options.connectorsSummaryProvider;
     this.threadStore = new ThreadStore({
       db: options.db,
       clock: options.clock,
@@ -704,11 +704,11 @@ export class ChatOrchestrator {
           ownerTimezone = null;
         }
         let feedGuidance: string | null = null;
-        try {
-          feedGuidance = this.feedGuidanceProvider?.()?.trim() || null;
-        } catch {
-          feedGuidance = null;
-        }
+        try { feedGuidance = this.feedGuidanceProvider?.()?.trim() || null; } catch { feedGuidance = null; }
+        let skillsCatalog: string | null = null;
+        try { skillsCatalog = (await this.skillsCatalogProvider?.(controller.signal))?.trim() || null; } catch { skillsCatalog = null; }
+        let connectorsSummary: string | null = null;
+        try { connectorsSummary = this.connectorsSummaryProvider?.()?.trim() || null; } catch { connectorsSummary = null; }
         const deferredNamespacesSummary =
           this.deferredToolLoading && this.toolNamespaces
             ? this.toolNamespaces.formatNamespaceSummary() || null
@@ -716,10 +716,7 @@ export class ChatOrchestrator {
         const systemMessages = buildSystemPromptMessages({
           systemFiles: this.systemFilesProvider?.() ?? {},
           soulProvider: () => this.soulProvider?.() ?? "",
-          memoryContext,
-          ownerTimezone,
-          feedGuidance,
-          deferredNamespacesSummary,
+          memoryContext, ownerTimezone, feedGuidance, deferredNamespacesSummary, skillsCatalog, connectorsSummary,
         });
         const buildConversationForTurn = async (): Promise<LlmConversationMessage[]> => [
           ...systemMessages,

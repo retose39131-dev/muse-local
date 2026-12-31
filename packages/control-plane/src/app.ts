@@ -67,6 +67,7 @@ import {
 import { SentinelService } from "./sentinel/service.js";
 import { OwnerSettingsService } from "./settings/owner-settings.js";
 import { SkillsService } from "./skills/service.js";
+import { createPromptCatalogProviders } from "./skills/prompt-catalog.js";
 import { SystemFilesService } from "./system-files/service.js";
 import { UsageService } from "./usage/service.js";
 import { Vault } from "./vault/vault.js";
@@ -266,11 +267,7 @@ export function createControlPlane(
   });
   const widgets = new ChatWidgetService({ db: handle.db, realtime, clock });
   const feed = new FeedService({ db: handle.db, realtime, clock });
-  const searchSettings = new SearchSettingsService({
-    db: handle.db,
-    vault,
-    clock,
-  });
+  const searchSettings = new SearchSettingsService({ db: handle.db, vault, clock });
   const tools =
     options.tools instanceof AgentToolRegistry
       ? options.tools
@@ -301,6 +298,7 @@ export function createControlPlane(
   const assistant = new AssistantService({ db: handle.db, dataDir: options.dataDir, clock, startWarming: true });
   assistant.markReady();
   const systemFiles = new SystemFilesService({ db: handle.db, clock, sandboxClient, assistant, memory, realtime });
+  memory.setOnChanged(() => systemFiles.syncMemoryMarkdown()); systemFiles.syncMemoryMarkdown();
   const readSandboxFileBytes = async (workspacePath: string, signal?: AbortSignal): Promise<Uint8Array> => {
     if (typeof sandboxClient.readFileRaw === "function") {
       return Buffer.from((await sandboxClient.readFileRaw(workspacePath, { signal })).contentBase64, "base64");
@@ -315,8 +313,8 @@ export function createControlPlane(
     onCancelBackgroundByWorkerRunId: (id) => backgroundSubagentsRef?.cancelByWorkerRunId(id) ?? false, onCancelBackgroundForThread: (tid) => { backgroundSubagentsRef?.cancelForThread(tid); },
     soulProvider: () => assistant.getSoulMarkdown(),
     systemFilesProvider: () => systemFiles.getPromptFiles(),
-    ownerTimezoneProvider: () => ownerSettings.getTimezone(),
-    feedGuidanceProvider: () => feed.getSettings().guidance,
+    ownerTimezoneProvider: () => ownerSettings.getTimezone(), feedGuidanceProvider: () => feed.getSettings().guidance,
+    ...createPromptCatalogProviders({ skills, connectors, mcp }),
     approvalTimeoutMs: options.approvalTimeoutMs, approvalSweepIntervalMs: options.approvalSweepIntervalMs,
   });
   const backgroundSubagents = new BackgroundSubagentService({

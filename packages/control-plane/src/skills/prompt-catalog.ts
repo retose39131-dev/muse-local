@@ -1,5 +1,5 @@
 import { detectPromptInjection } from "../sentinel/prompt-injection.js";
-import type { SkillSummary } from "./service.js";
+import type { SkillSummary, SkillsService } from "./service.js";
 
 const MAX_SKILL_ID_CHARS = 120;
 const MAX_SKILL_DESCRIPTION_CHARS = 120;
@@ -241,4 +241,40 @@ export function formatConnectorsSummaryForPrompt(
     'Call `connector_search` to discover all Connector tools (or `load_tool_namespace` when deferred), and read `read_skill({ skillId: "mcp-and-connectors" })` before multi-step or write workflows.',
   );
   return lines.join("\n");
+}
+
+/**
+ * Builds runtime providers for ChatOrchestrator to inject deterministic Skills
+ * and connected Connectors/MCP summaries into every Run's system prompt.
+ */
+export function createPromptCatalogProviders(deps: {
+  skills: Pick<SkillsService, "list">;
+  connectors?: { getStatus: (origin: string) => { connected: boolean; accountEmail?: string | null } };
+  mcp?: { listServers: () => ReadonlyArray<ConnectorPromptMcpServer> };
+}): {
+  skillsCatalogProvider: (signal?: AbortSignal) => Promise<string | null>;
+  connectorsSummaryProvider: () => string | null;
+} {
+  return {
+    skillsCatalogProvider: async (signal?: AbortSignal) => {
+      try {
+        const list = await deps.skills.list(signal);
+        return formatSkillsCatalogForPrompt(list);
+      } catch {
+        return null;
+      }
+    },
+    connectorsSummaryProvider: () => {
+      try {
+        const google = deps.connectors?.getStatus("");
+        const mcpServers = deps.mcp?.listServers();
+        return formatConnectorsSummaryForPrompt({
+          ...(google ? { google: { connected: google.connected, accountEmail: google.accountEmail } } : {}),
+          ...(mcpServers ? { mcpServers } : {}),
+        });
+      } catch {
+        return null;
+      }
+    },
+  };
 }
