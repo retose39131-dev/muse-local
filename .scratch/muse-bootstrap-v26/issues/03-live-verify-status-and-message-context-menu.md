@@ -1,6 +1,6 @@
 # Ticket #03: Live Verification Expansion to 67 Checks (`/status` Card & Message Context Menu)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v26/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -19,7 +19,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` implements Check 67 (`feature.status_card_and_message_context_menu_live`), records `evidence.statusCardAndMessageContextMenu`, captures `screenshots/63-status-card-and-message-context-menu.png`, and cleans up its temporary side Thread in `finally`.
-- [ ] `[verify-status-and-message-context-menu]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+- [x] `scripts/verify-muse.mjs` implements Check 67 (`feature.status_card_and_message_context_menu_live`), records `evidence.statusCardAndMessageContextMenu`, captures `screenshots/63-status-card-and-message-context-menu.png`, and cleans up its temporary side Thread in `finally`.
+- [x] `[verify-status-and-message-context-menu]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-31T14:23:29.989Z] Integrated at 2ed0795 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
