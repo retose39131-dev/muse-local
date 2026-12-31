@@ -4,11 +4,7 @@ import type { ChatOrchestrator } from "./chat/orchestrator.js";
 import { ApiAccessService } from "./credentials/api-access-service.js";
 import { ForgetService } from "./data-controls/forget-service.js";
 import type { MuseDatabase } from "./db/client.js";
-import {
-  apiAccessRequests,
-  forgetPlans,
-  selfImprovementRuns,
-} from "./db/schema.js";
+import { forgetPlans } from "./db/schema.js";
 import type { EventHookService } from "./event-hooks/service.js";
 import { FeedRegenerateService } from "./feed/feed-regenerate-service.js";
 import type { FeedService } from "./feed/service.js";
@@ -40,6 +36,7 @@ export interface Milestone4Services {
   goalSubgoals: GoalSubgoalsService;
   feedRegenerate: FeedRegenerateService;
   selfImprovement: SelfImprovementService;
+  beforeReset: () => void;
   resetData: () => void;
   close: () => void;
 }
@@ -83,6 +80,7 @@ export function createMilestone4Services(deps: {
     eventHooks: deps.eventHooks,
     artifacts: deps.artifacts,
     systemFiles: deps.systemFiles,
+    sandboxClient: deps.sandboxClient,
     chat: deps.chat,
     realtime: deps.realtime,
     clock: deps.clock,
@@ -107,6 +105,7 @@ export function createMilestone4Services(deps: {
     clock: deps.clock,
     realtime: deps.realtime,
     memory: deps.memory,
+    systemFiles: deps.systemFiles,
     sandboxClient: deps.sandboxClient,
     skills: deps.skills,
     ideas: deps.ideas,
@@ -117,6 +116,7 @@ export function createMilestone4Services(deps: {
       ? { sweepIntervalMs: deps.selfImprovementSweepIntervalMs }
       : {}),
   });
+  selfImprovement.recoverOrphans();
 
   return {
     apiAccess,
@@ -124,17 +124,13 @@ export function createMilestone4Services(deps: {
     goalSubgoals,
     feedRegenerate,
     selfImprovement,
+    beforeReset: () => {
+      selfImprovement.cancelActiveRun();
+    },
     resetData: () => {
-      for (const req of apiAccess.list()) {
-        try {
-          apiAccess.revoke(req.id);
-        } catch {
-          /* Best-effort revoke before wiping rows. */
-        }
-      }
-      deps.db.delete(apiAccessRequests).run();
+      apiAccess.resetAllQuietly();
+      selfImprovement.resetState();
       deps.db.delete(forgetPlans).run();
-      deps.db.delete(selfImprovementRuns).run();
     },
     close: () => {
       selfImprovement.close();

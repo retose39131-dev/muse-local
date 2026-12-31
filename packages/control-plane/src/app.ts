@@ -355,7 +355,7 @@ export function createControlPlane(
   chat.registerRunTerminalListener((event) => {
     sentinel.revokeRunProxyToken(event.runId);
     toolNamespaces.clearRun(event.runId);
-    goals.handleRoutineTerminal({ routineId: event.routineId, status: event.status });
+    goals.handleRoutineTerminal({ routineId: event.routineId, status: event.status, runId: event.runId });
   });
   const ideas = new IdeasService({ db: handle.db, realtime, clock, models, gateway: llmGateway, usage, memory, goals });
   const spaceRuntime = new SpaceRuntimeService({
@@ -385,7 +385,7 @@ export function createControlPlane(
     db: handle.db, clock, serviceName: SERVICE_NAMES.controlPlane, version, chat, memory,
     goals, routines, eventHooks, artifacts, assistant, models, ownerSettings, notifications,
     searchSettings, sentinel, sandboxClient, realtime,
-    onBeforeReset: () => { backgroundSubagents.cancelAll(); }, onResetCleanup: async () => { m4.resetData(); await spaceRuntime.resetAllSpaceData(); },
+    onBeforeReset: () => { backgroundSubagents.cancelAll(); m4.beforeReset(); }, onResetCleanup: async () => { m4.resetData(); await spaceRuntime.resetAllSpaceData(); },
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();

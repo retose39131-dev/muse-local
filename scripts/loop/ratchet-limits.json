@@ -147,8 +147,8 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sentinel/policy.ts": {
-      "maxLines": 261,
-      "targetLines": 261,
+      "maxLines": 246,
+      "targetLines": 246,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/usage/service.ts": {

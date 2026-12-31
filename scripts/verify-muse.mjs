@@ -18416,9 +18416,10 @@ async function main() {
 
         // 2. Two-phase cross-domain Forget (preview -> confirm -> core files & main thread safe)
         const forgetNeedle = "verify-m4-forget-needle-token";
-        await context.request.post(`${baseUrl}/api/memories`, {
-          data: { category: "note", content: `${forgetNeedle} memory item` },
+        const forgetMemRes = await context.request.post(`${baseUrl}/api/memories`, {
+          data: { category: "fact", content: `${forgetNeedle} memory item` },
         });
+        const forgetMemStatus = forgetMemRes.status();
         await context.request.post(`${baseUrl}/api/feed`, {
           data: { title: `${forgetNeedle} post`, content: "Ephemeral forget verify item" },
         });
@@ -18471,21 +18472,23 @@ async function main() {
         const regenBody = await regenRes.json().catch(() => null);
         m4FeedPostIds = (regenBody?.posts ?? []).map((p) => p.id).filter(Boolean);
 
-        const dup1 = await (
-          await context.request.post(`${baseUrl}/api/memories`, {
-            data: { category: "note", content: "verify-m4-dup-memory-item" },
-          })
-        ).json();
-        const dup2 = await (
-          await context.request.post(`${baseUrl}/api/memories`, {
-            data: { category: "note", content: "verify-m4-dup-memory-item" },
-          })
-        ).json();
-        const personMem = await (
-          await context.request.post(`${baseUrl}/api/memories`, {
-            data: { category: "person", content: "Person: Verify M4 Contact — Principal Engineer" },
-          })
-        ).json();
+        const dup1Res = await context.request.post(`${baseUrl}/api/memories`, {
+          data: { category: "fact", content: "verify-m4-dup-memory-item" },
+        });
+        const dup1 = await dup1Res.json();
+        const dup2Res = await context.request.post(`${baseUrl}/api/memories`, {
+          data: { category: "fact", content: "verify-m4-dup-memory-item" },
+        });
+        const dup2 = await dup2Res.json();
+        const personMemRes = await context.request.post(`${baseUrl}/api/memories`, {
+          data: { category: "contact", content: "Person: Verify M4 Contact — Principal Engineer" },
+        });
+        const personMem = await personMemRes.json();
+        const seedMemoriesOk =
+          forgetMemStatus === 201 &&
+          dup1Res.status() === 201 &&
+          dup2Res.status() === 201 &&
+          personMemRes.status() === 201;
         m4MemoryIds = [dup1?.memory?.id, dup2?.memory?.id, personMem?.memory?.id].filter(Boolean);
 
         const selfImpRes = await context.request.post(`${baseUrl}/api/self-improvement/run`, {
@@ -18502,6 +18505,7 @@ async function main() {
           tokenPrefixOk: String(fulfillBody?.tokenPrefix ?? "").startsWith("muse_st_"),
           apiSecretZeroLeak,
           revokeStatus: revokeRes.status(),
+          seedMemoriesOk,
           forgetPlanStatus: planRes.status(),
           planNoStore,
           forgetTotalCount: planBody?.plan?.totalCount ?? 0,
@@ -18526,6 +18530,11 @@ async function main() {
             : false,
         };
       } finally {
+        if (m4ApiReqId) {
+          await context.request
+            .delete(`${baseUrl}/api/credentials/api-access-requests/${encodeURIComponent(m4ApiReqId)}`)
+            .catch(() => null);
+        }
         if (m4GoalId) {
           await context.request.delete(`${baseUrl}/api/goals/${encodeURIComponent(m4GoalId)}`).catch(() => null);
         }
@@ -18554,6 +18563,7 @@ async function main() {
           m4Capture?.tokenPrefixOk === true &&
           m4Capture?.apiSecretZeroLeak === true &&
           (m4Capture?.revokeStatus === 200 || m4Capture?.revokeStatus === 204) &&
+          m4Capture?.seedMemoriesOk === true &&
           m4Capture?.forgetPlanStatus === 201 &&
           m4Capture?.planNoStore === true &&
           m4Capture?.forgetTotalCount >= 2 &&

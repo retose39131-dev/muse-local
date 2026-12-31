@@ -28,7 +28,7 @@ function createLocalSandbox(root: string): SandboxClientLike {
     readFile: (p, o) => workspace.readFile(p, o),
     readFileRaw: (p, o) => workspace.readFileRaw(p, o),
     writeFile: (p, c, o) => workspace.writeFile(p, c, o),
-    editFile: (p, oldText, newText, o) => workspace.editFile(p, oldText, newText, o),
+    editFile: (p, input) => workspace.editFile(p, input.target, input.replacement, { replaceAll: input.replaceAll }),
     deleteFile: (p, o) => workspace.deleteFile(p, o),
     glob: (pat, dirPath, o) => workspace.glob(pat, dirPath, o),
     listDirectory: (d, o) => workspace.listDirectory(d, o),
@@ -226,7 +226,7 @@ describe("Milestone 4 Control Plane end-to-end integration", () => {
     expect(regenBody.posts[0]?.title).toBe("M4 Integration Briefing");
 
     // 5. Two-phase Forget: Sentinel gates forget_confirm as "ask"; HTTP confirm deletes pinned targets
-    cp.memory.create({ category: "note", content: "m4-ephemeral-secret-project roadmap" });
+    cp.memory.create({ category: "fact", content: "m4-ephemeral-secret-project roadmap" });
     const forgetConfirmTool = cp.tools.get("forget_confirm")!;
     const evalConfirm = cp.sentinel.evaluate(forgetConfirmTool.buildAction({ planId: "p1" }));
     expect(evalConfirm.effect).toBe("ask");
@@ -251,9 +251,9 @@ describe("Milestone 4 Control Plane end-to-end integration", () => {
     expect(confirmed.plan.totalDeleted).toBe(1);
 
     // 6. Self-improvement loops via HTTP
-    cp.memory.create({ category: "note", content: "Dup memory item for M4" });
-    cp.memory.create({ category: "note", content: "Dup memory item for M4" });
-    cp.memory.create({ category: "person", content: "Person: Alice Lin — Staff Systems Engineer" });
+    cp.memory.create({ category: "fact", content: "Dup memory item for M4" });
+    cp.memory.create({ category: "fact", content: "Dup memory item for M4" });
+    cp.memory.create({ category: "contact", content: "Person: Alice Lin — Staff Systems Engineer" });
     const loopRes = await cp.app.request("/api/self-improvement/run", {
       method: "POST",
       headers: { "content-type": "application/json", cookie },

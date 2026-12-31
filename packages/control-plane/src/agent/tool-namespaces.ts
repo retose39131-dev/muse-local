@@ -48,8 +48,8 @@ const NAMESPACE_DESCRIPTIONS: Record<ToolNamespace, string> = {
   browser: "Sandbox Chromium navigation, snapshots, clicks, form fills, screenshots, downloads and uploads",
   system_files: "List, read and update core System Files (SOUL.md, USER.md, HEARTBEAT.md, MEMORY.md, etc.)",
   artifacts: "Publish, create, read, update and delete Library Documents, interactive/fullstack HTML Spaces, inline chat Widgets, and sidebar Space order",
-  goals: "List, create, update and delete Owner Goals and tracked items",
-  feed: "Publish, list and delete structured Owner Feed briefings",
+  goals: "List, create, update and delete Owner Goals, subgoals and dated progress entries",
+  feed: "Publish, list, delete, configure prompt guidance and regenerate structured Owner Feed briefings",
   ideas: "List, create and dismiss personalized Owner Ideas",
   routines: "Create, inspect, run, pause and manage Cron Routines and one-shot Reminders",
   hooks: "Create, dry-run, check, pause and manage stateful HTTP and scripted Event Hooks",
@@ -79,6 +79,15 @@ const CORE_TOOL_NAMES = new Set([
   "muse_read_skill",
   "connector_search",
   "muse_connector_search",
+  "credentials_request_api_access",
+  "credentials_list_api_access_requests",
+  "credentials_check_api_access",
+  "forget_plan",
+  "forget_confirm",
+  "forget_cancel",
+  "self_improvement_status",
+  "self_improvement_configure",
+  "self_improvement_run",
 ]);
 
 const THREAD_TOOL_NAMES = new Set([
