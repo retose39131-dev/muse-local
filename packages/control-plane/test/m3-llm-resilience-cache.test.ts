@@ -9,6 +9,7 @@ import {
   estimateConversationTokens,
   estimateMessageTokens,
   selectAutoCompactionSplit,
+  streamModelTurnWithAutoCompaction,
 } from "../src/chat/auto-compaction.js";
 import { ContextCompactor } from "../src/chat/context-compactor.js";
 import type { MessageRow } from "../src/chat/run-model.js";
@@ -487,9 +488,9 @@ describe("M3 Slice 2: Provider-native prompt caching and cached token extraction
     });
 
     // Empty system texts and single message should not create empty system block or crash
+    // Also verify optional `model` can be omitted cleanly.
     const singleTurn = buildPromptCachePayload({
       protocol: "anthropic",
-      model: "claude-sonnet-4-5",
       systemTexts: ["   "],
       messages: [{ role: "user", content: "Solo" }],
       threadId: "thread-abc",
@@ -807,6 +808,94 @@ describe("M3 Slice 2: Provider-native prompt caching and cached token extraction
         outputTokens: 10,
         cachedInputTokens: 384,
       });
+    });
+
+    it("passes maxRetries: 0 to AI SDK streamText so CloudLlmGateway makes 1 HTTP attempt on 503 and avoids double retry amplification with streamModelTurn", async () => {
+      let requestCount = 0;
+      let succeedOnAttempt = Number.POSITIVE_INFINITY;
+      const providerApp = new Hono();
+      providerApp.post("/v1/chat/completions", async () => {
+        requestCount += 1;
+        if (requestCount < succeedOnAttempt) {
+          return new Response(
+            JSON.stringify({ error: { message: "Service unavailable" } }),
+            {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
+        const body = [
+          sseChunk({
+            id: "chatcmpl-recover",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "gpt-5-mini",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Recovered cleanly" },
+                finish_reason: null,
+              },
+            ],
+          }),
+          sseChunk({
+            id: "chatcmpl-recover",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "gpt-5-mini",
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+          }),
+          "data: [DONE]\n\n",
+        ].join("");
+        return new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      });
+      server = await startHttpServer(providerApp);
+
+      const vault = new Vault(handle.db, TEST_MASTER_KEY);
+      const models = new ModelSettingsService(handle.db, vault);
+      models.setProviderKey("openai", "sk-test-openai-key-9999");
+      models.setRoute("reasoning", "openai", "gpt-5-mini");
+      const gateway = new CloudLlmGateway({
+        models,
+        baseUrls: { openai: `${server.url}/v1` },
+      });
+
+      const baseReq: LlmStreamRequest = {
+        role: "reasoning",
+        provider: "openai",
+        model: "gpt-5-mini",
+        threadId: "thread-no-double-retry",
+        runId: "run-no-double-retry",
+        step: 0,
+        messages: [{ role: "user", content: "Ping" }],
+      };
+
+      // 1. Direct gateway.stream() must NOT perform hidden AI SDK retries.
+      const consumeStream = async () => {
+        for await (const _event of gateway.stream(baseReq)) {
+          // drain
+        }
+      };
+      await expect(consumeStream()).rejects.toThrow();
+      expect(requestCount).toBe(1);
+
+      // 2. streamModelTurn owns retries exclusively: 1 retry -> exactly 2 total HTTP requests.
+      requestCount = 0;
+      succeedOnAttempt = 2;
+      const turn = await streamModelTurn({
+        gateway,
+        request: baseReq,
+        signal: new AbortController().signal,
+        retryPolicy: { maxRetries: 1, baseDelayMs: 1, maxDelayMs: 5 },
+      });
+      expect(turn.content).toBe("Recovered cleanly");
+      expect(turn.retriesUsed).toBe(1);
+      expect(requestCount).toBe(2);
     });
   });
 });
@@ -1223,6 +1312,280 @@ describe("M3 Slice 3: Proactive and reactive context auto-compaction", () => {
           signal: abortController.signal,
         }),
       ).rejects.toMatchObject({ name: "AbortError" });
+    });
+
+    it("caps oversized olderRows (messages and toolCalls) with a [truncated for compaction] marker so reactive compaction never overflows the summarizer", async () => {
+      const rows: Array<{
+        role: "owner" | "assistant" | "tool";
+        content: string;
+        toolCallId?: string | null;
+        toolName?: string | null;
+        toolCalls?: string | null;
+      }> = [
+        { role: "owner", content: "Process these huge files." },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: JSON.stringify([
+            {
+              id: "tc-huge-write",
+              name: "sandbox_write_file",
+              arguments: { path: "big.txt", content: "W".repeat(150_000) },
+            },
+          ]),
+        },
+        {
+          role: "tool",
+          content: "T".repeat(200_000),
+          toolCallId: "tc-huge-write",
+          toolName: "sandbox_write_file",
+        },
+      ];
+      for (let i = 0; i < 18; i += 1) {
+        rows.push({
+          role: i % 2 === 0 ? "owner" : "assistant",
+          content: `older-chunk-${i}: ${"M".repeat(10_000)}`,
+        });
+      }
+      rows.push(
+        { role: "owner", content: "RECENT_KEEP_1" },
+        { role: "assistant", content: "RECENT_KEEP_2" },
+      );
+      seedThreadMessages(rows);
+
+      const gateway = new ScriptedLlmGateway();
+      gateway.enqueue(
+        scriptedStreamText(["Compacted summary of oversized history."], {
+          usage: { inputTokens: 800, outputTokens: 40 },
+        }),
+      );
+      const { coordinator } = createCoordinatorHarness(gateway, {
+        softThresholdTokens: 500_000,
+        keepRecentMessages: 6,
+      });
+
+      const result = await coordinator.maybeCompact({
+        threadId: "main",
+        runId: "run-oversized-reactive",
+        conversation: [{ role: "user", content: "huge overflow" }],
+        force: true,
+        keepRecentMessages: 2,
+      });
+
+      expect(result.compacted).toBe(true);
+      expect(gateway.requests).toHaveLength(1);
+      const userPrompt = String(
+        gateway.requests[0]?.messages.find((m) => m.role === "user")?.content ??
+          "",
+      );
+      expect(userPrompt.length).toBeLessThanOrEqual(140_000);
+      expect(userPrompt).toContain("[truncated for compaction]");
+      expect(userPrompt).not.toContain("RECENT_KEEP_1");
+    });
+
+    it("invokes onCompacting BEFORE compaction and onCompacted right BEFORE streamModelTurn in both proactive and reactive paths", async () => {
+      seedThreadMessages(
+        Array.from({ length: 10 }, (_, idx) => ({
+          role: idx % 2 === 0 ? ("owner" as const) : ("assistant" as const),
+          content: `history-msg-${idx + 1}`,
+        })),
+      );
+
+      // 1. Below threshold: neither onCompacting nor onCompacted fires.
+      const normalEvents: string[] = [];
+      const normalGateway: LlmGateway = {
+        async *stream(req) {
+          normalEvents.push(
+            req.purpose === "context_compaction" ? "llm:compact" : "llm:turn",
+          );
+          yield { type: "text-delta", text: "Normal reply" };
+          yield {
+            type: "done",
+            usage: { inputTokens: 10, outputTokens: 5 },
+            finishReason: "stop",
+          };
+        },
+      };
+      const normalHarness = createCoordinatorHarness(normalGateway, {
+        softThresholdTokens: 50_000,
+      });
+      await streamModelTurnWithAutoCompaction({
+        autoCompactor: normalHarness.coordinator,
+        gateway: normalGateway,
+        request: makeStreamRequest({
+          messages: [{ role: "user", content: "short" }],
+        }),
+        signal: new AbortController().signal,
+        rebuildConversation: async () => {
+          normalEvents.push("rebuild");
+          return [{ role: "user", content: "rebuilt" }];
+        },
+        onCompacting: () => normalEvents.push("onCompacting"),
+        onCompacted: () => normalEvents.push("onCompacted"),
+      });
+      expect(normalEvents).toEqual(["llm:turn"]);
+
+      // 2. Proactive compaction: onCompacting BEFORE llm:compact, onCompacted AFTER rebuild and BEFORE llm:turn.
+      const proactiveEvents: string[] = [];
+      const proactiveGateway: LlmGateway = {
+        async *stream(req) {
+          if (req.purpose === "context_compaction") {
+            proactiveEvents.push("llm:compact");
+            yield { type: "text-delta", text: "Proactive summary." };
+            yield {
+              type: "done",
+              usage: { inputTokens: 50, outputTokens: 10 },
+              finishReason: "stop",
+            };
+            return;
+          }
+          proactiveEvents.push("llm:turn");
+          yield { type: "text-delta", text: "Proactive turn reply" };
+          yield {
+            type: "done",
+            usage: { inputTokens: 30, outputTokens: 10 },
+            finishReason: "stop",
+          };
+        },
+      };
+      const proactiveHarness = createCoordinatorHarness(proactiveGateway, {
+        softThresholdTokens: 100,
+      });
+      const proactiveTurn = await streamModelTurnWithAutoCompaction({
+        autoCompactor: proactiveHarness.coordinator,
+        gateway: proactiveGateway,
+        request: makeStreamRequest({
+          messages: [{ role: "user", content: "x".repeat(500) }],
+        }),
+        signal: new AbortController().signal,
+        rebuildConversation: async () => {
+          proactiveEvents.push("rebuild");
+          return [{ role: "user", content: "rebuilt conversation" }];
+        },
+        onCompacting: () => proactiveEvents.push("onCompacting"),
+        onCompacted: () => proactiveEvents.push("onCompacted"),
+      });
+      expect(proactiveTurn.content).toBe("Proactive turn reply");
+      expect(proactiveEvents).toEqual([
+        "onCompacting",
+        "llm:compact",
+        "rebuild",
+        "onCompacted",
+        "llm:turn",
+      ]);
+
+      // Seed fresh rows so reactive compaction has a splittable history.
+      seedThreadMessages(
+        Array.from({ length: 6 }, (_, idx) => ({
+          role: idx % 2 === 0 ? ("owner" as const) : ("assistant" as const),
+          content: `reactive-msg-${idx + 1}`,
+        })),
+      );
+
+      // 3. Proactive compaction degradation still calls onCompacted to restore status phrase.
+      const degradedEvents: string[] = [];
+      let compactAttempts = 0;
+      const degradedGateway: LlmGateway = {
+        async *stream(req) {
+          if (req.purpose === "context_compaction") {
+            compactAttempts += 1;
+            degradedEvents.push("llm:compact");
+            throw Object.assign(new Error("Service unavailable"), {
+              statusCode: 503,
+            });
+          }
+          degradedEvents.push("llm:turn");
+          yield { type: "text-delta", text: "Continued after degradation" };
+          yield {
+            type: "done",
+            usage: { inputTokens: 20, outputTokens: 5 },
+            finishReason: "stop",
+          };
+        },
+      };
+      const degradedHarness = createCoordinatorHarness(degradedGateway, {
+        softThresholdTokens: 100,
+      });
+      await streamModelTurnWithAutoCompaction({
+        autoCompactor: degradedHarness.coordinator,
+        gateway: degradedGateway,
+        request: makeStreamRequest({
+          messages: [{ role: "user", content: "x".repeat(500) }],
+        }),
+        signal: new AbortController().signal,
+        rebuildConversation: async () => {
+          degradedEvents.push("rebuild");
+          return [{ role: "user", content: "rebuilt" }];
+        },
+        onCompacting: () => degradedEvents.push("onCompacting"),
+        onCompacted: () => degradedEvents.push("onCompacted"),
+      });
+      // Compaction uses retryPolicy { maxRetries: 0 } -> exactly 1 attempt on 503.
+      expect(compactAttempts).toBe(1);
+      expect(degradedEvents).toEqual([
+        "onCompacting",
+        "llm:compact",
+        "onCompacted",
+        "llm:turn",
+      ]);
+
+      // 4. Reactive compaction on context-length overflow:
+      const reactiveEvents: string[] = [];
+      let overflowThrown = false;
+      const reactiveGateway: LlmGateway = {
+        async *stream(req) {
+          if (req.purpose === "context_compaction") {
+            reactiveEvents.push("llm:compact");
+            yield { type: "text-delta", text: "Reactive summary." };
+            yield {
+              type: "done",
+              usage: { inputTokens: 40, outputTokens: 10 },
+              finishReason: "stop",
+            };
+            return;
+          }
+          if (!overflowThrown) {
+            overflowThrown = true;
+            reactiveEvents.push("llm:turn:overflow");
+            throw Object.assign(new Error("maximum context length exceeded"), {
+              statusCode: 400,
+            });
+          }
+          reactiveEvents.push("llm:turn:recovered");
+          yield { type: "text-delta", text: "Recovered reply" };
+          yield {
+            type: "done",
+            usage: { inputTokens: 25, outputTokens: 8 },
+            finishReason: "stop",
+          };
+        },
+      };
+      const reactiveHarness = createCoordinatorHarness(reactiveGateway, {
+        softThresholdTokens: 500_000,
+      });
+      const reactiveTurn = await streamModelTurnWithAutoCompaction({
+        autoCompactor: reactiveHarness.coordinator,
+        gateway: reactiveGateway,
+        request: makeStreamRequest({
+          messages: [{ role: "user", content: "prompt" }],
+        }),
+        signal: new AbortController().signal,
+        rebuildConversation: async () => {
+          reactiveEvents.push("rebuild");
+          return [{ role: "user", content: "compacted prompt" }];
+        },
+        onCompacting: () => reactiveEvents.push("onCompacting"),
+        onCompacted: () => reactiveEvents.push("onCompacted"),
+      });
+      expect(reactiveTurn.content).toBe("Recovered reply");
+      expect(reactiveEvents).toEqual([
+        "llm:turn:overflow",
+        "onCompacting",
+        "llm:compact",
+        "rebuild",
+        "onCompacted",
+        "llm:turn:recovered",
+      ]);
     });
   });
 });

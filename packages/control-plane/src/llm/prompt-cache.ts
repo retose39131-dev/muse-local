@@ -8,7 +8,7 @@ export type PromptCacheProviderOptions = NonNullable<
 
 export interface PromptCachePayloadInput {
   protocol: ProviderProtocol;
-  model: string;
+  model?: string;
   systemTexts: readonly string[];
   messages: ModelMessage[];
   threadId: string;

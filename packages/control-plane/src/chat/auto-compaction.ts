@@ -15,7 +15,6 @@ import {
 } from "./model-stream.js";
 import {
   createAbortError,
-  nextWithAbort,
   parseToolCalls,
   type MessageRow,
 } from "./run-model.js";
@@ -25,6 +24,10 @@ const IMAGE_PART_TOKENS = 1024;
 const DEFAULT_SOFT_THRESHOLD_TOKENS = 80_000;
 const DEFAULT_KEEP_RECENT_MESSAGES = 6;
 const DEFAULT_MIN_MESSAGES_TO_COMPACT = 8;
+const DEFAULT_MAX_COMPACTION_TOTAL_CHARS = 120_000;
+const DEFAULT_MAX_COMPACTION_MESSAGE_CHARS = 12_000;
+const DEFAULT_MAX_EXISTING_SUMMARY_CHARS = 16_000;
+const COMPACTION_TRUNCATION_MARKER = "\n...[truncated for compaction]";
 
 export interface AutoCompactionSplit {
   olderRows: MessageRow[];
@@ -53,6 +56,7 @@ export interface MaybeCompactInput {
   signal?: AbortSignal;
   force?: boolean;
   keepRecentMessages?: number;
+  onCompacting?: () => void;
 }
 
 export interface MaybeCompactResult {
@@ -63,6 +67,113 @@ export interface MaybeCompactResult {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+function truncateForCompaction(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= COMPACTION_TRUNCATION_MARKER.length) {
+    return COMPACTION_TRUNCATION_MARKER.trimStart().slice(
+      0,
+      Math.max(0, maxChars),
+    );
+  }
+  const headLen = maxChars - COMPACTION_TRUNCATION_MARKER.length;
+  return `${text.slice(0, headLen).trimEnd()}${COMPACTION_TRUNCATION_MARKER}`;
+}
+
+function boundToolCallsForCompaction(
+  rawToolCalls: string | null,
+  maxChars: number,
+): string | null {
+  if (!rawToolCalls) return null;
+  if (rawToolCalls.length <= maxChars) return rawToolCalls;
+  const parsed = parseToolCalls(rawToolCalls);
+  if (parsed.length === 0) return null;
+  const stubbed = parsed.map((call) => ({
+    id: call.id,
+    name: call.name,
+    arguments: { _truncated: "[truncated for compaction]" },
+  }));
+  const serialized = JSON.stringify(stubbed);
+  if (serialized.length <= maxChars) return serialized;
+  const kept: typeof stubbed = [];
+  for (const call of stubbed) {
+    const candidate = JSON.stringify([...kept, call]);
+    if (candidate.length > maxChars) break;
+    kept.push(call);
+  }
+  return kept.length > 0 ? JSON.stringify(kept) : null;
+}
+
+function boundRowsForCompaction(
+  rows: readonly MessageRow[],
+  maxTotalChars = DEFAULT_MAX_COMPACTION_TOTAL_CHARS,
+  maxMessageChars = DEFAULT_MAX_COMPACTION_MESSAGE_CHARS,
+): MessageRow[] {
+  const bounded: MessageRow[] = [];
+  let remaining = maxTotalChars;
+  let truncatedTail = false;
+
+  for (const row of rows) {
+    const rowBudget = Math.min(maxMessageChars, remaining);
+    if (rowBudget <= COMPACTION_TRUNCATION_MARKER.length) {
+      truncatedTail = true;
+      break;
+    }
+
+    const content = truncateForCompaction(row.content, rowBudget);
+    remaining = Math.max(0, remaining - content.length - 24);
+
+    let toolCalls = row.toolCalls;
+    if (toolCalls) {
+      const toolBudget = Math.min(maxMessageChars, remaining);
+      const hadValidToolCalls = parseToolCalls(toolCalls).length > 0;
+      toolCalls =
+        toolBudget > 40
+          ? boundToolCallsForCompaction(toolCalls, toolBudget)
+          : null;
+      if (toolCalls) {
+        remaining = Math.max(0, remaining - toolCalls.length - 24);
+      } else if (hadValidToolCalls) {
+        truncatedTail = true;
+      }
+    }
+
+    bounded.push({ ...row, content, toolCalls });
+  }
+
+  if (truncatedTail && bounded.length > 0) {
+    const last = bounded[bounded.length - 1]!;
+    if (!last.content.includes("[truncated for compaction]")) {
+      bounded[bounded.length - 1] = {
+        ...last,
+        content: last.content
+          ? `${last.content}${COMPACTION_TRUNCATION_MARKER}`
+          : COMPACTION_TRUNCATION_MARKER.trimStart(),
+      };
+    }
+  }
+
+  return bounded;
+}
+
+function resolveMinMessagesToCompact(input: {
+  force: boolean;
+  keepRecent: number;
+  hasKeepRecentOverride: boolean;
+  configuredMinMessages?: number;
+}): number {
+  const minimumSplittable = input.keepRecent + 2;
+  if (input.force) {
+    return minimumSplittable;
+  }
+  if (input.hasKeepRecentOverride && input.configuredMinMessages === undefined) {
+    return minimumSplittable;
+  }
+  return Math.max(
+    input.configuredMinMessages ?? DEFAULT_MIN_MESSAGES_TO_COMPACT,
+    minimumSplittable,
+  );
 }
 
 export function estimateMessageTokens(message: LlmConversationMessage): number {
@@ -213,8 +324,7 @@ export class AutoCompactionCoordinator {
   private readonly isClosed: () => boolean;
   private readonly softThresholdTokens: number;
   private readonly keepRecentMessages: number;
-  private readonly minMessagesToCompact: number;
-  private readonly hasExplicitMinMessages: boolean;
+  private readonly configuredMinMessagesToCompact?: number;
 
   constructor(options: AutoCompactionCoordinatorOptions) {
     this.contextCompactor = options.contextCompactor;
@@ -227,9 +337,7 @@ export class AutoCompactionCoordinator {
       options.softThresholdTokens ?? DEFAULT_SOFT_THRESHOLD_TOKENS;
     this.keepRecentMessages =
       options.keepRecentMessages ?? DEFAULT_KEEP_RECENT_MESSAGES;
-    this.minMessagesToCompact =
-      options.minMessagesToCompact ?? DEFAULT_MIN_MESSAGES_TO_COMPACT;
-    this.hasExplicitMinMessages = options.minMessagesToCompact !== undefined;
+    this.configuredMinMessagesToCompact = options.minMessagesToCompact;
   }
 
   async maybeCompact(input: MaybeCompactInput): Promise<MaybeCompactResult> {
@@ -249,11 +357,12 @@ export class AutoCompactionCoordinator {
 
     const keepRecent = input.keepRecentMessages ?? this.keepRecentMessages;
     const snapshot = this.contextCompactor.snapshot(input.threadId);
-    const minRequired =
-      input.force ||
-      (input.keepRecentMessages !== undefined && !this.hasExplicitMinMessages)
-        ? keepRecent + 2
-        : Math.max(this.minMessagesToCompact, keepRecent + 2);
+    const minRequired = resolveMinMessagesToCompact({
+      force: Boolean(input.force),
+      keepRecent,
+      hasKeepRecentOverride: input.keepRecentMessages !== undefined,
+      configuredMinMessages: this.configuredMinMessagesToCompact,
+    });
     if (snapshot.messages.length < minRequired) {
       return { compacted: false, estimatedTokensBefore };
     }
@@ -263,10 +372,16 @@ export class AutoCompactionCoordinator {
       return { compacted: false, estimatedTokensBefore };
     }
 
+    const boundedSummary = snapshot.summary
+      ? truncateForCompaction(
+          snapshot.summary,
+          DEFAULT_MAX_EXISTING_SUMMARY_CHARS,
+        )
+      : null;
     const promptMessages = buildCompactionPromptMessages({
       boundary: snapshot.boundary,
-      summary: snapshot.summary,
-      messages: split.olderRows,
+      summary: boundedSummary,
+      messages: boundRowsForCompaction(split.olderRows),
     });
     if (!promptMessages) {
       return { compacted: false, estimatedTokensBefore };
@@ -279,10 +394,14 @@ export class AutoCompactionCoordinator {
       return { compacted: false, estimatedTokensBefore };
     }
 
-    let raw = "";
+    input.onCompacting?.();
+
+    const signal = input.signal ?? new AbortController().signal;
+    let turn: ModelStreamTurn;
     try {
-      const iterator = this.gateway
-        .stream({
+      turn = await streamModelTurn({
+        gateway: this.gateway,
+        request: {
           role: route.role,
           provider: route.provider,
           model: route.model,
@@ -293,55 +412,10 @@ export class AutoCompactionCoordinator {
           purpose: "context_compaction",
           messages: promptMessages,
           ...(input.signal ? { signal: input.signal } : {}),
-        })
-        [Symbol.asyncIterator]();
-      let streamFinished = false;
-      try {
-        while (true) {
-          const step = input.signal
-            ? await nextWithAbort(iterator, input.signal)
-            : await iterator.next();
-          if (step.done) {
-            streamFinished = true;
-            break;
-          }
-          if (input.signal?.aborted) {
-            throw createAbortError();
-          }
-          if (this.isClosed()) {
-            return { compacted: false, estimatedTokensBefore };
-          }
-          const event = step.value;
-          if (event.type === "text-delta") {
-            raw += event.text;
-          } else if (event.type === "done") {
-            if (event.usage.inputTokens > 0 || event.usage.outputTokens > 0) {
-              this.usage.record({
-                provider: route.provider,
-                model: route.model,
-                role: route.role,
-                threadId: input.threadId,
-                runId: input.runId,
-                routineId: input.routineId ?? null,
-                inputTokens: event.usage.inputTokens,
-                outputTokens: event.usage.outputTokens,
-                createdAt: this.clock().getTime(),
-              });
-            }
-          }
-        }
-      } finally {
-        if (!streamFinished) {
-          try {
-            const closing = iterator.return?.();
-            if (closing && typeof closing.catch === "function") {
-              void closing.catch(() => undefined);
-            }
-          } catch {
-            // Ignore iterator cleanup failures after abort or close.
-          }
-        }
-      }
+        },
+        signal,
+        retryPolicy: { maxRetries: 0 },
+      });
     } catch (error) {
       if (input.signal?.aborted || isAbortError(error)) {
         throw isAbortError(error) ? error : createAbortError();
@@ -356,7 +430,21 @@ export class AutoCompactionCoordinator {
       return { compacted: false, estimatedTokensBefore };
     }
 
-    const summary = raw.trim();
+    if (turn.inputTokens > 0 || turn.outputTokens > 0) {
+      this.usage.record({
+        provider: route.provider,
+        model: route.model,
+        role: route.role,
+        threadId: input.threadId,
+        runId: input.runId,
+        routineId: input.routineId ?? null,
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens,
+        createdAt: this.clock().getTime(),
+      });
+    }
+
+    const summary = turn.content.trim();
     if (!summary) {
       return { compacted: false, estimatedTokensBefore };
     }
@@ -383,6 +471,7 @@ export interface StreamTurnWithAutoCompactionInput {
   signal: AbortSignal;
   rebuildConversation: () => Promise<LlmConversationMessage[]>;
   onCompacting?: () => void;
+  onCompacted?: () => void;
   onTextDelta?: StreamModelTurnInput["onTextDelta"];
   retryPolicy?: Partial<LlmRetryPolicy>;
 }
@@ -396,6 +485,7 @@ export async function streamModelTurnWithAutoCompaction(
   input: StreamTurnWithAutoCompactionInput,
 ): Promise<ModelStreamTurn> {
   let messages = input.request.messages;
+  let proactiveNotified = false;
   const proactive = await input.autoCompactor.maybeCompact({
     threadId: input.request.threadId,
     runId: input.request.runId,
@@ -403,10 +493,16 @@ export async function streamModelTurnWithAutoCompaction(
     conversation: messages,
     tools: input.request.tools,
     signal: input.signal,
+    onCompacting: () => {
+      proactiveNotified = true;
+      input.onCompacting?.();
+    },
   });
   if (proactive.compacted) {
-    input.onCompacting?.();
     messages = await input.rebuildConversation();
+  }
+  if (proactiveNotified || proactive.compacted) {
+    input.onCompacted?.();
   }
 
   let emittedAnyDelta = false;
@@ -433,7 +529,7 @@ export async function streamModelTurnWithAutoCompaction(
     ) {
       throw error;
     }
-    input.onCompacting?.();
+    let reactiveNotified = false;
     const reactive = await input.autoCompactor.maybeCompact({
       threadId: input.request.threadId,
       runId: input.request.runId,
@@ -443,11 +539,19 @@ export async function streamModelTurnWithAutoCompaction(
       signal: input.signal,
       force: true,
       keepRecentMessages: 2,
+      onCompacting: () => {
+        reactiveNotified = true;
+        input.onCompacting?.();
+      },
     });
     if (!reactive.compacted) {
+      if (reactiveNotified) {
+        input.onCompacted?.();
+      }
       throw error;
     }
     const compactedMessages = await input.rebuildConversation();
+    input.onCompacted?.();
     return await streamModelTurn({
       gateway: input.gateway,
       request: { ...input.request, messages: compactedMessages },

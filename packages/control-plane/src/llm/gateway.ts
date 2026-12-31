@@ -193,7 +193,6 @@ export class CloudLlmGateway implements LlmGateway {
     );
     const cached = buildPromptCachePayload({
       protocol,
-      model: request.model,
       systemTexts,
       messages: baseMessages,
       threadId: request.threadId,
@@ -214,6 +213,7 @@ export class CloudLlmGateway implements LlmGateway {
         : {}),
       abortSignal: request.signal,
       includeRawChunks: true,
+      maxRetries: 0,
       ...(hasTools ? { tools } : {}),
     });
     const extractsRawReasoning =

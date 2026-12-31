@@ -285,6 +285,12 @@ export function taintedEgressHostFor(action: NormalizedAction): string | null {
       if (action.host && isTrustedLoopbackHost(action.host)) return null;
       return action.host ?? "browser";
     }
+    if (
+      action.action === "browser_browse" ||
+      action.action === "browser_deep_research"
+    ) {
+      return action.host ?? "browser";
+    }
   }
   return null;
 }

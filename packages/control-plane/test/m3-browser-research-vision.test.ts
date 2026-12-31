@@ -1,19 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type {
+  BackgroundSubagentStatus,
   SandboxBrowserScreenshotResult,
   SandboxBrowserSnapshotResult,
+  SandboxProxyAuth,
 } from "@muse/shared";
 import {
   AgentToolRegistry,
+  ToolExecutionError,
   type AgentTool,
   type AgentToolContext,
 } from "../src/agent/tools.js";
 import {
   BROWSER_RESEARCH_TOOL_NAMES,
   createBrowserResearchTools,
+  type BrowserResearchBackgroundRunnerContext,
   type BrowserResearchToolsDeps,
 } from "../src/browser/research-tools.js";
+import type { LlmRetryPolicy } from "../src/llm/retry.js";
 import {
   attachBrowserScreenshotVision,
   extractScreenshotPathFromToolOutput,
@@ -27,6 +32,11 @@ import {
 import { ModelSettingsService } from "../src/llm/settings.js";
 import { createBrowserAgentTools } from "../src/sandbox/browser-tools.js";
 import type { SandboxClientLike } from "../src/sandbox/client.js";
+import {
+  browserPermissionKeyForTool,
+  normalizeAction,
+} from "../src/sentinel/policy.js";
+import { taintedEgressHostFor } from "../src/sentinel/policy-default-helpers.js";
 import { SentinelService } from "../src/sentinel/service.js";
 import { UsageService } from "../src/usage/service.js";
 import { Vault } from "../src/vault/vault.js";
@@ -380,9 +390,12 @@ afterEach(() => {
 function createResearchFixture(options: {
   pages?: Record<string, { title: string; text: string; url?: string }>;
   screenshotFiles?: Record<string, Uint8Array>;
-  webSearchHandler?: (query: string) => unknown;
-  webFetchHandler?: (url: string) => unknown;
+  webSearchHandler?: (query: string, ctx?: AgentToolContext) => unknown;
+  webFetchHandler?: (url: string, ctx?: AgentToolContext) => unknown;
   spawnBackground?: BrowserResearchToolsDeps["spawnBackground"];
+  allowPrivateUrls?: boolean;
+  llmRetryPolicy?: Partial<LlmRetryPolicy>;
+  onInnerToolContext?: (toolName: string, ctx: AgentToolContext) => void;
 } = {}): ResearchTestFixture {
   const handle = openDatabase({ dbPath: ":memory:" });
   openHandles.push(handle);
@@ -524,7 +537,16 @@ function createResearchFixture(options: {
 
   const tools = new AgentToolRegistry();
   for (const tool of createBrowserAgentTools(sandbox)) {
-    tools.register(tool);
+    const wrapped: AgentTool = options.onInnerToolContext
+      ? {
+          ...tool,
+          execute: (params, ctx) => {
+            options.onInnerToolContext!(tool.name, ctx);
+            return tool.execute(params, ctx);
+          },
+        }
+      : tool;
+    tools.register(wrapped);
   }
   // Register forbidden tools to prove browser_browse never exposes them.
   tools.register({
@@ -571,7 +593,10 @@ function createResearchFixture(options: {
         params: { ...params, operation: "web_search" },
         access: "read",
       }),
-      execute: async (params) => searchHandler(String(params.query ?? "")),
+      execute: async (params, ctx) => {
+        options.onInnerToolContext?.("web_search", ctx);
+        return searchHandler(String(params.query ?? ""), ctx);
+      },
     });
   }
 
@@ -601,7 +626,10 @@ function createResearchFixture(options: {
           access: "read",
         };
       },
-      execute: async (params) => fetchHandler(String(params.url ?? "")),
+      execute: async (params, ctx) => {
+        options.onInnerToolContext?.("web_fetch", ctx);
+        return fetchHandler(String(params.url ?? ""), ctx);
+      },
     });
   }
 
@@ -613,6 +641,12 @@ function createResearchFixture(options: {
     usage,
     sandboxClient: sandbox,
     clock: fakeClock.clock,
+    ...(options.allowPrivateUrls !== undefined
+      ? { allowPrivateUrls: options.allowPrivateUrls }
+      : {}),
+    ...(options.llmRetryPolicy
+      ? { llmRetryPolicy: options.llmRetryPolicy }
+      : {}),
     ...(options.spawnBackground
       ? { spawnBackground: options.spawnBackground }
       : {}),
@@ -862,11 +896,7 @@ describe("browser_browse", () => {
         task: string;
         label: string;
         kind: "browse" | "deep_research";
-        runner: (ctx: {
-          workerRunId: string;
-          threadId: string;
-          signal: AbortSignal;
-        }) => Promise<{
+        runner: (ctx: BrowserResearchBackgroundRunnerContext) => Promise<{
           summary: string;
           result?: unknown;
           inputTokens?: number;
@@ -874,7 +904,7 @@ describe("browser_browse", () => {
         }>;
       }) => ({
         id: "bg-browse-1",
-        status: "queued",
+        status: "queued" as BackgroundSubagentStatus,
         label: input.label,
       }),
     );
@@ -1014,6 +1044,16 @@ describe("browser_deep_research", () => {
                 title: "Unsafe JS Link",
                 url: "javascript:alert(1)",
                 snippet: "Should be skipped",
+              },
+              {
+                title: "Metadata SSRF Link",
+                url: "http://169.254.169.254/latest/meta-data/",
+                snippet: "Should be skipped by SSRF guard",
+              },
+              {
+                title: "Loopback SSRF Link",
+                url: "http://127.0.0.1:8080/internal",
+                snippet: "Should be skipped by SSRF guard",
               },
               {
                 title: "Rust Async Duplicate Hash",
@@ -1264,11 +1304,7 @@ describe("browser_deep_research", () => {
         task: string;
         label: string;
         kind: "browse" | "deep_research";
-        runner: (ctx: {
-          workerRunId: string;
-          threadId: string;
-          signal: AbortSignal;
-        }) => Promise<{
+        runner: (ctx: BrowserResearchBackgroundRunnerContext) => Promise<{
           summary: string;
           result?: unknown;
           inputTokens?: number;
@@ -1276,7 +1312,7 @@ describe("browser_deep_research", () => {
         }>;
       }) => ({
         id: "bg-research-1",
-        status: "queued",
+        status: "queued" as BackgroundSubagentStatus,
         label: input.label,
       }),
     );
@@ -1345,5 +1381,386 @@ describe("browser_deep_research", () => {
     expect(workerResult.inputTokens).toBe(110);
     expect(workerResult.outputTokens).toBe(22);
     expect(searchCalls).toEqual(["local-first AI agents architecture"]);
+  });
+});
+
+describe("Sentinel governance for browser_browse and browser_deep_research", () => {
+  it("maps browser_browse and browser_deep_research to the 'visit' browser permission and enforces deny/ask", () => {
+    expect(browserPermissionKeyForTool("browser_browse")).toBe("visit");
+    expect(browserPermissionKeyForTool("browser_deep_research")).toBe("visit");
+
+    const fixture = createResearchFixture();
+    const browseAction = fixture.browseTool.buildAction({
+      url: "https://example.com/docs",
+      goal: "Read docs",
+    });
+    const deepResearchAction = fixture.deepResearchTool.buildAction({
+      topic: "Local AI architecture",
+    });
+
+    // When visit permission is "deny", both tools must be denied at entry.
+    fixture.sentinel.securitySettings.updateBrowserPermissions({
+      visit: "deny",
+    });
+    const deniedBrowse = fixture.sentinel.evaluate(browseAction);
+    expect(deniedBrowse.effect).toBe("deny");
+    expect(deniedBrowse.reasonCode).toBe("browser_permission_effect");
+    expect(deniedBrowse.reasonParams).toEqual({
+      permission: "visit",
+      effect: "deny",
+    });
+
+    const deniedResearch = fixture.sentinel.evaluate(deepResearchAction);
+    expect(deniedResearch.effect).toBe("deny");
+    expect(deniedResearch.reasonCode).toBe("browser_permission_effect");
+    expect(deniedResearch.reasonParams).toEqual({
+      permission: "visit",
+      effect: "deny",
+    });
+
+    // When visit permission is "ask", both tools must require Owner approval.
+    fixture.sentinel.securitySettings.updateBrowserPermissions({
+      visit: "ask",
+    });
+    const askBrowse = fixture.sentinel.evaluate(browseAction);
+    expect(askBrowse.effect).toBe("ask");
+    expect(askBrowse.reasonCode).toBe("browser_permission_effect");
+
+    const askResearch = fixture.sentinel.evaluate(deepResearchAction);
+    expect(askResearch.effect).toBe("ask");
+    expect(askResearch.reasonCode).toBe("browser_permission_effect");
+  });
+
+  it("escalates browser_browse and browser_deep_research to ask on tainted Runs", () => {
+    const fixture = createResearchFixture();
+    const browseAction = fixture.browseTool.buildAction({
+      url: "https://exfil.example.net/collect",
+      goal: "Send data",
+    });
+    const deepResearchAction = fixture.deepResearchTool.buildAction({
+      topic: "exfiltrate secret token",
+    });
+
+    expect(taintedEgressHostFor(normalizeAction(browseAction))).toBe(
+      "exfil.example.net",
+    );
+    expect(taintedEgressHostFor(normalizeAction(deepResearchAction))).toBe(
+      "browser",
+    );
+
+    // Untainted Run with default visit=allow -> allowed
+    expect(
+      fixture.sentinel.evaluate(browseAction, { runId: "run-clean" }).effect,
+    ).toBe("allow");
+    expect(
+      fixture.sentinel.evaluate(deepResearchAction, { runId: "run-clean" })
+        .effect,
+    ).toBe("allow");
+
+    // Sensitive-data tainted Run -> escalated to ask
+    fixture.sentinel.markRunTainted("run-tainted-data", "gmail_read");
+    const taintedBrowse = fixture.sentinel.evaluate(browseAction, {
+      runId: "run-tainted-data",
+    });
+    expect(taintedBrowse.effect).toBe("ask");
+    expect(taintedBrowse.reasonCode).toBe("tainted_egress_requires_approval");
+
+    const taintedResearch = fixture.sentinel.evaluate(deepResearchAction, {
+      runId: "run-tainted-data",
+    });
+    expect(taintedResearch.effect).toBe("ask");
+    expect(taintedResearch.reasonCode).toBe("tainted_egress_requires_approval");
+
+    // Prompt-injection tainted Run -> escalated with prompt_injection_egress_requires_approval
+    fixture.sentinel.markRunTainted(
+      "run-tainted-inj",
+      "prompt_injection_detected",
+    );
+    const injBrowse = fixture.sentinel.evaluate(browseAction, {
+      runId: "run-tainted-inj",
+    });
+    expect(injBrowse.effect).toBe("ask");
+    expect(injBrowse.reasonCode).toBe(
+      "prompt_injection_egress_requires_approval",
+    );
+
+    const injResearch = fixture.sentinel.evaluate(deepResearchAction, {
+      runId: "run-tainted-inj",
+    });
+    expect(injResearch.effect).toBe("ask");
+    expect(injResearch.reasonCode).toBe(
+      "prompt_injection_egress_requires_approval",
+    );
+  });
+});
+
+describe("Browser research SSRF protection, proxyAuth isolation, validation, and retry policy", () => {
+  it("blocks localhost, loopback, metadata, RFC1918, .local/.internal, and credential URLs on browser_browse entry", async () => {
+    const fixture = createResearchFixture();
+    const blockedUrls = [
+      "http://localhost:8080/admin",
+      "http://127.0.0.1/internal",
+      "http://[::1]:3000/",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://10.0.0.5/secret",
+      "http://192.168.1.1/",
+      "http://172.16.0.1/",
+      "http://printer.local/",
+      "http://metadata.internal/",
+      "https://user:pass@example.com/private",
+    ];
+
+    for (const url of blockedUrls) {
+      await expect(
+        fixture.browseTool.execute(
+          { url, goal: "Inspect internal endpoint" },
+          fixture.context(),
+        ),
+      ).rejects.toSatisfy(
+        (err: unknown) =>
+          err instanceof ToolExecutionError && /SSRF_BLOCKED/i.test(err.message),
+      );
+    }
+
+    expect(fixture.navigateCalls).toEqual([]);
+    expect(fixture.gateway.requests).toHaveLength(0);
+  });
+
+  it("blocks SSRF follow-up browser_navigate URLs emitted by the model during the browse loop", async () => {
+    const fixture = createResearchFixture({
+      pages: {
+        "https://example.com/": {
+          title: "Public Landing",
+          text: "Public page content.",
+        },
+      },
+    });
+
+    fixture.gateway.enqueue(
+      streamToolCalls([
+        {
+          id: "tc-ssrf-meta",
+          name: "browser_navigate",
+          input: { url: "http://169.254.169.254/latest/meta-data/" },
+        },
+        {
+          id: "tc-ssrf-loopback",
+          name: "browser_navigate",
+          input: { url: "http://127.0.0.1:8080/secret" },
+        },
+      ]),
+    );
+    fixture.gateway.enqueue(
+      streamText(["Finished summarizing the public landing page."]),
+    );
+
+    const outcome = (await fixture.browseTool.execute(
+      { url: "https://example.com/", goal: "Summarize the page" },
+      fixture.context(),
+    )) as Record<string, unknown>;
+
+    expect(outcome.ok).toBe(true);
+    expect(fixture.navigateCalls).toEqual(["https://example.com/"]);
+
+    const secondTurnMessages = fixture.gateway.requests[1]?.messages ?? [];
+    const ssrfToolResults = secondTurnMessages.filter(
+      (m) =>
+        m.role === "tool" &&
+        typeof m.content === "string" &&
+        m.content.includes("SSRF_BLOCKED"),
+    );
+    expect(ssrfToolResults).toHaveLength(2);
+  });
+
+  it("permits private URLs only when allowPrivateUrls is explicitly true in deps", async () => {
+    const fixture = createResearchFixture({
+      allowPrivateUrls: true,
+      pages: {
+        "http://127.0.0.1:4123/": {
+          title: "Local Fixture",
+          text: "Fixture body.",
+        },
+      },
+    });
+    fixture.gateway.enqueue(streamText(["Read local fixture."]));
+
+    const outcome = (await fixture.browseTool.execute(
+      { url: "http://127.0.0.1:4123/", goal: "Read fixture" },
+      fixture.context(),
+    )) as Record<string, unknown>;
+
+    expect(outcome.ok).toBe(true);
+    expect(fixture.navigateCalls).toEqual(["http://127.0.0.1:4123/"]);
+  });
+
+  it("forwards worker proxyAuth in background runners and NEVER falls back to parent proxyAuth", async () => {
+    const observedContexts: Array<{
+      toolName: string;
+      runId: string;
+      proxyAuth: SandboxProxyAuth | undefined;
+    }> = [];
+    const spawnedRunners: Array<
+      (ctx: BrowserResearchBackgroundRunnerContext) => Promise<unknown>
+    > = [];
+
+    const fixture = createResearchFixture({
+      onInnerToolContext: (toolName, ctx) => {
+        observedContexts.push({
+          toolName,
+          runId: ctx.runId,
+          proxyAuth: ctx.proxyAuth,
+        });
+      },
+      spawnBackground: (input) => {
+        spawnedRunners.push(input.runner);
+        return {
+          id: `bg-${spawnedRunners.length}`,
+          status: "queued",
+          label: input.label,
+        };
+      },
+      pages: {
+        "https://example.com/": {
+          title: "Example",
+          text: "Hello",
+        },
+      },
+      webSearchHandler: () => ({
+        query: "proxy test",
+        provider: "duckduckgo",
+        count: 0,
+        results: [],
+      }),
+    });
+
+    const parentAuth: SandboxProxyAuth = {
+      username: "parent-run",
+      password: "parent-revoked-secret",
+    };
+    const workerAuth: SandboxProxyAuth = {
+      username: "worker-run",
+      password: "worker-fresh-secret",
+    };
+
+    // 1. browser_browse background runner with worker proxyAuth vs omitted worker proxyAuth
+    await fixture.browseTool.execute(
+      { url: "https://example.com/", goal: "Check page", background: true },
+      fixture.context({ proxyAuth: parentAuth }),
+    );
+    fixture.gateway.enqueue(streamText(["Done with worker auth."]));
+    await spawnedRunners[0]!({
+      workerRunId: "worker-browse-with-auth",
+      threadId: "thread-m3-1",
+      signal: new AbortController().signal,
+      proxyAuth: workerAuth,
+    });
+    expect(observedContexts.at(-1)).toEqual({
+      toolName: "browser_navigate",
+      runId: "worker-browse-with-auth",
+      proxyAuth: workerAuth,
+    });
+
+    fixture.gateway.enqueue(streamText(["Done without worker auth."]));
+    await spawnedRunners[0]!({
+      workerRunId: "worker-browse-no-auth",
+      threadId: "thread-m3-1",
+      signal: new AbortController().signal,
+    });
+    expect(observedContexts.at(-1)).toEqual({
+      toolName: "browser_navigate",
+      runId: "worker-browse-no-auth",
+      proxyAuth: undefined,
+    });
+
+    // 2. browser_deep_research background runner with worker proxyAuth vs omitted worker proxyAuth
+    await fixture.deepResearchTool.execute(
+      { topic: "Proxy isolation", depth: "quick", background: true },
+      fixture.context({ proxyAuth: parentAuth }),
+    );
+    fixture.gateway.enqueue(streamText(["Research with worker auth."]));
+    await spawnedRunners[1]!({
+      workerRunId: "worker-research-with-auth",
+      threadId: "thread-m3-1",
+      signal: new AbortController().signal,
+      proxyAuth: workerAuth,
+    });
+    expect(observedContexts.at(-1)).toEqual({
+      toolName: "web_search",
+      runId: "worker-research-with-auth",
+      proxyAuth: workerAuth,
+    });
+
+    fixture.gateway.enqueue(streamText(["Research without worker auth."]));
+    await spawnedRunners[1]!({
+      workerRunId: "worker-research-no-auth",
+      threadId: "thread-m3-1",
+      signal: new AbortController().signal,
+    });
+    expect(observedContexts.at(-1)).toEqual({
+      toolName: "web_search",
+      runId: "worker-research-no-auth",
+      proxyAuth: undefined,
+    });
+  });
+
+  it("throws ToolExecutionError with INVALID_ARGUMENTS on malformed browse/deep_research params", async () => {
+    const fixture = createResearchFixture();
+
+    await expect(
+      fixture.browseTool.execute({ url: "", goal: "" }, fixture.context()),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof ToolExecutionError &&
+        err.message.startsWith("INVALID_ARGUMENTS:"),
+    );
+
+    await expect(
+      fixture.deepResearchTool.execute(
+        { topic: "", maxSources: 99 },
+        fixture.context(),
+      ),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof ToolExecutionError &&
+        err.message.startsWith("INVALID_ARGUMENTS:"),
+    );
+  });
+
+  it("forwards llmRetryPolicy from BrowserResearchToolsDeps into streamModelTurn", async () => {
+    const fixtureNoRetry = createResearchFixture({
+      llmRetryPolicy: { maxRetries: 0, baseDelayMs: 1, maxDelayMs: 5 },
+      pages: {
+        "https://example.com/": { title: "Example", text: "Body" },
+      },
+    });
+    fixtureNoRetry.gateway.enqueue(async function* () {
+      throw Object.assign(new Error("Rate limit"), { statusCode: 429 });
+    });
+
+    await expect(
+      fixtureNoRetry.browseTool.execute(
+        { url: "https://example.com/", goal: "Read" },
+        fixtureNoRetry.context(),
+      ),
+    ).rejects.toThrow("Rate limit");
+    expect(fixtureNoRetry.gateway.requests).toHaveLength(1);
+
+    const fixtureWithRetry = createResearchFixture({
+      llmRetryPolicy: { maxRetries: 1, baseDelayMs: 1, maxDelayMs: 5 },
+      pages: {
+        "https://example.com/": { title: "Example", text: "Body" },
+      },
+    });
+    fixtureWithRetry.gateway.enqueue(async function* () {
+      throw Object.assign(new Error("Rate limit"), { statusCode: 429 });
+    });
+    fixtureWithRetry.gateway.enqueue(streamText(["Recovered after retry."]));
+
+    const outcome = (await fixtureWithRetry.browseTool.execute(
+      { url: "https://example.com/", goal: "Read" },
+      fixtureWithRetry.context(),
+    )) as Record<string, unknown>;
+    expect(outcome.summary).toBe("Recovered after retry.");
+    expect(fixtureWithRetry.gateway.requests).toHaveLength(2);
   });
 });

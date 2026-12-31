@@ -106,7 +106,9 @@ export function browserPermissionKeyForTool(
     name === "browser_back" ||
     name === "browser_tabs" ||
     name === "browser_wait" ||
-    name === "browser_close_tab"
+    name === "browser_close_tab" ||
+    name === "browser_browse" ||
+    name === "browser_deep_research"
   ) {
     return "visit";
   }
