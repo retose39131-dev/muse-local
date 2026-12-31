@@ -1,4 +1,5 @@
 import {
+  EVENT_HOOK_POLICY_DOMAIN,
   SENTINEL_PROXY_TOOL_NAME,
   type ApprovalDto,
 } from "@muse/shared";
@@ -297,13 +298,23 @@ export class ProxyApprovalGate {
     runId: string | null;
   }): Promise<ApprovalDto | null> {
     if (input.signal.aborted) return null;
-    const resolvedThreadId = input.runId
-      ? this.sentinel.runThreadId(input.runId)
-      : undefined;
+    const proxyMeta = this.sentinel.runProxyAuth.getMeta(input.runId);
+    const isEventHookSession = proxyMeta?.sourceKind === "event_hook";
+    const resolvedThreadId =
+      !isEventHookSession && input.runId
+        ? this.sentinel.runThreadId(input.runId)
+        : undefined;
     const approvalRunId =
-      input.runId && resolvedThreadId !== undefined ? input.runId : null;
-    const approvalThreadId = resolvedThreadId ?? null;
-    const key = proxyApprovalCoalesceKey(approvalRunId, input.action);
+      !isEventHookSession && input.runId && resolvedThreadId !== undefined
+        ? input.runId
+        : null;
+    const approvalThreadId = isEventHookSession
+      ? (proxyMeta.threadId ?? null)
+      : (resolvedThreadId ?? null);
+    const coalesceScope = isEventHookSession
+      ? (input.runId ?? proxyMeta.sourceId ?? "event_hook")
+      : approvalRunId;
+    const key = proxyApprovalCoalesceKey(coalesceScope, input.action);
     const identity = actionPayloadIdentity(input.action);
 
     const existing = this.inFlight.get(key);
@@ -354,6 +365,14 @@ export class ProxyApprovalGate {
       toolCallId: null,
       toolName: SENTINEL_PROXY_TOOL_NAME,
       action: approvalAction,
+      ...(isEventHookSession
+        ? {
+            policyDomain: proxyMeta.policyDomain ?? EVENT_HOOK_POLICY_DOMAIN,
+            sourceKind: "event_hook" as const,
+            sourceId: proxyMeta.sourceId ?? null,
+            sourceName: proxyMeta.sourceName ?? null,
+          }
+        : {}),
       createdAt,
       expiresAt: createdAt + ttlMs,
     });

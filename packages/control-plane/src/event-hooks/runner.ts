@@ -40,9 +40,11 @@ import {
   type EventHookRow,
 } from "./mapper.js";
 import {
+  cleanupScriptHookStateFile,
   executeScriptEventHook,
   formatScriptHookNotifyMessage,
   formatScriptHookTriggerPrompt,
+  scriptHookStatePath,
   ScriptHookExecutionError,
 } from "./script-runner.js";
 
@@ -80,9 +82,35 @@ export function computeRetryAfterBackoffUntil(
   return nowMs + delayMs;
 }
 
+export interface EventHookApprovedAction
+  extends Pick<SentinelAction, "target" | "method" | "path"> {
+  scriptCommand?: string | null;
+}
+
+export function toApprovedHookAction(source: {
+  target: string;
+  method: string;
+  path?: string | null;
+  params?: Record<string, unknown>;
+}): EventHookApprovedAction {
+  return {
+    target: source.target,
+    method: source.method,
+    path: source.path ?? null,
+    ...(source.target.toLowerCase() === "event_hook_script"
+      ? {
+          scriptCommand:
+            typeof source.params?.scriptCommand === "string"
+              ? source.params.scriptCommand
+              : null,
+        }
+      : {}),
+  };
+}
+
 export interface EventHookCheckOptions {
   preApproved?: boolean;
-  approvedAction?: Pick<SentinelAction, "target" | "method" | "path">;
+  approvedAction?: EventHookApprovedAction;
   runId?: string | null;
   threadId?: string | null;
   signal?: AbortSignal;
@@ -107,13 +135,25 @@ export interface EventHookRunnerDeps {
 
 function actionMatchesApproved(
   current: SentinelAction,
-  approved: Pick<SentinelAction, "target" | "method" | "path">,
+  approved: EventHookApprovedAction,
 ): boolean {
-  return (
-    current.target.toLowerCase() === approved.target.toLowerCase() &&
-    current.method.toUpperCase() === approved.method.toUpperCase() &&
-    (current.path ?? null) === (approved.path ?? null)
-  );
+  if (
+    current.target.toLowerCase() !== approved.target.toLowerCase() ||
+    current.method.toUpperCase() !== approved.method.toUpperCase() ||
+    (current.path ?? null) !== (approved.path ?? null)
+  ) {
+    return false;
+  }
+  if ("scriptCommand" in approved) {
+    const currentCommand =
+      typeof current.params.scriptCommand === "string"
+        ? current.params.scriptCommand
+        : null;
+    if (currentCommand !== (approved.scriptCommand ?? null)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function isModelUnavailableError(error: unknown): boolean {
@@ -179,11 +219,7 @@ export class EventHookRunner {
         .run();
       if (!hook.enabled) return;
       const currentAction = buildHookAction(hook);
-      const approvedTarget: Pick<SentinelAction, "target" | "method" | "path"> = {
-        target: approval.target,
-        method: approval.method,
-        path: approval.path,
-      };
+      const approvedTarget = toApprovedHookAction(approval);
       if (!actionMatchesApproved(currentAction, approvedTarget)) return;
       queueMicrotask(() => {
         if (this.deps.isClosed()) return;
@@ -388,6 +424,7 @@ export class EventHookRunner {
         fetchFn: this.deps.fetchFn,
         threadId: row.threadId,
         runId: options.runId ?? null,
+        recordAudit: false,
         signal: options.signal,
       });
       const extracted = extractFromResponse(
@@ -610,6 +647,7 @@ export class EventHookRunner {
       const nowMs = this.nowMs();
       const latest = this.deps.getRow(row.id);
       if (!latest) {
+        cleanupScriptHookStateFile(this.deps.sandboxClient, row.id);
         return {
           hook: initialDto,
           outcome: "no_change",
@@ -620,7 +658,18 @@ export class EventHookRunner {
           error: null,
         };
       }
-      if (latest.kind !== "script" || latest.scriptPath !== row.scriptPath) {
+      if (
+        latest.kind !== "script" ||
+        latest.scriptPath !== row.scriptPath ||
+        latest.scriptCommand !== row.scriptCommand ||
+        (row.baselineStatus === "seeded" && latest.baselineStatus === "unseeded")
+      ) {
+        if (
+          latest.scriptPath !== row.scriptPath ||
+          (row.baselineStatus === "seeded" && latest.baselineStatus === "unseeded")
+        ) {
+          cleanupScriptHookStateFile(this.deps.sandboxClient, row.id);
+        }
         const dto = toEventHookDto(latest);
         return {
           hook: dto,
@@ -631,6 +680,17 @@ export class EventHookRunner {
           approvalId: null,
           error: null,
         };
+      }
+
+      if (result.stateSerialized !== null && this.deps.sandboxClient) {
+        const statePath = scriptHookStatePath(latest.id);
+        if (statePath) {
+          await this.deps.sandboxClient.writeFile(
+            statePath,
+            result.stateSerialized,
+            { signal: options.signal },
+          );
+        }
       }
 
       const nextBackoffUntil = computeRetryAfterBackoffUntil(
@@ -981,6 +1041,83 @@ export class EventHookRunner {
     };
   }
 
+  private recordPromptInjectionAudit(
+    row: EventHookRow,
+    injection: PromptInjectionDetection,
+    runId: string | null,
+    nowMs: number,
+  ): void {
+    const categories = injection.categories.join(", ");
+    this.deps.sentinel.audit.append(
+      buildHookAction(row),
+      {
+        effect: "ask",
+        source: "security",
+        policyId: null,
+        policyName: null,
+        reason: formatSentinelReason("prompt_injection_detected", {
+          source: formatEventHookSourceName(row.name),
+          categories,
+        }),
+        reasonCode: "prompt_injection_detected",
+        reasonParams: {
+          source: formatEventHookSourceName(row.name),
+          categories,
+        },
+      },
+      {
+        threadId: row.threadId,
+        runId,
+        toolCallId: null,
+        toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+        approvalId: null,
+        createdAt: nowMs,
+      },
+    );
+  }
+
+  private dispatchNotify(
+    row: EventHookRow,
+    newItems: readonly EventHookDetectedItem[],
+    nowMs: number,
+    context: {
+      summary?: string | null;
+      isScript: boolean;
+      promptInjection: PromptInjectionDetection;
+    },
+  ): void {
+    if (context.promptInjection.detected) {
+      this.recordPromptInjectionAudit(row, context.promptInjection, null, nowMs);
+    }
+    const content = context.isScript
+      ? formatScriptHookNotifyMessage({
+          hookName: row.name,
+          summary: context.summary ?? null,
+          newItems,
+          promptInjection: context.promptInjection,
+        })
+      : formatEventHookNotifyMessage({
+          hookName: row.name,
+          url: row.url,
+          newItems,
+          promptInjection: context.promptInjection,
+        });
+    this.deps.orchestrator.appendMessageToThread({
+      threadId: row.threadId,
+      role: "assistant",
+      content,
+    });
+    this.deps.notifications.track(
+      this.deps.notifications.notifyRunCompleted({
+        runId: null,
+        threadId: row.threadId,
+        summary: content.slice(0, 240),
+        routineName: formatEventHookSourceName(row.name),
+        runKind: "event_hook",
+      }),
+    );
+  }
+
   private dispatchTrigger(
     row: EventHookRow,
     newItems: readonly EventHookDetectedItem[],
@@ -993,6 +1130,11 @@ export class EventHookRunner {
   ): string | null {
     const mode = toEventHookDto(row).actionMode;
     const isScript = context.isScript === true || row.kind === "script";
+    const injection =
+      context.promptInjection ??
+      detectPromptInjection(
+        JSON.stringify({ summary: context.summary ?? null, items: newItems }),
+      );
     if (mode === "run") {
       try {
         const prompt = isScript
@@ -1010,11 +1152,6 @@ export class EventHookRunner {
               instruction: row.instruction,
               newItems,
             });
-        const injection =
-          context.promptInjection ??
-          detectPromptInjection(
-            JSON.stringify({ summary: context.summary ?? null, items: newItems }),
-          );
         const run = this.deps.orchestrator.startEventHookRun({
           eventHookId: row.id,
           hookName: row.name,
@@ -1023,64 +1160,18 @@ export class EventHookRunner {
         });
         if (injection.detected) {
           this.deps.sentinel.markRunTainted(run.id, "prompt_injection_detected");
-          const categories = injection.categories.join(", ");
-          this.deps.sentinel.audit.append(
-            buildHookAction(row),
-            {
-              effect: "ask",
-              source: "security",
-              policyId: null,
-              policyName: null,
-              reason: formatSentinelReason("prompt_injection_detected", {
-                source: formatEventHookSourceName(row.name),
-                categories,
-              }),
-              reasonCode: "prompt_injection_detected",
-              reasonParams: {
-                source: formatEventHookSourceName(row.name),
-                categories,
-              },
-            },
-            {
-              threadId: row.threadId,
-              runId: run.id,
-              toolCallId: null,
-              toolName: EVENT_HOOK_FETCH_TOOL_NAME,
-              approvalId: null,
-              createdAt: nowMs,
-            },
-          );
+          this.recordPromptInjectionAudit(row, injection, run.id, nowMs);
         }
         return run.id;
       } catch (error) {
         if (!isModelUnavailableError(error)) throw error;
       }
     }
-    const content = isScript
-      ? formatScriptHookNotifyMessage({
-          hookName: row.name,
-          summary: context.summary ?? null,
-          newItems,
-        })
-      : formatEventHookNotifyMessage({
-          hookName: row.name,
-          url: row.url,
-          newItems,
-        });
-    this.deps.orchestrator.appendMessageToThread({
-      threadId: row.threadId,
-      role: "assistant",
-      content,
+    this.dispatchNotify(row, newItems, nowMs, {
+      summary: context.summary ?? null,
+      isScript,
+      promptInjection: injection,
     });
-    this.deps.notifications.track(
-      this.deps.notifications.notifyRunCompleted({
-        runId: null,
-        threadId: row.threadId,
-        summary: content.slice(0, 240),
-        routineName: formatEventHookSourceName(row.name),
-        runKind: "event_hook",
-      }),
-    );
     return null;
   }
 }

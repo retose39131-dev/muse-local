@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { MAIN_THREAD_ID } from "@muse/shared";
+import { EVENT_HOOK_POLICY_DOMAIN, MAIN_THREAD_ID } from "@muse/shared";
 import { SandboxWorkspace } from "../../sandbox/src/workspace.js";
 import { createControlPlane, type ControlPlane } from "../src/app.js";
 import type { SandboxClientLike } from "../src/sandbox/client.js";
@@ -140,6 +140,34 @@ describe("Milestone 1 end-to-end Control Plane integration", () => {
       cronExpression: "*/30 * * * *",
       actionMode: "notify",
       disableAfterRun: true,
+    });
+
+    // Scripted hooks default to Sentinel ask gate under tool.hooks:
+    // dryRun reports waiting_approval with zero approvals; checkNow creates a tool.hooks approval.
+    const gatedDry = await cp.eventHooks.dryRun(hook.id);
+    expect(gatedDry.dryRun).toBe(true);
+    expect(gatedDry.decision).toBe("waiting_approval");
+    expect(cp.sentinel.listApprovals()).toHaveLength(0);
+
+    const gatedCheck = await cp.eventHooks.checkNow(hook.id);
+    expect(gatedCheck.outcome).toBe("waiting_approval");
+    expect(gatedCheck.approvalId).toBeTruthy();
+    const scriptApproval = cp.sentinel.approvals.get(gatedCheck.approvalId!)!;
+    expect(scriptApproval).toMatchObject({
+      policyDomain: EVENT_HOOK_POLICY_DOMAIN,
+      sourceKind: "event_hook",
+      sourceId: hook.id,
+      target: "event_hook_script",
+      path: "hooks/scripts/check.mjs",
+    });
+    cp.chat.decideApproval(scriptApproval.id, { action: "deny" });
+
+    // Grant explicit allow policy for this script path so dry-run & live check execute
+    cp.sentinel.policies.create({
+      name: "Allow Scripted Release Watch",
+      effect: "allow",
+      target: "event_hook_script",
+      path: "hooks/scripts/check.mjs",
     });
 
     gateway.enqueue(

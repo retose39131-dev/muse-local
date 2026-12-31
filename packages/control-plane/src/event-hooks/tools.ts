@@ -8,7 +8,11 @@ import {
 } from "@muse/shared";
 import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
 import type { SentinelAction } from "../sentinel/policy.js";
-import type { EventHookService } from "./service.js";
+import {
+  toApprovedHookAction,
+  type EventHookApprovedAction,
+  type EventHookService,
+} from "./service.js";
 
 function hookManageAction(
   method: string,
@@ -40,25 +44,13 @@ function extractHookId(params: Record<string, unknown>): string {
   return "";
 }
 
-function extractApprovedTarget(
-  params: Record<string, unknown>,
-): Pick<SentinelAction, "target" | "method" | "path"> | undefined {
-  if (typeof params.url !== "string" || !params.url.trim()) return undefined;
-  try {
-    const parsed = new URL(params.url);
-    return {
-      target: parsed.hostname,
-      method: typeof params.method === "string" ? params.method : "GET",
-      path: `${parsed.pathname}${parsed.search}`,
-    };
-  } catch {
-    return undefined;
-  }
-}
-
 export function createEventHookAgentTools(
   service: EventHookService,
 ): AgentTool[] {
+  const checkActionSnapshots = new WeakMap<
+    Record<string, unknown>,
+    EventHookApprovedAction
+  >();
   const createTool = (name: string, alias = false): AgentTool => ({
     name,
     description: `${alias ? "Alias for event_hook_create. " : ""}Create a stateful Event Hook (kind: 'http' for HTTP/JSON/RSS/web polling or kind: 'script' for Sandbox script monitoring with isolated state) on a Cron schedule. Supports disableAfterRun for one-shot triggers. Outbound requests are governed by Sentinel policy tool.hooks.`,
@@ -148,7 +140,11 @@ export function createEventHookAgentTools(
     buildAction(params) {
       const hookId = extractHookId(params);
       try {
-        return service.buildActionById(hookId);
+        const action = service.buildActionById(hookId);
+        if (!checkActionSnapshots.has(params)) {
+          checkActionSnapshots.set(params, toApprovedHookAction(action));
+        }
+        return action;
       } catch {
         return hookManageAction("check", params, "read");
       }
@@ -158,10 +154,14 @@ export function createEventHookAgentTools(
       if (!hookId) {
         throw new ToolExecutionError("INVALID_ARGUMENTS: hookId is required");
       }
-      const approvedTarget = extractApprovedTarget(params);
+      const approvedAction =
+        service.findApprovedActionForToolCall(
+          context.runId,
+          context.toolCallId,
+        ) ?? checkActionSnapshots.get(params);
       return service.checkNow(hookId, {
-        preApproved: true,
-        ...(approvedTarget ? { approvedAction: approvedTarget } : {}),
+        preApproved: Boolean(approvedAction),
+        ...(approvedAction ? { approvedAction } : {}),
         runId: context.runId,
         threadId: context.threadId,
         signal: context.signal,
@@ -174,22 +174,15 @@ export function createEventHookAgentTools(
     description: `${alias ? "Alias for event_hook_dry_run. " : ""}Execute a side-effect-free dry run of an HTTP or Scripted Event Hook to preview detected items, decision, stdout/stderr, and state changes without mutating live state, cursor history, or dispatching Runs/notifications.`,
     paramsSchema: idSchema,
     buildAction(params) {
-      const hookId = extractHookId(params);
-      try {
-        return service.buildActionById(hookId);
-      } catch {
-        return hookManageAction("dry_run", params, "read");
-      }
+      return hookManageAction("dry_run", params, "read");
     },
     async execute(params, context) {
       const hookId = extractHookId(params);
       if (!hookId) {
         throw new ToolExecutionError("INVALID_ARGUMENTS: hookId is required");
       }
-      const approvedTarget = extractApprovedTarget(params);
       return service.dryRun(hookId, {
-        preApproved: true,
-        ...(approvedTarget ? { approvedAction: approvedTarget } : {}),
+        preApproved: false,
         runId: context.runId,
         threadId: context.threadId,
         signal: context.signal,
@@ -200,23 +193,17 @@ export function createEventHookAgentTools(
   return [
     createTool(EVENT_HOOK_TOOL_NAMES.create),
     createTool("create_event_hook", true),
-    createTool("hooks_add", true),
     listTool(EVENT_HOOK_TOOL_NAMES.list),
     listTool("list_event_hooks", true),
-    listTool("hooks_list", true),
     updateTool(EVENT_HOOK_TOOL_NAMES.update),
     updateTool("update_event_hook", true),
-    updateTool("hooks_update", true),
     deleteTool(EVENT_HOOK_TOOL_NAMES.delete),
     deleteTool("delete_event_hook", true),
-    deleteTool("hooks_remove", true),
     enableTool(EVENT_HOOK_TOOL_NAMES.enable),
     enableTool("enable_event_hook", true),
     enableTool("resume_event_hook", true),
-    enableTool("hooks_enable", true),
     pauseTool(EVENT_HOOK_TOOL_NAMES.pause),
     pauseTool("pause_event_hook", true),
-    pauseTool("hooks_pause", true),
     checkTool(EVENT_HOOK_TOOL_NAMES.check),
     checkTool("event_hook_run", true),
     checkTool("run_event_hook", true),

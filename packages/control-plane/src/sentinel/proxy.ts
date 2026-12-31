@@ -364,13 +364,13 @@ export class SentinelProxy {
     const method = (req.method ?? "GET").toUpperCase();
     const rawHeaders = toHeaderMapIncoming(req.headers);
     const targetHost = normalizeHost(context.url.hostname);
-    const client = detectClient(rawHeaders);
     const runId = this.resolveRunId({
       headers: rawHeaders,
       host: targetHost,
       method,
       preferredRunId: context.connectRunId ?? null,
     });
+    const client = this.sentinel.runProxyAuth.getMeta(runId)?.client ?? detectClient(rawHeaders);
     const headers = stripControlHeaders(rawHeaders);
     const approvalParams = buildProxyApprovalParams({
       url: context.url,
@@ -532,12 +532,12 @@ export class SentinelProxy {
     const host = authority.host;
     const port = authority.port;
     const rawHeaders = toHeaderMapIncoming(req.headers);
-    const client = detectClient(rawHeaders);
     const runId = this.resolveRunId({
       headers: rawHeaders,
       host,
       method: "CONNECT",
     });
+    const client = this.sentinel.runProxyAuth.getMeta(runId)?.client ?? detectClient(rawHeaders);
     const headers = stripControlHeaders(rawHeaders);
     const isPassthrough = this.sentinel.passthrough.isPassthrough(host);
 

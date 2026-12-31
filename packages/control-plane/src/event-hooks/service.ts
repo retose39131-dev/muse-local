@@ -39,13 +39,23 @@ import {
   toEventHookEventDto,
   type EventHookRow,
 } from "./mapper.js";
-import { EventHookRunner, type EventHookCheckOptions } from "./runner.js";
+import {
+  EventHookRunner,
+  toApprovedHookAction,
+  type EventHookApprovedAction,
+  type EventHookCheckOptions,
+} from "./runner.js";
 import {
   assertSafeScriptPath,
+  cleanupScriptHookStateFile,
   resolveScriptInterpreter,
 } from "./script-runner.js";
 
-export type { EventHookCheckOptions } from "./runner.js";
+export {
+  toApprovedHookAction,
+  type EventHookApprovedAction,
+  type EventHookCheckOptions,
+} from "./runner.js";
 
 const VAULT_EVENT_HOOK_SCOPE = "event_hook";
 const NESTED_QUANTIFIER_RE = /\([^)]*(?:\+|\*|\{\d*,\d*\})[^)]*\)\s*(?:\+|\*|\{\d*,\d*\})/;
@@ -130,6 +140,7 @@ export class EventHookService {
   private readonly orchestrator: ChatOrchestrator;
   private readonly sentinel: SentinelService;
   private readonly realtime: RealtimeHub;
+  private readonly sandboxClient?: SandboxClientLike;
   private readonly getOwnerTimezone: () => string;
   private readonly runner: EventHookRunner;
   private readonly timer: ReturnType<typeof setInterval> | null;
@@ -143,6 +154,7 @@ export class EventHookService {
     this.orchestrator = options.orchestrator;
     this.sentinel = options.sentinel;
     this.realtime = options.realtime;
+    this.sandboxClient = options.sandboxClient;
     this.getOwnerTimezone =
       options.getOwnerTimezone ?? (() => DEFAULT_OWNER_TIMEZONE);
     this.runner = new EventHookRunner({
@@ -375,6 +387,22 @@ export class EventHookService {
     return buildHookAction(this.requireRow(id));
   }
 
+  findApprovedActionForToolCall(
+    runId: string | null | undefined,
+    toolCallId: string | null | undefined,
+  ): EventHookApprovedAction | undefined {
+    if (!runId || !toolCallId) return undefined;
+    const approval = this.sentinel.approvals
+      .list({ runId })
+      .find(
+        (entry) =>
+          entry.toolCallId === toolCallId &&
+          (entry.status === "approved" || entry.status === "edited"),
+      );
+    if (!approval) return undefined;
+    return toApprovedHookAction(approval);
+  }
+
   create(input: EventHookCreateRequest): EventHookDto {
     const now = this.clock();
     const nowMs = now.getTime();
@@ -512,8 +540,13 @@ export class EventHookService {
     const targetChanged =
       nextKind !== existing.kind ||
       target.url !== existing.url ||
-      target.scriptPath !== existing.scriptPath;
+      target.scriptPath !== existing.scriptPath ||
+      target.scriptCommand !== existing.scriptCommand;
     const reset = input.resetBaseline === true || targetChanged;
+    const shouldClearBackoff =
+      (!existing.enabled && nextEnabled) || input.resetBaseline === true;
+    const shouldCleanScriptState =
+      input.resetBaseline === true || target.scriptPath !== existing.scriptPath;
     const invalidatePendingApproval =
       existing.pendingApprovalId !== null &&
       (targetChanged ||
@@ -559,7 +592,7 @@ export class EventHookService {
         failureThreshold: input.failureThreshold ?? existing.failureThreshold,
         enabled: nextEnabled,
         pausedReason: nextEnabled ? null : existing.pausedReason ?? "owner",
-        ...(nextEnabled ? { backoffUntil: null } : {}),
+        ...(shouldClearBackoff ? { backoffUntil: null } : {}),
         ...(invalidatePendingApproval ? { pendingApprovalId: null } : {}),
         ...(reset
           ? {
@@ -575,6 +608,9 @@ export class EventHookService {
       .where(eq(eventHooks.id, id))
       .run();
     this.cancelPendingApproval(staleApprovalId);
+    if (shouldCleanScriptState) {
+      cleanupScriptHookStateFile(this.sandboxClient, id);
+    }
     return this.broadcastUpdated(this.requireRow(id));
   }
 
@@ -585,6 +621,7 @@ export class EventHookService {
     this.db.delete(eventHooks).where(eq(eventHooks.id, id)).run();
     this.vault.deleteSecret(VAULT_EVENT_HOOK_SCOPE, vaultHeadersName(id));
     this.cancelPendingApproval(pendingId);
+    cleanupScriptHookStateFile(this.sandboxClient, id);
     this.realtime.broadcast({ type: "event_hook.deleted", hookId: id });
   }
 

@@ -24,8 +24,7 @@ import {
 import { PolicyService } from "./policy-service.js";
 import { SecuritySettingsService } from "./security-settings-service.js";
 import {
-  SentinelRunProxyAuth,
-  type ProxyAuthCredentials,
+  SentinelRunProxyAuth, type ProxyAuthCredentials, type ProxyTokenMeta,
 } from "./proxy-run-auth.js";
 import { runPolicySimulation } from "./sentinel-simulator.js";
 import { StandInTokenService } from "./standin-service.js";
@@ -80,8 +79,8 @@ export class SentinelService {
     return this.taint.isTainted(runId);
   }
 
-  issueRunProxyToken(runId: string): ProxyAuthCredentials {
-    return this.runProxyAuth.issue(runId);
+  issueRunProxyToken(runId: string, meta?: ProxyTokenMeta): ProxyAuthCredentials {
+    return this.runProxyAuth.issue(runId, meta);
   }
 
   revokeRunProxyToken(runId: string): boolean {
@@ -107,6 +106,7 @@ export class SentinelService {
   isRunActive(runId: string): boolean {
     const key = runId.trim();
     if (!key) return false;
+    if (this.runProxyAuth.hasEphemeralSession(key)) return true;
     const row = this.db.select({ status: runs.status }).from(runs).where(eq(runs.id, key)).get();
     return Boolean(row && (ACTIVITY_RUN_STATUSES as readonly string[]).includes(row.status));
   }

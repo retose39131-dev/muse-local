@@ -7,6 +7,15 @@ export const LEGACY_RUN_ID_HEADER = "x-muse-run-id";
 
 export type ProxyAuthCredentials = SandboxProxyAuth;
 
+export interface ProxyTokenMeta {
+  client?: "hook";
+  policyDomain?: string;
+  sourceKind?: "event_hook";
+  sourceId?: string;
+  sourceName?: string;
+  threadId?: string;
+}
+
 export type ProxyAuthHeaders = Record<string, string | string[] | undefined>;
 
 function constantTimeEquals(left: string, right: string): boolean {
@@ -118,11 +127,15 @@ export interface ProxyRunResolutionOptions {
 export class SentinelRunProxyAuth {
   private readonly tokenToRunId = new Map<string, string>();
   private readonly runIdToToken = new Map<string, string>();
+  private readonly runIdToMeta = new Map<string, ProxyTokenMeta>();
 
-  issue(runId: string): ProxyAuthCredentials {
+  issue(runId: string, meta?: ProxyTokenMeta): ProxyAuthCredentials {
     const key = runId.trim();
     if (!key) {
       throw new Error("Run id is required for proxy authentication");
+    }
+    if (meta !== undefined) {
+      this.runIdToMeta.set(key, { ...meta });
     }
     const existing = this.runIdToToken.get(key);
     if (existing) {
@@ -134,8 +147,21 @@ export class SentinelRunProxyAuth {
     return { username: PROXY_AUTH_USERNAME, password: token };
   }
 
+  getMeta(runId: string | null | undefined): ProxyTokenMeta | undefined {
+    const key = runId?.trim();
+    return key ? this.runIdToMeta.get(key) : undefined;
+  }
+
+  hasEphemeralSession(runId: string): boolean {
+    const key = runId.trim();
+    return (
+      key.length > 0 && this.runIdToToken.has(key) && this.runIdToMeta.has(key)
+    );
+  }
+
   revoke(runId: string): boolean {
     const key = runId.trim();
+    this.runIdToMeta.delete(key);
     const token = this.runIdToToken.get(key);
     if (!token) return false;
     this.runIdToToken.delete(key);
@@ -146,6 +172,7 @@ export class SentinelRunProxyAuth {
   revokeAll(): void {
     this.runIdToToken.clear();
     this.tokenToRunId.clear();
+    this.runIdToMeta.clear();
   }
 
   hasToken(runId: string): boolean {

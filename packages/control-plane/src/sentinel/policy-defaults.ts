@@ -94,8 +94,7 @@ function defaultToolDecision(
   if (target === "browser") {
     const permissionKey = browserPermissionKeyForTool(action.method);
     const permissionEffect = permissionKey
-      ? options.browserPermission?.(permissionKey) ?? null
-      : null;
+      ? (options.browserPermission?.(permissionKey) ?? null) : null;
     if (permissionEffect) {
       return createDefaultDecision(permissionEffect, "browser_permission_effect", {
         permission: permissionKey ?? "",
@@ -105,6 +104,7 @@ function defaultToolDecision(
     return createDefaultDecision("allow", "browser_tools_allowed");
   }
   if (target === "routine") return createDefaultDecision("allow", "routine_tools_allowed");
+  if (target === "event_hook_script") return createDefaultDecision("ask", "hook_http_requires_approval");
   if (target === "event_hook") return createDefaultDecision("allow", "event_hook_tools_allowed");
   if (BUILTIN_ALLOWED_TOOL_TARGETS.has(target)) return createDefaultDecision("allow", "builtin_tools_allowed", { target });
   if (target === "system_file") {

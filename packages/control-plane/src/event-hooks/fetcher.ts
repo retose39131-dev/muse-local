@@ -58,6 +58,7 @@ export interface EventHookFetchOptions {
   fetchFn: typeof fetch;
   threadId: string;
   runId: string | null;
+  recordAudit?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -193,13 +194,15 @@ export async function fetchEventHookEndpoint(
       const decision = options.sentinel.evaluate(redirectAction, {
         runId: options.runId,
       });
-      options.sentinel.audit.append(redirectAction, decision, {
-        threadId: options.threadId,
-        runId: options.runId,
-        toolCallId: null,
-        toolName: EVENT_HOOK_FETCH_TOOL_NAME,
-        approvalId: null,
-      });
+      if (options.recordAudit !== false) {
+        options.sentinel.audit.append(redirectAction, decision, {
+          threadId: options.threadId,
+          runId: options.runId,
+          toolCallId: null,
+          toolName: EVENT_HOOK_FETCH_TOOL_NAME,
+          approvalId: null,
+        });
+      }
       if (decision.effect !== "allow") {
         throw new Error(`EVENT_HOOK_REDIRECT_BLOCKED: ${decision.reason}`);
       }

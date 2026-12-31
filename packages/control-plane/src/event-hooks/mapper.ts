@@ -191,7 +191,7 @@ export function toEventHookEventDto(row: EventHookEventRow): EventHookEventDto {
 export function buildHookScriptAction(row: EventHookRow): SentinelAction {
   return {
     kind: "tool",
-    target: "sandbox",
+    target: "event_hook_script",
     method: "event_hook_script",
     path: row.scriptPath,
     params: {
@@ -203,7 +203,7 @@ export function buildHookScriptAction(row: EventHookRow): SentinelAction {
       scriptPath: row.scriptPath,
       scriptCommand: row.scriptCommand,
     },
-    access: "read",
+    access: "write",
     client: "hook",
   };
 }

@@ -104,6 +104,39 @@ describe("Sentinel tool.hooks policy, approval provenance, and one-click deny", 
     );
     expect(manageToolDecision.effect).toBe("allow");
     expect(manageToolDecision.reasonCode).toBe("event_hook_tools_allowed");
+
+    const scriptAction = {
+      kind: "tool" as const,
+      target: "event_hook_script",
+      method: "event_hook_script",
+      path: "hooks/scripts/check_price.py",
+      params: {
+        hookId: "hook-script-1",
+        eventHookId: "hook-script-1",
+        scriptPath: "hooks/scripts/check_price.py",
+        scriptCommand: "python3",
+      },
+      access: "write" as const,
+      client: "hook" as const,
+    };
+    const defaultScriptDec = evaluatePolicy(scriptAction, []);
+    expect(defaultScriptDec.effect).toBe("ask");
+    expect(defaultScriptDec.reasonCode).toBe("hook_http_requires_approval");
+
+    const allowScriptRule = sentinel.policies.create({
+      name: "Allow check_price script",
+      effect: "allow",
+      target: "event_hook_script",
+      path: "hooks/scripts/check_price.py",
+    });
+    expect(evaluatePolicy(scriptAction, sentinel.policies.list()).effect).toBe("allow");
+    expect(
+      evaluatePolicy(
+        { ...scriptAction, path: "hooks/scripts/other.py" },
+        sentinel.policies.list(),
+      ).effect,
+    ).toBe("ask");
+    sentinel.policies.delete(allowScriptRule.id);
   });
 
   it("projects Event Hook provenance, policyDomain tool.hooks, and contextual scheduled-task copy onto ApprovalDto", () => {
