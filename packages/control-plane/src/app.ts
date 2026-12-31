@@ -5,9 +5,11 @@ import { HTTPException } from "hono/http-exception";
 import { Hono } from "hono";
 import { SERVICE_NAMES } from "@muse/shared";
 import {
-  createPresentOptionsTool,
-  createSpawnSubagentTool,
-} from "./agent/control-tools.js";
+  registerCoreSandboxAndConnectorTools,
+  registerDomainAndDiscoveryTools,
+} from "./agent/register-builtin-tools.js";
+import { ToolNamespaceCatalog } from "./agent/tool-namespaces.js";
+import { TodoStore } from "./agent/todo-store.js";
 import { AgentToolRegistry, type AgentTool } from "./agent/tools.js";
 import { AuthService, DEFAULT_SESSION_TTL_MS } from "./auth/service.js";
 import { ArtifactService } from "./artifacts/service.js";
@@ -20,20 +22,14 @@ import { ChatOrchestrator } from "./chat/orchestrator.js";
 import { CONTROL_PLANE_VERSION, defaultWebDistDir, type CookieSecurePreference } from "./config.js";
 import { GoogleWorkspaceConnectorService } from "./connectors/service.js";
 import { WebsiteCredentialService } from "./credentials/service.js";
-import { createGoogleConnectorTools } from "./connectors/tools.js";
 import type { GoogleWorkspaceEndpoints } from "./connectors/google-api.js";
 import { DataControlsService } from "./data-controls/service.js";
 import { openDatabase, type MuseDatabase } from "./db/client.js";
 import { AppError } from "./errors.js";
 import { EventHookService } from "./event-hooks/service.js";
-import { createEventHookAgentTools } from "./event-hooks/tools.js";
 import { FeedService } from "./feed/service.js";
-import { createFeedAgentTools } from "./feed/tools.js";
 import { GoalService } from "./goals/service.js";
-import { createGoalAgentTools } from "./goals/tools.js";
 import { HeartbeatService } from "./heartbeat/service.js";
-import { createArtifactLibraryTools } from "./artifacts/builtin-tools.js";
-import { createPublishArtifactTool } from "./artifacts/tool.js";
 import { serveWebDist } from "./http/static.js";
 import { apiError, type ApiErrorStatus, type MuseAppEnv } from "./http/context.js";
 import {
@@ -49,22 +45,14 @@ import { registerSentinelRoutes } from "./http/routes/sentinel-routes.js";
 import { registerSettingsRoutes } from "./http/routes/settings-routes.js";
 import { registerWorkspaceRoutes } from "./http/routes/workspace-routes.js";
 import { IdeasService } from "./ideas/service.js";
-import { createIdeaAgentTools } from "./ideas/tools.js";
 import { CloudLlmGateway, type LlmGateway } from "./llm/gateway.js";
 import { ModelSettingsService } from "./llm/settings.js";
 import { McpConnectorService } from "./connectors/mcp/service.js";
-import { createMemoryAgentTools } from "./memory/tools.js";
 import { MemoryService } from "./memory/service.js";
 import { NotificationService } from "./notifications/service.js";
 import { RealtimeHub } from "./realtime/hub.js";
 import { RoutineService } from "./routines/service.js";
-import { createRoutineAgentTools } from "./routines/tools.js";
 import { SandboxClient, type SandboxClientLike } from "./sandbox/client.js";
-import {
-  createBrowserAgentTools,
-  supportsBrowserTools,
-} from "./sandbox/browser-tools.js";
-import { createSandboxAgentTools } from "./sandbox/tools.js";
 import { InternalCertificateAuthority } from "./sentinel/certificate-authority.js";
 import {
   SentinelProxy,
@@ -73,12 +61,10 @@ import {
 } from "./sentinel/proxy.js";
 import { SentinelService } from "./sentinel/service.js";
 import { OwnerSettingsService } from "./settings/owner-settings.js";
+import { SkillsService } from "./skills/service.js";
 import { SystemFilesService } from "./system-files/service.js";
-import { createSystemFileAgentTools } from "./system-files/tools.js";
-import { createThreadAgentTools } from "./chat/thread-tools.js";
 import { UsageService } from "./usage/service.js";
 import { Vault } from "./vault/vault.js";
-import { createWebAgentTools } from "./web/tools.js";
 import { SearchSettingsService } from "./web/search-settings.js";
 
 const websocketAttachers = new WeakMap<
@@ -150,6 +136,9 @@ export interface ControlPlane {
   browserSession: BrowserSessionService;
   vncProxy: VncWebSocketProxy;
   tools: AgentToolRegistry;
+  toolNamespaces: ToolNamespaceCatalog;
+  todoStore: TodoStore;
+  skills: SkillsService;
   attachments: AttachmentService;
   artifacts: ArtifactService;
   mcp: McpConnectorService;
@@ -266,25 +255,18 @@ export function createControlPlane(
     options.tools instanceof AgentToolRegistry
       ? options.tools
       : new AgentToolRegistry(options.tools ?? []);
-  for (const tool of createSandboxAgentTools(sandboxClient)) {
-    if (!tools.get(tool.name)) tools.register(tool);
-  }
-  if (supportsBrowserTools(sandboxClient)) {
-    for (const tool of createBrowserAgentTools(sandboxClient, {
-      browserSession,
-      credentials,
-    })) {
-      if (!tools.get(tool.name)) tools.register(tool);
-    }
-  }
-  const publishArtifactTool = createPublishArtifactTool(artifacts);
-  if (!tools.get(publishArtifactTool.name)) tools.register(publishArtifactTool);
-  for (const tool of [createSpawnSubagentTool(), createPresentOptionsTool()]) {
-    if (!tools.get(tool.name)) tools.register(tool);
-  }
-  for (const tool of createGoogleConnectorTools(connectors, { sentinel })) {
-    if (!tools.get(tool.name)) tools.register(tool);
-  }
+  const toolNamespaces = new ToolNamespaceCatalog(tools);
+  const todoStore = new TodoStore({ sqlite: handle.sqlite, clock });
+  const skills = new SkillsService({ sandboxClient });
+  registerCoreSandboxAndConnectorTools({
+    tools,
+    sandboxClient,
+    browserSession,
+    credentials,
+    artifacts,
+    connectors,
+    sentinel,
+  });
   const mcp = new McpConnectorService({
     db: handle.db,
     vault,
@@ -360,6 +342,7 @@ export function createControlPlane(
   });
   const eventHooks = new EventHookService({
     db: handle.db, vault, clock, orchestrator: chat, sentinel, realtime, notifications,
+    sandboxClient,
     getOwnerTimezone: () => ownerSettings.getTimezone(),
     ...(options.eventHookFetchImpl !== undefined ? { fetchImpl: options.eventHookFetchImpl } : {}),
     ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}),
@@ -368,19 +351,15 @@ export function createControlPlane(
   const goals = new GoalService({ db: handle.db, realtime, clock, routines });
   chat.registerRunTerminalListener((event) => {
     sentinel.revokeRunProxyToken(event.runId);
+    toolNamespaces.clearRun(event.runId);
     goals.handleRoutineTerminal({ routineId: event.routineId, status: event.status });
   });
   const ideas = new IdeasService({ db: handle.db, realtime, clock, models, gateway: llmGateway, usage, memory, goals });
-  for (const tool of [
-    ...createThreadAgentTools(chat), ...createMemoryAgentTools(memory),
-    ...createGoalAgentTools(goals), ...createFeedAgentTools(feed),
-    ...createIdeaAgentTools(ideas), ...createSystemFileAgentTools(systemFiles),
-    ...createArtifactLibraryTools(artifacts, sandboxClient),
-    ...createWebAgentTools({ searchSettings, sentinel }),
-    ...createRoutineAgentTools(routines), ...createEventHookAgentTools(eventHooks),
-  ]) {
-    if (!tools.get(tool.name)) tools.register(tool);
-  }
+  registerDomainAndDiscoveryTools({
+    tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, feed, ideas,
+    systemFiles, artifacts, sandboxClient, searchSettings, sentinel, routines,
+    eventHooks, todoStore, toolNamespaces, skills, connectors, mcp,
+  });
   const heartbeat = new HeartbeatService({
     db: handle.db,
     clock,
@@ -516,6 +495,9 @@ export function createControlPlane(
     browserSession,
     vncProxy,
     tools,
+    toolNamespaces,
+    todoStore,
+    skills,
     attachments,
     artifacts,
     mcp,

@@ -7,8 +7,8 @@
   ],
   "limits": {
     "packages/control-plane/src/chat/orchestrator.ts": {
-      "maxLines": 1125,
-      "targetLines": 1125,
+      "maxLines": 1120,
+      "targetLines": 1120,
       "ownerTicket": "03"
     },
     "packages/control-plane/src/chat/subagent-executor.ts": {
@@ -37,8 +37,8 @@
       "ownerTicket": "02"
     },
     "packages/control-plane/src/app.ts": {
-      "maxLines": 545,
-      "targetLines": 800,
+      "maxLines": 527,
+      "targetLines": 527,
       "ownerTicket": "02"
     },
     "packages/web/src/components/views/main-chat-view.tsx": {
@@ -122,8 +122,8 @@
       "ownerTicket": "08"
     },
     "packages/sandbox/src/workspace.ts": {
-      "maxLines": 491,
-      "targetLines": 550,
+      "maxLines": 484,
+      "targetLines": 484,
       "ownerTicket": "08"
     },
     "packages/control-plane/src/memory/service.ts": {
@@ -137,8 +137,8 @@
       "ownerTicket": "08"
     },
     "packages/control-plane/src/sandbox/client.ts": {
-      "maxLines": 334,
-      "targetLines": 334,
+      "maxLines": 331,
+      "targetLines": 331,
       "ownerTicket": "08"
     },
     "packages/sandbox/src/browser.ts": {
@@ -227,8 +227,8 @@
       "ownerTicket": "10"
     },
     "packages/control-plane/src/sandbox/tools.ts": {
-      "maxLines": 143,
-      "targetLines": 143,
+      "maxLines": 126,
+      "targetLines": 126,
       "ownerTicket": "10"
     },
     "packages/web/src/components/sidebar.tsx": {
@@ -257,8 +257,8 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/tool-execution.ts": {
-      "maxLines": 307,
-      "targetLines": 307,
+      "maxLines": 301,
+      "targetLines": 301,
       "ownerTicket": "11"
     },
     "packages/web/src/components/common/document-editor.tsx": {
@@ -277,8 +277,8 @@
       "ownerTicket": "11"
     },
     "packages/control-plane/src/chat/approval-coordinator.ts": {
-      "maxLines": 341,
-      "targetLines": 341,
+      "maxLines": 335,
+      "targetLines": 335,
       "ownerTicket": "12"
     },
     "packages/web/src/hooks/use-model-providers.ts": {
@@ -297,8 +297,8 @@
       "ownerTicket": "12"
     },
     "packages/control-plane/src/chat/tool-call-coordinator.ts": {
-      "maxLines": 302,
-      "targetLines": 302,
+      "maxLines": 292,
+      "targetLines": 292,
       "ownerTicket": "12"
     },
     "packages/control-plane/src/sentinel/security-settings-service.ts": {
@@ -577,8 +577,8 @@
       "ownerTicket": "19"
     },
     "packages/shared/src/sandbox-rpc-schemas.ts": {
-      "maxLines": 68,
-      "targetLines": 68,
+      "maxLines": 51,
+      "targetLines": 51,
       "ownerTicket": "19"
     },
     "packages/control-plane/src/web/tools.ts": {
@@ -747,8 +747,8 @@
       "ownerTicket": "23"
     },
     "packages/control-plane/src/chat/thread-tools.ts": {
-      "maxLines": 159,
-      "targetLines": 159,
+      "maxLines": 149,
+      "targetLines": 149,
       "ownerTicket": "23"
     },
     "packages/control-plane/src/sentinel/policy-service.ts": {
