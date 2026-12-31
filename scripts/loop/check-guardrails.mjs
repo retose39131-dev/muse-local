@@ -8820,6 +8820,67 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check69StartIdx = check68EndIdx;
+  const check69MarkerIdx =
+    check69StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.browser_thread_isolation_and_skills_catalog_live"',
+          check69StartIdx,
+        );
+  const check69EndIdx =
+    check69MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.browserThreadIsolationAndSkills)",
+          check69MarkerIdx,
+        );
+  const check69Block =
+    check69StartIdx !== -1 && check69MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check69StartIdx,
+          check69EndIdx === -1 ? check69MarkerIdx + 200 : check69EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.browser_thread_isolation_and_skills_catalog_live",
+    "browserThreadIsolationAndSkills",
+    "65-browser-thread-isolation-and-skills.png",
+    "/api/browser/state?threadId=",
+    "no-store",
+    "/api/browser/takeover",
+    "/api/browser/release",
+    "/api/system-files",
+    "Available Muse Skills",
+    "browser-task-card",
+    "browser-panel",
+    "chatRequests",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check69Block.includes(token)) {
+      violations.push(
+        `[verify-browser-isolation-and-skills] scripts/verify-muse.mjs Check 69 must prove per-thread browser isolation, Skills/workspace catalog no-store hygiene, and zero leaked browser cards (${token}).`,
+      );
+    }
+  }
+  const check69FinallyIdx = check69Block.lastIndexOf("finally");
+  const check69FinallyBlock =
+    check69FinallyIdx === -1 ? "" : check69Block.slice(check69FinallyIdx);
+  for (const cleanupToken of [
+    "/api/threads/",
+    "/api/browser/release",
+    "timeout: 5_000",
+    "404",
+    "page.goto(baseUrl",
+  ]) {
+    if (!check69FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-browser-isolation-and-skills] scripts/verify-muse.mjs Check 69 finally block must release any Takeover and delete the disposable side Thread with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
