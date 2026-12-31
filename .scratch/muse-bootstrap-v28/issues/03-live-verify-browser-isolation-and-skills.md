@@ -1,6 +1,6 @@
 # Ticket #03: Live Verification Expansion to 69 Checks (Per-Thread Browser Isolation & Skills Catalog)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v28/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -19,7 +19,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` implements Check 69 (`feature.browser_thread_isolation_and_skills_catalog_live`), records `evidence.browserThreadIsolationAndSkills`, captures `screenshots/65-browser-thread-isolation-and-skills.png`, and cleans up its disposable side Thread in `finally`.
-- [ ] `[verify-browser-isolation-and-skills]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+- [x] `scripts/verify-muse.mjs` implements Check 69 (`feature.browser_thread_isolation_and_skills_catalog_live`), records `evidence.browserThreadIsolationAndSkills`, captures `screenshots/65-browser-thread-isolation-and-skills.png`, and cleans up its disposable side Thread in `finally`.
+- [x] `[verify-browser-isolation-and-skills]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/SKILL.md` and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+
+## Resolution
+- [2026-12-31T20:26:07.418Z] Integrated at c30c864 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
