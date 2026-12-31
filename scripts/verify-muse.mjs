@@ -18590,6 +18590,409 @@ async function main() {
       );
     }
 
+    // -----------------------------------------------------------------------
+    // Check 67: Live /clear non-clearing transcript, /status two-column card,
+    // and right-click Message Context Menu + Share/Sources dialogs on a
+    // disposable side Thread.
+    // -----------------------------------------------------------------------
+    {
+      let statusMenuThreadId = null;
+      let statusThreadCleanup = {
+        deleteStatus: null,
+        afterDeleteStatus: null,
+      };
+      let clearCapture = null;
+      let statusCapture = null;
+      let menuCapture = null;
+      let shareCapture = null;
+      let sourcesCapture = null;
+      try {
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: `Verify Status & Context Menu ${runId}` },
+          timeout: 5_000,
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        statusMenuThreadId = threadBody?.thread?.id ?? null;
+        if (threadRes.status() !== 201 || !statusMenuThreadId) {
+          throw new Error(
+            `Failed to create disposable side Thread for Check 67: status=${threadRes.status()}`,
+          );
+        }
+
+        await page.goto(
+          `${baseUrl}/?thread=${encodeURIComponent(statusMenuThreadId)}`,
+          { waitUntil: "networkidle" },
+        );
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const composer = page.locator('[data-testid="chat-composer"]');
+        const sendButton = page.locator('[data-testid="send-message"]');
+
+        // Execute /clear via the composer and verify transcript stays visible.
+        await composer.fill("/clear");
+        const clearResponsePromise = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+              `/api/threads/${encodeURIComponent(statusMenuThreadId)}/commands` &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        );
+        await sendButton.click();
+        const clearRes = await clearResponsePromise;
+        await page.waitForFunction(
+          () => {
+            const messages = Array.from(
+              document.querySelectorAll('[data-testid="chat-message"]'),
+            );
+            const hasOwner = messages.some(
+              (m) =>
+                m.getAttribute("data-role") === "owner" &&
+                (m.textContent ?? "").includes("/clear"),
+            );
+            const hasAssistant = messages.some(
+              (m) =>
+                m.getAttribute("data-role") === "assistant" &&
+                (m.textContent ?? "").includes("对话已清除。"),
+            );
+            return hasOwner && hasAssistant;
+          },
+          null,
+          { timeout: 8_000 },
+        );
+        const clearState = await page.evaluate(() => {
+          const messages = Array.from(
+            document.querySelectorAll('[data-testid="chat-message"]'),
+          ).map((m) => ({
+            role: m.getAttribute("data-role"),
+            text: (m.textContent ?? "").replace(/\s+/g, " ").trim(),
+          }));
+          return {
+            ownerSlashClear: messages.some(
+              (m) => m.role === "owner" && m.text.includes("/clear"),
+            ),
+            assistantCleared: messages.some(
+              (m) => m.role === "assistant" && m.text.includes("对话已清除。"),
+            ),
+          };
+        });
+        clearCapture = {
+          commandStatus: clearRes.status(),
+          ...clearState,
+        };
+
+        // Execute /status via the composer and verify the two-column card.
+        await composer.fill("/status");
+        const statusResponsePromise = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname ===
+              `/api/threads/${encodeURIComponent(statusMenuThreadId)}/commands` &&
+            response.request().method() === "POST",
+          { timeout: 10_000 },
+        );
+        await sendButton.click();
+        const statusRes = await statusResponsePromise;
+        await page.waitForSelector('[data-testid="slash-status-card"]', {
+          timeout: 8_000,
+        });
+        const statusCardCapture = await page.evaluate(() => {
+          const card = document.querySelector('[data-testid="slash-status-card"]');
+          if (!card) return null;
+          const text = (card.textContent ?? "").replace(/\s+/g, " ").trim();
+          const messages = Array.from(
+            document.querySelectorAll('[data-testid="chat-message"]'),
+          ).map((m) => ({
+            role: m.getAttribute("data-role"),
+            text: (m.textContent ?? "").replace(/\s+/g, " ").trim(),
+          }));
+          const rect = card.getBoundingClientRect();
+          return {
+            text,
+            labels: {
+              model: text.includes("Model"),
+              totalInput: text.includes("Total input tokens"),
+              sessionAggregateInput: text.includes(
+                "Session aggregate input tokens",
+              ),
+              contextUsed: text.includes("Context used tokens"),
+              contextUsage: text.includes("Context usage"),
+              usage: text.includes("Usage"),
+            },
+            rowKeys: Array.from(card.querySelectorAll("[data-status-key]")).map(
+              (el) => el.getAttribute("data-status-key"),
+            ),
+            clearTranscriptPreserved:
+              messages.some((m) => m.role === "owner" && m.text.includes("/clear")) &&
+              messages.some(
+                (m) => m.role === "assistant" && m.text.includes("对话已清除。"),
+              ),
+            gridColumns: getComputedStyle(card).gridTemplateColumns,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          };
+        });
+        statusCapture = {
+          commandStatus: statusRes.status(),
+          ...statusCardCapture,
+        };
+
+        // Right-click the /status assistant bubble to open the context menu.
+        const statusBubble = page
+          .locator('[data-testid="chat-message"][data-role="assistant"]', {
+            has: page.locator('[data-testid="slash-status-card"]'),
+          })
+          .locator('[data-testid="chat-bubble"]');
+        await statusBubble.click({ button: "right" });
+        await page.waitForSelector('[data-testid="message-more-menu"]', {
+          timeout: 8_000,
+        });
+        const menuState = await page.evaluate(() => {
+          const menu = document.querySelector('[data-testid="message-more-menu"]');
+          if (!menu) return null;
+          const style = getComputedStyle(menu);
+          const readText = (testId) =>
+            (
+              document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? ""
+            )
+              .replace(/\s+/g, " ")
+              .trim();
+          const reactionButtons = Array.from(
+            menu.querySelectorAll("button[aria-pressed]"),
+          );
+          return {
+            borderRadius: style.borderRadius,
+            borderTopLeftRadius: style.borderTopLeftRadius,
+            timestamp: (
+              document.querySelector('[data-testid="message-context-timestamp"]')
+                ?.textContent ?? ""
+            ).trim(),
+            quickReactionCount: reactionButtons.length,
+            quickReactionLabels: reactionButtons.map((el) =>
+              el.getAttribute("aria-label"),
+            ),
+            moreReactionsVisible: Boolean(
+              document.querySelector('[data-testid="message-menu-more-reactions"]'),
+            ),
+            replyLabel: readText("message-menu-reply"),
+            copyLabel: readText("message-menu-copy"),
+            shareLabel: readText("message-menu-share"),
+            sourcesLabel: readText("message-menu-sources"),
+            deleteLabel: readText("message-menu-delete"),
+          };
+        });
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "63-status-card-and-message-context-menu.png",
+          ),
+        });
+        // Toggle the `+` reaction expander to prove additional reactions render.
+        await page.locator('[data-testid="message-menu-more-reactions"]').click();
+        await page.waitForSelector('[data-testid="message-menu-extra-reactions"]', {
+          timeout: 5_000,
+        });
+        const extraReactionCount = await page
+          .locator(
+            '[data-testid="message-menu-extra-reactions"] button[aria-pressed]',
+          )
+          .count();
+        await page.locator('[data-testid="message-menu-more-reactions"]').click();
+        await page.waitForFunction(
+          () =>
+            !document.querySelector(
+              '[data-testid="message-menu-extra-reactions"]',
+            ),
+          null,
+          { timeout: 5_000 },
+        );
+        menuCapture = {
+          ...menuState,
+          extraReactionCount,
+        };
+
+        // Open Share Page dialog, verify Markdown/HTML/Link actions, close.
+        await page.locator('[data-testid="message-menu-share"]').click();
+        await page.waitForSelector('[data-testid="message-share-dialog"]', {
+          timeout: 8_000,
+        });
+        const shareState = await page.evaluate(() => {
+          const dialog = document.querySelector('[data-testid="message-share-dialog"]');
+          if (!dialog) return null;
+          const readButton = (testId) => {
+            const btn = dialog.querySelector(`[data-testid="${testId}"]`);
+            return btn
+              ? {
+                  visible:
+                    btn instanceof HTMLElement &&
+                    btn.getBoundingClientRect().width > 0,
+                  text: (btn.textContent ?? "").replace(/\s+/g, " ").trim(),
+                }
+              : null;
+          };
+          return {
+            dialogVisible: true,
+            markdown: readButton("share-copy-markdown"),
+            html: readButton("share-download-html"),
+            link: readButton("share-copy-link"),
+          };
+        });
+        await page.locator('[data-testid="close-message-share"]').click();
+        await page.waitForSelector('[data-testid="message-share-dialog"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        shareCapture = {
+          ...shareState,
+          closed: true,
+        };
+
+        // Right-click again and open View Sources dialog (empty state).
+        await statusBubble.click({ button: "right" });
+        await page.waitForSelector('[data-testid="message-more-menu"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="message-menu-sources"]').click();
+        await page.waitForSelector('[data-testid="message-sources-dialog"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="message-sources-empty"]', {
+          timeout: 5_000,
+        });
+        const sourcesState = await page.evaluate(() => {
+          const dialog = document.querySelector(
+            '[data-testid="message-sources-dialog"]',
+          );
+          if (!dialog) return null;
+          const links = Array.from(dialog.querySelectorAll("a"));
+          const safeHrefs = links.every((link) => {
+            const href = link.getAttribute("href") ?? "";
+            try {
+              const url = new URL(href, window.location.origin);
+              return url.protocol === "http:" || url.protocol === "https:";
+            } catch {
+              return false;
+            }
+          });
+          return {
+            dialogVisible: true,
+            emptyVisible: Boolean(
+              dialog.querySelector('[data-testid="message-sources-empty"]'),
+            ),
+            sourceItemCount: links.length,
+            safeHrefs,
+          };
+        });
+        await page.locator('[data-testid="close-message-sources"]').click();
+        await page.waitForSelector('[data-testid="message-sources-dialog"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        sourcesCapture = {
+          ...sourcesState,
+          closed: true,
+        };
+      } finally {
+        try {
+          if (
+            (await page
+              .locator('[data-testid="message-share-dialog"]')
+              .count()) > 0
+          ) {
+            await page
+              .locator('[data-testid="close-message-share"]')
+              .click({ timeout: 2_000 })
+              .catch(() => {});
+          }
+          if (
+            (await page
+              .locator('[data-testid="message-sources-dialog"]')
+              .count()) > 0
+          ) {
+            await page
+              .locator('[data-testid="close-message-sources"]')
+              .click({ timeout: 2_000 })
+              .catch(() => {});
+          }
+          await page.keyboard.press("Escape").catch(() => {});
+          // Cleanup returns to Main Chat before deleting the disposable side Thread.
+          await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 10_000 }).catch(() => {});
+          if (statusMenuThreadId) {
+            const deleteRes = await context.request
+              .delete(
+                `${baseUrl}/api/threads/${encodeURIComponent(statusMenuThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const afterDeleteRes = await context.request
+              .get(
+                `${baseUrl}/api/threads/${encodeURIComponent(statusMenuThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            statusThreadCleanup = {
+              deleteStatus: deleteRes?.status() ?? null,
+              afterDeleteStatus: afterDeleteRes?.status() ?? null,
+            };
+          }
+        } catch {
+          // Preserve the primary verification failure if cleanup is unavailable.
+        }
+      }
+
+      evidence.statusCardAndMessageContextMenu = {
+        clear: clearCapture,
+        statusCard: statusCapture,
+        contextMenu: menuCapture,
+        shareDialog: shareCapture,
+        sourcesDialog: sourcesCapture,
+        cleanup: statusThreadCleanup,
+        screenshot: "screenshots/63-status-card-and-message-context-menu.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.status_card_and_message_context_menu_live",
+        clearCapture?.commandStatus === 200 &&
+          clearCapture?.ownerSlashClear === true &&
+          clearCapture?.assistantCleared === true &&
+          statusCapture?.commandStatus === 200 &&
+          statusCapture?.labels?.model === true &&
+          statusCapture?.labels?.totalInput === true &&
+          statusCapture?.labels?.sessionAggregateInput === true &&
+          statusCapture?.labels?.contextUsed === true &&
+          statusCapture?.labels?.contextUsage === true &&
+          statusCapture?.labels?.usage === true &&
+          statusCapture?.clearTranscriptPreserved === true &&
+          menuCapture?.borderRadius === "20px" &&
+          Boolean(menuCapture?.timestamp) &&
+          menuCapture?.quickReactionCount === 6 &&
+          menuCapture?.moreReactionsVisible === true &&
+          menuCapture?.extraReactionCount === 12 &&
+          menuCapture?.replyLabel?.includes("回复") === true &&
+          menuCapture?.copyLabel?.includes("复制") === true &&
+          menuCapture?.shareLabel?.includes("共享页面") === true &&
+          menuCapture?.sourcesLabel?.includes("查看来源") === true &&
+          menuCapture?.deleteLabel?.includes("删除消息") === true &&
+          shareCapture?.dialogVisible === true &&
+          shareCapture?.markdown?.visible === true &&
+          shareCapture?.markdown?.text?.includes("Markdown") === true &&
+          shareCapture?.html?.visible === true &&
+          shareCapture?.html?.text?.includes("HTML") === true &&
+          shareCapture?.link?.visible === true &&
+          Boolean(shareCapture?.link?.text) &&
+          shareCapture?.closed === true &&
+          sourcesCapture?.dialogVisible === true &&
+          sourcesCapture?.emptyVisible === true &&
+          sourcesCapture?.safeHrefs === true &&
+          sourcesCapture?.closed === true &&
+          statusThreadCleanup?.deleteStatus === 204 &&
+          statusThreadCleanup?.afterDeleteStatus === 404 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.statusCardAndMessageContextMenu),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
