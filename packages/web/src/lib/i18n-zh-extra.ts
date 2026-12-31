@@ -1162,6 +1162,7 @@ export const zhExtra: Record<string, string> = {
   "No ideas right now": "暂时没有点子",
   "Ask Muse to generate fresh ideas based on your memories and goals.": "让 Muse 根据你的记忆与目标生成新的点子。",
   "Progress {progress}%": "进度 {progress}%",
+  "Subgoals {completed}/{total}": "子目标 {completed}/{total}",
   "Last check-in {time}": "上次巡检 {time}",
   "Create {category} goal": "创建{category}目标",
   "Tell me what you want to achieve and I'll start right away.": "告诉我你想达成什么，我会立刻开始。",

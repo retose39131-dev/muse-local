@@ -27,8 +27,14 @@ export function GoalRow({
 }: GoalRowProps) {
   const { t, locale } = useI18n();
   const done = goal.status === "completed";
+  const subgoalCount = goal.subgoalCount ?? 0;
+  const completedSubgoals = goal.completedSubgoalCount ?? 0;
   const hasMeta = Boolean(
-    linkedRoutine || goal.checkInCron || goal.progress > 0 || goal.lastCheckInAt,
+    linkedRoutine ||
+      goal.checkInCron ||
+      goal.progress > 0 ||
+      subgoalCount > 0 ||
+      goal.lastCheckInAt,
   );
   return (
     <GoalTrackingRow
@@ -56,6 +62,18 @@ export function GoalRow({
             {goal.checkInCron ? <span>{goal.checkInCron}</span> : null}
             {goal.progress > 0 ? (
               <span>{t("Progress {progress}%", { progress: goal.progress })}</span>
+            ) : null}
+            {subgoalCount > 0 ? (
+              <span
+                data-testid="goal-subgoal-progress"
+                data-completed-subgoals={completedSubgoals}
+                data-subgoal-count={subgoalCount}
+              >
+                {t("Subgoals {completed}/{total}", {
+                  completed: completedSubgoals,
+                  total: subgoalCount,
+                })}
+              </span>
             ) : null}
             {goal.lastCheckInAt ? (
               <span>

@@ -9413,6 +9413,66 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check70StartIdx = check69EndIdx;
+  const check70MarkerIdx =
+    check70StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.goals_subgoals_progress_and_library_filter_live"',
+          check70StartIdx,
+        );
+  const check70EndIdx =
+    check70MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.goalsSubgoalsAndLibraryFilter)",
+          check70MarkerIdx,
+        );
+  const check70Block =
+    check70StartIdx !== -1 && check70MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check70StartIdx,
+          check70EndIdx === -1 ? check70MarkerIdx + 200 : check70EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.goals_subgoals_progress_and_library_filter_live",
+    "goalsSubgoalsAndLibraryFilter",
+    "66-goals-subgoals-and-library-filter.png",
+    "/api/goals",
+    "/subgoals",
+    "/progress",
+    "no-store",
+    "rail-goals",
+    "goal-subgoal-progress",
+    "library-filter-documents",
+    "library-filter-web",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check70Block.includes(token)) {
+      violations.push(
+        `[verify-goals-subgoals-and-library-filter] scripts/verify-muse.mjs Check 70 must prove live Goals subgoal/progress no-store APIs and UI plus Library filter switching (${token}).`,
+      );
+    }
+  }
+  const check70FinallyIdx = check70Block.lastIndexOf("finally");
+  const check70FinallyBlock =
+    check70FinallyIdx === -1 ? "" : check70Block.slice(check70FinallyIdx);
+  for (const cleanupToken of [
+    "/api/goals/",
+    "timeout: 5_000",
+    "204",
+    "404",
+    "page.goto(baseUrl",
+  ]) {
+    if (!check70FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-goals-subgoals-and-library-filter] scripts/verify-muse.mjs Check 70 finally block must delete the disposable Goal with bounded timeouts and verify it is gone (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
