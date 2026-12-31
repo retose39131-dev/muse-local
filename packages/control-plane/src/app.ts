@@ -383,7 +383,7 @@ export function createControlPlane(
     db: handle.db, clock, serviceName: SERVICE_NAMES.controlPlane, version, chat, memory,
     goals, routines, eventHooks, artifacts, assistant, models, ownerSettings, notifications,
     searchSettings, sentinel, sandboxClient, realtime,
-    onBeforeReset: () => { backgroundSubagents.cancelAll(); m4.beforeReset(); }, onResetCleanup: async () => { m4.resetData(); await spaceRuntime.resetAllSpaceData(); },
+    onBeforeReset: async () => { await memory.abortPendingExtractions(); backgroundSubagents.cancelAll(); m4.beforeReset(); }, onResetCleanup: async () => { m4.resetData(); systemFiles.syncMemoryMarkdown(); await systemFiles.flushMemorySync(); await spaceRuntime.resetAllSpaceData(); },
   });
   const cookieSecure = options.cookieSecure ?? "auto";
   const webDistDir = options.webDistDir ?? defaultWebDistDir();

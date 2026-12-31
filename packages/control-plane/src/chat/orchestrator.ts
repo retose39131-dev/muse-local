@@ -610,6 +610,10 @@ export class ChatOrchestrator {
       // A resumed Run (for example after an Owner budget relaxation) must make
       // the model call it was about to make when the ceiling hit.
       let continueAfterTools = modelStepCount > 0;
+      let skillsCatalog: string | null = null;
+      try { skillsCatalog = (await this.skillsCatalogProvider?.(controller.signal))?.trim() || null; } catch { skillsCatalog = null; }
+      if (this.closed || controller.signal.aborted) return;
+      let connectorsSummary: string | null = null; try { connectorsSummary = this.connectorsSummaryProvider?.()?.trim() || null; } catch { connectorsSummary = null; }
 
       while (true) {
         if (this.closed) return;
@@ -705,10 +709,6 @@ export class ChatOrchestrator {
         }
         let feedGuidance: string | null = null;
         try { feedGuidance = this.feedGuidanceProvider?.()?.trim() || null; } catch { feedGuidance = null; }
-        let skillsCatalog: string | null = null;
-        try { skillsCatalog = (await this.skillsCatalogProvider?.(controller.signal))?.trim() || null; } catch { skillsCatalog = null; }
-        let connectorsSummary: string | null = null;
-        try { connectorsSummary = this.connectorsSummaryProvider?.()?.trim() || null; } catch { connectorsSummary = null; }
         const deferredNamespacesSummary =
           this.deferredToolLoading && this.toolNamespaces
             ? this.toolNamespaces.formatNamespaceSummary() || null

@@ -275,12 +275,40 @@ describe("Milestone 4 Control Plane end-to-end integration", () => {
     expect(dbCheck.rows.some((r) => r.service_name === "GitHub API" && r.status === "fulfilled")).toBe(true);
     expect(JSON.stringify(dbCheck)).not.toContain(realSecret);
 
-    // 8. DataControls.resetAll() revokes API access Vault secrets + wipes M4 tables cleanly
+    // 8. Verify live MEMORY.md sync & Skills/MCP prompt catalog wiring through createControlPlane
+    const syncedMemoryMd = cp.systemFiles.getCoreContentSync("MEMORY.md");
+    expect(syncedMemoryMd).toContain("Alice Lin");
+    const chatSendRes = await cp.app.request(`/api/threads/${MAIN_THREAD_ID}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ content: "Check available skills catalog" }),
+    });
+    expect(chatSendRes.status).toBe(201);
+    const { run: catalogRun } = (await chatSendRes.json()) as { run: { id: string } };
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      const r = cp.chat.getRun(catalogRun.id);
+      if (r && (r.status === "completed" || r.status === "failed")) break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    const sawSkillsPrompt = gateway.requests.some((req) =>
+      req.messages.some(
+        (m) =>
+          m.role === "system" &&
+          typeof m.content === "string" &&
+          m.content.includes("muse-tools-playbook") &&
+          m.content.includes("mcp-and-connectors"),
+      ),
+    );
+    expect(sawSkillsPrompt).toBe(true);
+
+    // 9. DataControls.resetAll() revokes API access Vault secrets + wipes M4 tables cleanly
     const resetRes = await cp.dataControls.resetAll();
     expect(resetRes.reset).toBe(true);
     expect(cp.apiAccess.list()).toHaveLength(0);
     expect(cp.forget.listPlans()).toHaveLength(0);
     expect(cp.selfImprovement.listRuns()).toHaveLength(0);
     expect(cp.vault.getSecret(standInRecord!.vaultScope, standInRecord!.vaultName)).toBeNull();
+    expect(cp.systemFiles.getCoreContentSync("MEMORY.md")).not.toContain("Alice Lin");
   });
 });

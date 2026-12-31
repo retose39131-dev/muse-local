@@ -392,8 +392,8 @@
       "ownerTicket": "14"
     },
     "packages/control-plane/src/memory/memory-distiller.ts": {
-      "maxLines": 258,
-      "targetLines": 258,
+      "maxLines": 255,
+      "targetLines": 255,
       "ownerTicket": "14"
     },
     "packages/control-plane/src/http/routes/sentinel-routes.ts": {
@@ -572,8 +572,8 @@
       "ownerTicket": "19"
     },
     "packages/control-plane/src/http/routes/sandbox-routes.ts": {
-      "maxLines": 165,
-      "targetLines": 165,
+      "maxLines": 159,
+      "targetLines": 159,
       "ownerTicket": "19"
     },
     "packages/shared/src/sandbox-rpc-schemas.ts": {
@@ -607,8 +607,8 @@
       "ownerTicket": "20"
     },
     "packages/control-plane/src/system-files/service.ts": {
-      "maxLines": 238,
-      "targetLines": 238,
+      "maxLines": 231,
+      "targetLines": 231,
       "ownerTicket": "20"
     },
     "packages/control-plane/src/heartbeat/service.ts": {
