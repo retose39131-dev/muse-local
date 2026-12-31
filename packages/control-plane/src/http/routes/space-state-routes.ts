@@ -7,9 +7,12 @@ import {
   type ArtifactResponse,
 } from "@muse/shared";
 import type { ArtifactService } from "../../artifacts/service.js";
+import type { SpaceRuntimeService } from "../../artifacts/space-runtime.js";
 import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
+import type { RealtimeHub } from "../../realtime/hub.js";
 import { readValidatedBody, type MuseAppEnv } from "../context.js";
 import { registerNoStorePaths } from "../no-store.js";
+import { registerSpaceActionRoutes } from "./space-action-routes.js";
 
 const MAX_EDITABLE_ARTIFACT_CONTENT_CHARS = 1_048_576;
 
@@ -20,10 +23,16 @@ const artifactContentUpdateRequestSchema = z.object({
 
 export function registerSpaceStateRoutes(
   app: Hono<MuseAppEnv>,
-  deps: { artifacts: ArtifactService; spaceStates: SpaceStateStore },
+  deps: {
+    artifacts: ArtifactService;
+    spaceStates: SpaceStateStore;
+    spaceRuntime?: SpaceRuntimeService;
+    realtime?: RealtimeHub;
+  },
 ): void {
-  const { artifacts, spaceStates } = deps;
+  const { artifacts, spaceStates, spaceRuntime, realtime } = deps;
   registerNoStorePaths(app, ["/api/artifacts/*"]);
+  if (spaceRuntime) registerSpaceActionRoutes(app, { spaceRuntime });
 
   app.patch("/api/artifacts/:artifactId", async (c) => {
     const parsed = await readValidatedBody(c, artifactMetadataUpdateRequestSchema);
@@ -61,9 +70,13 @@ export function registerSpaceStateRoutes(
     artifacts.get(artifactId);
     const parsed = await readValidatedBody(c, spaceStateUpdateRequestSchema);
     if (!parsed.ok) return parsed.response;
-    return c.json(
-      await spaceStates.write(artifactId, parsed.data.state),
-      200,
-    );
+    const saved = await spaceStates.write(artifactId, parsed.data.state);
+    realtime?.broadcast({
+      type: "space.state.updated",
+      artifactId,
+      state: saved.state,
+      updatedAt: saved.updatedAt ?? new Date().toISOString(),
+    });
+    return c.json(saved, 200);
   });
 }

@@ -1,5 +1,28 @@
 import { z } from "zod";
-import type { SpaceActionDeclarationDto, SpaceRuntimeKind } from "./spaces.js";
+
+export const SPACE_RUNTIME_KINDS = ["static", "fullstack"] as const;
+export type SpaceRuntimeKind = (typeof SPACE_RUNTIME_KINDS)[number];
+
+export const MAX_SPACE_ACTION_NAME_LENGTH = 80;
+export const SPACE_ACTION_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/;
+
+export const spaceActionDeclarationSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_SPACE_ACTION_NAME_LENGTH)
+    .regex(
+      SPACE_ACTION_NAME_RE,
+      "Action name must start with a letter and contain only letters, digits, _ or -",
+    ),
+  description: z.string().trim().min(1).max(400),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type SpaceActionDeclarationDto = z.infer<
+  typeof spaceActionDeclarationSchema
+>;
 
 export const ARTIFACT_KINDS = [
   "markdown",

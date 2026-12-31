@@ -14,7 +14,9 @@ import {
   type RoutineListResponse, type RoutineResponse, type RoutineRunResponse,
 } from "@muse/shared";
 import type { ArtifactService } from "../../artifacts/service.js";
+import type { SpaceRuntimeService } from "../../artifacts/space-runtime.js";
 import type { SpaceStateStore } from "../../artifacts/space-state-store.js";
+import type { RealtimeHub } from "../../realtime/hub.js";
 import type { FeedService } from "../../feed/service.js";
 import type { GoalService } from "../../goals/service.js";
 import type { IdeasService } from "../../ideas/service.js";
@@ -33,15 +35,14 @@ export interface WorkspaceRouteDeps {
   memory: MemoryService;
   routines: RoutineService;
   spaceStates?: SpaceStateStore;
+  spaceRuntime?: SpaceRuntimeService;
+  realtime?: RealtimeHub;
 }
 
-export function registerWorkspaceRoutes(
-  app: Hono<MuseAppEnv>,
-  deps: WorkspaceRouteDeps,
-): void {
-  const { goals, feed, ideas, artifacts, memory, routines, spaceStates } = deps;
+export function registerWorkspaceRoutes(app: Hono<MuseAppEnv>, deps: WorkspaceRouteDeps): void {
+  const { goals, feed, ideas, artifacts, memory, routines, spaceStates, spaceRuntime, realtime } = deps;
   registerNoStorePaths(app, ["/api/goals", "/api/goals/*", "/api/feed", "/api/feed/*", "/api/ideas", "/api/ideas/*", "/api/artifacts", "/api/artifacts/*", "/api/memories", "/api/memories/*", "/api/settings/memory", "/api/routines", "/api/routines/*"]);
-  if (spaceStates) registerSpaceStateRoutes(app, { artifacts, spaceStates });
+  if (spaceStates) registerSpaceStateRoutes(app, { artifacts, spaceStates, spaceRuntime, realtime });
   app.get("/api/goals", (c) => {
     const body: GoalListResponse = { goals: goals.list() };
     return c.json(body, 200);
@@ -50,8 +51,7 @@ export function registerWorkspaceRoutes(
   app.post("/api/goals", async (c) => {
     const parsed = await readValidatedBody(c, goalCreateRequestSchema);
     if (!parsed.ok) return parsed.response;
-    const body: GoalResponse = { goal: goals.create(parsed.data) };
-    return c.json(body, 201);
+    return c.json<GoalResponse>({ goal: goals.create(parsed.data) }, 201);
   });
 
   app.patch("/api/goals/:goalId", async (c) => {

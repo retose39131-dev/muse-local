@@ -636,6 +636,102 @@ function startFixtureSite() {
           } else {
             reply = { text: "已完成 Markdown 安全产物发布验证。" };
           }
+        } else if (lastUserContent.includes("VERIFY_M2_FULLSTACK_SPACE")) {
+          const results = toolResultsSince("VERIFY_M2_FULLSTACK_SPACE");
+          if (results.length === 0) {
+            const roomHtml = [
+              "<!doctype html><html><head><meta charset='utf-8'><style>",
+              "body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f8fafc;color:#0f172a}",
+              "#banner{font-size:20px;font-weight:700;padding:16px;border-radius:12px;background:#fff;border:1px solid #e2e8f0}",
+              "#meta{margin-top:8px;font-size:13px;color:#475569}",
+              "</style></head><body>",
+              "<div id='banner'>Initial Idle</div><div id='meta'>idle</div>",
+              "<script>",
+              "function render(label,activity){document.getElementById('banner').textContent=label||'Idle';document.getElementById('meta').textContent=activity||'idle';}",
+              "window.addEventListener('DOMContentLoaded',function(){",
+              "  var s=(window.museSpace&&window.museSpace.getState())||{};",
+              "  render(s.label||'Initial Idle',s.activity||'idle');",
+              "  if(window.museSpace&&window.museSpace.onAction){",
+              "    window.museSpace.onAction(function(evt){",
+              "      var res=evt&&evt.result||{};",
+              "      render(res.label||(evt.state&&evt.state.label)||'Updated',res.activity||(evt.state&&evt.state.activity)||'relax');",
+              "    });",
+              "  }",
+              "});",
+              "</script></body></html>",
+            ].join("");
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_m2_fullstack",
+                  name: "artifact_create_web_fullstack",
+                  input: {
+                    title: "Verify M2 Live 3D Room",
+                    html: roomHtml,
+                    icon: "home",
+                    schemaSql:
+                      "CREATE TABLE room_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, activity TEXT NOT NULL);",
+                    initialState: { label: "Initial Idle", activity: "idle" },
+                    actions: [
+                      {
+                        name: "report_completion",
+                        description: "Persist room completion event in app.db and push live state",
+                        code: `
+                          const label = String(input.label || "Done");
+                          const activity = String(input.activity || "relax");
+                          await ctx.db.run("INSERT INTO room_logs (label, activity) VALUES (?, ?)", [label, activity]);
+                          await ctx.state.patch({ label, activity });
+                          const rows = await ctx.db.query("SELECT label, activity FROM room_logs ORDER BY id ASC");
+                          return { ok: true, label, activity, count: rows.length };
+                        `,
+                      },
+                    ],
+                  },
+                },
+                {
+                  id: "call_verify_m2_second_space",
+                  name: "create_space",
+                  input: {
+                    title: "Verify M2 Top Pinned Space",
+                    html: "<!doctype html><html><body><h1>Top Pinned</h1></body></html>",
+                  },
+                },
+                {
+                  id: "call_verify_m2_widget",
+                  name: "widget_create_html_widget",
+                  input: {
+                    title: "Verify M2 Status Widget",
+                    caption: "Inline HTML Widget",
+                    height: 200,
+                    html: "<!doctype html><html><body><div id='w'>M2 Widget Live</div></body></html>",
+                  },
+                },
+              ],
+            };
+          } else if (results.length <= 3) {
+            const parsed0 = (() => {
+              try { return JSON.parse(results[0]?.content ?? "{}"); } catch { return {}; }
+            })();
+            const parsed1 = (() => {
+              try { return JSON.parse(results[1]?.content ?? "{}"); } catch { return {}; }
+            })();
+            const roomId = parsed0?.artifact?.id ?? parsed0?.result?.artifact?.id ?? "";
+            const topId = parsed1?.id ?? parsed1?.result?.id ?? "";
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_m2_reorder",
+                  name: "ui_sidebar",
+                  input: {
+                    action: "reorder",
+                    order: [topId, roomId],
+                  },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "已完成全栈空间、行内组件与侧边栏排序验证。" };
+          }
         } else if (lastUserContent.includes("VERIFY_SPACE_LEFT_RAIL")) {
           const results = toolResultsSince("VERIFY_SPACE_LEFT_RAIL");
           if (results.length === 0) {
@@ -17920,6 +18016,186 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.eventHooksAndOneClickDeny),
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Check 62: Fullstack Spaces + artifact_invoke_action live WS sync +
+    //           inline Chat Widget + ui_sidebar deterministic Rail order.
+    // -----------------------------------------------------------------------
+    {
+      let m2Capture = null;
+      let m2ThreadId = null;
+      let m2RoomSpaceId = null;
+      let m2TopSpaceId = null;
+      let m2WidgetId = null;
+      try {
+        const threadRes = await context.request.post(`${baseUrl}/api/threads`, {
+          data: { title: "Verify M2 Fullstack & Widget Thread" },
+        });
+        const threadBody = await threadRes.json().catch(() => null);
+        m2ThreadId = threadBody?.thread?.id ?? null;
+        const runRes = await context.request.post(
+          `${baseUrl}/api/threads/${encodeURIComponent(m2ThreadId)}/messages`,
+          { data: { content: "VERIFY_M2_FULLSTACK_SPACE 验证全栈空间与行内组件" } },
+        );
+        const runId = (await runRes.json().catch(() => null))?.run?.id ?? null;
+        const deadline = Date.now() + 25_000;
+        let runStatus = null;
+        while (Date.now() < deadline) {
+          const poll = await context.request.get(`${baseUrl}/api/runs/${encodeURIComponent(runId)}`);
+          const pollBody = await poll.json().catch(() => null);
+          runStatus = pollBody?.status ?? null;
+          if (runStatus === "completed" || runStatus === "failed") break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        const artRes = await context.request.get(`${baseUrl}/api/artifacts`);
+        const artList = (await artRes.json().catch(() => null))?.artifacts ?? [];
+        const roomSpace = artList.find((a) => a.title === "Verify M2 Live 3D Room") ?? null;
+        const topSpace = artList.find((a) => a.title === "Verify M2 Top Pinned Space") ?? null;
+        m2RoomSpaceId = roomSpace?.id ?? null;
+        m2TopSpaceId = topSpace?.id ?? null;
+
+        const widgetsRes = await context.request.get(
+          `${baseUrl}/api/threads/${encodeURIComponent(m2ThreadId)}/widgets`,
+        );
+        const widgetsList = (await widgetsRes.json().catch(() => null))?.widgets ?? [];
+        const createdWidget = widgetsList.find((w) => w.title === "Verify M2 Status Widget") ?? null;
+        m2WidgetId = createdWidget?.id ?? null;
+
+        // Verify left Rail order (Top Pinned Space comes BEFORE Live 3D Room)
+        await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+        await page.waitForSelector(
+          `[data-testid="rail-pinned-space"][aria-label="Verify M2 Top Pinned Space"]`,
+          { timeout: 10_000 },
+        );
+        const railOrder = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('[data-testid="rail-pinned-space"]')).map((el) =>
+            el.getAttribute("aria-label"),
+          ),
+        );
+        const topIdx = railOrder.indexOf("Verify M2 Top Pinned Space");
+        const roomIdx = railOrder.indexOf("Verify M2 Live 3D Room");
+
+        // Open side thread and verify inline ChatWidgetCard renders strictly sandboxed
+        await page.locator('[data-testid="rail-chat"]').click();
+        await page.waitForSelector('[data-testid="sidebar"]', { timeout: 8_000 }).catch(() => {});
+        const sideThreadBtn = page.getByText("Verify M2 Fullstack & Widget Thread").first();
+        if ((await sideThreadBtn.count()) > 0) {
+          await sideThreadBtn.click();
+        }
+        await page.waitForSelector('[data-testid="chat-widget-card"]', { timeout: 10_000 });
+        const widgetSandboxAttr = await page
+          .locator('[data-testid="chat-widget-iframe"]')
+          .first()
+          .getAttribute("sandbox");
+
+        // Open fullstack Space and verify live WS push on POST /actions/report_completion
+        await page.goto(`${baseUrl}/?space=${encodeURIComponent(m2RoomSpaceId)}`, {
+          waitUntil: "networkidle",
+        });
+        await page.waitForSelector('[data-testid="artifact-preview-html"]', { timeout: 10_000 });
+        const spaceFrame = page.frameLocator('[data-testid="artifact-preview-html"]');
+        await spaceFrame.locator("#banner").waitFor({ state: "visible", timeout: 10_000 });
+        const initialBanner = (await spaceFrame.locator("#banner").textContent())?.trim() ?? "";
+
+        // Ensure realtime WebSocket is connected before invoking server action
+        await page.waitForTimeout(350);
+        const invokeRes = await context.request.post(
+          `${baseUrl}/api/artifacts/${encodeURIComponent(m2RoomSpaceId)}/actions/report_completion`,
+          {
+            data: {
+              input: { label: "联动版房间已交付", activity: "relax" },
+              caller: "owner",
+            },
+          },
+        );
+        const invokeBody = await invokeRes.json().catch(() => null);
+        await spaceFrame
+          .locator("#banner", { hasText: "联动版房间已交付" })
+          .waitFor({ state: "visible", timeout: 10_000 });
+        const liveBanner = (await spaceFrame.locator("#banner").textContent())?.trim() ?? "";
+        const liveMeta = (await spaceFrame.locator("#meta").textContent())?.trim() ?? "";
+
+        const actionsRes = await context.request.get(
+          `${baseUrl}/api/artifacts/${encodeURIComponent(m2RoomSpaceId)}/actions`,
+        );
+        const actionsBody = await actionsRes.json().catch(() => null);
+
+        await page.screenshot({
+          path: path.join(screenshotsDir, "62-fullstack-space-live-action.png"),
+        });
+
+        m2Capture = {
+          runStatus,
+          roomRuntimeKind: roomSpace?.runtimeKind ?? null,
+          roomActionNames: (roomSpace?.actions ?? []).map((a) => a.name),
+          roomActionLeaksCode: (roomSpace?.actions ?? []).some((a) => "code" in a),
+          railOrderOk: topIdx >= 0 && roomIdx >= 0 && topIdx < roomIdx,
+          widgetCreated: Boolean(m2WidgetId),
+          widgetNoStore: (widgetsRes.headers()["cache-control"] ?? "").includes("no-store"),
+          widgetSandboxStrict:
+            widgetSandboxAttr === "allow-scripts allow-forms" &&
+            !String(widgetSandboxAttr).includes("allow-same-origin"),
+          initialBanner,
+          invokeStatus: invokeRes.status(),
+          invokeOk: invokeBody?.ok === true,
+          invokeDbCount: invokeBody?.result?.count ?? null,
+          liveBanner,
+          liveMeta,
+          ledgerCount: actionsBody?.invocations?.length ?? 0,
+        };
+      } finally {
+        if (m2WidgetId) {
+          await context.request
+            .delete(`${baseUrl}/api/widgets/${encodeURIComponent(m2WidgetId)}`)
+            .catch(() => null);
+        }
+        if (m2RoomSpaceId) {
+          await context.request
+            .delete(`${baseUrl}/api/artifacts/${encodeURIComponent(m2RoomSpaceId)}`)
+            .catch(() => null);
+        }
+        if (m2TopSpaceId) {
+          await context.request
+            .delete(`${baseUrl}/api/artifacts/${encodeURIComponent(m2TopSpaceId)}`)
+            .catch(() => null);
+        }
+        if (m2ThreadId) {
+          await context.request
+            .delete(`${baseUrl}/api/threads/${encodeURIComponent(m2ThreadId)}`)
+            .catch(() => null);
+        }
+        await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" }).catch(() => {});
+      }
+
+      evidence.fullstackSpaceWidgetSidebar = {
+        ...m2Capture,
+        screenshot: "screenshots/62-fullstack-space-live-action.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      record(
+        "feature.fullstack_space_action_widget_sidebar",
+        m2Capture?.runStatus === "completed" &&
+          m2Capture?.roomRuntimeKind === "fullstack" &&
+          Array.isArray(m2Capture?.roomActionNames) &&
+          m2Capture.roomActionNames.includes("report_completion") &&
+          m2Capture?.roomActionLeaksCode === false &&
+          m2Capture?.railOrderOk === true &&
+          m2Capture?.widgetCreated === true &&
+          m2Capture?.widgetNoStore === true &&
+          m2Capture?.widgetSandboxStrict === true &&
+          m2Capture?.initialBanner === "Initial Idle" &&
+          m2Capture?.invokeStatus === 200 &&
+          m2Capture?.invokeOk === true &&
+          m2Capture?.invokeDbCount === 1 &&
+          m2Capture?.liveBanner === "联动版房间已交付" &&
+          m2Capture?.liveMeta === "relax" &&
+          m2Capture?.ledgerCount >= 1 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.fullstackSpaceWidgetSidebar),
       );
     }
 

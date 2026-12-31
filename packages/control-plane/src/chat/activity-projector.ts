@@ -1,16 +1,11 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  ACTIVITY_RUN_STATUSES,
-  ACTIVE_RUN_STATUSES,
-  MAIN_THREAD_ID,
-  type ActiveRunSummary,
-  type ActivitiesResponse,
-  type AttachmentDto,
-  type MainChatStateResponse,
-  type RunDto,
-  type RunStatus,
+  ACTIVITY_RUN_STATUSES, ACTIVE_RUN_STATUSES, MAIN_THREAD_ID,
+  type ActiveRunSummary, type ActivitiesResponse, type AttachmentDto,
+  type MainChatStateResponse, type RunDto, type RunStatus,
 } from "@muse/shared";
 import type { ArtifactService } from "../artifacts/service.js";
+import type { ChatWidgetService } from "../widgets/service.js";
 import type { MuseDatabase } from "../db/client.js";
 import { runs } from "../db/schema.js";
 import { AppError } from "../errors.js";
@@ -58,6 +53,7 @@ export interface ActivityProjectorOptions {
   sentinel: Pick<SentinelService, "listApprovals">;
   attachments?: Pick<AttachmentService, "listByMessageIds">;
   artifacts?: Pick<ArtifactService, "list">;
+  widgets?: Pick<ChatWidgetService, "list">;
   getRunRow: (runId: string) => RunRow | undefined;
   ensureMainThread: () => void;
 }
@@ -76,6 +72,7 @@ export class ActivityProjector {
   private readonly sentinel: ActivityProjectorOptions["sentinel"];
   private readonly attachments?: ActivityProjectorOptions["attachments"];
   private readonly artifacts?: ActivityProjectorOptions["artifacts"];
+  private readonly widgets?: ActivityProjectorOptions["widgets"];
   private readonly getRunRow: (runId: string) => RunRow | undefined;
   private readonly ensureMainThread: () => void;
 
@@ -88,6 +85,7 @@ export class ActivityProjector {
     this.sentinel = options.sentinel;
     this.attachments = options.attachments;
     this.artifacts = options.artifacts;
+    this.widgets = options.widgets;
     this.getRunRow = options.getRunRow;
     this.ensureMainThread = options.ensureMainThread;
   }
@@ -180,16 +178,14 @@ export class ActivityProjector {
       : new Map<number, AttachmentDto[]>();
     return {
       thread: this.threadStore.threadDto(row),
-      messages: this.threadStore.listDisplayMessages(threadId).map((message) =>
-        this.threadStore.serializeMessage(
-          message,
-          attachmentMap.get(message.id) ?? [],
-        ),
-      ),
+      messages: this.threadStore
+        .listDisplayMessages(threadId)
+        .map((m) => this.threadStore.serializeMessage(m, attachmentMap.get(m.id) ?? [])),
       activeRun: activeRow ? this.toRunDto(activeRow) : null,
       latestRun: latestRow ? this.toRunDto(latestRow) : null,
       approvals: this.sentinel.listApprovals({ threadId }),
       artifacts: this.artifacts ? this.artifacts.list({ threadId }) : [],
+      widgets: this.widgets ? this.widgets.list({ threadId }) : [],
     };
   }
 

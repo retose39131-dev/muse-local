@@ -13,6 +13,7 @@ import { TodoStore } from "./agent/todo-store.js";
 import { AgentToolRegistry, type AgentTool } from "./agent/tools.js";
 import { AuthService, DEFAULT_SESSION_TTL_MS } from "./auth/service.js";
 import { ArtifactService } from "./artifacts/service.js";
+import { SpaceRuntimeService } from "./artifacts/space-runtime.js";
 import { SpaceStateStore } from "./artifacts/space-state-store.js";
 import { AssistantService } from "./assistant/service.js";
 import { BrowserSessionService } from "./browser/service.js";
@@ -43,6 +44,7 @@ import { registerEventHookRoutes } from "./http/routes/event-hooks-routes.js";
 import { registerSandboxRoutes } from "./http/routes/sandbox-routes.js";
 import { registerSentinelRoutes } from "./http/routes/sentinel-routes.js";
 import { registerSettingsRoutes } from "./http/routes/settings-routes.js";
+import { registerWidgetRoutes } from "./http/routes/widget-routes.js";
 import { registerWorkspaceRoutes } from "./http/routes/workspace-routes.js";
 import { IdeasService } from "./ideas/service.js";
 import { CloudLlmGateway, type LlmGateway } from "./llm/gateway.js";
@@ -66,6 +68,7 @@ import { SystemFilesService } from "./system-files/service.js";
 import { UsageService } from "./usage/service.js";
 import { Vault } from "./vault/vault.js";
 import { SearchSettingsService } from "./web/search-settings.js";
+import { ChatWidgetService } from "./widgets/service.js";
 
 const websocketAttachers = new WeakMap<
   Hono<MuseAppEnv>,
@@ -143,6 +146,8 @@ export interface ControlPlane {
   skills: SkillsService;
   attachments: AttachmentService;
   artifacts: ArtifactService;
+  spaceRuntime: SpaceRuntimeService;
+  widgets: ChatWidgetService;
   mcp: McpConnectorService;
   assistant: AssistantService;
   goals: GoalService;
@@ -243,10 +248,16 @@ export function createControlPlane(
     resolveUpstream: () => browserSession.vncUpstreamUrl(),
   });
   const spaceStates = new SpaceStateStore(options.dataDir);
+  let spaceRuntimeRef: SpaceRuntimeService | null = null;
   const artifacts = new ArtifactService({
     db: handle.db, sandboxClient, realtime, clock, dataDir: options.dataDir,
-    onDeleted: (id) => spaceStates.remove(id),
+    onDeleted: async (id) => {
+      await spaceStates.remove(id);
+      await spaceRuntimeRef?.deleteSpaceData(id);
+    },
+    onDecorate: (dto) => spaceRuntimeRef?.decorateArtifact(dto) ?? dto,
   });
+  const widgets = new ChatWidgetService({ db: handle.db, realtime, clock });
   const feed = new FeedService({ db: handle.db, realtime, clock });
   const searchSettings = new SearchSettingsService({
     db: handle.db,
@@ -315,6 +326,7 @@ export function createControlPlane(
     browserSession,
     notifications,
     artifacts,
+    widgets,
     soulProvider: () => assistant.getSoulMarkdown(),
     systemFilesProvider: () => systemFiles.getPromptFiles(),
     ownerTimezoneProvider: () => ownerSettings.getTimezone(),
@@ -353,9 +365,14 @@ export function createControlPlane(
     goals.handleRoutineTerminal({ routineId: event.routineId, status: event.status });
   });
   const ideas = new IdeasService({ db: handle.db, realtime, clock, models, gateway: llmGateway, usage, memory, goals });
+  const spaceRuntime = new SpaceRuntimeService({
+    db: handle.db, artifacts, sandbox: sandboxClient, spaceStates,
+    dataDir: options.dataDir, realtime, sentinel, tools, llmGateway, models, clock,
+  });
+  spaceRuntimeRef = spaceRuntime;
   registerDomainAndDiscoveryTools({
     tools, db: handle.db, sqlite: handle.sqlite, chat, memory, goals, feed, ideas,
-    systemFiles, artifacts, sandboxClient, searchSettings, sentinel, routines,
+    systemFiles, artifacts, spaceRuntime, widgets, sandboxClient, searchSettings, sentinel, routines,
     eventHooks, todoStore, toolNamespaces, skills, connectors, mcp,
   });
   const heartbeat = new HeartbeatService({
@@ -427,7 +444,8 @@ export function createControlPlane(
     attachments,
     sqlite: handle.sqlite,
   });
-  registerWorkspaceRoutes(app, { goals, feed, ideas, artifacts, memory, routines, spaceStates });
+  registerWorkspaceRoutes(app, { goals, feed, ideas, artifacts, memory, routines, spaceStates, spaceRuntime, realtime });
+  registerWidgetRoutes(app, { widgets });
   registerEventHookRoutes(app, { eventHooks });
   registerSentinelRoutes(app, { sentinel, chat, credentials });
   registerConnectorRoutes(app, { connectors, mcp, clock });
@@ -471,54 +489,16 @@ export function createControlPlane(
   });
 
   return {
-    app,
-    db: handle.db,
-    sqlite: handle.sqlite,
-    vault,
-    auth,
-    models,
-    usage,
-    realtime,
-    chat,
-    routines,
-    eventHooks,
-    memory,
-    llmGateway,
-    sandboxClient,
-    sentinel,
-    connectors,
-    notifications,
-    ca,
-    sentinelProxy,
-    browserSession,
-    vncProxy,
-    tools,
-    toolNamespaces,
-    todoStore,
-    skills,
-    attachments,
-    artifacts,
-    mcp,
-    assistant,
-    goals,
-    ideas,
-    systemFiles,
-    heartbeat,
-    feed,
-    searchSettings,
-    ownerSettings,
-    dataControls,
+    app, db: handle.db, sqlite: handle.sqlite, vault, auth, models, usage,
+    realtime, chat, routines, eventHooks, memory, llmGateway, sandboxClient,
+    sentinel, connectors, notifications, ca, sentinelProxy, browserSession,
+    vncProxy, tools, toolNamespaces, todoStore, skills, attachments, artifacts,
+    spaceRuntime, widgets, mcp, assistant, goals, ideas, systemFiles, heartbeat,
+    feed, searchSettings, ownerSettings, dataControls,
     close: () => {
-      heartbeat.close();
-      eventHooks.close();
-      routines.close();
-      chat.close();
-      memory.close();
-      void sentinelProxy.close();
-      vncProxy.close();
-      void mcp.close();
-      realtime.close();
-      handle.close();
+      heartbeat.close(); eventHooks.close(); routines.close(); chat.close();
+      memory.close(); spaceRuntime.close(); void sentinelProxy.close();
+      vncProxy.close(); void mcp.close(); realtime.close(); handle.close();
     },
   };
 }

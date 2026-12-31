@@ -37,6 +37,7 @@ export interface ArtifactServiceOptions {
   clock?: () => Date;
   dataDir?: string;
   onDeleted?: (artifactId: string) => Promise<void> | void;
+  onDecorate?: (dto: ArtifactDto) => ArtifactDto;
 }
 
 export interface PublishArtifactInput {
@@ -71,6 +72,7 @@ export class ArtifactService {
   private readonly clock: () => Date;
   private readonly metadata: SpaceMetadataStore;
   private readonly onDeleted?: (artifactId: string) => Promise<void> | void;
+  private readonly onDecorate?: (dto: ArtifactDto) => ArtifactDto;
 
   constructor(options: ArtifactServiceOptions) {
     this.db = options.db;
@@ -79,11 +81,13 @@ export class ArtifactService {
     this.clock = options.clock ?? (() => new Date());
     this.metadata = new SpaceMetadataStore(options.dataDir);
     this.onDeleted = options.onDeleted;
+    this.onDecorate = options.onDecorate;
   }
 
   private project(row: ArtifactRow, paths?: Map<string, import("./artifact-paths.js").BrowserScreenshotPaths>): ArtifactDto {
     const resolved = paths ?? loadBrowserScreenshotPaths(this.db, [row.runId]);
-    return this.metadata.decorate(toArtifactDto(row, resolved));
+    const decorated = this.metadata.decorate(toArtifactDto(row, resolved));
+    return this.onDecorate ? this.onDecorate(decorated) : decorated;
   }
 
   private nowMs(): number {
@@ -97,11 +101,7 @@ export class ArtifactService {
       .where(eq(artifacts.id, artifactId))
       .get();
     if (!row) {
-      throw new AppError(
-        404,
-        "ARTIFACT_NOT_FOUND",
-        `Artifact ${artifactId} was not found`,
-      );
+      throw new AppError(404, "ARTIFACT_NOT_FOUND", `Artifact ${artifactId} was not found`);
     }
     return row;
   }
@@ -195,27 +195,15 @@ export class ArtifactService {
         : row.title;
     const hasContent = typeof input.content === "string";
     if (nextTitle === row.title && !hasContent) {
-      throw new AppError(
-        400,
-        "INVALID_ARGUMENTS",
-        "At least one of title or content is required",
-      );
+      throw new AppError(400, "INVALID_ARGUMENTS", "At least one of title or content is required");
     }
     let nextSize = row.size;
     if (hasContent) {
       if (!isEditableArtifactMime(row.mimeType)) {
-        throw new AppError(
-          400,
-          "ARTIFACT_NOT_EDITABLE",
-          `Artifact ${artifactId} (${row.mimeType}) cannot be updated as text`,
-        );
+        throw new AppError(400, "ARTIFACT_NOT_EDITABLE", `Artifact ${artifactId} (${row.mimeType}) cannot be updated as text`);
       }
       if (input.content!.length === 0) {
-        throw new AppError(
-          400,
-          "INVALID_ARGUMENTS",
-          "Artifact content must not be empty",
-        );
+        throw new AppError(400, "INVALID_ARGUMENTS", "Artifact content must not be empty");
       }
       const updatePath = `artifact-updates/${row.id}-${randomUUID().slice(0, 8)}-${row.fileName}`;
       try {
@@ -258,6 +246,7 @@ export class ArtifactService {
     const contentChanged = nextTitle !== row.title || input.icon !== undefined;
     this.metadata.patch(row.id, {
       ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+      ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
       ...(input.icon !== undefined ? { icon: input.icon } : {}),
       ...(contentChanged ? { updatedAt: this.clock().toISOString() } : {}),
     });

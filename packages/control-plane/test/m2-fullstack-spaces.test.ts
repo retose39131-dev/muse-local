@@ -1072,10 +1072,7 @@ describe("M2 Fullstack Spaces", () => {
         tools: cp.tools,
       });
 
-      const spaceTools = createSpaceRuntimeTools(runtime);
-      for (const tool of spaceTools) {
-        cp.tools.register(tool);
-      }
+      const registry = new AgentToolRegistry(createSpaceRuntimeTools(runtime));
 
       const expectedNames = [
         SPACE_RUNTIME_TOOL_NAMES.createFullstack,
@@ -1094,9 +1091,9 @@ describe("M2 Fullstack Spaces", () => {
         "artifact_list_actions",
       ]);
 
-      const createTool = cp.tools.get("artifact_create_web_fullstack")!;
-      const invokeTool = cp.tools.get("artifact_invoke_action")!;
-      const listTool = cp.tools.get("artifact_list_actions")!;
+      const createTool = registry.get("artifact_create_web_fullstack")!;
+      const invokeTool = registry.get("artifact_invoke_action")!;
+      const listTool = registry.get("artifact_list_actions")!;
       expect(createTool).toBeDefined();
       expect(invokeTool).toBeDefined();
       expect(listTool).toBeDefined();

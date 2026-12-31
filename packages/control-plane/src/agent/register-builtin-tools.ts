@@ -1,7 +1,12 @@
 import type Database from "better-sqlite3";
 import type { ArtifactService } from "../artifacts/service.js";
 import { createArtifactLibraryTools } from "../artifacts/builtin-tools.js";
+import { createSidebarAgentTools } from "../artifacts/sidebar-tools.js";
+import type { SpaceRuntimeService } from "../artifacts/space-runtime.js";
+import { createSpaceRuntimeTools } from "../artifacts/space-runtime-tools.js";
 import { createPublishArtifactTool } from "../artifacts/tool.js";
+import type { ChatWidgetService } from "../widgets/service.js";
+import { createWidgetAgentTools } from "../widgets/tools.js";
 import type { BrowserSessionService } from "../browser/service.js";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import { createThreadAgentTools } from "../chat/thread-tools.js";
@@ -93,6 +98,8 @@ export function registerDomainAndDiscoveryTools(input: {
   ideas: IdeasService;
   systemFiles: SystemFilesService;
   artifacts: ArtifactService;
+  spaceRuntime: SpaceRuntimeService;
+  widgets: ChatWidgetService;
   sandboxClient: SandboxClientLike;
   searchSettings: SearchSettingsService;
   sentinel: SentinelService;
@@ -112,6 +119,9 @@ export function registerDomainAndDiscoveryTools(input: {
     ...createIdeaAgentTools(input.ideas),
     ...createSystemFileAgentTools(input.systemFiles),
     ...createArtifactLibraryTools(input.artifacts, input.sandboxClient),
+    ...createSpaceRuntimeTools(input.spaceRuntime),
+    ...createSidebarAgentTools(input.artifacts),
+    ...createWidgetAgentTools(input.widgets),
     ...createWebAgentTools({
       searchSettings: input.searchSettings,
       sentinel: input.sentinel,

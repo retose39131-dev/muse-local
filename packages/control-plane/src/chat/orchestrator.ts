@@ -24,6 +24,7 @@ import type {
 import type { ModelSettingsService } from "../llm/settings.js";
 import type { MemoryService } from "../memory/service.js";
 import type { ArtifactService } from "../artifacts/service.js";
+import type { ChatWidgetService } from "../widgets/service.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import type { SentinelService } from "../sentinel/service.js";
@@ -71,6 +72,7 @@ export interface ChatOrchestratorOptions {
   browserSession?: BrowserSessionService;
   notifications?: NotificationService;
   artifacts?: ArtifactService;
+  widgets?: Pick<ChatWidgetService, "list">;
   approvalTimeoutMs?: number;
   approvalSweepIntervalMs?: number;
   soulProvider?: () => string;
@@ -96,9 +98,7 @@ export class ChatOrchestrator {
   private readonly notifications?: NotificationService;
   private readonly artifacts?: ArtifactService;
   private readonly soulProvider?: () => string;
-  private readonly systemFilesProvider?: () => Partial<
-    Record<SystemFileName, string>
-  >;
+  private readonly systemFilesProvider?: () => Partial<Record<SystemFileName, string>>;
   private readonly ownerTimezoneProvider?: () => string;
   private readonly feedGuidanceProvider?: () => string | null;
   private readonly contextCompactor: ContextCompactor;
@@ -174,8 +174,7 @@ export class ChatOrchestrator {
       isClosed: () => this.closed,
       onRunUpdated: (runId) => this.activity.emitRunUpdated(runId),
       onActivityUpdated: (runId) => this.activity.emitActivityUpdated(runId),
-      onThreadUpdated: (threadId) =>
-        this.threadStore.broadcastThreadUpdated(threadId),
+      onThreadUpdated: (threadId) => this.threadStore.broadcastThreadUpdated(threadId),
     });
     this.runStepLedger = new RunStepLedger({
       db: options.db,
@@ -191,6 +190,7 @@ export class ChatOrchestrator {
       sentinel: this.sentinel,
       attachments: options.attachments,
       artifacts: options.artifacts,
+      widgets: options.widgets,
       getRunRow: (runId) => this.getRunRow(runId),
       ensureMainThread: () => this.ensureMainThread(),
     });
