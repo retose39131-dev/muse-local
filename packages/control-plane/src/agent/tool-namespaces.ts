@@ -47,7 +47,7 @@ const NAMESPACE_DESCRIPTIONS: Record<ToolNamespace, string> = {
   memory: "Search, save and forget durable Owner Memory entries",
   browser: "Sandbox Chromium navigation, snapshots, clicks, form fills, screenshots, downloads and uploads",
   system_files: "List, read and update core System Files (SOUL.md, USER.md, HEARTBEAT.md, MEMORY.md, etc.)",
-  artifacts: "Publish, create, read, update and delete Library Documents and interactive HTML Spaces",
+  artifacts: "Publish, create, read, update and delete Library Documents, interactive/fullstack HTML Spaces, inline chat Widgets, and sidebar Space order",
   goals: "List, create, update and delete Owner Goals and tracked items",
   feed: "Publish, list and delete structured Owner Feed briefings",
   ideas: "List, create and dismiss personalized Owner Ideas",
@@ -84,6 +84,16 @@ const THREAD_TOOL_NAMES = new Set([
   "update_thread",
   "read_thread_messages",
   "chat_read_messages",
+]);
+
+const ARTIFACT_TOOL_NAMES = new Set([
+  "create_space",
+  "create_document",
+  "create_fullstack_space",
+  "invoke_space_action",
+  "list_space_actions",
+  "create_html_widget",
+  "ui_sidebar",
 ]);
 
 const KNOWN_NAMESPACE_SET = new Set<string>(TOOL_NAMESPACES);
@@ -126,7 +136,11 @@ export function classifyToolNamespace(toolName: string): ToolNamespace {
   if (THREAD_TOOL_NAMES.has(name)) return "threads";
   if (name.startsWith("memory_")) return "memory";
   if (name.includes("_system_file")) return "system_files";
-  if (name.includes("artifact") || name === "create_space" || name === "create_document") {
+  if (
+    name.includes("artifact") ||
+    name.startsWith("widget_") ||
+    ARTIFACT_TOOL_NAMES.has(name)
+  ) {
     return "artifacts";
   }
   if (name.includes("_goal")) return "goals";
