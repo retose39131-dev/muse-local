@@ -2,11 +2,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import {
-  embed as aiEmbed,
-  streamText,
-  type LanguageModel,
-} from "ai";
+import { embed as aiEmbed, streamText, type LanguageModel } from "ai";
 import type { ModelProviderId, ModelRole } from "@muse/shared";
 import { AppError } from "../errors.js";
 import {
@@ -19,6 +15,7 @@ import {
   type LlmToolCall,
   type LlmToolDescriptor,
 } from "./llm-message-adapter.js";
+import { buildPromptCachePayload, toStreamUsage } from "./prompt-cache.js";
 import type {
   ModelSettingsService,
   ProviderRuntimeConfig,
@@ -54,6 +51,8 @@ export interface LlmStreamRequest {
 export interface LlmUsage {
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 export interface LlmEmbedRequest {
@@ -115,37 +114,33 @@ export class CloudLlmGateway implements LlmGateway {
     return config.baseUrl ?? undefined;
   }
 
-  private createModel(
-    config: ProviderRuntimeConfig,
-    modelId: string,
-  ): LanguageModel {
+  private providerClientOptions(config: ProviderRuntimeConfig) {
     const baseURL = this.baseUrlFor(config);
     const headers =
       Object.keys(config.headers).length > 0 ? config.headers : undefined;
-    const shared = {
+    return {
       apiKey: config.apiKey,
       ...(baseURL ? { baseURL } : {}),
       ...(headers ? { headers } : {}),
     };
+  }
+
+  private createModel(
+    config: ProviderRuntimeConfig,
+    modelId: string,
+  ): LanguageModel {
+    const shared = this.providerClientOptions(config);
     switch (config.protocol) {
       case "anthropic":
-      case "anthropic-compatible": {
-        const anthropic = createAnthropic(shared);
-        return anthropic.chat(modelId);
-      }
+      case "anthropic-compatible":
+        return createAnthropic(shared).chat(modelId);
       case "openai":
-      case "openai-compatible": {
-        const openai = createOpenAI(shared);
-        return openai.chat(modelId);
-      }
-      case "gemini": {
-        const google = createGoogleGenerativeAI(shared);
-        return google.chat(modelId);
-      }
-      case "openrouter": {
-        const openrouter = createOpenRouter(shared);
-        return openrouter.chat(modelId);
-      }
+      case "openai-compatible":
+        return createOpenAI(shared).chat(modelId);
+      case "gemini":
+        return createGoogleGenerativeAI(shared).chat(modelId);
+      case "openrouter":
+        return createOpenRouter(shared).chat(modelId);
     }
   }
 
@@ -153,28 +148,15 @@ export class CloudLlmGateway implements LlmGateway {
     config: ProviderRuntimeConfig,
     modelId: string,
   ): Parameters<typeof aiEmbed>[0]["model"] {
-    const baseURL = this.baseUrlFor(config);
-    const headers =
-      Object.keys(config.headers).length > 0 ? config.headers : undefined;
-    const shared = {
-      apiKey: config.apiKey,
-      ...(baseURL ? { baseURL } : {}),
-      ...(headers ? { headers } : {}),
-    };
+    const shared = this.providerClientOptions(config);
     switch (config.protocol) {
       case "openai":
-      case "openai-compatible": {
-        const openai = createOpenAI(shared);
-        return openai.embedding(modelId);
-      }
-      case "gemini": {
-        const google = createGoogleGenerativeAI(shared);
-        return google.embedding(modelId);
-      }
-      case "openrouter": {
-        const openrouter = createOpenRouter(shared);
-        return openrouter.textEmbeddingModel(modelId);
-      }
+      case "openai-compatible":
+        return createOpenAI(shared).embedding(modelId);
+      case "gemini":
+        return createGoogleGenerativeAI(shared).embedding(modelId);
+      case "openrouter":
+        return createOpenRouter(shared).textEmbeddingModel(modelId);
       case "anthropic":
       case "anthropic-compatible":
         throw new AppError(
@@ -201,26 +183,39 @@ export class CloudLlmGateway implements LlmGateway {
   async *stream(request: LlmStreamRequest): AsyncIterable<LlmStreamEvent> {
     const config = this.models.getProviderRuntimeConfig(request.provider);
     const model = this.createModel(config, request.model);
+    const protocol = config.protocol;
     const systemTexts = request.messages
       .filter((message) => message.role === "system")
       .map((message) => llmContentText(message.content).trim())
       .filter((content) => content.length > 0);
-    const messages = toModelMessages(
+    const baseMessages = toModelMessages(
       request.messages.filter((message) => message.role !== "system"),
     );
+    const cached = buildPromptCachePayload({
+      protocol,
+      model: request.model,
+      systemTexts,
+      messages: baseMessages,
+      threadId: request.threadId,
+    });
     const tools = toToolSet(request.tools);
     const hasTools = Object.keys(tools).length > 0;
-    const instructions = systemTexts.join("\n\n");
+    const allowSystemInMessages = cached.messages.some(
+      (message) => message.role === "system",
+    );
 
     const result = streamText({
       model,
-      ...(instructions ? { instructions } : {}),
-      messages,
+      ...(cached.instructions ? { instructions: cached.instructions } : {}),
+      messages: cached.messages,
+      ...(allowSystemInMessages ? { allowSystemInMessages: true } : {}),
+      ...(cached.providerOptions
+        ? { providerOptions: cached.providerOptions }
+        : {}),
       abortSignal: request.signal,
       includeRawChunks: true,
       ...(hasTools ? { tools } : {}),
     });
-    const protocol = config.protocol;
     const extractsRawReasoning =
       protocol === "openai" || protocol === "openai-compatible";
 
@@ -261,16 +256,14 @@ export class CloudLlmGateway implements LlmGateway {
       }
     }
 
-    const [usage, finishReason] = await Promise.all([
+    const [usage, finishReason, providerMetadata] = await Promise.all([
       result.usage,
       result.finishReason,
+      Promise.resolve(result.providerMetadata).catch(() => undefined),
     ]);
     yield {
       type: "done",
-      usage: {
-        inputTokens: usage.inputTokens ?? 0,
-        outputTokens: usage.outputTokens ?? 0,
-      },
+      usage: toStreamUsage(usage, providerMetadata),
       finishReason: finishReason ?? "stop",
     };
   }
