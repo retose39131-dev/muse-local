@@ -1,6 +1,6 @@
 # Ticket #02: Event Hooks, Background Sub-agents & Forget Service Four-Module Deep Decomposition
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v27/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -18,7 +18,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `event-hooks/runner.ts <= 320`, `event-hooks/service.ts <= 300`, `background-subagent-store.ts <= 300`, and `forget-service.ts <= 300` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing Event Hooks, Background Sub-agent, and Forget tests pass cleanly.
-- [ ] `packages/control-plane/test/ticket02-v27-hooks-subagents-forget-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+- [x] `event-hooks/runner.ts <= 320`, `event-hooks/service.ts <= 300`, `background-subagent-store.ts <= 300`, and `forget-service.ts <= 300` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing Event Hooks, Background Sub-agent, and Forget tests pass cleanly.
+- [x] `packages/control-plane/test/ticket02-v27-hooks-subagents-forget-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for the 4 targets are tightened to exact line counts.
+
+## Resolution
+- [2026-12-31T16:44:36.212Z] Integrated at c33832b via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
