@@ -7726,6 +7726,92 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check66EndIdx = verifyMuseStripped.indexOf(
+    "JSON.stringify(evidence.milestone4Live)",
+  );
+  const check67StartIdx = check66EndIdx;
+  const check67MarkerIdx =
+    check67StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.status_card_and_message_context_menu_live"',
+          check67StartIdx,
+        );
+  const check67EndIdx =
+    check67MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.statusCardAndMessageContextMenu)",
+          check67MarkerIdx,
+        );
+  const check67Block =
+    check67StartIdx !== -1 && check67MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check67StartIdx,
+          check67EndIdx === -1 ? check67MarkerIdx + 200 : check67EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.status_card_and_message_context_menu_live",
+    "statusCardAndMessageContextMenu",
+    "63-status-card-and-message-context-menu.png",
+    "/api/threads",
+    "chat-composer",
+    "/clear",
+    "对话已清除。",
+    "slash-status-card",
+    "Model",
+    "Total input tokens",
+    "Session aggregate input tokens",
+    "Context used tokens",
+    "Context usage",
+    "Usage",
+    "message-more-menu",
+    "borderRadius",
+    "20px",
+    "message-context-timestamp",
+    "message-menu-more-reactions",
+    "message-menu-reply",
+    "message-menu-copy",
+    "message-menu-share",
+    "message-menu-sources",
+    "message-menu-delete",
+    "回复",
+    "复制",
+    "共享页面",
+    "查看来源",
+    "删除消息",
+    "message-share-dialog",
+    "share-copy-markdown",
+    "share-download-html",
+    "share-copy-link",
+    "message-sources-dialog",
+    "message-sources-empty",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check67Block.includes(token)) {
+      violations.push(
+        `[verify-status-and-message-context-menu] scripts/verify-muse.mjs Check 67 must prove live /clear transcript preservation, /status card, and message context menu with Share and Sources dialogs (${token}).`,
+      );
+    }
+  }
+  const check67FinallyIdx = check67Block.lastIndexOf("finally");
+  const check67FinallyBlock =
+    check67FinallyIdx === -1 ? "" : check67Block.slice(check67FinallyIdx);
+  for (const cleanupToken of [
+    "/api/threads/",
+    "timeout: 2_000",
+    "timeout: 5_000",
+    "404",
+    "page.goto(baseUrl",
+  ]) {
+    if (!check67FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-status-and-message-context-menu] scripts/verify-muse.mjs Check 67 finally block must close dialogs and delete the disposable side Thread with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
