@@ -1,64 +1,70 @@
-import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, lte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   DEFAULT_APPROVAL_TIMEOUT_MS,
-  DEFAULT_EVENT_HOOK_CRON,
-  DEFAULT_EVENT_HOOK_FAILURE_THRESHOLD,
   DEFAULT_OWNER_TIMEZONE,
-  MAIN_THREAD_ID,
   type EventHookCheckResponse,
   type EventHookCreateRequest,
   type EventHookDryRunResponse,
   type EventHookDto,
   type EventHookEventDto,
-  type EventHookKind,
   type EventHookPauseReason,
-  type EventHookScriptCommand,
   type EventHookUpdateRequest,
 } from "@muse/shared";
 import type { ChatOrchestrator } from "../chat/orchestrator.js";
 import type { MuseDatabase } from "../db/client.js";
-import { eventHookEvents, eventHooks, runs, threads } from "../db/schema.js";
-import { AppError } from "../errors.js";
+import { eventHooks } from "../db/schema.js";
 import type { NotificationService } from "../notifications/service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
-import {
-  computeNextRunAt,
-  resolveRoutineTimezone,
-  validateTimezone,
-} from "../routines/routine-schedule-time.js";
+import { resolveRoutineTimezone } from "../routines/routine-schedule-time.js";
 import type { SandboxClientLike } from "../sandbox/client.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { SentinelService } from "../sentinel/service.js";
 import type { Vault } from "../vault/vault.js";
-import { assertValidHookUrlSyntax } from "./fetcher.js";
-import {
-  buildHookAction,
-  buildHookHttpAction,
-  toEventHookDto,
-  toEventHookEventDto,
-  type EventHookRow,
-} from "./mapper.js";
+import { toEventHookDto, type EventHookRow } from "./mapper.js";
 import {
   EventHookRunner,
-  toApprovedHookAction,
   type EventHookApprovedAction,
   type EventHookCheckOptions,
 } from "./runner.js";
+import { cleanupScriptHookStateFile } from "./script-runner.js";
 import {
-  assertSafeScriptPath,
-  cleanupScriptHookStateFile,
-  resolveScriptInterpreter,
-} from "./script-runner.js";
+  readEventHookVaultHeaders,
+  writeEventHookVaultHeaders,
+} from "./service-headers.js";
+import {
+  cancelPendingEventHookApproval,
+  deleteAllEventHooks,
+  deleteEventHook,
+  enableEventHook,
+  pauseEventHook,
+  type EventHookLifecycleDeps,
+} from "./service-lifecycle.js";
+import {
+  buildEventHookCreateRow,
+  buildEventHookUpdateDraft,
+} from "./service-normalize.js";
+import {
+  assertEventHookThreadExists,
+  buildEventHookActionById,
+  buildEventHookHttpActionById,
+  findApprovedEventHookAction,
+  getEventHookDtoById,
+  getEventHookRow,
+  listEventHookDtos,
+  listEventHookEventDtos,
+  requireEventHookRow,
+} from "./service-queries.js";
+import {
+  recoverEnabledEventHookSchedules,
+  rescheduleAllEventHooks,
+  tickDueEventHooks,
+} from "./service-schedules.js";
 
 export {
   toApprovedHookAction,
   type EventHookApprovedAction,
   type EventHookCheckOptions,
 } from "./runner.js";
-
-const VAULT_EVENT_HOOK_SCOPE = "event_hook";
-const NESTED_QUANTIFIER_RE = /\([^)]*(?:\+|\*|\{\d*,\d*\})[^)]*\)\s*(?:\+|\*|\{\d*,\d*\})/;
 
 export interface EventHookServiceOptions {
   db: MuseDatabase;
@@ -73,64 +79,6 @@ export interface EventHookServiceOptions {
   fetchImpl?: typeof fetch;
   approvalTimeoutMs?: number;
   sweepIntervalMs?: number;
-}
-
-function validateRegex(pattern: string | null | undefined): string | null {
-  if (!pattern || !pattern.trim()) return null;
-  const trimmed = pattern.trim();
-  if (NESTED_QUANTIFIER_RE.test(trimmed)) {
-    throw new AppError(
-      400,
-      "INVALID_REGEX",
-      "regexMatch pattern contains unsupported nested quantifiers",
-    );
-  }
-  try {
-    new RegExp(trimmed, "g");
-    return trimmed;
-  } catch (error) {
-    throw new AppError(
-      400,
-      "INVALID_REGEX",
-      `Invalid regexMatch pattern: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
-
-function vaultHeadersName(hookId: string): string {
-  return `${hookId}:headers`;
-}
-
-function resolveValidatedTarget(input: {
-  kind: EventHookKind;
-  url: string | null | undefined;
-  scriptPath: string | null | undefined;
-  scriptCommand: EventHookScriptCommand | null | undefined;
-}): {
-  url: string;
-  scriptPath: string | null;
-  scriptCommand: EventHookScriptCommand | null;
-} {
-  const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
-  if (input.kind === "script") {
-    const safeScriptPath = assertSafeScriptPath(input.scriptPath);
-    resolveScriptInterpreter(safeScriptPath, input.scriptCommand ?? null);
-    const validatedUrl = rawUrl ? assertValidHookUrlSyntax(rawUrl).toString() : "";
-    return {
-      url: validatedUrl,
-      scriptPath: safeScriptPath,
-      scriptCommand: input.scriptCommand ?? null,
-    };
-  }
-  if (!rawUrl) {
-    throw new AppError(400, "INVALID_URL", "Event Hook URL is required");
-  }
-  const validatedUrl = assertValidHookUrlSyntax(rawUrl).toString();
-  return {
-    url: validatedUrl,
-    scriptPath: null,
-    scriptCommand: null,
-  };
 }
 
 export class EventHookService {
@@ -167,15 +115,20 @@ export class EventHookService {
       fetchFn:
         options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
       sandboxClient: options.sandboxClient,
-      readHookHeaders: (hookId) => this.readVaultHeaders(hookId),
+      readHookHeaders: (hookId) =>
+        readEventHookVaultHeaders(this.vault, hookId),
       approvalTimeoutMs:
         options.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
-      getRow: (id) => this.getRow(id),
-      requireRow: (id) => this.requireRow(id),
+      getRow: (id) => getEventHookRow(this.db, id),
+      requireRow: (id) => requireEventHookRow(this.db, id),
       broadcastUpdated: (row) => this.broadcastUpdated(row),
       isClosed: () => this.closed,
     });
-    this.recoverEnabledSchedules();
+    recoverEnabledEventHookSchedules(
+      this.db,
+      this.clock,
+      this.getOwnerTimezone,
+    );
     this.unsubscribeApproval = this.sentinel.approvals.onUpdated((approval) => {
       this.runner.handleApprovalUpdated(approval);
     });
@@ -190,87 +143,17 @@ export class EventHookService {
     }
   }
 
-  private nowMs(): number {
-    return this.clock().getTime();
-  }
-
-  private effectiveTimezone(row: Pick<EventHookRow, "timezone">): string {
-    return resolveRoutineTimezone(row.timezone, this.getOwnerTimezone());
-  }
-
-  private readVaultHeaders(hookId: string): Record<string, string> | null {
-    const raw = this.vault.getSecret(VAULT_EVENT_HOOK_SCOPE, vaultHeadersName(hookId));
-    if (!raw) return null;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const out: Record<string, string> = {};
-        for (const [k, v] of Object.entries(parsed)) {
-          if (typeof v === "string") out[k] = v;
-        }
-        return Object.keys(out).length > 0 ? out : null;
-      }
-    } catch {
-      // Ignore malformed stored Vault JSON.
-    }
-    return null;
-  }
-
-  private writeVaultHeaders(
-    hookId: string,
-    headers: Record<string, string> | null,
-  ): string | null {
-    if (!headers || Object.keys(headers).length === 0) {
-      this.vault.deleteSecret(VAULT_EVENT_HOOK_SCOPE, vaultHeadersName(hookId));
-      return null;
-    }
-    this.vault.putSecret(
-      VAULT_EVENT_HOOK_SCOPE,
-      vaultHeadersName(hookId),
-      JSON.stringify(headers),
-    );
-    return JSON.stringify(Object.keys(headers));
-  }
-
-  private cancelPendingApproval(approvalId: string | null): void {
-    if (!approvalId) return;
-    const cancelled = this.sentinel.approvals.cancel(approvalId, this.nowMs());
-    if (cancelled && cancelled.status === "cancelled") {
-      this.realtime.broadcast({
-        type: "approval.updated",
-        threadId: cancelled.threadId,
-        runId: cancelled.runId,
-        approval: cancelled,
-      });
-    }
-  }
-
-  private getRow(id: string): EventHookRow | undefined {
-    return this.db.select().from(eventHooks).where(eq(eventHooks.id, id)).get();
-  }
-
-  private requireRow(id: string): EventHookRow {
-    const row = this.getRow(id);
-    if (!row) {
-      throw new AppError(
-        404,
-        "EVENT_HOOK_NOT_FOUND",
-        `Event Hook ${id} was not found`,
-      );
-    }
-    return row;
-  }
-
-  private ensureThreadExists(threadId: string): void {
-    this.orchestrator.ensureMainThread();
-    const row = this.db
-      .select({ id: threads.id })
-      .from(threads)
-      .where(eq(threads.id, threadId))
-      .get();
-    if (!row) {
-      throw new AppError(404, "THREAD_NOT_FOUND", `Thread ${threadId} was not found`);
-    }
+  private lifecycleDeps(): EventHookLifecycleDeps {
+    return {
+      db: this.db,
+      vault: this.vault,
+      sentinel: this.sentinel,
+      realtime: this.realtime,
+      sandboxClient: this.sandboxClient,
+      clock: this.clock,
+      getOwnerTimezone: this.getOwnerTimezone,
+      broadcastUpdated: (row) => this.broadcastUpdated(row),
+    };
   }
 
   private broadcastUpdated(row: EventHookRow): EventHookDto {
@@ -279,207 +162,51 @@ export class EventHookService {
     return hook;
   }
 
-  private recoverEnabledSchedules(): void {
-    const now = this.clock();
-    const nowMs = now.getTime();
-    const enabled = this.db
-      .select()
-      .from(eventHooks)
-      .where(eq(eventHooks.enabled, true))
-      .all();
-    for (const row of enabled) {
-      try {
-        const nextCheckAt = computeNextRunAt(
-          row.cronExpression,
-          now,
-          this.effectiveTimezone(row),
-        );
-        if (row.nextCheckAt === null || row.nextCheckAt < nowMs) {
-          this.db
-            .update(eventHooks)
-            .set({ nextCheckAt, updatedAt: nowMs })
-            .where(eq(eventHooks.id, row.id))
-            .run();
-        }
-      } catch {
-        this.db
-          .update(eventHooks)
-          .set({
-            enabled: false,
-            pausedReason: "owner",
-            lastStatus: "failed",
-            lastError: "Invalid stored Cron expression",
-            updatedAt: nowMs,
-          })
-          .where(eq(eventHooks.id, row.id))
-          .run();
-      }
-    }
-  }
-
   rescheduleAll(): EventHookDto[] {
-    const now = this.clock();
-    const nowMs = now.getTime();
-    const rows = this.db.select().from(eventHooks).all();
-    const updated: EventHookDto[] = [];
-    for (const row of rows) {
-      try {
-        const nextCheckAt = computeNextRunAt(
-          row.cronExpression,
-          now,
-          this.effectiveTimezone(row),
-        );
-        this.db
-          .update(eventHooks)
-          .set({ nextCheckAt, updatedAt: nowMs })
-          .where(eq(eventHooks.id, row.id))
-          .run();
-      } catch {
-        this.db
-          .update(eventHooks)
-          .set({
-            enabled: false,
-            pausedReason: "owner",
-            lastStatus: "failed",
-            lastError: "Invalid Cron expression",
-            updatedAt: nowMs,
-          })
-          .where(eq(eventHooks.id, row.id))
-          .run();
-      }
-      updated.push(this.broadcastUpdated(this.requireRow(row.id)));
-    }
-    return updated;
+    return rescheduleAllEventHooks(
+      this.db,
+      this.clock,
+      this.getOwnerTimezone,
+      (row) => this.broadcastUpdated(row),
+    );
   }
 
   list(): EventHookDto[] {
-    return this.db
-      .select()
-      .from(eventHooks)
-      .orderBy(desc(eventHooks.createdAt), desc(eventHooks.id))
-      .all()
-      .map(toEventHookDto);
+    return listEventHookDtos(this.db);
   }
 
   get(id: string): EventHookDto | null {
-    const row = this.getRow(id);
-    return row ? toEventHookDto(row) : null;
+    return getEventHookDtoById(this.db, id);
   }
 
   listEvents(hookId: string, limit = 50): EventHookEventDto[] {
-    this.requireRow(hookId);
-    const bounded = Math.min(Math.max(Math.trunc(limit), 1), 200);
-    return this.db
-      .select()
-      .from(eventHookEvents)
-      .where(eq(eventHookEvents.hookId, hookId))
-      .orderBy(desc(eventHookEvents.createdAt), desc(eventHookEvents.id))
-      .limit(bounded)
-      .all()
-      .map(toEventHookEventDto);
+    return listEventHookEventDtos(this.db, hookId, limit);
   }
 
   buildHttpActionById(id: string): SentinelAction {
-    return buildHookHttpAction(this.requireRow(id));
+    return buildEventHookHttpActionById(this.db, id);
   }
 
   buildActionById(id: string): SentinelAction {
-    return buildHookAction(this.requireRow(id));
+    return buildEventHookActionById(this.db, id);
   }
 
   findApprovedActionForToolCall(
     runId: string | null | undefined,
     toolCallId: string | null | undefined,
   ): EventHookApprovedAction | undefined {
-    if (!runId || !toolCallId) return undefined;
-    const approval = this.sentinel.approvals
-      .list({ runId })
-      .find(
-        (entry) =>
-          entry.toolCallId === toolCallId &&
-          (entry.status === "approved" || entry.status === "edited"),
-      );
-    if (!approval) return undefined;
-    return toApprovedHookAction(approval);
+    return findApprovedEventHookAction(this.sentinel, runId, toolCallId);
   }
 
   create(input: EventHookCreateRequest): EventHookDto {
-    const now = this.clock();
-    const nowMs = now.getTime();
-    const kind: EventHookKind = input.kind ?? "http";
-    const target = resolveValidatedTarget({
-      kind,
-      url: input.url,
-      scriptPath: input.scriptPath,
-      scriptCommand: input.scriptCommand,
+    const row = buildEventHookCreateRow(input, {
+      now: this.clock(),
+      ownerTimezone: this.getOwnerTimezone,
+      assertThreadExists: (threadId) =>
+        assertEventHookThreadExists(this.db, this.orchestrator, threadId),
+      writeHeaders: (hookId, headers) =>
+        writeEventHookVaultHeaders(this.vault, hookId, headers),
     });
-    const cronExpression = (
-      input.cronExpression ??
-      input.schedule ??
-      DEFAULT_EVENT_HOOK_CRON
-    ).trim();
-    let timezone: string | null = null;
-    if (input.timezone !== undefined && input.timezone !== null) {
-      validateTimezone(input.timezone);
-      timezone = input.timezone.trim();
-    }
-    const nextCheckAt = computeNextRunAt(
-      cronExpression,
-      now,
-      resolveRoutineTimezone(timezone, this.getOwnerTimezone()),
-    );
-    const threadId = input.threadId?.trim() || MAIN_THREAD_ID;
-    this.ensureThreadExists(threadId);
-    const regexMatch = validateRegex(input.regexMatch);
-    const enabled = input.enabled ?? true;
-    const id = randomUUID();
-    const headerNamesJson = this.writeVaultHeaders(id, input.headers ?? null);
-    const row: EventHookRow = {
-      id,
-      name: input.name.trim(),
-      kind,
-      url: target.url,
-      scriptPath: target.scriptPath,
-      scriptCommand: target.scriptCommand,
-      method: input.method ?? "GET",
-      headers: headerNamesJson,
-      body: input.body ?? null,
-      cronExpression,
-      timezone,
-      extractMode: input.extractMode ?? "json_items",
-      itemsPath: input.itemsPath?.trim() || null,
-      idField: input.idField?.trim() || null,
-      titleField: input.titleField?.trim() || null,
-      urlField: input.urlField?.trim() || null,
-      urlTemplate: input.urlTemplate?.trim() || null,
-      summaryField: input.summaryField?.trim() || null,
-      regexMatch,
-      actionMode: input.actionMode ?? "run",
-      instruction: input.instruction?.trim() ?? "",
-      threadId,
-      seedOnFirstRun: input.seedOnFirstRun ?? true,
-      disableAfterRun: input.disableAfterRun ?? false,
-      baselineStatus: "unseeded",
-      seenIds: "[]",
-      lastDigest: null,
-      lastSnapshot: null,
-      enabled,
-      consecutiveFailures: 0,
-      failureThreshold:
-        input.failureThreshold ?? DEFAULT_EVENT_HOOK_FAILURE_THRESHOLD,
-      pausedReason: enabled ? null : "owner",
-      backoffUntil: null,
-      pendingApprovalId: null,
-      triggerCount: 0,
-      lastCheckedAt: null,
-      lastTriggeredAt: null,
-      lastRunId: null,
-      lastStatus: null,
-      lastError: null,
-      nextCheckAt,
-      createdAt: nowMs,
-      updatedAt: nowMs,
-    };
     this.db.insert(eventHooks).values(row).run();
     const dto = toEventHookDto(row);
     this.realtime.broadcast({ type: "event_hook.created", hook: dto });
@@ -487,190 +214,47 @@ export class EventHookService {
   }
 
   update(id: string, input: EventHookUpdateRequest): EventHookDto {
-    const existing = this.requireRow(id);
-    const now = this.clock();
-    const nowMs = now.getTime();
-    const nextKind: EventHookKind =
-      input.kind ?? (existing.kind === "script" ? "script" : "http");
-    const rawNextUrl = input.url !== undefined ? input.url : existing.url;
-    const rawNextScriptPath =
-      input.scriptPath !== undefined ? input.scriptPath : existing.scriptPath;
-    const rawNextScriptCommand =
-      input.scriptCommand !== undefined
-        ? input.scriptCommand
-        : (existing.scriptCommand as EventHookScriptCommand | null);
-    const target = resolveValidatedTarget({
-      kind: nextKind,
-      url: rawNextUrl,
-      scriptPath: rawNextScriptPath,
-      scriptCommand: rawNextScriptCommand,
+    const existing = requireEventHookRow(this.db, id);
+    const draft = buildEventHookUpdateDraft(existing, input, {
+      id,
+      now: this.clock(),
+      ownerTimezone: this.getOwnerTimezone,
+      assertThreadExists: (threadId) =>
+        assertEventHookThreadExists(this.db, this.orchestrator, threadId),
+      writeHeaders: (hookId, headers) =>
+        writeEventHookVaultHeaders(this.vault, hookId, headers),
     });
-    const nextMethod = input.method ?? existing.method;
-    const nextCron = (
-      input.cronExpression ??
-      input.schedule ??
-      existing.cronExpression
-    ).trim();
-    let nextTimezone = existing.timezone;
-    if (input.timezone !== undefined) {
-      if (input.timezone === null) {
-        nextTimezone = null;
-      } else {
-        validateTimezone(input.timezone);
-        nextTimezone = input.timezone.trim();
-      }
-    }
-    const nextCheckAt = computeNextRunAt(
-      nextCron,
-      now,
-      resolveRoutineTimezone(nextTimezone, this.getOwnerTimezone()),
-    );
-    const nextThreadId = input.threadId?.trim() || existing.threadId;
-    if (nextThreadId !== existing.threadId) this.ensureThreadExists(nextThreadId);
-    const nextRegex =
-      input.regexMatch !== undefined
-        ? validateRegex(input.regexMatch)
-        : existing.regexMatch;
-    const nextEnabled = input.enabled ?? existing.enabled;
-    const nextBody = input.body !== undefined ? input.body : existing.body;
-    const headersChanged = input.headers !== undefined;
-    const nextHeadersJson = headersChanged
-      ? this.writeVaultHeaders(id, input.headers ?? null)
-      : existing.headers;
-    const targetChanged =
-      nextKind !== existing.kind ||
-      target.url !== existing.url ||
-      target.scriptPath !== existing.scriptPath ||
-      target.scriptCommand !== existing.scriptCommand;
-    const reset = input.resetBaseline === true || targetChanged;
-    const shouldClearBackoff =
-      (!existing.enabled && nextEnabled) || input.resetBaseline === true;
-    const shouldCleanScriptState =
-      input.resetBaseline === true || target.scriptPath !== existing.scriptPath;
-    const invalidatePendingApproval =
-      existing.pendingApprovalId !== null &&
-      (targetChanged ||
-        nextMethod !== existing.method ||
-        headersChanged ||
-        nextBody !== existing.body ||
-        !nextEnabled);
-    const staleApprovalId = invalidatePendingApproval
-      ? existing.pendingApprovalId
-      : null;
-    const opt = (val: string | null | undefined, cur: string | null) =>
-      val !== undefined ? val?.trim() || null : cur;
-
     this.db
       .update(eventHooks)
-      .set({
-        name: input.name !== undefined ? input.name.trim() : existing.name,
-        kind: nextKind,
-        url: target.url,
-        scriptPath: target.scriptPath,
-        scriptCommand: target.scriptCommand,
-        method: nextMethod,
-        headers: nextHeadersJson,
-        body: nextBody,
-        cronExpression: nextCron,
-        timezone: nextTimezone,
-        extractMode: input.extractMode ?? existing.extractMode,
-        itemsPath: opt(input.itemsPath, existing.itemsPath),
-        idField: opt(input.idField, existing.idField),
-        titleField: opt(input.titleField, existing.titleField),
-        urlField: opt(input.urlField, existing.urlField),
-        urlTemplate: opt(input.urlTemplate, existing.urlTemplate),
-        summaryField: opt(input.summaryField, existing.summaryField),
-        regexMatch: nextRegex,
-        actionMode: input.actionMode ?? existing.actionMode,
-        instruction:
-          input.instruction !== undefined
-            ? input.instruction.trim()
-            : existing.instruction,
-        threadId: nextThreadId,
-        seedOnFirstRun: input.seedOnFirstRun ?? existing.seedOnFirstRun,
-        disableAfterRun: input.disableAfterRun ?? existing.disableAfterRun,
-        failureThreshold: input.failureThreshold ?? existing.failureThreshold,
-        enabled: nextEnabled,
-        pausedReason: nextEnabled ? null : existing.pausedReason ?? "owner",
-        ...(shouldClearBackoff ? { backoffUntil: null } : {}),
-        ...(invalidatePendingApproval ? { pendingApprovalId: null } : {}),
-        ...(reset
-          ? {
-              baselineStatus: "unseeded",
-              seenIds: "[]",
-              lastDigest: null,
-              lastSnapshot: null,
-            }
-          : {}),
-        nextCheckAt,
-        updatedAt: nowMs,
-      })
+      .set(draft.values)
       .where(eq(eventHooks.id, id))
       .run();
-    this.cancelPendingApproval(staleApprovalId);
-    if (shouldCleanScriptState) {
+    cancelPendingEventHookApproval(
+      this.sentinel,
+      this.realtime,
+      draft.staleApprovalId,
+      this.clock().getTime(),
+    );
+    if (draft.shouldCleanScriptState) {
       cleanupScriptHookStateFile(this.sandboxClient, id);
     }
-    return this.broadcastUpdated(this.requireRow(id));
+    return this.broadcastUpdated(requireEventHookRow(this.db, id));
   }
 
   delete(id: string): void {
-    const existing = this.requireRow(id);
-    const pendingId = existing.pendingApprovalId;
-    this.db.update(runs).set({ eventHookId: null }).where(eq(runs.eventHookId, id)).run();
-    this.db.delete(eventHooks).where(eq(eventHooks.id, id)).run();
-    this.vault.deleteSecret(VAULT_EVENT_HOOK_SCOPE, vaultHeadersName(id));
-    this.cancelPendingApproval(pendingId);
-    cleanupScriptHookStateFile(this.sandboxClient, id);
-    this.realtime.broadcast({ type: "event_hook.deleted", hookId: id });
+    deleteEventHook(this.lifecycleDeps(), id);
   }
 
   deleteAll(): void {
-    const all = this.db.select().from(eventHooks).all();
-    for (const row of all) {
-      this.delete(row.id);
-    }
+    deleteAllEventHooks(this.lifecycleDeps());
   }
 
   enable(id: string): EventHookDto {
-    const existing = this.requireRow(id);
-    const now = this.clock();
-    const nextCheckAt = computeNextRunAt(
-      existing.cronExpression,
-      now,
-      this.effectiveTimezone(existing),
-    );
-    this.db
-      .update(eventHooks)
-      .set({
-        enabled: true,
-        consecutiveFailures: 0,
-        pausedReason: null,
-        backoffUntil: null,
-        lastError: null,
-        nextCheckAt,
-        updatedAt: now.getTime(),
-      })
-      .where(eq(eventHooks.id, id))
-      .run();
-    return this.broadcastUpdated(this.requireRow(id));
+    return enableEventHook(this.lifecycleDeps(), id);
   }
 
   pause(id: string, reason: EventHookPauseReason = "owner"): EventHookDto {
-    const existing = this.requireRow(id);
-    const pendingId = existing.pendingApprovalId;
-    this.db
-      .update(eventHooks)
-      .set({
-        enabled: false,
-        pausedReason: reason,
-        pendingApprovalId: null,
-        updatedAt: this.nowMs(),
-      })
-      .where(eq(eventHooks.id, id))
-      .run();
-    this.cancelPendingApproval(pendingId);
-    return this.broadcastUpdated(this.requireRow(id));
+    return pauseEventHook(this.lifecycleDeps(), id, reason);
   }
 
   checkNow(
@@ -687,59 +271,20 @@ export class EventHookService {
     return this.runner.dryRun(id, options);
   }
 
-  async tick(now: Date = this.clock()): Promise<EventHookCheckResponse[]> {
-    if (this.closed) return [];
-    const nowMs = now.getTime();
-    const due = this.db
-      .select()
-      .from(eventHooks)
-      .where(and(eq(eventHooks.enabled, true), lte(eventHooks.nextCheckAt, nowMs)))
-      .orderBy(asc(eventHooks.nextCheckAt), asc(eventHooks.createdAt))
-      .all();
-    const results: EventHookCheckResponse[] = [];
-    for (const row of due) {
-      if (this.closed) break;
-      const fresh = this.getRow(row.id);
-      if (
-        !fresh ||
-        !fresh.enabled ||
-        fresh.nextCheckAt === null ||
-        fresh.nextCheckAt > nowMs
-      ) {
-        continue;
-      }
-      if (fresh.backoffUntil !== null && fresh.backoffUntil > nowMs) {
-        continue;
-      }
-      let nextCheckAt: number;
-      try {
-        nextCheckAt = computeNextRunAt(
-          fresh.cronExpression,
-          now,
-          this.effectiveTimezone(fresh),
-        );
-      } catch {
-        this.pause(fresh.id, "owner");
-        continue;
-      }
-      this.db
-        .update(eventHooks)
-        .set({ nextCheckAt, updatedAt: nowMs })
-        .where(eq(eventHooks.id, fresh.id))
-        .run();
-      if (fresh.pendingApprovalId) {
-        const pending = this.sentinel.approvals.get(fresh.pendingApprovalId);
-        if (
-          pending &&
-          pending.status === "pending" &&
-          Date.parse(pending.expiresAt) > nowMs
-        ) {
-          continue;
-        }
-      }
-      results.push(await this.runner.checkNow(fresh.id));
-    }
-    return results;
+  tick(now: Date = this.clock()): Promise<EventHookCheckResponse[]> {
+    return tickDueEventHooks({
+      db: this.db,
+      now,
+      isClosed: () => this.closed,
+      sentinel: this.sentinel,
+      checkNow: (id) => this.runner.checkNow(id),
+      getRow: (id) => getEventHookRow(this.db, id),
+      effectiveTimezone: (row) =>
+        resolveRoutineTimezone(row.timezone, this.getOwnerTimezone()),
+      pause: (id, reason) => {
+        pauseEventHook(this.lifecycleDeps(), id, reason);
+      },
+    });
   }
 
   close(): void {

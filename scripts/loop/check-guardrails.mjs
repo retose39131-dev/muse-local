@@ -6848,6 +6848,395 @@ export const leaked = Unsafe;
   }
 }
 
+// 4a-quater-bis. Shared SQL tokenizer single source: SqlToken/tokenizeSql live
+// only in db/sql-guard-helpers.ts, and space-db*/muse-db* consume that helper
+// instead of forking lexers (principle-encode-lessons-in-structure).
+function scanSqlGuardSingleTokenizer(sources) {
+  const issues = [];
+  const helperRel = "packages/control-plane/src/db/sql-guard-helpers.ts";
+  const helperSource = sources[helperRel];
+  if (typeof helperSource !== "string") {
+    issues.push(`missing ${helperRel}`);
+  } else {
+    const sf = parseGuardSource(helperSource, "sql-guard-helpers.ts");
+    const hasExportModifier = (node) =>
+      Boolean(
+        node.modifiers?.some(
+          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+        ),
+      );
+    let definesSqlToken = false;
+    let definesTokenizeSql = false;
+    for (const stmt of sf.statements) {
+      if (
+        (ts.isTypeAliasDeclaration(stmt) ||
+          ts.isInterfaceDeclaration(stmt)) &&
+        stmt.name.text === "SqlToken" &&
+        hasExportModifier(stmt)
+      ) {
+        definesSqlToken = true;
+      }
+      if (
+        ts.isFunctionDeclaration(stmt) &&
+        stmt.name?.text === "tokenizeSql" &&
+        hasExportModifier(stmt)
+      ) {
+        definesTokenizeSql = true;
+      }
+    }
+    if (!definesSqlToken) {
+      issues.push(
+        `${helperRel} must export the shared SqlToken type definition`,
+      );
+    }
+    if (!definesTokenizeSql) {
+      issues.push(`${helperRel} must export tokenizeSql()`);
+    }
+  }
+
+  for (const [fileRel, source] of Object.entries(sources)) {
+    if (
+      fileRel === helperRel ||
+      !fileRel.startsWith("packages/control-plane/src/") ||
+      !/\.(ts|tsx)$/.test(fileRel) ||
+      /\.d\.ts$/.test(fileRel) ||
+      /\.(?:test|spec)\.(ts|tsx)$/.test(fileRel) ||
+      fileRel.includes("/test/")
+    ) {
+      continue;
+    }
+    const sf = parseGuardSource(source, fileRel);
+    let redefinesSqlToken = false;
+    let redefinesTokenizer = false;
+    const visit = (node) => {
+      if (
+        (ts.isTypeAliasDeclaration(node) ||
+          ts.isInterfaceDeclaration(node)) &&
+        node.name.text === "SqlToken"
+      ) {
+        redefinesSqlToken = true;
+      }
+      if (
+        (ts.isFunctionDeclaration(node) && node.name?.text === "tokenizeSql") ||
+        (ts.isVariableDeclaration(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === "tokenizeSql")
+      ) {
+        redefinesTokenizer = true;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    if (redefinesSqlToken) {
+      issues.push(
+        `${fileRel} redefines SqlToken instead of importing it from "../db/sql-guard-helpers.js"`,
+      );
+    }
+    if (redefinesTokenizer) {
+      issues.push(
+        `${fileRel} redefines tokenizeSql instead of importing it from "../db/sql-guard-helpers.js"`,
+      );
+    }
+  }
+
+  const sqlGuardHelperSpecifier = "../db/sql-guard-helpers.js";
+  for (const entryRel of [
+    "packages/control-plane/src/artifacts/space-db.ts",
+    "packages/control-plane/src/agent/muse-db-tool.ts",
+  ]) {
+    const entrySource = sources[entryRel];
+    if (typeof entrySource !== "string") {
+      issues.push(`missing ${entryRel}`);
+      continue;
+    }
+    const clean = stripSourceComments(entrySource);
+    const sf = parseGuardSource(entrySource, entryRel);
+    const tokenizerBindings = collectRuntimeImportBindings(
+      sf,
+      sqlGuardHelperSpecifier,
+    ).filter((binding) => binding.imported === "tokenizeSql");
+    if (tokenizerBindings.length === 0) {
+      issues.push(
+        `${entryRel} must import runtime tokenizeSql from "${sqlGuardHelperSpecifier}"`,
+      );
+      continue;
+    }
+    const invokesTokenizer = tokenizerBindings.some(({ local }) =>
+      new RegExp(`\\b${escapeGuardRegex(local)}\\s*\\(`).test(clean),
+    );
+    if (!invokesTokenizer) {
+      issues.push(
+        `${entryRel} must invoke shared tokenizeSql from "${sqlGuardHelperSpecifier}"`,
+      );
+    }
+  }
+
+  const domains = [
+    [
+      "space-db",
+      /^packages\/control-plane\/src\/artifacts\/space-db[^/]*\.tsx?$/,
+    ],
+    [
+      "muse-db",
+      /^packages\/control-plane\/src\/agent\/muse-db[^/]*\.tsx?$/,
+    ],
+  ];
+  for (const [label, pattern] of domains) {
+    const domainFiles = Object.keys(sources).filter(
+      (fileRel) =>
+        pattern.test(fileRel) &&
+        !/\.(?:test|spec)\.(ts|tsx)$/.test(fileRel),
+    );
+    if (domainFiles.length === 0) {
+      issues.push(`missing ${label} domain files`);
+      continue;
+    }
+    const domainImportsHelper = domainFiles.some((fileRel) => {
+      const sf = parseGuardSource(sources[fileRel], fileRel);
+      return collectGuardModuleSpecifiers(sf).includes(
+        sqlGuardHelperSpecifier,
+      );
+    });
+    if (!domainImportsHelper) {
+      issues.push(
+        `${label} domain must import from "${sqlGuardHelperSpecifier}"`,
+      );
+    }
+  }
+
+  return issues;
+}
+
+{
+  const sqlGuardHelperRel =
+    "packages/control-plane/src/db/sql-guard-helpers.ts";
+  const spaceDbEntryRel =
+    "packages/control-plane/src/artifacts/space-db.ts";
+  const museDbEntryRel =
+    "packages/control-plane/src/agent/muse-db-tool.ts";
+
+  const validSqlGuardHelper = `export type SqlToken =
+  | { kind: "word"; value: string }
+  | { kind: "punct"; value: string };
+export function tokenizeSql(sql: string): SqlToken[] {
+  return [{ kind: "word", value: sql }];
+}
+`;
+  const validSpaceDb = `import { splitSqlStatements, tokenizeSql } from "../db/sql-guard-helpers.js";
+export function validateSpaceSql(raw: string) {
+  const tokens = tokenizeSql(raw);
+  return splitSqlStatements(tokens);
+}
+`;
+  const validSpaceGuard = `import type { SqlToken } from "../db/sql-guard-helpers.js";
+export function firstToken(tokens: readonly SqlToken[]) {
+  return tokens[0];
+}
+`;
+  const validMuseTool = `import { tokenizeSql } from "../db/sql-guard-helpers.js";
+export function scanMuseSql(sql: string) {
+  return tokenizeSql(sql);
+}
+`;
+  const validMuseGuard = `import { tokenizeSql, type SqlToken } from "../db/sql-guard-helpers.js";
+export function validateMuseSql(sql: string): SqlToken[] {
+  return tokenizeSql(sql);
+}
+`;
+  const validSources = {
+    [sqlGuardHelperRel]: validSqlGuardHelper,
+    [spaceDbEntryRel]: validSpaceDb,
+    "packages/control-plane/src/artifacts/space-db-sql-guard.ts":
+      validSpaceGuard,
+    [museDbEntryRel]: validMuseTool,
+    "packages/control-plane/src/agent/muse-db-guard.ts": validMuseGuard,
+    "packages/control-plane/src/artifacts/unrelated.ts":
+      '// Do not define type SqlToken here.\nexport const note = "type SqlToken is shared";\n',
+  };
+
+  const sqlGuardFixtures = [
+    {
+      name: "accepts a single shared SqlToken/tokenizeSql helper consumed by both domains",
+      sources: validSources,
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "catches missing sql-guard-helpers.ts",
+      sources: Object.fromEntries(
+        Object.entries(validSources).filter(
+          ([fileRel]) => fileRel !== sqlGuardHelperRel,
+        ),
+      ),
+      expectCount: 1,
+      expectSubstrings: [sqlGuardHelperRel],
+    },
+    {
+      name: "catches helper missing exported SqlToken type",
+      sources: {
+        ...validSources,
+        [sqlGuardHelperRel]: validSqlGuardHelper.replace(
+          "export type SqlToken",
+          "type SqlToken",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must export the shared SqlToken type"],
+    },
+    {
+      name: "catches helper missing exported tokenizeSql",
+      sources: {
+        ...validSources,
+        [sqlGuardHelperRel]: validSqlGuardHelper.replace(
+          "export function tokenizeSql",
+          "function tokenizeSql",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["must export tokenizeSql()"],
+    },
+    {
+      name: "catches duplicate SqlToken definition in another control-plane module",
+      sources: {
+        ...validSources,
+        "packages/control-plane/src/artifacts/other.ts":
+          "export type SqlToken = { kind: string };\n",
+      },
+      expectCount: 1,
+      expectSubstrings: ["other.ts redefines SqlToken"],
+    },
+    {
+      name: "catches local interface SqlToken in space-db domain",
+      sources: {
+        ...validSources,
+        "packages/control-plane/src/artifacts/space-db-sql-guard.ts": `import type { SqlToken } from "../db/sql-guard-helpers.js";
+interface SqlToken { kind: string }
+export function firstToken(tokens: readonly SqlToken[]) {
+  return tokens[0];
+}
+`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["space-db-sql-guard.ts redefines SqlToken"],
+    },
+    {
+      name: "catches local type SqlToken in muse-db domain",
+      sources: {
+        ...validSources,
+        [museDbEntryRel]: `${validMuseTool}type SqlToken = { kind: string };\n`,
+      },
+      expectCount: 1,
+      expectSubstrings: ["muse-db-tool.ts redefines SqlToken"],
+    },
+    {
+      name: "catches duplicate tokenizeSql function declaration",
+      sources: {
+        ...validSources,
+        "packages/control-plane/src/db/duplicate-lexer.ts":
+          "export function tokenizeSql(sql: string) { return []; }\n",
+      },
+      expectCount: 1,
+      expectSubstrings: ["duplicate-lexer.ts redefines tokenizeSql"],
+    },
+    {
+      name: "catches duplicate tokenizeSql variable lexer",
+      sources: {
+        ...validSources,
+        "packages/control-plane/src/db/duplicate-lexer.ts":
+          "const tokenizeSql = (sql: string) => [];\n",
+      },
+      expectCount: 1,
+      expectSubstrings: ["duplicate-lexer.ts redefines tokenizeSql"],
+    },
+    {
+      name: "catches space-db.ts missing tokenizeSql import from sql-guard-helpers",
+      sources: {
+        ...validSources,
+        [spaceDbEntryRel]: validSpaceDb.replace(
+          'import { splitSqlStatements, tokenizeSql } from "../db/sql-guard-helpers.js";\n',
+          "",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["space-db.ts must import runtime tokenizeSql"],
+    },
+    {
+      name: "catches space-db.ts type-only tokenizeSql import",
+      sources: {
+        ...validSources,
+        [spaceDbEntryRel]: validSpaceDb.replace(
+          'import { splitSqlStatements, tokenizeSql } from "../db/sql-guard-helpers.js";',
+          'import { splitSqlStatements } from "../db/sql-guard-helpers.js";\nimport type { tokenizeSql } from "../db/sql-guard-helpers.js";',
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["space-db.ts must import runtime tokenizeSql"],
+    },
+    {
+      name: "catches space-db.ts importing tokenizeSql without invoking it",
+      sources: {
+        ...validSources,
+        [spaceDbEntryRel]: validSpaceDb.replace(
+          "const tokens = tokenizeSql(raw);",
+          "const tokens = [];",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["space-db.ts must invoke shared tokenizeSql"],
+    },
+    {
+      name: "catches muse-db-tool.ts missing tokenizeSql import from sql-guard-helpers",
+      sources: {
+        ...validSources,
+        [museDbEntryRel]: validMuseTool.replace(
+          'import { tokenizeSql } from "../db/sql-guard-helpers.js";\n',
+          "",
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["muse-db-tool.ts must import runtime tokenizeSql"],
+    },
+    {
+      name: "catches muse-db-tool.ts type-only tokenizeSql import",
+      sources: {
+        ...validSources,
+        [museDbEntryRel]: validMuseTool.replace(
+          'import { tokenizeSql } from "../db/sql-guard-helpers.js";',
+          'import type { tokenizeSql } from "../db/sql-guard-helpers.js";',
+        ),
+      },
+      expectCount: 1,
+      expectSubstrings: ["muse-db-tool.ts must import runtime tokenizeSql"],
+    },
+  ];
+
+  for (const fixture of sqlGuardFixtures) {
+    const found = scanSqlGuardSingleTokenizer(fixture.sources);
+    const missingSub = fixture.expectSubstrings.find(
+      (sub) => !found.some((issue) => issue.includes(sub)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[sql-guard-single-tokenizer] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+
+  const liveSources = {};
+  const controlPlaneSrcDir = path.join(
+    REPO_ROOT,
+    "packages/control-plane/src",
+  );
+  for (const file of walkFiles(controlPlaneSrcDir, (p) =>
+    /\.(ts|tsx)$/.test(p),
+  )) {
+    liveSources[rel(file)] = readFileSync(file, "utf8");
+  }
+  for (const issue of scanSqlGuardSingleTokenizer(liveSources)) {
+    violations.push(`[sql-guard-single-tokenizer] ${issue}`);
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
@@ -8364,6 +8753,70 @@ if (existsSync(verifyMusePath)) {
     if (!check67FinallyBlock.includes(cleanupToken)) {
       violations.push(
         `[verify-status-and-message-context-menu] scripts/verify-muse.mjs Check 67 finally block must close dialogs and delete the disposable side Thread with bounded timeouts and 404 verification (${cleanupToken}).`,
+      );
+    }
+  }
+  const check68StartIdx = check67EndIdx;
+  const check68MarkerIdx =
+    check68StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.composer_focus_and_cross_thread_memory_live"',
+          check68StartIdx,
+        );
+  const check68EndIdx =
+    check68MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.composerFocusAndSharedMemory)",
+          check68MarkerIdx,
+        );
+  const check68Block =
+    check68StartIdx !== -1 && check68MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check68StartIdx,
+          check68EndIdx === -1 ? check68MarkerIdx + 200 : check68EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.composer_focus_and_cross_thread_memory_live",
+    "composerFocusAndSharedMemory",
+    "64-composer-focus-and-shared-memory.png",
+    "/api/memories",
+    "category: \"rule\"",
+    "pinned: false",
+    "/api/threads",
+    "chat-composer",
+    "activeElement",
+    "data-testid",
+    "/status",
+    "/commands",
+    "slash-status-card",
+    "chatRequests",
+    "role === \"system\"",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check68Block.includes(token)) {
+      violations.push(
+        `[verify-composer-focus-and-shared-memory] scripts/verify-muse.mjs Check 68 must prove composer focus retention after prompt and slash-command submit plus cross-thread Chinese rule memory injection (${token}).`,
+      );
+    }
+  }
+  const check68FinallyIdx = check68Block.lastIndexOf("finally");
+  const check68FinallyBlock =
+    check68FinallyIdx === -1 ? "" : check68Block.slice(check68FinallyIdx);
+  for (const cleanupToken of [
+    "/api/threads/",
+    "/api/memories/",
+    "timeout: 5_000",
+    "404",
+    "page.goto(baseUrl",
+  ]) {
+    if (!check68FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-composer-focus-and-shared-memory] scripts/verify-muse.mjs Check 68 finally block must delete the disposable side Thread and temporary Chinese rule Memory with bounded timeouts and 404 verification (${cleanupToken}).`,
       );
     }
   }
