@@ -649,6 +649,23 @@ function startFixtureSite() {
               },
             ]),
           };
+        } else if (
+          lastUserContent.includes("VERIFY_BROWSER_THREAD_ISOLATION")
+        ) {
+          const results = toolResultsSince("VERIFY_BROWSER_THREAD_ISOLATION");
+          if (results.length === 0) {
+            reply = {
+              toolCalls: [
+                {
+                  id: "call_verify_browser_isolation_navigate",
+                  name: "browser_navigate",
+                  input: { url: `${fixtureBaseUrl}/login` },
+                },
+              ],
+            };
+          } else {
+            reply = { text: "Verify browser thread isolation run complete." };
+          }
         } else if (lastUserContent.includes("VERIFY_M3_BG_WORKER")) {
           reply = { text: "Background M3 audit complete: 0 anomalies." };
         } else if (
@@ -19301,6 +19318,501 @@ async function main() {
           pageErrors.length === 0 &&
           consoleErrors.length === 0,
         JSON.stringify(evidence.composerFocusAndSharedMemory),
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Check 69: Per-thread browser state isolation (Main Chat vs disposable
+    // side Thread, including Takeover) plus authenticated Skills / workspace
+    // catalog no-store and zero-secret-leak proof.
+    // -----------------------------------------------------------------------
+    {
+      const mainBrowserMarker = `VERIFY_BROWSER_THREAD_ISOLATION_${runId}`;
+      let mainBrowserRunId = null;
+      let mainBrowserRunTitle = null;
+      let mainBrowserRunStatus = null;
+      let sideThreadId = null;
+      let sideThreadCreateStatus = null;
+      let takeoverLockedByCheck = false;
+      let sideThreadCleanup = { deleteStatus: null, afterDeleteStatus: null };
+      let browserIsolationCapture = null;
+
+      const hasNoStore = (headers) =>
+        String(headers?.["cache-control"] ?? "")
+          .toLowerCase()
+          .includes("no-store");
+
+      const readScopedBrowserState = async (threadId) => {
+        const res = await context.request.get(
+          `${baseUrl}/api/browser/state?threadId=${encodeURIComponent(threadId)}`,
+          { timeout: 5_000 },
+        );
+        const body = await res.json().catch(() => null);
+        return {
+          status: res.status(),
+          noStore: hasNoStore(res.headers()),
+          browser: body?.browser ?? null,
+        };
+      };
+
+      try {
+        // 1. Real Main Chat Run opens a browser tab so Main Chat owns active
+        //    thread-scoped browser state before we switch to a fresh side Thread.
+        const mainPromptRes = await context.request.post(
+          `${baseUrl}/api/threads/main/messages`,
+          {
+            data: {
+              content: `${mainBrowserMarker} 打开登录页验证主聊天浏览器状态隔离`,
+            },
+            timeout: 10_000,
+          },
+        );
+        const mainPromptBody = await mainPromptRes.json().catch(() => null);
+        mainBrowserRunId = mainPromptBody?.run?.id ?? null;
+        const mainRunDeadline = Date.now() + 25_000;
+        while (Date.now() < mainRunDeadline && mainBrowserRunId) {
+          const pollRes = await context.request.get(
+            `${baseUrl}/api/runs/${encodeURIComponent(mainBrowserRunId)}`,
+            { timeout: 5_000 },
+          );
+          const pollBody = await pollRes.json().catch(() => null);
+          mainBrowserRunTitle = pollBody?.title ?? null;
+          mainBrowserRunStatus = pollBody?.status ?? null;
+          if (
+            mainBrowserRunStatus === "completed" ||
+            mainBrowserRunStatus === "failed"
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+
+        const mainState = await readScopedBrowserState("main");
+
+        // 2. Create disposable side Thread and prove its scoped browser state
+        //    is clean (zero leaked tabs/active run/takeover from Main Chat).
+        const sideThreadRes = await context.request.post(
+          `${baseUrl}/api/threads`,
+          {
+            data: { title: `Verify Browser Isolation ${runId}` },
+            timeout: 5_000,
+          },
+        );
+        sideThreadCreateStatus = sideThreadRes.status();
+        const sideThreadBody = await sideThreadRes.json().catch(() => null);
+        sideThreadId = sideThreadBody?.thread?.id ?? null;
+        if (sideThreadCreateStatus !== 201 || !sideThreadId) {
+          throw new Error(
+            `Failed to create disposable side Thread for Check 69: status=${sideThreadCreateStatus}`,
+          );
+        }
+        const sideState = await readScopedBrowserState(sideThreadId);
+
+        // 3. Takeover on Main Chat must stay invisible on the side Thread.
+        const takeoverRes = await context.request.post(
+          `${baseUrl}/api/browser/takeover`,
+          { data: { threadId: "main" }, timeout: 5_000 },
+        );
+        const takeoverBody = await takeoverRes.json().catch(() => null);
+        if (takeoverRes.status() === 200) takeoverLockedByCheck = true;
+        const mainTakeoverState = await readScopedBrowserState("main");
+        const sideTakeoverState = await readScopedBrowserState(sideThreadId);
+        const releaseRes = await context.request.post(
+          `${baseUrl}/api/browser/release`,
+          { data: { threadId: "main" }, timeout: 5_000 },
+        );
+        const releaseBody = await releaseRes.json().catch(() => null);
+        if (releaseRes.status() === 200) takeoverLockedByCheck = false;
+        const mainAfterRelease = await readScopedBrowserState("main");
+
+        // 4. Navigate the real UI to the fresh side Thread: zero browser cards
+        //    or panels may bleed over from Main Chat.
+        const sideBrowserResponsePromise = page.waitForResponse(
+          (response) => {
+            const url = new URL(response.url());
+            return (
+              url.pathname === "/api/browser/state" &&
+              url.searchParams.get("threadId") === sideThreadId &&
+              response.request().method() === "GET"
+            );
+          },
+          { timeout: 10_000 },
+        );
+        await page.goto(
+          `${baseUrl}/?thread=${encodeURIComponent(sideThreadId)}`,
+          { waitUntil: "networkidle" },
+        );
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const sideBrowserResponse = await sideBrowserResponsePromise;
+        const sideBrowserPayload = await sideBrowserResponse
+          .json()
+          .catch(() => null);
+        await page.waitForTimeout(150);
+        const sideUi = await page.evaluate(() => ({
+          browserTaskCardCount: document.querySelectorAll(
+            '[data-testid="browser-task-card"]',
+          ).length,
+          inlineBrowserCardCount: document.querySelectorAll(
+            '[data-testid="inline-browser-task-card"]',
+          ).length,
+          browserPanelCount: document.querySelectorAll(
+            '[data-testid="browser-panel"]',
+          ).length,
+          floatingBrowserPanelCount: document.querySelectorAll(
+            '[data-testid="browser-panel"][data-mode="modal"]',
+          ).length,
+          activeThreadId:
+            new URLSearchParams(window.location.search).get("thread") ?? null,
+        }));
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "65-browser-thread-isolation-and-skills.png",
+          ),
+        });
+
+        // 5. Switching back to Main Chat still renders Main Chat's browser card.
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="chat-composer"]', {
+          timeout: 10_000,
+        });
+        const mainUiCard = await page
+          .waitForSelector('[data-testid="browser-task-card"]', {
+            timeout: 10_000,
+          })
+          .then(async () => {
+            const card = page
+              .locator('[data-testid="browser-task-card"]')
+              .first();
+            const visible = await card.isVisible().catch(() => false);
+            const text = ((await card.textContent()) ?? "")
+              .replace(/\s+/g, " ")
+              .trim();
+            const subtitle = (
+              (await page
+                .locator('[data-testid="browser-task-card-subtitle"]')
+                .first()
+                .textContent()) ?? ""
+            )
+              .replace(/\s+/g, " ")
+              .trim();
+            return { visible, text, subtitle };
+          })
+          .catch(() => ({ visible: false, text: "", subtitle: "" }));
+        const mainUiIdentityMatched =
+          mainUiCard.visible === true &&
+          mainUiCard.subtitle.length > 0 &&
+          mainUiCard.text.includes("浏览器");
+
+        // 6. Authenticated workspace catalog + built-in Skills catalog hygiene.
+        const catalogRes = await context.request.get(
+          `${baseUrl}/api/system-files`,
+          { timeout: 5_000 },
+        );
+        const catalogText = await catalogRes.text().catch(() => "");
+        let catalogBody = null;
+        try {
+          catalogBody = catalogText ? JSON.parse(catalogText) : null;
+        } catch {
+          catalogBody = null;
+        }
+        const catalogFiles = Array.isArray(catalogBody?.files)
+          ? catalogBody.files
+          : [];
+        const coreCatalogEntries = catalogFiles.filter(
+          (entry) => entry?.isCore === true,
+        );
+        const requiredCorePlaybooks = [
+          "SOUL.md",
+          "AGENTS.md",
+          "TOOLS.md",
+          "IDENTITY.md",
+          "USER.md",
+          "MEMORY.md",
+          "HEARTBEAT.md",
+          "PROACTIVE_PREFERENCES.md",
+        ];
+        const catalogNames = new Set(catalogFiles.map((entry) => entry?.name));
+        const corePlaybooksPresent = requiredCorePlaybooks.every((name) =>
+          catalogNames.has(name),
+        );
+        const corePlaybookMetadataValid = requiredCorePlaybooks.every((name) => {
+          const entry = catalogFiles.find((item) => item?.name === name);
+          return (
+            entry?.isCore === true &&
+            typeof entry?.description === "string" &&
+            entry.description.trim().length > 0 &&
+            typeof entry?.path === "string" &&
+            entry.path.trim().length > 0
+          );
+        });
+        const secretValues = sensitiveVerifySecrets
+          .map((secret) => secret.value)
+          .filter((value) => typeof value === "string" && value.length > 0);
+        const catalogZeroSecretLeak = secretValues.every(
+          (value) => !catalogText.includes(value),
+        );
+
+        const skillsRequest = [...fixtureSite.chatRequests]
+          .reverse()
+          .find(
+            (request) =>
+              request.messages.some(
+                (message) =>
+                  message.role === "user" &&
+                  message.content.includes(mainBrowserMarker),
+              ) &&
+              request.messages.some(
+                (message) =>
+                  message.role === "system" &&
+                  message.content.includes(
+                    "You are Muse, the Owner's personal AI assistant",
+                  ),
+              ),
+          );
+        const skillsSystemText = (skillsRequest?.messages ?? [])
+          .filter((message) => message.role === "system")
+          .map((message) => message.content)
+          .join("\n");
+        const builtinSkillMatches = [
+          ...skillsSystemText.matchAll(/\(builtin\):/g),
+        ];
+        const skillsCatalogPresent =
+          skillsSystemText.includes("Available Muse Skills") &&
+          skillsSystemText.includes("wide-research") &&
+          skillsSystemText.includes("skill-creator") &&
+          builtinSkillMatches.length >= 7;
+        const skillsCatalogZeroSecretLeak = secretValues.every(
+          (value) => !skillsSystemText.includes(value),
+        );
+
+        browserIsolationCapture = {
+          mainPromptStatus: mainPromptRes.status(),
+          mainRunId: mainBrowserRunId,
+          mainRunTitle: mainBrowserRunTitle,
+          mainRunStatus: mainBrowserRunStatus,
+          mainState: {
+            status: mainState.status,
+            noStore: mainState.noStore,
+            available: mainState.browser?.available ?? null,
+            availability: mainState.browser?.availability ?? null,
+            activeRunId: mainState.browser?.activeRunId ?? null,
+            activeThreadId: mainState.browser?.activeThreadId ?? null,
+            url: mainState.browser?.url ?? null,
+            title: mainState.browser?.title ?? null,
+            takeoverLocked: mainState.browser?.takeoverLocked ?? null,
+            mainRunTabPresent: (mainState.browser?.tabs ?? []).some(
+              (tab) =>
+                tab.runId === mainBrowserRunId && tab.threadId === "main",
+            ),
+            tabCount: (mainState.browser?.tabs ?? []).length,
+          },
+          sideThreadCreateStatus,
+          sideThreadId,
+          sideState: {
+            status: sideState.status,
+            noStore: sideState.noStore,
+            available: sideState.browser?.available ?? null,
+            availability: sideState.browser?.availability ?? null,
+            activeRunId: sideState.browser?.activeRunId ?? null,
+            activeThreadId: sideState.browser?.activeThreadId ?? null,
+            url: sideState.browser?.url ?? null,
+            title: sideState.browser?.title ?? null,
+            takeoverLocked: sideState.browser?.takeoverLocked ?? null,
+            takeoverThreadId: sideState.browser?.takeoverThreadId ?? null,
+            takeoverRunId: sideState.browser?.takeoverRunId ?? null,
+            tabs: (sideState.browser?.tabs ?? []).length,
+          },
+          takeover: {
+            status: takeoverRes.status(),
+            locked: takeoverBody?.browser?.takeoverLocked ?? null,
+            threadId: takeoverBody?.browser?.takeoverThreadId ?? null,
+            mainStatus: mainTakeoverState.status,
+            mainNoStore: mainTakeoverState.noStore,
+            mainLocked: mainTakeoverState.browser?.takeoverLocked ?? null,
+            mainTakeoverThreadId:
+              mainTakeoverState.browser?.takeoverThreadId ?? null,
+            sideStatus: sideTakeoverState.status,
+            sideNoStore: sideTakeoverState.noStore,
+            sideLocked: sideTakeoverState.browser?.takeoverLocked ?? null,
+            sideTakeoverThreadId:
+              sideTakeoverState.browser?.takeoverThreadId ?? null,
+            sideTakeoverRunId:
+              sideTakeoverState.browser?.takeoverRunId ?? null,
+            sideTabs: (sideTakeoverState.browser?.tabs ?? []).length,
+            releaseStatus: releaseRes.status(),
+            releaseLocked: releaseBody?.browser?.takeoverLocked ?? null,
+            mainAfterReleaseStatus: mainAfterRelease.status,
+            mainAfterReleaseNoStore: mainAfterRelease.noStore,
+            mainAfterReleaseLocked:
+              mainAfterRelease.browser?.takeoverLocked ?? null,
+          },
+          sideUi: {
+            ...sideUi,
+            responseStatus: sideBrowserResponse.status(),
+            responseNoStore: hasNoStore(sideBrowserResponse.headers()),
+            responseTabs: (sideBrowserPayload?.browser?.tabs ?? []).length,
+            responseActiveThreadId:
+              sideBrowserPayload?.browser?.activeThreadId ?? null,
+            responseTakeoverLocked:
+              sideBrowserPayload?.browser?.takeoverLocked ?? null,
+          },
+          mainUiCard: {
+            visible: mainUiCard.visible,
+            identityMatched: mainUiIdentityMatched,
+            text: mainUiCard.text.slice(0, 200),
+            subtitle: mainUiCard.subtitle.slice(0, 120),
+          },
+          catalog: {
+            status: catalogRes.status(),
+            noStore: hasNoStore(catalogRes.headers()),
+            fileCount: catalogFiles.length,
+            coreCount: coreCatalogEntries.length,
+            corePlaybooksPresent,
+            corePlaybookMetadataValid,
+            zeroSecretLeak: catalogZeroSecretLeak,
+          },
+          skillsCatalog: {
+            captured: Boolean(skillsRequest),
+            present: skillsCatalogPresent,
+            builtinCount: builtinSkillMatches.length,
+            hasWideResearch: skillsSystemText.includes("wide-research"),
+            hasSkillCreator: skillsSystemText.includes("skill-creator"),
+            zeroSecretLeak: skillsCatalogZeroSecretLeak,
+          },
+        };
+      } finally {
+        try {
+          if (takeoverLockedByCheck) {
+            const cleanupRelease = await context.request
+              .post(`${baseUrl}/api/browser/release`, {
+                data: { threadId: "main" },
+                timeout: 5_000,
+              })
+              .catch(() => null);
+            if (cleanupRelease?.status() === 200) {
+              takeoverLockedByCheck = false;
+            }
+          }
+          await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 10_000 }).catch(() => {});
+          if (sideThreadId) {
+            const threadDeleteRes = await context.request
+              .delete(
+                `${baseUrl}/api/threads/${encodeURIComponent(sideThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const threadAfterRes = await context.request
+              .get(
+                `${baseUrl}/api/threads/${encodeURIComponent(sideThreadId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            sideThreadCleanup = {
+              deleteStatus: threadDeleteRes?.status() ?? null,
+              afterDeleteStatus: threadAfterRes?.status() ?? null,
+            };
+          }
+        } catch {
+          // Preserve the primary verification failure if cleanup is unavailable.
+        }
+      }
+
+      const browserIsolationEvidence = {
+        ...browserIsolationCapture,
+        cleanup: {
+          takeoverReleased: takeoverLockedByCheck === false,
+          thread: sideThreadCleanup,
+        },
+        screenshot: "screenshots/65-browser-thread-isolation-and-skills.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      evidence.browserThreadIsolationAndSkills = browserIsolationEvidence;
+      record(
+        "feature.browser_thread_isolation_and_skills_catalog_live",
+        browserIsolationEvidence?.mainPromptStatus === 201 &&
+          Boolean(browserIsolationEvidence?.mainRunId) &&
+          browserIsolationEvidence?.mainRunStatus === "completed" &&
+          browserIsolationEvidence?.mainState?.status === 200 &&
+          browserIsolationEvidence?.mainState?.noStore === true &&
+          browserIsolationEvidence?.mainState?.available === true &&
+          browserIsolationEvidence?.mainState?.availability === "ready" &&
+          browserIsolationEvidence?.mainState?.activeThreadId === "main" &&
+          browserIsolationEvidence?.mainState?.activeRunId ===
+            browserIsolationEvidence?.mainRunId &&
+          browserIsolationEvidence?.mainState?.mainRunTabPresent === true &&
+          browserIsolationEvidence?.mainState?.takeoverLocked === false &&
+          browserIsolationEvidence?.sideThreadCreateStatus === 201 &&
+          browserIsolationEvidence?.sideState?.status === 200 &&
+          browserIsolationEvidence?.sideState?.noStore === true &&
+          browserIsolationEvidence?.sideState?.available === true &&
+          browserIsolationEvidence?.sideState?.availability === "ready" &&
+          browserIsolationEvidence?.sideState?.activeRunId === null &&
+          browserIsolationEvidence?.sideState?.activeThreadId === null &&
+          browserIsolationEvidence?.sideState?.url === "" &&
+          browserIsolationEvidence?.sideState?.title === "" &&
+          browserIsolationEvidence?.sideState?.takeoverLocked === false &&
+          browserIsolationEvidence?.sideState?.takeoverThreadId === null &&
+          browserIsolationEvidence?.sideState?.takeoverRunId === null &&
+          browserIsolationEvidence?.sideState?.tabs === 0 &&
+          browserIsolationEvidence?.takeover?.status === 200 &&
+          browserIsolationEvidence?.takeover?.locked === true &&
+          browserIsolationEvidence?.takeover?.threadId === "main" &&
+          browserIsolationEvidence?.takeover?.mainStatus === 200 &&
+          browserIsolationEvidence?.takeover?.mainNoStore === true &&
+          browserIsolationEvidence?.takeover?.mainLocked === true &&
+          browserIsolationEvidence?.takeover?.mainTakeoverThreadId ===
+            "main" &&
+          browserIsolationEvidence?.takeover?.sideStatus === 200 &&
+          browserIsolationEvidence?.takeover?.sideNoStore === true &&
+          browserIsolationEvidence?.takeover?.sideLocked === false &&
+          browserIsolationEvidence?.takeover?.sideTakeoverThreadId === null &&
+          browserIsolationEvidence?.takeover?.sideTakeoverRunId === null &&
+          browserIsolationEvidence?.takeover?.sideTabs === 0 &&
+          browserIsolationEvidence?.takeover?.releaseStatus === 200 &&
+          browserIsolationEvidence?.takeover?.releaseLocked === false &&
+          browserIsolationEvidence?.takeover?.mainAfterReleaseStatus === 200 &&
+          browserIsolationEvidence?.takeover?.mainAfterReleaseNoStore ===
+            true &&
+          browserIsolationEvidence?.takeover?.mainAfterReleaseLocked ===
+            false &&
+          browserIsolationEvidence?.sideUi?.responseStatus === 200 &&
+          browserIsolationEvidence?.sideUi?.responseNoStore === true &&
+          browserIsolationEvidence?.sideUi?.responseTabs === 0 &&
+          browserIsolationEvidence?.sideUi?.responseActiveThreadId === null &&
+          browserIsolationEvidence?.sideUi?.responseTakeoverLocked === false &&
+          browserIsolationEvidence?.sideUi?.browserTaskCardCount === 0 &&
+          browserIsolationEvidence?.sideUi?.inlineBrowserCardCount === 0 &&
+          browserIsolationEvidence?.sideUi?.browserPanelCount === 0 &&
+          browserIsolationEvidence?.sideUi?.floatingBrowserPanelCount === 0 &&
+          browserIsolationEvidence?.sideUi?.activeThreadId ===
+            browserIsolationEvidence?.sideThreadId &&
+          browserIsolationEvidence?.mainUiCard?.visible === true &&
+          browserIsolationEvidence?.mainUiCard?.identityMatched === true &&
+          browserIsolationEvidence?.catalog?.status === 200 &&
+          browserIsolationEvidence?.catalog?.noStore === true &&
+          browserIsolationEvidence?.catalog?.fileCount >= 8 &&
+          browserIsolationEvidence?.catalog?.coreCount >= 8 &&
+          browserIsolationEvidence?.catalog?.corePlaybooksPresent === true &&
+          browserIsolationEvidence?.catalog?.corePlaybookMetadataValid ===
+            true &&
+          browserIsolationEvidence?.catalog?.zeroSecretLeak === true &&
+          browserIsolationEvidence?.skillsCatalog?.captured === true &&
+          browserIsolationEvidence?.skillsCatalog?.present === true &&
+          browserIsolationEvidence?.skillsCatalog?.builtinCount >= 7 &&
+          browserIsolationEvidence?.skillsCatalog?.hasWideResearch === true &&
+          browserIsolationEvidence?.skillsCatalog?.hasSkillCreator === true &&
+          browserIsolationEvidence?.skillsCatalog?.zeroSecretLeak === true &&
+          browserIsolationEvidence?.cleanup?.takeoverReleased === true &&
+          browserIsolationEvidence?.cleanup?.thread?.deleteStatus === 204 &&
+          browserIsolationEvidence?.cleanup?.thread?.afterDeleteStatus ===
+            404 &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.browserThreadIsolationAndSkills),
       );
     }
 
