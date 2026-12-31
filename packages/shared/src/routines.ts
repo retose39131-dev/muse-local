@@ -172,5 +172,8 @@ export const ROUTINE_TOOL_NAMES = {
   pause: "routine_pause",
   list: "routine_list",
   run: "routine_run",
+  view: "routine_view",
+  runs: "routine_runs",
+  status: "routine_status",
   createReminder: "create_reminder",
 } as const;

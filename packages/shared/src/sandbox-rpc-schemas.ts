@@ -1,15 +1,10 @@
 import { z } from "zod";
 import {
+  SANDBOX_FS_RPC_METHODS,
+  SANDBOX_FS_RPC_REQUEST_SCHEMAS,
   sandboxArtifactDeleteRequestSchema,
   sandboxArtifactPublishRequestSchema,
   sandboxArtifactReadRequestSchema,
-  sandboxFsDeleteRequestSchema,
-  sandboxFsGlobRequestSchema,
-  sandboxFsListRequestSchema,
-  sandboxFsMoveRequestSchema,
-  sandboxFsReadRawRequestSchema,
-  sandboxFsReadRequestSchema,
-  sandboxFsWriteRequestSchema,
   sandboxShellExecRequestSchema,
   sandboxWorkspaceResetRequestSchema,
 } from "./sandbox-rpc-fs-schemas.js";
@@ -27,13 +22,7 @@ export * from "./sandbox-rpc-browser-schemas.js";
 export * from "./sandbox-transfer-schemas.js";
 
 export const SANDBOX_RPC_METHODS = [
-  "fs.read",
-  "fs.readRaw",
-  "fs.write",
-  "fs.delete",
-  "fs.move",
-  "fs.glob",
-  "fs.list",
+  ...SANDBOX_FS_RPC_METHODS,
   "shell.exec",
   ...SANDBOX_BROWSER_CORE_RPC_METHODS,
   "browser.download",
@@ -47,13 +36,7 @@ export const SANDBOX_RPC_METHODS = [
 export type SandboxRpcMethod = (typeof SANDBOX_RPC_METHODS)[number];
 
 export const sandboxRpcRequestSchema = z.discriminatedUnion("method", [
-  sandboxFsReadRequestSchema,
-  sandboxFsReadRawRequestSchema,
-  sandboxFsWriteRequestSchema,
-  sandboxFsDeleteRequestSchema,
-  sandboxFsMoveRequestSchema,
-  sandboxFsGlobRequestSchema,
-  sandboxFsListRequestSchema,
+  ...SANDBOX_FS_RPC_REQUEST_SCHEMAS,
   sandboxShellExecRequestSchema,
   ...SANDBOX_BROWSER_CORE_RPC_REQUEST_SCHEMAS,
   sandboxBrowserDownloadRequestSchema,

@@ -14,6 +14,7 @@ import {
   type SandboxArtifactReadResult,
   type SandboxDeleteFileResult,
   type SandboxDirectoryEntry,
+  type SandboxEditFileResult,
   type SandboxGlobResult,
   type SandboxListDirectoryResult,
   type SandboxMoveFileResult,
@@ -43,11 +44,15 @@ import {
   statExisting,
 } from "./workspace-paths.js";
 import {
+  editWorkspaceFile,
+  type SandboxEditOptions,
+} from "./workspace-edit.js";
+import {
   executeWorkspaceShell,
   killTrackedProcessGroups,
 } from "./workspace-shell.js";
 
-export { SandboxWorkspaceError };
+export { SandboxWorkspaceError, type SandboxEditOptions };
 
 export interface SandboxWorkspaceOptions {
   root: string;
@@ -122,11 +127,7 @@ export class SandboxWorkspace {
       inputPath,
     );
     if (relative === ".") {
-      throw new SandboxWorkspaceError(
-        "IS_DIRECTORY",
-        "Cannot read the workspace root as a file",
-        400,
-      );
+      throw new SandboxWorkspaceError("IS_DIRECTORY", "Cannot read the workspace root as a file", 400);
     }
 
     const info = await statExisting(absolute, `File "${relative}" was not found`);
@@ -165,11 +166,7 @@ export class SandboxWorkspace {
       inputPath,
     );
     if (relative === ".") {
-      throw new SandboxWorkspaceError(
-        "INVALID_PATH",
-        "Cannot write directly to the workspace root",
-        400,
-      );
+      throw new SandboxWorkspaceError("INVALID_PATH", "Cannot write directly to the workspace root", 400);
     }
     const bytes =
       options.encoding === "base64"
@@ -203,6 +200,10 @@ export class SandboxWorkspace {
       throw error;
     }
     return { path: relative, bytesWritten: bytes.byteLength };
+  }
+
+  editFile(inputPath: string, options: SandboxEditOptions): Promise<SandboxEditFileResult> {
+    return editWorkspaceFile({ root: this.root, inputPath, maxWriteBytes: this.maxWriteBytes, ...options });
   }
 
   async readFile(
@@ -249,11 +250,7 @@ export class SandboxWorkspace {
       inputPath,
     );
     if (relative === ".") {
-      throw new SandboxWorkspaceError(
-        "INVALID_PATH",
-        "Cannot delete the workspace root",
-        400,
-      );
+      throw new SandboxWorkspaceError("INVALID_PATH", "Cannot delete the workspace root", 400);
     }
     const info = await lstatExisting(absolute, `File "${relative}" was not found`);
     if (info.isDirectory()) {
@@ -290,11 +287,7 @@ export class SandboxWorkspace {
     const source = await resolveSafeWorkspacePath(this.root, fromPath);
     const destination = await resolveSafeWorkspacePath(this.root, toPath);
     if (source.relative === "." || destination.relative === ".") {
-      throw new SandboxWorkspaceError(
-        "INVALID_PATH",
-        "Cannot move the workspace root",
-        400,
-      );
+      throw new SandboxWorkspaceError("INVALID_PATH", "Cannot move the workspace root", 400);
     }
     const info = await lstatExisting(
       source.absolute,

@@ -666,8 +666,8 @@ describe("Ticket 03 v19 sandbox-routes facade", () => {
 });
 
 describe("Ticket 03 v19 @muse/shared sandbox-rpc facade", () => {
-  it("keeps all 31 RPC methods and key schema exports accessible through sandbox-rpc.js", () => {
-    expect(SANDBOX_RPC_METHODS).toHaveLength(31);
+  it("keeps all 32 RPC methods and key schema exports accessible through sandbox-rpc.js", () => {
+    expect(SANDBOX_RPC_METHODS).toHaveLength(32);
     expect(
       sandboxRpcRequestSchema.safeParse({
         method: "fs.write",

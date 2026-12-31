@@ -8,6 +8,7 @@ import type { LlmToolDefinition } from "../llm/gateway.js";
 export const SANDBOX_TOOL_NAMES = {
   readFile: "sandbox_read_file",
   writeFile: "sandbox_write_file",
+  editFile: "sandbox_edit_file",
   deleteFile: "sandbox_delete_file",
   moveFile: "sandbox_move_file",
   glob: "sandbox_glob",
@@ -17,6 +18,8 @@ export const SANDBOX_TOOL_NAMES = {
 
 export const SANDBOX_READ_FILE_TOOL = SANDBOX_TOOL_NAMES.readFile;
 export const SANDBOX_WRITE_FILE_TOOL = SANDBOX_TOOL_NAMES.writeFile;
+export const SANDBOX_EDIT_FILE_TOOL = SANDBOX_TOOL_NAMES.editFile;
+export const MUSE_EDIT_TOOL_ALIAS = "muse_edit";
 export const SANDBOX_DELETE_FILE_TOOL = SANDBOX_TOOL_NAMES.deleteFile;
 export const SANDBOX_MOVE_FILE_TOOL = SANDBOX_TOOL_NAMES.moveFile;
 export const SANDBOX_GLOB_TOOL = SANDBOX_TOOL_NAMES.glob;
@@ -32,6 +35,12 @@ export const readFileArgsSchema = z.object({ path: pathArgument });
 export const writeFileArgsSchema = z.object({
   path: pathArgument,
   content: z.string(),
+});
+export const editFileArgsSchema = z.object({
+  path: pathArgument,
+  target: z.string().min(1, "Target is required"),
+  replacement: z.string(),
+  replaceAll: z.boolean().optional(),
 });
 export const deleteFileArgsSchema = z.object({ path: pathArgument });
 export const moveFileArgsSchema = z.object({
@@ -106,6 +115,34 @@ export const SANDBOX_TOOL_DEFINITIONS: LlmToolDefinition[] = [
         },
       },
       required: ["path", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: SANDBOX_TOOL_NAMES.editFile,
+    description:
+      "Surgically replace an exact text target inside an existing UTF-8 file in the isolated Sandbox workspace without rewriting unrelated lines. Fails if target matches 0 times or >1 times unless replaceAll is true.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Workspace-relative file path",
+        },
+        target: {
+          type: "string",
+          description: "Exact existing text to locate and replace",
+        },
+        replacement: {
+          type: "string",
+          description: "Replacement UTF-8 text",
+        },
+        replaceAll: {
+          type: "boolean",
+          description: "Set true to replace every occurrence when target appears multiple times",
+        },
+      },
+      required: ["path", "target", "replacement"],
       additionalProperties: false,
     },
   },

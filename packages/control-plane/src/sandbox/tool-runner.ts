@@ -1,10 +1,12 @@
 import type { SandboxProxyAuth, SandboxShellExecResult } from "@muse/shared";
 import { SandboxRpcError, type SandboxClientLike } from "./client.js";
 import {
+  MUSE_EDIT_TOOL_ALIAS,
   SANDBOX_TOOL_DEFINITIONS,
   SANDBOX_TOOL_NAMES,
   runCommandArgsSchema,
   deleteFileArgsSchema,
+  editFileArgsSchema,
   globArgsSchema,
   listDirArgsSchema,
   moveFileArgsSchema,
@@ -139,6 +141,36 @@ export class SandboxToolRunner {
           return {
             ok: true,
             output: `Wrote ${result.bytesWritten} bytes to ${result.path}`,
+            error: null,
+          };
+        }
+        case SANDBOX_TOOL_NAMES.editFile:
+        case MUSE_EDIT_TOOL_ALIAS: {
+          const parsed = editFileArgsSchema.safeParse(rawInput);
+          if (!parsed.success) {
+            return this.failure(
+              `INVALID_ARGUMENTS: ${parsed.error.issues[0]?.message ?? "Invalid arguments"}`,
+            );
+          }
+          if (typeof this.sandbox.editFile !== "function") {
+            return this.failure(
+              "SANDBOX_UNAVAILABLE: Sandbox does not expose file edit",
+            );
+          }
+          const result = await this.sandbox.editFile(
+            parsed.data.path,
+            {
+              target: parsed.data.target,
+              replacement: parsed.data.replacement,
+              ...(parsed.data.replaceAll !== undefined
+                ? { replaceAll: parsed.data.replaceAll }
+                : {}),
+            },
+            { signal },
+          );
+          return {
+            ok: true,
+            output: `Edited ${result.path}: ${result.replacements} replacement(s) (lines ${result.firstChangedLine}-${result.lastChangedLine}, ${result.bytesWritten} bytes)`,
             error: null,
           };
         }

@@ -12,7 +12,9 @@ import {
   type RoutineUpdateRequest,
 } from "@muse/shared";
 import type { AgentTool } from "../agent/tools.js";
+import type { MuseDatabase } from "../db/client.js";
 import type { SentinelAction } from "../sentinel/policy.js";
+import { createRoutineInspectTools } from "./routine-inspect.js";
 import type { RoutineService } from "./service.js";
 
 const threadIdSchema = z.string().trim().min(1).max(200);
@@ -27,7 +29,10 @@ function routineAction(method: string, params: Record<string, unknown>): Sentine
   };
 }
 
-export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
+export function createRoutineAgentTools(
+  service: RoutineService,
+  db?: MuseDatabase,
+): AgentTool[] {
   const timezoneParam = timezoneSchema.nullable().optional();
   const createParams = z.object({
     name: z.string().trim().min(1).max(MAX_ROUTINE_NAME_LENGTH),
@@ -231,5 +236,6 @@ export function createRoutineAgentTools(service: RoutineService): AgentTool[] {
     pauseTool("pause_routine", true),
     listTool("list_routines", true),
     runTool("run_routine", true),
+    ...createRoutineInspectTools({ db, routines: service }),
   ];
 }

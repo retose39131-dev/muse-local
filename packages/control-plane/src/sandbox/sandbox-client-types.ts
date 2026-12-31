@@ -14,6 +14,7 @@ import type {
   SandboxBrowserThumbnailResult,
   SandboxBrowserUploadResult,
   SandboxDeleteFileResult,
+  SandboxEditFileResult,
   SandboxGlobResult,
   SandboxHealthResponse,
   SandboxListDirectoryResult,
@@ -50,6 +51,12 @@ export interface SandboxWriteOptions extends SandboxOperationOptions {
   encoding?: "utf8" | "base64";
 }
 
+export interface SandboxEditFileOptions {
+  target: string;
+  replacement: string;
+  replaceAll?: boolean;
+}
+
 export interface SandboxShellOptions
   extends SandboxOperationOptions, SharedSandboxShellOptions {}
 
@@ -79,6 +86,11 @@ export interface SandboxClientLike {
     content: string,
     options?: SandboxOperationOptions,
   ): Promise<SandboxWriteFileResult>;
+  editFile?(
+    filePath: string,
+    input: SandboxEditFileOptions,
+    options?: SandboxOperationOptions,
+  ): Promise<SandboxEditFileResult>;
   /**
    * Optional binary write capability. Implementations backed by the real
    * Sandbox RPC support base64 transport; lightweight test doubles may omit it

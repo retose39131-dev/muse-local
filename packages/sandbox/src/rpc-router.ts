@@ -35,6 +35,14 @@ export async function dispatchSandboxRpc(
         request.content,
         request.encoding ? { encoding: request.encoding } : {},
       );
+    case "fs.edit":
+      return workspace.editFile(request.path, {
+        target: request.target,
+        replacement: request.replacement,
+        ...(request.replaceAll !== undefined
+          ? { replaceAll: request.replaceAll }
+          : {}),
+      });
     case "fs.delete":
       return workspace.deleteFile(request.path);
     case "fs.move":

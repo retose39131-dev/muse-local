@@ -4,13 +4,14 @@ import type {
   SandboxBrowserScreenshotResult, SandboxBrowserSnapshotResult, SandboxBrowserStateResult,
   SandboxBrowserTabsResult, SandboxBrowserTakeoverLockResult, SandboxBrowserTakeoverReleaseResult,
   SandboxBrowserThumbnailResult, SandboxBrowserUploadResult, SandboxDeleteFileResult,
-  SandboxGlobResult, SandboxListDirectoryResult, SandboxMoveFileResult,
+  SandboxEditFileResult, SandboxGlobResult, SandboxListDirectoryResult, SandboxMoveFileResult,
   SandboxReadFileRawResult, SandboxReadFileResult, SandboxRpcRequest,
   SandboxShellExecResult, SandboxWorkspaceResetResult, SandboxWriteFileResult,
 } from "@muse/shared";
 import {
-  type SandboxClientLike, type SandboxClientOptions, type SandboxHealthOutcome,
-  type SandboxOperationOptions, type SandboxResetClientOptions, type SandboxShellOptions,
+  type SandboxClientLike, type SandboxClientOptions, type SandboxEditFileOptions,
+  type SandboxHealthOutcome, type SandboxOperationOptions, type SandboxResetClientOptions,
+  type SandboxShellOptions,
 } from "./sandbox-client-types.js";
 import {
   callSandboxRpc, checkSandboxHealth, createSandboxTransportConfig,
@@ -19,7 +20,7 @@ import {
 
 export { SandboxRpcError } from "./sandbox-client-types.js";
 export type {
-  SandboxClientLike, SandboxClientOptions, SandboxHealthOutcome,
+  SandboxClientLike, SandboxClientOptions, SandboxEditFileOptions, SandboxHealthOutcome,
   SandboxOperationOptions, SandboxResetClientOptions, SandboxShellOptions, SandboxWriteOptions,
 } from "./sandbox-client-types.js";
 
@@ -61,6 +62,13 @@ export class SandboxClient implements SandboxClientLike {
 
   writeFile(filePath: string, content: string, options: SandboxOperationOptions = {}): Promise<SandboxWriteFileResult> {
     return this.rpc<SandboxWriteFileResult>({ method: "fs.write", path: filePath, content }, { signal: options.signal });
+  }
+
+  editFile(filePath: string, input: SandboxEditFileOptions, options: SandboxOperationOptions = {}): Promise<SandboxEditFileResult> {
+    return this.rpc<SandboxEditFileResult>(
+      { method: "fs.edit", path: filePath, target: input.target, replacement: input.replacement, ...(input.replaceAll !== undefined ? { replaceAll: input.replaceAll } : {}) },
+      { signal: options.signal },
+    );
   }
 
   readFileRaw(filePath: string, options: SandboxOperationOptions = {}): Promise<SandboxReadFileRawResult> {
@@ -234,11 +242,7 @@ export class SandboxClient implements SandboxClientLike {
   }
 
   browserThumbnail(input: { runId?: string } = {}, options: SandboxOperationOptions = {}): Promise<SandboxBrowserThumbnailResult> {
-    return this.rpcWithTimeout<SandboxBrowserThumbnailResult>(
-      { method: "browser.thumbnail", ...(input.runId !== undefined ? { runId: input.runId } : {}) },
-      options.signal,
-      20_000,
-    );
+    return this.rpcWithTimeout<SandboxBrowserThumbnailResult>({ method: "browser.thumbnail", ...(input.runId !== undefined ? { runId: input.runId } : {}) }, options.signal, 20_000);
   }
 
   browserClearCookies(options: SandboxOperationOptions = {}): Promise<SandboxBrowserClearCookiesResult> {
@@ -246,11 +250,7 @@ export class SandboxClient implements SandboxClientLike {
   }
 
   publishArtifact(artifactId: string, sourcePath: string, options: SandboxOperationOptions = {}): Promise<SandboxArtifactPublishResult> {
-    return this.rpcWithTimeout<SandboxArtifactPublishResult>(
-      { method: "artifact.publish", artifactId, path: sourcePath },
-      options.signal,
-      20_000,
-    );
+    return this.rpcWithTimeout<SandboxArtifactPublishResult>({ method: "artifact.publish", artifactId, path: sourcePath }, options.signal, 20_000);
   }
 
   browserState(options: SandboxOperationOptions = {}): Promise<SandboxBrowserStateResult> {
@@ -322,10 +322,7 @@ export class SandboxClient implements SandboxClientLike {
 
   resetWorkspace(options: SandboxResetClientOptions = {}): Promise<SandboxWorkspaceResetResult> {
     return this.rpcWithTimeout<SandboxWorkspaceResetResult>(
-      {
-        method: "workspace.reset",
-        ...(options.clearBrowserProfile !== undefined ? { clearBrowserProfile: options.clearBrowserProfile } : {}),
-      },
+      { method: "workspace.reset", ...(options.clearBrowserProfile !== undefined ? { clearBrowserProfile: options.clearBrowserProfile } : {}) },
       options.signal,
       20_000,
     );

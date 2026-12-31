@@ -3,8 +3,10 @@ import { MAX_MESSAGE_LENGTH } from "@muse/shared";
 import type { AgentTool } from "../agent/tools.js";
 import { summaryFromResult } from "../agent/tool-utils.js";
 import {
+  CHAT_READ_MESSAGES_ALIAS,
   THREAD_TOOL_NAMES,
   buildPostToThreadTool,
+  buildReadThreadMessagesTool,
   buildUpdateThreadTool,
   optionalThreadTitleSchema,
   resolveArchivedFilter,
@@ -23,18 +25,8 @@ export function createThreadAgentTools(chat: ThreadToolsChat): AgentTool[] {
     paramsSchema: z.object({
       title: optionalThreadTitleSchema,
       pinned: z.boolean().optional(),
-      initialMessage: z
-        .string()
-        .trim()
-        .min(1)
-        .max(MAX_MESSAGE_LENGTH)
-        .optional(),
-      initial_message: z
-        .string()
-        .trim()
-        .min(1)
-        .max(MAX_MESSAGE_LENGTH)
-        .optional(),
+      initialMessage: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).optional(),
+      initial_message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).optional(),
       startRun: z.boolean().optional(),
       start_run: z.boolean().optional(),
     }),
@@ -49,13 +41,9 @@ export function createThreadAgentTools(chat: ThreadToolsChat): AgentTool[] {
       );
     },
     async execute(params) {
-      const title =
-        typeof params.title === "string" ? params.title : undefined;
-      const pinned =
-        typeof params.pinned === "boolean" ? params.pinned : undefined;
-      const thread = runThreadToolOp(() =>
-        chat.createSideThread(title, { pinned }),
-      );
+      const title = typeof params.title === "string" ? params.title : undefined;
+      const pinned = typeof params.pinned === "boolean" ? params.pinned : undefined;
+      const thread = runThreadToolOp(() => chat.createSideThread(title, { pinned }));
       const initialMessage =
         typeof params.initialMessage === "string"
           ? params.initialMessage
@@ -154,5 +142,7 @@ export function createThreadAgentTools(chat: ThreadToolsChat): AgentTool[] {
     listThreads,
     buildPostToThreadTool(chat),
     buildUpdateThreadTool(chat),
+    buildReadThreadMessagesTool(chat),
+    buildReadThreadMessagesTool(chat, { name: CHAT_READ_MESSAGES_ALIAS, alias: true }),
   ];
 }

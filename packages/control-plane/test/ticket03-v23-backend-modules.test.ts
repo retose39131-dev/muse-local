@@ -603,6 +603,8 @@ describe("Ticket 03 v23 thread tools decomposition", () => {
         "list_threads",
         "post_to_thread",
         "update_thread",
+        "read_thread_messages",
+        "chat_read_messages",
       ]);
 
       const [createSideChat, listThreads, postToThread, updateThread] = tools;

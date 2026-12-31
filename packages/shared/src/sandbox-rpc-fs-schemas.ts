@@ -40,6 +40,14 @@ export const sandboxFsWriteRequestSchema = z.object({
   encoding: z.enum(["utf8", "base64"]).optional(),
 });
 
+export const sandboxFsEditRequestSchema = z.object({
+  method: z.literal("fs.edit"),
+  path: pathSchema,
+  target: z.string().min(1, "Target is required"),
+  replacement: z.string(),
+  replaceAll: z.boolean().optional(),
+});
+
 export const sandboxFsDeleteRequestSchema = z.object({
   method: z.literal("fs.delete"),
   path: pathSchema,
@@ -65,6 +73,28 @@ export const sandboxFsListRequestSchema = z.object({
   method: z.literal("fs.list"),
   path: pathSchema.default("."),
 });
+
+export const SANDBOX_FS_RPC_METHODS = [
+  "fs.read",
+  "fs.readRaw",
+  "fs.write",
+  "fs.edit",
+  "fs.delete",
+  "fs.move",
+  "fs.glob",
+  "fs.list",
+] as const;
+
+export const SANDBOX_FS_RPC_REQUEST_SCHEMAS = [
+  sandboxFsReadRequestSchema,
+  sandboxFsReadRawRequestSchema,
+  sandboxFsWriteRequestSchema,
+  sandboxFsEditRequestSchema,
+  sandboxFsDeleteRequestSchema,
+  sandboxFsMoveRequestSchema,
+  sandboxFsGlobRequestSchema,
+  sandboxFsListRequestSchema,
+] as const;
 
 export const sandboxProxyAuthSchema = z.object({
   username: z.string().trim().min(1, "Proxy username is required").max(64),

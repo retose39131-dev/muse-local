@@ -618,6 +618,7 @@ describe("Ticket 03 v10 Control Plane Sandbox tool modules", () => {
       SANDBOX_TOOL_NAMES.listDir,
       SANDBOX_TOOL_NAMES.readFile,
       SANDBOX_TOOL_NAMES.writeFile,
+      SANDBOX_TOOL_NAMES.editFile,
       SANDBOX_TOOL_NAMES.deleteFile,
       SANDBOX_TOOL_NAMES.moveFile,
       SANDBOX_TOOL_NAMES.glob,
@@ -807,10 +808,12 @@ describe("Ticket 03 v10 Control Plane Sandbox tool modules", () => {
       SANDBOX_TOOL_NAMES.listDir,
       SANDBOX_TOOL_NAMES.readFile,
       SANDBOX_TOOL_NAMES.writeFile,
+      SANDBOX_TOOL_NAMES.editFile,
       SANDBOX_TOOL_NAMES.deleteFile,
       SANDBOX_TOOL_NAMES.moveFile,
       SANDBOX_TOOL_NAMES.glob,
       SANDBOX_TOOL_NAMES.runCommand,
+      "muse_edit",
     ]);
     const readTool = tools.find(
       (tool) => tool.name === SANDBOX_TOOL_NAMES.readFile,

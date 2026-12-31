@@ -1,14 +1,13 @@
 import { z } from "zod";
-import {
-  ToolExecutionError,
-  type AgentTool,
-} from "../agent/tools.js";
+import { ToolExecutionError, type AgentTool } from "../agent/tools.js";
 import type { SentinelAction } from "../sentinel/policy.js";
 import type { SandboxClientLike } from "./client.js";
 import {
+  MUSE_EDIT_TOOL_ALIAS,
   SANDBOX_TOOL_DEFINITIONS,
   SANDBOX_TOOL_NAMES,
   deleteFileArgsSchema,
+  editFileArgsSchema,
   globArgsSchema,
   listDirArgsSchema,
   moveFileArgsSchema,
@@ -19,14 +18,12 @@ import {
 } from "./tool-schemas.js";
 import { SandboxToolRunner } from "./tool-runner.js";
 
+export { SANDBOX_TOOL_NAMES, SANDBOX_TOOL_DEFINITIONS, type SandboxToolName };
 export {
-  SANDBOX_TOOL_NAMES,
-  SANDBOX_TOOL_DEFINITIONS,
-  type SandboxToolName,
-};
-export {
+  MUSE_EDIT_TOOL_ALIAS,
   SANDBOX_READ_FILE_TOOL,
   SANDBOX_WRITE_FILE_TOOL,
+  SANDBOX_EDIT_FILE_TOOL,
   SANDBOX_DELETE_FILE_TOOL,
   SANDBOX_MOVE_FILE_TOOL,
   SANDBOX_GLOB_TOOL,
@@ -70,8 +67,15 @@ export function createSandboxAgentTools(
   sandbox: SandboxClientLike,
 ): AgentTool[] {
   const runner = new SandboxToolRunner(sandbox);
+  const definitions = new Map(
+    SANDBOX_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]),
+  );
+  const descriptionFor = (name: SandboxToolName): string =>
+    definitions.get(name)?.description ?? name;
+
   const wrap = (
-    name: SandboxToolName,
+    name: string,
+    canonical: SandboxToolName,
     description: string,
     paramsSchema: z.ZodType<Record<string, unknown>>,
   ): AgentTool => ({
@@ -79,10 +83,10 @@ export function createSandboxAgentTools(
     description,
     paramsSchema,
     buildAction(params) {
-      return createSandboxAction(name, params);
+      return createSandboxAction(canonical, params);
     },
     async execute(params, context) {
-      const execution = await runner.execute(name, params, {
+      const execution = await runner.execute(canonical, params, {
         signal: context.signal,
         ...(context.proxyAuth ? { proxyAuth: context.proxyAuth } : {}),
       });
@@ -96,47 +100,26 @@ export function createSandboxAgentTools(
     },
   });
 
-  const definitions = new Map(
-    SANDBOX_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]),
-  );
-  const descriptionFor = (name: SandboxToolName): string =>
-    definitions.get(name)?.description ?? name;
+  const specs: Array<[SandboxToolName, z.ZodType<Record<string, unknown>>]> = [
+    [SANDBOX_TOOL_NAMES.listDir, listDirArgsSchema],
+    [SANDBOX_TOOL_NAMES.readFile, readFileArgsSchema],
+    [SANDBOX_TOOL_NAMES.writeFile, writeFileArgsSchema],
+    [SANDBOX_TOOL_NAMES.editFile, editFileArgsSchema],
+    [SANDBOX_TOOL_NAMES.deleteFile, deleteFileArgsSchema],
+    [SANDBOX_TOOL_NAMES.moveFile, moveFileArgsSchema],
+    [SANDBOX_TOOL_NAMES.glob, globArgsSchema],
+    [SANDBOX_TOOL_NAMES.runCommand, runCommandArgsSchema],
+  ];
 
   return [
-    wrap(
-      SANDBOX_TOOL_NAMES.listDir,
-      descriptionFor(SANDBOX_TOOL_NAMES.listDir),
-      listDirArgsSchema,
+    ...specs.map(([name, schema]) =>
+      wrap(name, name, descriptionFor(name), schema),
     ),
     wrap(
-      SANDBOX_TOOL_NAMES.readFile,
-      descriptionFor(SANDBOX_TOOL_NAMES.readFile),
-      readFileArgsSchema,
-    ),
-    wrap(
-      SANDBOX_TOOL_NAMES.writeFile,
-      descriptionFor(SANDBOX_TOOL_NAMES.writeFile),
-      writeFileArgsSchema,
-    ),
-    wrap(
-      SANDBOX_TOOL_NAMES.deleteFile,
-      descriptionFor(SANDBOX_TOOL_NAMES.deleteFile),
-      deleteFileArgsSchema,
-    ),
-    wrap(
-      SANDBOX_TOOL_NAMES.moveFile,
-      descriptionFor(SANDBOX_TOOL_NAMES.moveFile),
-      moveFileArgsSchema,
-    ),
-    wrap(
-      SANDBOX_TOOL_NAMES.glob,
-      descriptionFor(SANDBOX_TOOL_NAMES.glob),
-      globArgsSchema,
-    ),
-    wrap(
-      SANDBOX_TOOL_NAMES.runCommand,
-      descriptionFor(SANDBOX_TOOL_NAMES.runCommand),
-      runCommandArgsSchema,
+      MUSE_EDIT_TOOL_ALIAS,
+      SANDBOX_TOOL_NAMES.editFile,
+      `Alias for ${SANDBOX_TOOL_NAMES.editFile}. ${descriptionFor(SANDBOX_TOOL_NAMES.editFile)}`,
+      editFileArgsSchema,
     ),
   ];
 }

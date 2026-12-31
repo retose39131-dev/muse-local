@@ -33,6 +33,14 @@ export interface SandboxWriteFileResult {
   bytesWritten: number;
 }
 
+export interface SandboxEditFileResult {
+  path: string;
+  replacements: number;
+  bytesWritten: number;
+  firstChangedLine: number;
+  lastChangedLine: number;
+}
+
 export interface SandboxDeleteFileResult {
   path: string;
   deleted: boolean;
@@ -100,6 +108,7 @@ export type SandboxRpcResult =
   | SandboxReadFileResult
   | SandboxReadFileRawResult
   | SandboxWriteFileResult
+  | SandboxEditFileResult
   | SandboxDeleteFileResult
   | SandboxMoveFileResult
   | SandboxGlobResult

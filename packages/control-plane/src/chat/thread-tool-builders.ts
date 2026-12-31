@@ -23,7 +23,10 @@ export const THREAD_TOOL_NAMES = {
   listThreads: "list_threads",
   postToThread: "post_to_thread",
   updateThread: "update_thread",
+  readThreadMessages: "read_thread_messages",
 } as const;
+
+export const CHAT_READ_MESSAGES_ALIAS = "chat_read_messages";
 
 export interface ThreadToolsChat {
   createSideThread(
@@ -195,6 +198,69 @@ export function buildUpdateThreadTool(chat: ThreadToolsChat): AgentTool {
         return {
           thread,
           summary: `已更新对话「${thread.title ?? thread.id}」`,
+        };
+      });
+    },
+  };
+}
+
+export function buildReadThreadMessagesTool(
+  chat: ThreadToolsChat,
+  options: { name?: string; alias?: boolean } = {},
+): AgentTool {
+  const name = options.name ?? THREAD_TOOL_NAMES.readThreadMessages;
+  return {
+    name,
+    description: `${
+      options.alias ? `Alias for ${THREAD_TOOL_NAMES.readThreadMessages}. ` : ""
+    }Read display messages from any Thread (Main Chat or Side Chat) in chronological order. Supports limit (1–100, default 30) and beforeMessageId pagination.`,
+    paramsSchema: z.object({
+      threadId: z.string().trim().min(1).max(200).optional(),
+      thread_id: z.string().trim().min(1).max(200).optional(),
+      id: z.string().trim().min(1).max(200).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+      beforeMessageId: z.number().int().positive().optional(),
+      before_message_id: z.number().int().positive().optional(),
+    }),
+    buildAction(params) {
+      return threadAction("read_thread_messages", "read", params);
+    },
+    describeStep(_params, result) {
+      return summaryFromResult(result, "读取对话消息");
+    },
+    async execute(params) {
+      const threadId = pickString(params, ["threadId", "thread_id", "id"]);
+      if (!threadId) {
+        throw new ToolExecutionError("INVALID_ARGUMENTS: threadId is required");
+      }
+      const rawLimit =
+        typeof params.limit === "number" && Number.isFinite(params.limit)
+          ? Math.floor(params.limit)
+          : 30;
+      const limit = Math.max(1, Math.min(100, rawLimit));
+      const beforeMessageId =
+        typeof params.beforeMessageId === "number"
+          ? params.beforeMessageId
+          : typeof params.before_message_id === "number"
+            ? params.before_message_id
+            : undefined;
+      return runThreadToolOp(() => {
+        const state = chat.getThreadState(threadId);
+        const ordered = [...state.messages].sort((a, b) => a.id - b.id);
+        const totalCount = ordered.length;
+        const eligible =
+          beforeMessageId !== undefined
+            ? ordered.filter((message) => message.id < beforeMessageId)
+            : ordered;
+        const hasMore = eligible.length > limit;
+        const slice = eligible.slice(Math.max(0, eligible.length - limit));
+        return {
+          thread: state.thread,
+          messages: slice,
+          count: slice.length,
+          totalCount,
+          hasMore,
+          summary: `读取对话「${state.thread.title ?? state.thread.id}」的 ${slice.length} 条消息`,
         };
       });
     },

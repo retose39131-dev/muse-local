@@ -13,8 +13,8 @@ import {
 } from "../src/sandbox-rpc.js";
 
 describe("sandbox RPC schemas facade", () => {
-  it("covers all 31 SANDBOX_RPC_METHODS inside the discriminated union", () => {
-    expect(SANDBOX_RPC_METHODS).toHaveLength(31);
+  it("covers all 32 SANDBOX_RPC_METHODS inside the discriminated union", () => {
+    expect(SANDBOX_RPC_METHODS).toHaveLength(32);
     const unionOptions = sandboxRpcRequestSchema.options.map((schema) =>
       schema.shape.method.value,
     );
