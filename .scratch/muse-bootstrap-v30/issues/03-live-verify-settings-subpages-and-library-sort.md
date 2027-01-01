@@ -1,6 +1,6 @@
 # Ticket #03: Live Verification Expansion to 71 Checks (Settings Subpages & Library Sort/Selection Live UI)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 02
 **Spec:** `.scratch/muse-bootstrap-v30/spec.md`
 **Skills:** .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -21,7 +21,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `scripts/verify-muse.mjs` implements Check 71 (`feature.settings_subpages_and_library_sort_live`), records `evidence.settingsSubpagesAndLibrarySort`, captures `screenshots/67-settings-subpages-and-library-sort.png`, and restores clean Main Chat state in `finally`.
-- [ ] `[verify-settings-subpages-and-library-sort]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `.agents/skills/verify-muse/SKILL.md`, `.agents/skills/verify-muse/features/*.md`, and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
-- [ ] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+- [x] `scripts/verify-muse.mjs` implements Check 71 (`feature.settings_subpages_and_library_sort_live`), records `evidence.settingsSubpagesAndLibrarySort`, captures `screenshots/67-settings-subpages-and-library-sort.png`, and restores clean Main Chat state in `finally`.
+- [x] `[verify-settings-subpages-and-library-sort]` is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `.agents/skills/verify-muse/SKILL.md`, `.agents/skills/verify-muse/features/*.md`, and `.agents/skills/muse-bootstrap-loop/SKILL.md` pass `[verify-doc-sync]`, `[guard-doc-sync]`, and `[docs-current-state]`.
+- [x] Full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability` pass cleanly.
+
+## Resolution
+- [2027-01-01T02:23:49.929Z] Integrated at da16a23 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
