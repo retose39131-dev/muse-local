@@ -997,13 +997,13 @@
       "ownerTicket": "29"
     },
     "packages/control-plane/src/artifacts/space-db-worker.ts": {
-      "maxLines": 412,
-      "targetLines": 260,
+      "maxLines": 31,
+      "targetLines": 31,
       "ownerTicket": "30"
     },
     "packages/control-plane/src/sentinel/proxy-approval.ts": {
-      "maxLines": 412,
-      "targetLines": 260,
+      "maxLines": 244,
+      "targetLines": 244,
       "ownerTicket": "30"
     },
     "packages/web/src/components/library/library-toolbar.tsx": {
@@ -1017,13 +1017,13 @@
       "ownerTicket": "30"
     },
     "packages/control-plane/src/browser/deep-research-runner.ts": {
-      "maxLines": 395,
-      "targetLines": 260,
+      "maxLines": 206,
+      "targetLines": 206,
       "ownerTicket": "30"
     },
     "packages/control-plane/src/usage/usage-window.ts": {
-      "maxLines": 389,
-      "targetLines": 260,
+      "maxLines": 97,
+      "targetLines": 97,
       "ownerTicket": "30"
     },
     "packages/web/src/components/common/setting-row.tsx": {
@@ -1032,8 +1032,8 @@
       "ownerTicket": "30"
     },
     "packages/control-plane/src/artifacts/space-db-pool.ts": {
-      "maxLines": 382,
-      "targetLines": 260,
+      "maxLines": 117,
+      "targetLines": 117,
       "ownerTicket": "30"
     }
   },
