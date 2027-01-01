@@ -1,6 +1,6 @@
 # Ticket #01: Control Plane Five-Module Deep Decomposition (Space DB Worker/Pool, Proxy Approval, Deep Research & Usage Window)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** None
 **Spec:** `.scratch/muse-bootstrap-v30/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -21,8 +21,11 @@
 
 ## Acceptance Criteria
 
-- [ ] `space-db-worker.ts <= 200`, `space-db-pool.ts <= 230`, `proxy-approval.ts <= 250`, `deep-research-runner.ts <= 240`, and `usage-window.ts <= 200` lines with zero removed exports.
-- [ ] Shared SQLite file-size/WAL-checkpoint/LRU helpers are deduplicated across `space-db-worker.ts` and `space-db-pool.ts` via `space-db-sqlite-utils.ts`.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing tests pass cleanly.
-- [ ] `packages/control-plane/test/ticket01-v30-control-plane-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for all 5 targets are tightened to exact line counts.
+- [x] `space-db-worker.ts <= 200`, `space-db-pool.ts <= 230`, `proxy-approval.ts <= 250`, `deep-research-runner.ts <= 240`, and `usage-window.ts <= 200` lines with zero removed exports.
+- [x] Shared SQLite file-size/WAL-checkpoint/LRU helpers are deduplicated across `space-db-worker.ts` and `space-db-pool.ts` via `space-db-sqlite-utils.ts`.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[control-plane-test-typecheck]`, and all existing tests pass cleanly.
+- [x] `packages/control-plane/test/ticket01-v30-control-plane-decomposition.test.ts` passes alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for all 5 targets are tightened to exact line counts.
+
+## Resolution
+- [2027-01-01T01:06:26.778Z] Integrated at abe3ebf via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
