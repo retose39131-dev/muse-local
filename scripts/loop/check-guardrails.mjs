@@ -8003,6 +8003,358 @@ function scanWebLibComponentImports(filesMap) {
   }
 }
 
+// 4a-quater-bis. Web UI primitives stay presentational and never import runtime
+// values from business layers (hooks, lib/api, views, settings); strictly
+// type-only imports/exports are allowed (AGENTS.md UI/business isolation +
+// principle-encode-lessons-in-structure).
+function scanWebUiPrimitiveBusinessCoupling(filesMap) {
+  const issues = [];
+  const webSrcPrefix = "packages/web/src";
+  const isScannedPrimitiveModule = (fileRel) =>
+    fileRel.startsWith("packages/web/src/components/ui/") ||
+    fileRel === "packages/web/src/components/common/setting-row.tsx" ||
+    fileRel === "packages/web/src/components/common/settings-controls.tsx";
+  const forbiddenTargets = [
+    {
+      describe: "packages/web/src/hooks/",
+      match: (resolved) =>
+        resolved === "packages/web/src/hooks" ||
+        resolved.startsWith("packages/web/src/hooks/"),
+    },
+    {
+      describe: "packages/web/src/lib/api",
+      match: (resolved) =>
+        resolved === "packages/web/src/lib/api" ||
+        resolved.startsWith("packages/web/src/lib/api/") ||
+        /^packages\/web\/src\/lib\/api\.[cm]?[jt]sx?$/.test(resolved),
+    },
+    {
+      describe: "packages/web/src/components/views/",
+      match: (resolved) =>
+        resolved === "packages/web/src/components/views" ||
+        resolved.startsWith("packages/web/src/components/views/"),
+    },
+    {
+      describe: "packages/web/src/components/settings/",
+      match: (resolved) =>
+        resolved === "packages/web/src/components/settings" ||
+        resolved.startsWith("packages/web/src/components/settings/"),
+    },
+  ];
+  const resolveSpecifierTarget = (fileRel, specifier) => {
+    if (specifier.startsWith(".")) {
+      return path.posix.normalize(
+        path.posix.join(path.posix.dirname(fileRel), specifier),
+      );
+    }
+    if (specifier.startsWith("@/")) {
+      return path.posix.normalize(
+        path.posix.join(webSrcPrefix, specifier.slice(2)),
+      );
+    }
+    return null;
+  };
+
+  const entries =
+    filesMap instanceof Map
+      ? filesMap.entries()
+      : Object.entries(filesMap ?? {});
+  for (const [rawFileRel, source] of entries) {
+    const fileRel = rawFileRel.replaceAll(path.sep, "/");
+    if (!isScannedPrimitiveModule(fileRel)) continue;
+    if (
+      /\.(?:test|spec)\.(?:ts|tsx)$/.test(fileRel) ||
+      /\.d\.ts$/.test(fileRel)
+    ) {
+      continue;
+    }
+    if (typeof source !== "string") continue;
+    const sf = parseGuardSource(source, fileRel);
+    const checkSpecifier = (specifier, node, kind) => {
+      const resolved = resolveSpecifierTarget(fileRel, specifier);
+      if (!resolved) return;
+      const target = forbiddenTargets.find((entry) => entry.match(resolved));
+      if (!target) return;
+      const line =
+        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      issues.push(
+        `${fileRel}:${line} ${kind} "${specifier}" targets ${resolved}; Web UI primitives must stay presentational and must not runtime-import from ${target.describe} (strictly type-only imports/exports are allowed).`,
+      );
+    };
+
+    const visit = (node) => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        const clause = node.importClause;
+        if (!(clause && clause.isTypeOnly)) {
+          checkSpecifier(
+            node.moduleSpecifier.text,
+            node.moduleSpecifier,
+            "runtime import",
+          );
+        }
+      } else if (
+        ts.isExportDeclaration(node) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        if (!node.isTypeOnly) {
+          checkSpecifier(
+            node.moduleSpecifier.text,
+            node.moduleSpecifier,
+            "runtime re-export",
+          );
+        }
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length >= 1 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        checkSpecifier(
+          node.arguments[0].text,
+          node.arguments[0],
+          "dynamic import",
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return issues;
+}
+
+{
+  const webUiPrimitiveFixtures = [
+    {
+      name: "allows strictly type-only import type and export type from business layers",
+      files: {
+        "packages/web/src/components/ui/type-bridge.ts": [
+          'import type { UseThing } from "../../hooks/use-thing";',
+          'import type { PanelProps } from "../views/panel-view";',
+          'export type { SettingsPayload } from "../settings/settings-payload";',
+          "export const bridge = (props: PanelProps): UseThing | null => null;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows relative sibling, @/lib/utils, comment, and string mentions of business layers",
+      files: {
+        "packages/web/src/components/ui/clean.tsx": [
+          'import type { ReactNode } from "react";',
+          'import { cn } from "../../lib/utils";',
+          'import { Button } from "./button";',
+          '// import { useThing } from "../../hooks/use-thing";',
+          '/* export * from "@/components/views/panel-view"; */',
+          'const note = "../../hooks/use-thing and @/lib/api";',
+          "export const clean = (children: ReactNode) => <Button className={cn(note)}>{children}</Button>;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "rejects named runtime import from hooks",
+      files: {
+        "packages/web/src/components/ui/leak-hook.ts":
+          'import { useThing } from "../../hooks/use-thing";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../hooks/use-thing",
+        "packages/web/src/hooks/",
+      ],
+    },
+    {
+      name: "rejects @/hooks alias runtime import",
+      files: {
+        "packages/web/src/components/ui/leak-alias-hook.ts":
+          'import { useThing } from "@/hooks/use-thing";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "@/hooks/use-thing",
+        "packages/web/src/hooks/use-thing",
+      ],
+    },
+    {
+      name: "rejects lib/api runtime import",
+      files: {
+        "packages/web/src/components/ui/leak-api.ts":
+          'import { api } from "../../lib/api";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../lib/api",
+        "packages/web/src/lib/api",
+      ],
+    },
+    {
+      name: "rejects view component runtime import",
+      files: {
+        "packages/web/src/components/ui/leak-view.ts":
+          'import { PanelView } from "../views/panel-view";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../views/panel-view",
+        "packages/web/src/components/views/",
+      ],
+    },
+    {
+      name: "rejects settings component runtime import from setting-row",
+      files: {
+        "packages/web/src/components/common/setting-row.tsx":
+          'import { SettingsPanel } from "../settings/settings-panel";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../settings/settings-panel",
+        "packages/web/src/components/settings/",
+      ],
+    },
+    {
+      name: "rejects lib/api runtime import from settings-controls",
+      files: {
+        "packages/web/src/components/common/settings-controls.tsx":
+          'import { api } from "../../lib/api";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../lib/api",
+        "packages/web/src/lib/api",
+      ],
+    },
+    {
+      name: "rejects namespace runtime import from hooks",
+      files: {
+        "packages/web/src/components/ui/leak-namespace.ts":
+          'import * as hooks from "../../hooks";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../hooks",
+        "packages/web/src/hooks",
+      ],
+    },
+    {
+      name: "rejects side-effect runtime import from hooks",
+      files: {
+        "packages/web/src/components/ui/leak-side-effect.ts":
+          'import "../../hooks/register";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../hooks/register",
+        "packages/web/src/hooks/register",
+      ],
+    },
+    {
+      name: "rejects runtime re-export from hooks",
+      files: {
+        "packages/web/src/components/ui/leak-re-export.ts":
+          'export { useThing } from "../../hooks/use-thing";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime re-export",
+        "../../hooks/use-thing",
+        "packages/web/src/hooks/use-thing",
+      ],
+    },
+    {
+      name: "rejects dynamic import() from lib/api",
+      files: {
+        "packages/web/src/components/ui/leak-dynamic.ts":
+          'export const load = () => import("../../lib/api");',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "dynamic import",
+        "../../lib/api",
+        "packages/web/src/lib/api",
+      ],
+    },
+    {
+      name: "rejects mixed type-only specifier inside runtime hook import",
+      files: {
+        "packages/web/src/components/ui/leak-mixed.ts":
+          'import { type UseThing } from "../../hooks/use-thing";',
+      },
+      expectCount: 1,
+      expectSubstrings: [
+        "runtime import",
+        "../../hooks/use-thing",
+        "packages/web/src/hooks/",
+      ],
+    },
+  ];
+  for (const fixture of webUiPrimitiveFixtures) {
+    const found = scanWebUiPrimitiveBusinessCoupling(
+      new Map(Object.entries(fixture.files)),
+    );
+    const missingSub = fixture.expectSubstrings.find(
+      (substring) => !found.some((issue) => issue.includes(substring)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[web-ui-primitives-no-business-coupling] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+}
+
+{
+  const webUiDir = path.join(REPO_ROOT, "packages/web/src/components/ui");
+  const webUiPrimitiveFiles = walkFiles(
+    webUiDir,
+    (p) =>
+      /\.(ts|tsx)$/.test(p) &&
+      !/\.(?:test|spec)\.(?:ts|tsx)$/.test(p) &&
+      !p.endsWith(".d.ts"),
+  ).sort();
+  const webUiPrimitiveSources = new Map(
+    webUiPrimitiveFiles.map((absPath) => [
+      rel(absPath),
+      readFileSync(absPath, "utf8"),
+    ]),
+  );
+  for (const primitiveRel of [
+    "packages/web/src/components/common/setting-row.tsx",
+    "packages/web/src/components/common/settings-controls.tsx",
+  ]) {
+    const primitivePath = path.join(REPO_ROOT, primitiveRel);
+    if (!existsSync(primitivePath)) {
+      violations.push(
+        `[web-ui-primitives-no-business-coupling] Missing reusable settings primitive ${primitiveRel}.`,
+      );
+    } else {
+      webUiPrimitiveSources.set(primitiveRel, readFileSync(primitivePath, "utf8"));
+    }
+  }
+  if (webUiPrimitiveFiles.length < 30) {
+    violations.push(
+      `[web-ui-primitives-no-business-coupling] Expected at least 30 non-test modules under packages/web/src/components/ui/, found ${webUiPrimitiveFiles.length}.`,
+    );
+  } else {
+    for (const issue of scanWebUiPrimitiveBusinessCoupling(webUiPrimitiveSources)) {
+      violations.push(`[web-ui-primitives-no-business-coupling] ${issue}`);
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
@@ -9704,6 +10056,79 @@ if (existsSync(verifyMusePath)) {
     if (!check70FinallyBlock.includes(cleanupToken)) {
       violations.push(
         `[verify-goals-subgoals-and-library-filter] scripts/verify-muse.mjs Check 70 finally block must delete the disposable Goal with bounded timeouts and verify it is gone (${cleanupToken}).`,
+      );
+    }
+  }
+  const check71StartIdx = check70EndIdx;
+  const check71MarkerIdx =
+    check71StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.settings_subpages_and_library_sort_live"',
+          check71StartIdx,
+        );
+  const check71EndIdx =
+    check71MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.settingsSubpagesAndLibrarySort)",
+          check71MarkerIdx,
+        );
+  const check71Block =
+    check71StartIdx !== -1 && check71MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check71StartIdx,
+          check71EndIdx === -1 ? check71MarkerIdx + 200 : check71EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.settings_subpages_and_library_sort_live",
+    "settingsSubpagesAndLibrarySort",
+    "67-settings-subpages-and-library-sort.png",
+    "rail-menu",
+    "rail-menu-settings",
+    "settings-nav-general",
+    "general-owner-account-jump",
+    "general-subpage-back",
+    "passkey-settings-panel",
+    "usage-summary",
+    "general-open-timezone",
+    "owner-timezone-card",
+    "rail-library",
+    "library-view",
+    "library-sort",
+    "library-sort-menu",
+    "library-sort-name-asc",
+    "library-view-list",
+    "library-view-grid",
+    "library-sort-last-opened",
+    "library-select-toggle",
+    "library-batch-bar",
+    "library-batch-bar-count",
+    "library-batch-bar-select-all",
+    "library-batch-bar-close",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check71Block.includes(token)) {
+      violations.push(
+        `[verify-settings-subpages-and-library-sort] scripts/verify-muse.mjs Check 71 must prove live Settings -> General drill-down subpages plus Library sort/view/selection toolbar controls (${token}).`,
+      );
+    }
+  }
+  const check71FinallyIdx = check71Block.lastIndexOf("finally");
+  const check71FinallyBlock =
+    check71FinallyIdx === -1 ? "" : check71Block.slice(check71FinallyIdx);
+  for (const cleanupToken of [
+    "settings-close",
+    "timeout: 5_000",
+    "page.goto(baseUrl",
+    "chat-composer",
+  ]) {
+    if (!check71FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-settings-subpages-and-library-sort] scripts/verify-muse.mjs Check 71 finally block must dismiss any open Settings modal and return to Main Chat with bounded timeouts (${cleanupToken}).`,
       );
     }
   }
