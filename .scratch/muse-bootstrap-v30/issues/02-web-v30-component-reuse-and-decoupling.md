@@ -1,6 +1,6 @@
 # Ticket #02: Web Three-Module Component Reuse & Decoupling Decomposition (Library Toolbar, Setting Row & Command Palette Builders)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 01
 **Spec:** `.scratch/muse-bootstrap-v30/spec.md`
 **Skills:** .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,7 +25,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `library-toolbar.tsx <= 220`, `setting-row.tsx <= 220`, and `command-palette-builders.ts <= 220` lines with zero removed exports.
-- [ ] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[isolation]`, `[web-lib-never-imports-components]`, `[shadcn-button-icon]`, and `[web-test-typecheck]` all pass cleanly.
-- [ ] Both `packages/web/test/ticket02-v30-web-decomposition.test.tsx` and `packages/web/test/ticket02-v30-web-decomposition.browser.test.tsx` pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
-- [ ] `scripts/loop/ratchet-limits.json` ceilings for all 3 targets are tightened to exact line counts.
+- [x] `library-toolbar.tsx <= 220`, `setting-row.tsx <= 220`, and `command-palette-builders.ts <= 220` lines with zero removed exports.
+- [x] `[esm-no-cycles]`, `[workspace-package-boundary]`, `[isolation]`, `[web-lib-never-imports-components]`, `[shadcn-button-icon]`, and `[web-test-typecheck]` all pass cleanly.
+- [x] Both `packages/web/test/ticket02-v30-web-decomposition.test.tsx` and `packages/web/test/ticket02-v30-web-decomposition.browser.test.tsx` pass alongside full workspace `typecheck`, `build`, `test`, `test:browser`, `check:guardrails`, and `check:traceability`.
+- [x] `scripts/loop/ratchet-limits.json` ceilings for all 3 targets are tightened to exact line counts.
+
+## Resolution
+- [2027-01-01T01:44:05.221Z] Integrated at ffa42fc via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
