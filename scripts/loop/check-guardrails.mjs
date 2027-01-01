@@ -7769,6 +7769,240 @@ compileAction();
   }
 }
 
+// 4a-quater-ter. Web lib modules stay a pure library layer and never import
+// runtime values from packages/web/src/components/; type-only imports are
+// allowed (principle-encode-lessons-in-structure).
+function scanWebLibComponentImports(filesMap) {
+  const issues = [];
+  const componentsPrefix = "packages/web/src/components";
+  const webSrcPrefix = "packages/web/src";
+  const isComponentTarget = (resolved) =>
+    resolved === componentsPrefix || resolved.startsWith(`${componentsPrefix}/`);
+  const resolveSpecifierTarget = (fileRel, specifier) => {
+    if (specifier.startsWith(".")) {
+      return path.posix.normalize(
+        path.posix.join(path.posix.dirname(fileRel), specifier),
+      );
+    }
+    if (specifier.startsWith("@/")) {
+      return path.posix.normalize(
+        path.posix.join(webSrcPrefix, specifier.slice(2)),
+      );
+    }
+    return null;
+  };
+
+  const entries =
+    filesMap instanceof Map
+      ? filesMap.entries()
+      : Object.entries(filesMap ?? {});
+  for (const [rawFileRel, source] of entries) {
+    const fileRel = rawFileRel.replaceAll(path.sep, "/");
+    if (!fileRel.startsWith("packages/web/src/lib/")) continue;
+    if (
+      /\.(?:test|spec)\.(?:ts|tsx)$/.test(fileRel) ||
+      /\.d\.ts$/.test(fileRel)
+    ) {
+      continue;
+    }
+    if (typeof source !== "string") continue;
+    const sf = parseGuardSource(source, fileRel);
+    const checkSpecifier = (specifier, node, kind) => {
+      const resolved = resolveSpecifierTarget(fileRel, specifier);
+      if (!resolved || !isComponentTarget(resolved)) return;
+      const line =
+        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      issues.push(
+        `${fileRel}:${line} ${kind} "${specifier}" targets ${resolved}; packages/web/src/lib modules must not import runtime values from packages/web/src/components/ (type-only imports are allowed).`,
+      );
+    };
+
+    const visit = (node) => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        const clause = node.importClause;
+        if (!(clause && clause.isTypeOnly)) {
+          checkSpecifier(
+            node.moduleSpecifier.text,
+            node.moduleSpecifier,
+            "runtime import",
+          );
+        }
+      } else if (
+        ts.isExportDeclaration(node) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        if (!node.isTypeOnly) {
+          checkSpecifier(
+            node.moduleSpecifier.text,
+            node.moduleSpecifier,
+            "runtime re-export",
+          );
+        }
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length >= 1 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        checkSpecifier(
+          node.arguments[0].text,
+          node.arguments[0],
+          "dynamic import",
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return issues;
+}
+
+{
+  const webLibImportFixtures = [
+    {
+      name: "allows strictly type-only import and re-export from components",
+      files: {
+        "packages/web/src/lib/type-bridge.ts": [
+          'import type { PanelProps } from "../components/ui/panel";',
+          'export type { ButtonTone } from "@/components/ui/button";',
+          "export const marker = (props: PanelProps) => props;",
+        ].join("\n"),
+      },
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "allows local, @muse/shared, comment, and string mentions of components",
+      files: {
+        "packages/web/src/lib/local-utils.ts": [
+          'import { cn } from "./utils";',
+          'import { z } from "@muse/shared";',
+          '// import { Button } from "../components/ui/button";',
+          'const describedPath = "../components/ui/button";',
+          "export const ok = cn(z.string(), describedPath);",
+        ].join("\n"),
+      },
+      expectCount: 0,
+      expectSubstrings: [],
+    },
+    {
+      name: "rejects named runtime import from components",
+      files: {
+        "packages/web/src/lib/named.ts":
+          'import { Button } from "../components/ui/button";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime import", "../components/ui/button"],
+    },
+    {
+      name: "rejects namespace import from components",
+      files: {
+        "packages/web/src/lib/namespace.ts":
+          'import * as UI from "../components/ui";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime import", "../components/ui"],
+    },
+    {
+      name: "rejects side-effect import from components",
+      files: {
+        "packages/web/src/lib/side-effect.ts":
+          'import "../components/ui/theme.css";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime import", "../components/ui/theme.css"],
+    },
+    {
+      name: "rejects named runtime re-export from components",
+      files: {
+        "packages/web/src/lib/re-export.ts":
+          'export { Card } from "../components/ui/card";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime re-export", "../components/ui/card"],
+    },
+    {
+      name: "rejects export-star re-export from components via alias",
+      files: {
+        "packages/web/src/lib/export-star.ts":
+          'export * from "@/components/ui/index";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime re-export", "@/components/ui/index"],
+    },
+    {
+      name: "rejects dynamic import() from components",
+      files: {
+        "packages/web/src/lib/dynamic.ts":
+          'export const load = () => import("../components/ui/dialog");',
+      },
+      expectCount: 1,
+      expectSubstrings: ["dynamic import", "../components/ui/dialog"],
+    },
+    {
+      name: "rejects @/components alias runtime import",
+      files: {
+        "packages/web/src/lib/alias.ts":
+          'import { Badge } from "@/components/ui/badge";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime import", "@/components/ui/badge"],
+    },
+    {
+      name: "rejects named type-only specifier inside a runtime import declaration",
+      files: {
+        "packages/web/src/lib/mixed.ts":
+          'import { type Button } from "../components/ui/button";',
+      },
+      expectCount: 1,
+      expectSubstrings: ["runtime import", "../components/ui/button"],
+    },
+  ];
+  for (const fixture of webLibImportFixtures) {
+    const found = scanWebLibComponentImports(
+      new Map(Object.entries(fixture.files)),
+    );
+    const missingSub = fixture.expectSubstrings.find(
+      (substring) => !found.some((issue) => issue.includes(substring)),
+    );
+    if (found.length !== fixture.expectCount || missingSub) {
+      violations.push(
+        `[web-lib-never-imports-components] Self-test fixture "${fixture.name}" expected ${fixture.expectCount} issue(s) (missing=${missingSub ?? "none"}) but found ${found.length}: ${JSON.stringify(found)}.`,
+      );
+    }
+  }
+}
+
+{
+  const webLibDir = path.join(REPO_ROOT, "packages/web/src/lib");
+  const webLibComponentFiles = walkFiles(
+    webLibDir,
+    (p) =>
+      /\.(ts|tsx)$/.test(p) &&
+      !/\.(?:test|spec)\.(?:ts|tsx)$/.test(p) &&
+      !p.endsWith(".d.ts"),
+  ).sort();
+  if (webLibComponentFiles.length < 30) {
+    violations.push(
+      `[web-lib-never-imports-components] Expected at least 30 non-test modules under packages/web/src/lib/, found ${webLibComponentFiles.length}.`,
+    );
+  } else {
+    const webLibComponentSources = new Map(
+      webLibComponentFiles.map((absPath) => [
+        rel(absPath),
+        readFileSync(absPath, "utf8"),
+      ]),
+    );
+    for (const issue of scanWebLibComponentImports(webLibComponentSources)) {
+      violations.push(`[web-lib-never-imports-components] ${issue}`);
+    }
+  }
+}
+
 // 4a-quater. shadcn form primitives back connector forms, and escapeHtml stays shared.
 const formFieldPath = path.join(
   REPO_ROOT,
