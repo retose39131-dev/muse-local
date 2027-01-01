@@ -5,16 +5,10 @@ import { isHtmlArtifact } from "../lib/artifacts";
 import { errorMessage } from "../lib/errors";
 import { translateError, useI18n } from "../lib/i18n";
 import { normalizedAttachmentMime } from "../lib/attachments";
+import type { LibraryFilter } from "../lib/library-sort";
 import { useRealtimeEvents } from "./use-realtime-events";
 
-export type LibraryFilter =
-  | "all"
-  | "documents"
-  | "web"
-  | "images"
-  | "videos"
-  | "podcasts"
-  | "system";
+export type { LibraryFilter };
 
 function matchesLibraryFilter(
   artifact: ArtifactDto,
