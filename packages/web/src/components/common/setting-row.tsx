@@ -1,11 +1,17 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
+import { Children, Fragment, type ReactNode, isValidElement } from "react";
 import { cn } from "../../lib/utils";
-import { FieldLabel } from "../ui/form-field";
-import { IconButton } from "../ui/icon-button";
-import { Select } from "../ui/select";
 import { Separator } from "../ui/separator";
-import { Switch } from "../ui/switch";
+import { SettingRowContent, settingRowClassName } from "./setting-row-layout";
+
+export {
+  SettingsSelectRow,
+  SettingsSubpageHeader,
+  SettingsToggleRow,
+  type SettingsSelectOption,
+  type SettingsSelectRowProps,
+  type SettingsSubpageHeaderProps,
+  type SettingsToggleRowProps,
+} from "./settings-controls";
 
 export interface SettingRowProps {
   label: ReactNode;
@@ -43,64 +49,20 @@ export function SettingRow({
   danger = false,
 }: SettingRowProps) {
   const resolvedTestId = testId ?? dataTestId;
-  const heightClass = description ? "min-h-16" : "min-h-14";
-  const baseClass = cn(
-    "flex w-full items-center gap-3 rounded-12 px-3 py-2 text-left",
-    heightClass,
+  const interactive = Boolean(href || onClick);
+  const rowClassName = cn(
+    settingRowClassName(Boolean(description), interactive),
+    className,
   );
-  const interactiveClass = cn(
-    baseClass,
-    "transition-colors duration-150 hover:bg-fill-secondary-elevated disabled:cursor-not-allowed disabled:opacity-50",
-  );
-  const disclosureIcon =
-    disclosure === "chevron" ? (
-      <ChevronRight
-        aria-hidden="true"
-        className="size-4 shrink-0 text-text-tertiary"
-      />
-    ) : disclosure === "external" ? (
-      <ArrowUpRight
-        aria-hidden="true"
-        className="size-4 shrink-0 text-text-tertiary"
-      />
-    ) : null;
-  const trailing =
-    control || disclosureIcon ? (
-      <span className="flex shrink-0 items-center gap-1.5">
-        {control}
-        {disclosureIcon}
-      </span>
-    ) : null;
-
   const content = (
-    <>
-      {icon ? (
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center justify-center [&>svg]:size-4",
-            danger && "text-text-destructive",
-          )}
-        >
-          {icon}
-        </span>
-      ) : null}
-      <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block text-body-muse text-text-primary",
-            danger && "text-text-destructive",
-          )}
-        >
-          {label}
-        </span>
-        {description ? (
-          <span className="mt-0.5 block text-subheadline text-text-secondary">
-            {description}
-          </span>
-        ) : null}
-      </span>
-      {trailing}
-    </>
+    <SettingRowContent
+      label={label}
+      description={description}
+      icon={icon}
+      control={control}
+      disclosure={disclosure}
+      danger={danger}
+    />
   );
 
   if (href) {
@@ -113,7 +75,7 @@ export function SettingRow({
         {...(external
           ? { target: "_blank", rel: "noreferrer noopener" }
           : {})}
-        className={cn(interactiveClass, className)}
+        className={rowClassName}
       >
         {content}
       </a>
@@ -128,7 +90,7 @@ export function SettingRow({
         aria-busy={ariaBusy}
         disabled={disabled}
         onClick={onClick}
-        className={cn(interactiveClass, className)}
+        className={rowClassName}
       >
         {content}
       </button>
@@ -139,7 +101,7 @@ export function SettingRow({
       data-testid={resolvedTestId}
       data-current={dataCurrent}
       aria-busy={ariaBusy}
-      className={cn(baseClass, className)}
+      className={rowClassName}
     >
       {content}
     </div>
@@ -198,187 +160,5 @@ export function SettingsGroup({
         </div>
       ) : null}
     </section>
-  );
-}
-
-export interface SettingsSelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
-export interface SettingsSelectRowProps {
-  id?: string;
-  label: ReactNode;
-  ariaLabel?: string;
-  description?: ReactNode;
-  icon?: ReactNode;
-  value: string;
-  options: readonly SettingsSelectOption[];
-  onValueChange: (value: string) => void;
-  disabled?: boolean;
-  testId?: string;
-  rowTestId?: string;
-  className?: string;
-}
-
-export function SettingsSelectRow({
-  id,
-  label,
-  ariaLabel,
-  description,
-  icon,
-  value,
-  options,
-  onValueChange,
-  disabled = false,
-  testId,
-  rowTestId,
-  className,
-}: SettingsSelectRowProps) {
-  const resolvedAriaLabel =
-    ariaLabel ?? (typeof label === "string" ? label : undefined);
-  return (
-    <SettingRow
-      testId={rowTestId}
-      icon={icon}
-      label={
-        id ? (
-          <FieldLabel
-            htmlFor={id}
-            className="text-body-muse font-normal text-text-primary"
-          >
-            {label}
-          </FieldLabel>
-        ) : (
-          label
-        )
-      }
-      description={description}
-      className={className}
-      control={
-        <Select
-          id={id}
-          data-testid={testId}
-          aria-label={resolvedAriaLabel}
-          variant="inline"
-          value={value}
-          disabled={disabled}
-          onChange={(event) => onValueChange(event.target.value)}
-        >
-          {options.map((option) => (
-            <option
-              key={option.value}
-              value={option.value}
-              disabled={option.disabled}
-            >
-              {option.label}
-            </option>
-          ))}
-        </Select>
-      }
-    />
-  );
-}
-
-export interface SettingsToggleRowProps {
-  id: string;
-  label: ReactNode;
-  ariaLabel?: string;
-  description?: ReactNode;
-  icon?: ReactNode;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-  disabled?: boolean;
-  testId?: string;
-  rowTestId?: string;
-  className?: string;
-}
-
-export function SettingsToggleRow({
-  id,
-  label,
-  ariaLabel,
-  description,
-  icon,
-  checked,
-  onCheckedChange,
-  disabled = false,
-  testId,
-  rowTestId,
-  className,
-}: SettingsToggleRowProps) {
-  const resolvedAriaLabel =
-    ariaLabel ?? (typeof label === "string" ? label : undefined);
-  return (
-    <SettingRow
-      testId={rowTestId}
-      icon={icon}
-      label={
-        <FieldLabel
-          htmlFor={id}
-          className="cursor-pointer text-body-muse font-normal text-text-primary"
-        >
-          {label}
-        </FieldLabel>
-      }
-      description={description}
-      className={className}
-      control={
-        <Switch
-          id={id}
-          testId={testId}
-          ariaLabel={resolvedAriaLabel}
-          checked={checked}
-          onCheckedChange={onCheckedChange}
-          disabled={disabled}
-        />
-      }
-    />
-  );
-}
-
-export interface SettingsSubpageHeaderProps {
-  title: ReactNode;
-  backLabel: string;
-  onBack: () => void;
-  action?: ReactNode;
-  testId?: string;
-  backTestId?: string;
-  titleTestId?: string;
-  className?: string;
-}
-
-export function SettingsSubpageHeader({
-  title,
-  backLabel,
-  onBack,
-  action,
-  testId,
-  backTestId,
-  titleTestId,
-  className,
-}: SettingsSubpageHeaderProps) {
-  return (
-    <div
-      data-testid={testId}
-      className={cn("flex items-center gap-2 pb-1", className)}
-    >
-      <IconButton
-        icon={ArrowLeft}
-        size={28}
-        variant="filled"
-        label={backLabel}
-        testId={backTestId}
-        onClick={onBack}
-      />
-      <h3
-        data-testid={titleTestId}
-        className="min-w-0 flex-1 truncate text-body-emphasized text-text-primary"
-      >
-        {title}
-      </h3>
-      {action ? <div className="shrink-0">{action}</div> : null}
-    </div>
   );
 }

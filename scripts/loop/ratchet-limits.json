@@ -1007,13 +1007,13 @@
       "ownerTicket": "30"
     },
     "packages/web/src/components/library/library-toolbar.tsx": {
-      "maxLines": 404,
-      "targetLines": 260,
+      "maxLines": 218,
+      "targetLines": 218,
       "ownerTicket": "30"
     },
     "packages/web/src/lib/command-palette-builders.ts": {
-      "maxLines": 404,
-      "targetLines": 260,
+      "maxLines": 209,
+      "targetLines": 209,
       "ownerTicket": "30"
     },
     "packages/control-plane/src/browser/deep-research-runner.ts": {
@@ -1027,8 +1027,8 @@
       "ownerTicket": "30"
     },
     "packages/web/src/components/common/setting-row.tsx": {
-      "maxLines": 385,
-      "targetLines": 260,
+      "maxLines": 165,
+      "targetLines": 165,
       "ownerTicket": "30"
     },
     "packages/control-plane/src/artifacts/space-db-pool.ts": {
