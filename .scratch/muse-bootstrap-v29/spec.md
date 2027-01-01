@@ -1,6 +1,6 @@
 # Muse Local Bootstrap v29: 8-Module Deep Decomposition (API Access, `muse_db` Guard, LLM Retry, Browser Runner/Transfer, Self-Improvement Loops, Goal Subgoals & Space Protocol), 70-Check Live Proof & `[web-lib-never-imports-components]` AST Guardrail
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Branch:** `feat/bootstrap-v29` (branched from merged `main` at `7699d5a`)
 **Skills:** .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, .agents/skills/software-factory/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/retro/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md
 

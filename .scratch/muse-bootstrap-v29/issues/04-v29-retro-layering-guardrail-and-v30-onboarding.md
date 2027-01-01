@@ -1,6 +1,6 @@
 # Ticket #04: v29 Retrospective, `[web-lib-never-imports-components]` AST Guardrail, Strict Ratchet Lock-In (206 Controlled Files) & v30 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v29/spec.md`
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -26,7 +26,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v29/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
-- [ ] `[web-lib-never-imports-components]` AST guardrail with >= 8 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **206** controlled files (198 existing + 8 v30 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
-- [ ] Fresh 70/70 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+- [x] `.scratch/muse-bootstrap-v29/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
+- [x] `[web-lib-never-imports-components]` AST guardrail with >= 8 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **206** controlled files (198 existing + 8 v30 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
+- [x] Fresh 70/70 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+
+## Resolution
+- [2027-01-01T00:09:13.339Z] Integrated at 24849e5 via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
