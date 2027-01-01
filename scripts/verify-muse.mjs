@@ -20169,6 +20169,502 @@ async function main() {
       );
     }
 
+    // -----------------------------------------------------------------------
+    // Check 71: Live Settings -> General drill-down subpages (SettingRow /
+    // SettingsSubpageHeader) and Library toolbar sort/view/selection controls
+    // (LibraryToolbar / LibrarySelectionHeader) on the live shell.
+    // -----------------------------------------------------------------------
+    {
+      let settingsSubpagesCapture = null;
+      let librarySortCapture = null;
+      const cleanupCapture = {
+        settingsDismissed: false,
+        returnedToMainChat: false,
+      };
+
+      try {
+        // 1. Open Settings -> General from the Left Rail menu.
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.waitForSelector('[data-testid="rail-menu"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-menu"]').click();
+        await page.waitForSelector('[data-testid="rail-menu-settings"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="rail-menu-settings"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="settings-nav-general"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="settings-nav-general"]').click();
+        await page.waitForSelector('[data-testid="settings-general-panel"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="general-owner-account-jump"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="general-open-timezone"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="usage-summary"]', {
+          timeout: 8_000,
+        });
+
+        // 2. Drill into Owner & security (SettingRow -> SettingsSubpageHeader).
+        await page.locator('[data-testid="general-owner-account-jump"]').click();
+        await page.waitForSelector('[data-testid="general-subpage-back"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="passkey-settings-panel"]', {
+          timeout: 8_000,
+        });
+        const securitySubpage = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          const panel = document.querySelector(
+            '[data-testid="passkey-settings-panel"]',
+          );
+          const securityText = (panel?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim();
+          return {
+            backVisible: visible(
+              '[data-testid="general-subpage-back"]',
+            ),
+            passkeyPanelVisible: visible(
+              '[data-testid="passkey-settings-panel"]',
+            ),
+            securityContentVisible:
+              securityText.length > 0 &&
+              (securityText.includes("Passkey") ||
+                securityText.includes("通行密钥")),
+            rootHidden:
+              document.querySelector('[data-testid="usage-summary"]') === null,
+          };
+        });
+        await page.locator('[data-testid="general-subpage-back"]').click();
+        await page.waitForSelector('[data-testid="general-subpage-back"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="usage-summary"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="general-open-timezone"]', {
+          timeout: 5_000,
+        });
+        const generalRootAfterSecurity = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          return {
+            usageSummaryVisible: visible('[data-testid="usage-summary"]'),
+            timezoneRowVisible: visible(
+              '[data-testid="general-open-timezone"]',
+            ),
+            subpageBackAbsent:
+              document.querySelector('[data-testid="general-subpage-back"]') ===
+              null,
+          };
+        });
+
+        // 3. Drill into Owner timezone subpage then return to General root.
+        await page.locator('[data-testid="general-open-timezone"]').click();
+        await page.waitForSelector('[data-testid="owner-timezone-card"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="owner-timezone-select"]', {
+          timeout: 8_000,
+        });
+        const timezoneSubpage = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          return {
+            backVisible: visible('[data-testid="general-subpage-back"]'),
+            timezoneCardVisible: visible(
+              '[data-testid="owner-timezone-card"]',
+            ),
+            timezoneSelectVisible: visible(
+              '[data-testid="owner-timezone-select"]',
+            ),
+          };
+        });
+        await page.locator('[data-testid="general-subpage-back"]').click();
+        await page.waitForSelector('[data-testid="general-subpage-back"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="general-open-timezone"]', {
+          timeout: 5_000,
+        });
+        const generalRootAfterTimezone = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          return {
+            usageSummaryVisible: visible('[data-testid="usage-summary"]'),
+            timezoneRowVisible: visible(
+              '[data-testid="general-open-timezone"]',
+            ),
+            subpageBackAbsent:
+              document.querySelector('[data-testid="general-subpage-back"]') ===
+              null,
+          };
+        });
+
+        await page.locator('[data-testid="settings-close"]').click();
+        await page.waitForSelector('[data-testid="settings-modal"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        const settingsClosed =
+          (await page.locator('[data-testid="settings-modal"]').count()) === 0;
+
+        settingsSubpagesCapture = {
+          securitySubpage: {
+            backVisible: securitySubpage.backVisible,
+            passkeyPanelVisible: securitySubpage.passkeyPanelVisible,
+            securityContentVisible: securitySubpage.securityContentVisible,
+            rootHidden: securitySubpage.rootHidden,
+          },
+          generalRootAfterSecurity,
+          timezoneSubpage,
+          generalRootAfterTimezone,
+          settingsClosed,
+        };
+
+        // 4. Live Library view: sort menu, list/grid view mode, and selection
+        //    header controls.
+        await page.waitForSelector('[data-testid="rail-library"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="library-sort"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="library-select-toggle"]', {
+          timeout: 8_000,
+        });
+
+        await page.locator('[data-testid="library-sort"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          timeout: 5_000,
+        });
+        const sortMenuOpened = await page
+          .locator('[data-testid="library-sort-menu"]')
+          .isVisible();
+        await page.locator('[data-testid="library-sort-name-asc"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+
+        await page.locator('[data-testid="library-sort"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          timeout: 5_000,
+        });
+        const nameAscChecked = await page.evaluate(() =>
+          Boolean(
+            document.querySelector('[data-testid="library-sort-name-asc"] svg'),
+          ),
+        );
+        await page.locator('[data-testid="library-view-list"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        const listMode = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          const listContainer = document.querySelector(
+            '[data-testid="library-artifact-list-rows"]',
+          );
+          const listRowCount = document.querySelectorAll(
+            '[data-testid="library-artifact-list-row"]',
+          ).length;
+          const viewVisible = visible('[data-testid="library-view"]');
+          const emptyVisible = visible('[data-testid="library-empty"]');
+          return {
+            viewVisible,
+            listContainerVisible: Boolean(
+              listContainer &&
+                listContainer.getBoundingClientRect().width > 0 &&
+                listContainer.getBoundingClientRect().height > 0,
+            ),
+            listRowCount,
+            emptyVisible,
+            renderedCleanly:
+              viewVisible &&
+              ((listRowCount > 0 &&
+                listContainer !== null &&
+                listContainer.getBoundingClientRect().height > 0) ||
+                emptyVisible),
+          };
+        });
+
+        await page.locator('[data-testid="library-sort"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          timeout: 5_000,
+        });
+        const listChecked = await page.evaluate(
+          () =>
+            Boolean(
+              document.querySelector('[data-testid="library-view-list"] svg'),
+            ) &&
+            !document.querySelector('[data-testid="library-view-grid"] svg'),
+        );
+        await page.locator('[data-testid="library-view-grid"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+
+        await page.locator('[data-testid="library-sort"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          timeout: 5_000,
+        });
+        await page.locator('[data-testid="library-sort-last-opened"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+
+        await page.locator('[data-testid="library-sort"]').click();
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          timeout: 5_000,
+        });
+        const restored = await page.evaluate(() => {
+          const hasCheck = (id) =>
+            Boolean(document.querySelector(`[data-testid="${id}"] svg`));
+          return {
+            gridChecked: hasCheck("library-view-grid"),
+            lastOpenedChecked: hasCheck("library-sort-last-opened"),
+            listChecked: hasCheck("library-view-list"),
+            nameAscChecked: hasCheck("library-sort-name-asc"),
+          };
+        });
+        await page.keyboard.press("Escape");
+        await page.waitForSelector('[data-testid="library-sort-menu"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+
+        // 5. Selection mode header (LibrarySelectionHeader) replaces toolbar.
+        await page.locator('[data-testid="library-select-toggle"]').click();
+        await page.waitForSelector('[data-testid="library-batch-bar"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="library-batch-bar-count"]', {
+          timeout: 5_000,
+        });
+        await page.waitForSelector(
+          '[data-testid="library-batch-bar-select-all"]',
+          { timeout: 5_000 },
+        );
+        await page.waitForSelector('[data-testid="library-batch-bar-close"]', {
+          timeout: 5_000,
+        });
+        const selectionMode = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          return {
+            batchBarVisible: visible('[data-testid="library-batch-bar"]'),
+            countVisible: visible('[data-testid="library-batch-bar-count"]'),
+            countText: (
+              document.querySelector('[data-testid="library-batch-bar-count"]')
+                ?.textContent ?? ""
+            )
+              .replace(/\s+/g, " ")
+              .trim(),
+            selectAllVisible: visible(
+              '[data-testid="library-batch-bar-select-all"]',
+            ),
+            closeVisible: visible('[data-testid="library-batch-bar-close"]'),
+            sortToggleAbsent:
+              document.querySelector('[data-testid="library-sort"]') === null,
+          };
+        });
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "67-settings-subpages-and-library-sort.png",
+          ),
+        });
+        await page.locator('[data-testid="library-batch-bar-close"]').click();
+        await page.waitForSelector('[data-testid="library-batch-bar"]', {
+          state: "detached",
+          timeout: 5_000,
+        });
+        await page.waitForSelector('[data-testid="library-select-toggle"]', {
+          timeout: 5_000,
+        });
+        const selectionExited = await page.evaluate(() => {
+          const visible = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          };
+          return {
+            batchBarAbsent:
+              document.querySelector('[data-testid="library-batch-bar"]') ===
+              null,
+            selectToggleVisible: visible(
+              '[data-testid="library-select-toggle"]',
+            ),
+            sortToggleVisible: visible('[data-testid="library-sort"]'),
+          };
+        });
+
+        librarySortCapture = {
+          sortMenuOpened,
+          nameAscChecked,
+          listMode: { ...listMode, listChecked },
+          restored,
+          selectionMode,
+          selectionExited,
+        };
+      } finally {
+        try {
+          if ((await page.locator('[data-testid="settings-modal"]').count()) > 0) {
+            const closeButton = page.locator('[data-testid="settings-close"]');
+            if ((await closeButton.count()) > 0) {
+              await closeButton.first().click({ timeout: 5_000 });
+            }
+            await page.waitForSelector('[data-testid="settings-modal"]', {
+              state: "detached",
+              timeout: 5_000,
+            });
+          }
+          cleanupCapture.settingsDismissed =
+            (await page.locator('[data-testid="settings-modal"]').count()) === 0;
+          await page.goto(baseUrl, {
+            waitUntil: "networkidle",
+            timeout: 10_000,
+          });
+          await page.waitForSelector('[data-testid="chat-composer"]', {
+            timeout: 5_000,
+          });
+          cleanupCapture.returnedToMainChat = await page
+            .locator('[data-testid="chat-composer"]')
+            .isVisible();
+        } catch {
+          // Preserve the primary verification failure if cleanup is unavailable.
+        }
+      }
+
+      const settingsSubpagesAndLibrarySortEvidence = {
+        settings: settingsSubpagesCapture,
+        library: librarySortCapture,
+        cleanup: cleanupCapture,
+        screenshot: "screenshots/67-settings-subpages-and-library-sort.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      evidence.settingsSubpagesAndLibrarySort =
+        settingsSubpagesAndLibrarySortEvidence;
+      record(
+        "feature.settings_subpages_and_library_sort_live",
+        settingsSubpagesAndLibrarySortEvidence?.settings?.securitySubpage
+          ?.backVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.securitySubpage
+            ?.passkeyPanelVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.securitySubpage
+            ?.securityContentVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.securitySubpage
+            ?.rootHidden === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterSecurity?.usageSummaryVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterSecurity?.timezoneRowVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterSecurity?.subpageBackAbsent === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.timezoneSubpage
+            ?.backVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.timezoneSubpage
+            ?.timezoneCardVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.timezoneSubpage
+            ?.timezoneSelectVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterTimezone?.usageSummaryVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterTimezone?.timezoneRowVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings
+            ?.generalRootAfterTimezone?.subpageBackAbsent === true &&
+          settingsSubpagesAndLibrarySortEvidence?.settings?.settingsClosed ===
+            true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.sortMenuOpened ===
+            true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.nameAscChecked ===
+            true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.listMode
+            ?.viewVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.listMode
+            ?.renderedCleanly === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.listMode
+            ?.listChecked === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.restored
+            ?.gridChecked === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.restored
+            ?.lastOpenedChecked === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.restored
+            ?.listChecked === false &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.restored
+            ?.nameAscChecked === false &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionMode
+            ?.batchBarVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionMode
+            ?.countVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionMode
+            ?.selectAllVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionMode
+            ?.closeVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionMode
+            ?.sortToggleAbsent === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionExited
+            ?.batchBarAbsent === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionExited
+            ?.selectToggleVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.library?.selectionExited
+            ?.sortToggleVisible === true &&
+          settingsSubpagesAndLibrarySortEvidence?.cleanup?.settingsDismissed ===
+            true &&
+          settingsSubpagesAndLibrarySortEvidence?.cleanup
+            ?.returnedToMainChat === true &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.settingsSubpagesAndLibrarySort),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,

@@ -9707,6 +9707,79 @@ if (existsSync(verifyMusePath)) {
       );
     }
   }
+  const check71StartIdx = check70EndIdx;
+  const check71MarkerIdx =
+    check71StartIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          '"feature.settings_subpages_and_library_sort_live"',
+          check71StartIdx,
+        );
+  const check71EndIdx =
+    check71MarkerIdx === -1
+      ? -1
+      : verifyMuseStripped.indexOf(
+          "JSON.stringify(evidence.settingsSubpagesAndLibrarySort)",
+          check71MarkerIdx,
+        );
+  const check71Block =
+    check71StartIdx !== -1 && check71MarkerIdx !== -1
+      ? verifyMuseStripped.slice(
+          check71StartIdx,
+          check71EndIdx === -1 ? check71MarkerIdx + 200 : check71EndIdx + 100,
+        )
+      : "";
+  for (const token of [
+    "feature.settings_subpages_and_library_sort_live",
+    "settingsSubpagesAndLibrarySort",
+    "67-settings-subpages-and-library-sort.png",
+    "rail-menu",
+    "rail-menu-settings",
+    "settings-nav-general",
+    "general-owner-account-jump",
+    "general-subpage-back",
+    "passkey-settings-panel",
+    "usage-summary",
+    "general-open-timezone",
+    "owner-timezone-card",
+    "rail-library",
+    "library-view",
+    "library-sort",
+    "library-sort-menu",
+    "library-sort-name-asc",
+    "library-view-list",
+    "library-view-grid",
+    "library-sort-last-opened",
+    "library-select-toggle",
+    "library-batch-bar",
+    "library-batch-bar-count",
+    "library-batch-bar-select-all",
+    "library-batch-bar-close",
+    "finally",
+    "pageErrors.length === 0",
+    "consoleErrors.length === 0",
+  ]) {
+    if (!check71Block.includes(token)) {
+      violations.push(
+        `[verify-settings-subpages-and-library-sort] scripts/verify-muse.mjs Check 71 must prove live Settings -> General drill-down subpages plus Library sort/view/selection toolbar controls (${token}).`,
+      );
+    }
+  }
+  const check71FinallyIdx = check71Block.lastIndexOf("finally");
+  const check71FinallyBlock =
+    check71FinallyIdx === -1 ? "" : check71Block.slice(check71FinallyIdx);
+  for (const cleanupToken of [
+    "settings-close",
+    "timeout: 5_000",
+    "page.goto(baseUrl",
+    "chat-composer",
+  ]) {
+    if (!check71FinallyBlock.includes(cleanupToken)) {
+      violations.push(
+        `[verify-settings-subpages-and-library-sort] scripts/verify-muse.mjs Check 71 finally block must dismiss any open Settings modal and return to Main Chat with bounded timeouts (${cleanupToken}).`,
+      );
+    }
+  }
 }
 
 // 4d-ter. Gmail inbox and full-body reads stay sanitized through Sentinel's email filter.
