@@ -19816,6 +19816,359 @@ async function main() {
       );
     }
 
+    // -----------------------------------------------------------------------
+    // Check 70: Live Goals subgoals/progress API + UI (no-store) and Library
+    // filter control switching on the live shell.
+    // -----------------------------------------------------------------------
+    {
+      const goalsMarker = `VERIFY_GOALS_LIBRARY_${runId}`;
+      const goalsProgressEntryDate = "2026-12-31";
+      const goalsProgressNote = `${goalsMarker} dated progress entry`;
+      let goalsGoalId = null;
+      let goalsCleanup = {
+        deleteStatus: null,
+        progressAfterDeleteStatus: null,
+        listAfterStatus: null,
+        remaining: null,
+      };
+      let goalsCapture = null;
+
+      const hasNoStore = (headers) =>
+        String(headers?.["cache-control"] ?? "")
+          .toLowerCase()
+          .includes("no-store");
+
+      try {
+        // 1. Create a disposable Goal with 2 subgoals and a dated progress
+        //    entry through the authenticated Goals APIs, verifying no-store.
+        const createGoalRes = await context.request.post(
+          `${baseUrl}/api/goals`,
+          {
+            data: {
+              title: `${goalsMarker} Goal`,
+              description: "Goals subgoals and progress live verification",
+              kind: "goal",
+              category: "productivity",
+            },
+            timeout: 5_000,
+          },
+        );
+        const createGoalBody = await createGoalRes.json().catch(() => null);
+        goalsGoalId = createGoalBody?.goal?.id ?? null;
+        if (createGoalRes.status() !== 201 || !goalsGoalId) {
+          throw new Error(
+            `Failed to create disposable Goal for Check 70: status=${createGoalRes.status()}`,
+          );
+        }
+
+        const listGoalsRes = await context.request.get(`${baseUrl}/api/goals`, {
+          timeout: 5_000,
+        });
+        const listGoalsBody = await listGoalsRes.json().catch(() => null);
+        const listedGoal = (listGoalsBody?.goals ?? []).find(
+          (goal) => goal?.id === goalsGoalId,
+        );
+
+        const goalSubgoalsUrl = `${baseUrl}/api/goals/${encodeURIComponent(goalsGoalId)}/subgoals`;
+        const sub1Res = await context.request.post(goalSubgoalsUrl, {
+          data: { title: "Subgoal A" },
+          timeout: 5_000,
+        });
+        const sub1Body = await sub1Res.json().catch(() => null);
+        const sub1Id = sub1Body?.subgoal?.id ?? null;
+        if (sub1Res.status() !== 201 || !sub1Id) {
+          throw new Error(
+            `Failed to create first subgoal for Check 70: status=${sub1Res.status()}`,
+          );
+        }
+        const sub2Res = await context.request.post(goalSubgoalsUrl, {
+          data: { title: "Subgoal B" },
+          timeout: 5_000,
+        });
+        const toggleSubRes = await context.request.patch(
+          `${goalSubgoalsUrl}/${encodeURIComponent(sub1Id)}`,
+          { data: { completed: true }, timeout: 5_000 },
+        );
+        const toggleSubBody = await toggleSubRes.json().catch(() => null);
+        const progressRes = await context.request.post(
+          `${baseUrl}/api/goals/${encodeURIComponent(goalsGoalId)}/progress`,
+          {
+            data: {
+              entryDate: goalsProgressEntryDate,
+              note: goalsProgressNote,
+              source: "owner",
+            },
+            timeout: 5_000,
+          },
+        );
+        const progressBody = await progressRes.json().catch(() => null);
+        const progressListRes = await context.request.get(
+          `${baseUrl}/api/goals/${encodeURIComponent(goalsGoalId)}/progress`,
+          { timeout: 5_000 },
+        );
+        const progressListBody = await progressListRes.json().catch(() => null);
+        const listGoalsAfterRes = await context.request.get(
+          `${baseUrl}/api/goals`,
+          { timeout: 5_000 },
+        );
+        const listGoalsAfterBody = await listGoalsAfterRes
+          .json()
+          .catch(() => null);
+        const persistedGoal = (listGoalsAfterBody?.goals ?? []).find(
+          (goal) => goal?.id === goalsGoalId,
+        );
+
+        // 2. Live Goals view via rail navigation: Goal card renders cleanly
+        //    with progress percentage and subgoal completion indicators.
+        await page.goto(baseUrl, {
+          waitUntil: "networkidle",
+          timeout: 10_000,
+        });
+        await page.waitForSelector('[data-testid="rail-goals"]', {
+          timeout: 10_000,
+        });
+        await page.locator('[data-testid="rail-goals"]').click();
+        await page.waitForSelector('[data-testid="goals-view"]', {
+          timeout: 8_000,
+        });
+        const goalRowSelector = `[data-testid="goal-item"][data-goal-id="${goalsGoalId}"]`;
+        await page.waitForSelector(goalRowSelector, { timeout: 10_000 });
+        const goalsUi = await page.evaluate((goalId) => {
+          const view = document.querySelector('[data-testid="goals-view"]');
+          const row = Array.from(
+            document.querySelectorAll('[data-testid="goal-item"]'),
+          ).find((element) => element.getAttribute("data-goal-id") === goalId);
+          const viewRect = view?.getBoundingClientRect();
+          const rowRect = row?.getBoundingClientRect();
+          const text = (row?.textContent ?? "").replace(/\s+/g, " ").trim();
+          const progressMatch = text.match(/(?:进度|Progress)\s*(\d+)%/);
+          const indicator = row?.querySelector(
+            '[data-testid="goal-subgoal-progress"]',
+          );
+          return {
+            goalsViewVisible: Boolean(
+              view && viewRect && viewRect.width > 0 && viewRect.height > 0,
+            ),
+            rowFound: Boolean(row),
+            rowVisible: Boolean(
+              row && rowRect && rowRect.width > 0 && rowRect.height > 0,
+            ),
+            progressPercent: progressMatch ? Number(progressMatch[1]) : null,
+            subgoalIndicatorPresent: Boolean(indicator),
+            subgoalIndicatorText: (indicator?.textContent ?? "")
+              .replace(/\s+/g, " ")
+              .trim(),
+            subgoalCompleted:
+              indicator?.getAttribute("data-completed-subgoals") ?? null,
+            subgoalCount:
+              indicator?.getAttribute("data-subgoal-count") ?? null,
+          };
+        }, goalsGoalId);
+        await page.screenshot({
+          path: path.join(
+            screenshotsDir,
+            "66-goals-subgoals-and-library-filter.png",
+          ),
+        });
+
+        // 3. Live Library view: switching filter controls works cleanly.
+        await page.locator('[data-testid="rail-library"]').click();
+        await page.waitForSelector('[data-testid="library-view"]', {
+          timeout: 8_000,
+        });
+        await page.waitForSelector('[data-testid="library-filter-documents"]', {
+          timeout: 8_000,
+        });
+        await page.locator('[data-testid="library-filter-documents"]').click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="library-filter-documents"]')
+              ?.getAttribute("aria-current") === "page",
+          null,
+          { timeout: 5_000 },
+        );
+        const documentsUi = await page.evaluate(() => ({
+          active:
+            document
+              .querySelector('[data-testid="library-filter-documents"]')
+              ?.getAttribute("aria-current") ?? null,
+          heading: (
+            document.querySelector('[data-testid="library-view"] h1')
+              ?.textContent ?? ""
+          )
+            .replace(/\s+/g, " ")
+            .trim(),
+        }));
+        await page.locator('[data-testid="library-filter-web"]').click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector('[data-testid="library-filter-web"]')
+              ?.getAttribute("aria-current") === "page",
+          null,
+          { timeout: 5_000 },
+        );
+        const libraryUi = await page.evaluate((documents) => {
+          const view = document.querySelector('[data-testid="library-view"]');
+          const viewRect = view?.getBoundingClientRect();
+          const heading = (
+            view?.querySelector("h1")?.textContent ?? ""
+          )
+            .replace(/\s+/g, " ")
+            .trim();
+          return {
+            viewVisible: Boolean(
+              view && viewRect && viewRect.width > 0 && viewRect.height > 0,
+            ),
+            documentsActive: documents.active,
+            documentsHeading: documents.heading,
+            spacesActive:
+              document
+                .querySelector('[data-testid="library-filter-web"]')
+                ?.getAttribute("aria-current") ?? null,
+            spacesHeading: heading,
+            headingChanged:
+              documents.heading.length > 0 &&
+              heading.length > 0 &&
+              documents.heading !== heading,
+          };
+        }, documentsUi);
+
+        goalsCapture = {
+          createStatus: createGoalRes.status(),
+          createNoStore: hasNoStore(createGoalRes.headers()),
+          goalId: goalsGoalId,
+          listStatus: listGoalsRes.status(),
+          listNoStore: hasNoStore(listGoalsRes.headers()),
+          listedGoalPresent: Boolean(listedGoal),
+          sub1Status: sub1Res.status(),
+          sub1NoStore: hasNoStore(sub1Res.headers()),
+          sub2Status: sub2Res.status(),
+          sub2NoStore: hasNoStore(sub2Res.headers()),
+          toggleStatus: toggleSubRes.status(),
+          toggleNoStore: hasNoStore(toggleSubRes.headers()),
+          toggleProgress: toggleSubBody?.goal?.progress ?? null,
+          toggleSubgoalCount: toggleSubBody?.goal?.subgoalCount ?? null,
+          toggleCompletedSubgoalCount:
+            toggleSubBody?.goal?.completedSubgoalCount ?? null,
+          progressStatus: progressRes.status(),
+          progressNoStore: hasNoStore(progressRes.headers()),
+          progressEntryDate: progressBody?.entry?.entryDate ?? null,
+          progressNote: progressBody?.entry?.note ?? null,
+          progressListStatus: progressListRes.status(),
+          progressListNoStore: hasNoStore(progressListRes.headers()),
+          progressEntryLogged: (progressListBody?.entries ?? []).some(
+            (entry) =>
+              entry?.entryDate === goalsProgressEntryDate &&
+              entry?.note === goalsProgressNote,
+          ),
+          listAfterStatus: listGoalsAfterRes.status(),
+          listAfterNoStore: hasNoStore(listGoalsAfterRes.headers()),
+          listAfterProgress: persistedGoal?.progress ?? null,
+          listAfterSubgoalCount: persistedGoal?.subgoalCount ?? null,
+          listAfterCompletedSubgoalCount:
+            persistedGoal?.completedSubgoalCount ?? null,
+          goalsUi,
+          libraryUi,
+        };
+      } finally {
+        try {
+          await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 10_000 }).catch(() => {});
+          if (goalsGoalId) {
+            const deleteRes = await context.request
+              .delete(
+                `${baseUrl}/api/goals/${encodeURIComponent(goalsGoalId)}`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const progressAfterRes = await context.request
+              .get(
+                `${baseUrl}/api/goals/${encodeURIComponent(goalsGoalId)}/progress`,
+                { timeout: 5_000 },
+              )
+              .catch(() => null);
+            const listAfterRes = await context.request
+              .get(`${baseUrl}/api/goals`, { timeout: 5_000 })
+              .catch(() => null);
+            const listAfterBody = await listAfterRes
+              ?.json()
+              .catch(() => null);
+            const remaining = Array.isArray(listAfterBody?.goals)
+              ? listAfterBody.goals.some(
+                  (goal) => goal?.id === goalsGoalId,
+                )
+              : null;
+            goalsCleanup = {
+              deleteStatus: deleteRes?.status() ?? null,
+              progressAfterDeleteStatus: progressAfterRes?.status() ?? null,
+              listAfterStatus: listAfterRes?.status() ?? null,
+              remaining,
+            };
+          }
+        } catch {
+          // Preserve the primary verification failure if cleanup is unavailable.
+        }
+      }
+
+      const goalsEvidence = {
+        ...goalsCapture,
+        cleanup: goalsCleanup,
+        screenshot: "screenshots/66-goals-subgoals-and-library-filter.png",
+        pageErrors: pageErrors.length,
+        consoleErrors: consoleErrors.length,
+      };
+      evidence.goalsSubgoalsAndLibraryFilter = goalsEvidence;
+      record(
+        "feature.goals_subgoals_progress_and_library_filter_live",
+        goalsEvidence?.createStatus === 201 &&
+          goalsEvidence?.createNoStore === true &&
+          Boolean(goalsEvidence?.goalId) &&
+          goalsEvidence?.listStatus === 200 &&
+          goalsEvidence?.listNoStore === true &&
+          goalsEvidence?.listedGoalPresent === true &&
+          goalsEvidence?.sub1Status === 201 &&
+          goalsEvidence?.sub1NoStore === true &&
+          goalsEvidence?.sub2Status === 201 &&
+          goalsEvidence?.sub2NoStore === true &&
+          goalsEvidence?.toggleStatus === 200 &&
+          goalsEvidence?.toggleNoStore === true &&
+          goalsEvidence?.toggleProgress === 50 &&
+          goalsEvidence?.toggleSubgoalCount === 2 &&
+          goalsEvidence?.toggleCompletedSubgoalCount === 1 &&
+          goalsEvidence?.progressStatus === 201 &&
+          goalsEvidence?.progressNoStore === true &&
+          goalsEvidence?.progressEntryDate === goalsProgressEntryDate &&
+          goalsEvidence?.progressNote === goalsProgressNote &&
+          goalsEvidence?.progressListStatus === 200 &&
+          goalsEvidence?.progressListNoStore === true &&
+          goalsEvidence?.progressEntryLogged === true &&
+          goalsEvidence?.listAfterStatus === 200 &&
+          goalsEvidence?.listAfterNoStore === true &&
+          goalsEvidence?.listAfterProgress === 50 &&
+          goalsEvidence?.listAfterSubgoalCount === 2 &&
+          goalsEvidence?.listAfterCompletedSubgoalCount === 1 &&
+          goalsEvidence?.goalsUi?.goalsViewVisible === true &&
+          goalsEvidence?.goalsUi?.rowFound === true &&
+          goalsEvidence?.goalsUi?.rowVisible === true &&
+          goalsEvidence?.goalsUi?.progressPercent === 50 &&
+          goalsEvidence?.goalsUi?.subgoalIndicatorPresent === true &&
+          goalsEvidence?.goalsUi?.subgoalCompleted === "1" &&
+          goalsEvidence?.goalsUi?.subgoalCount === "2" &&
+          goalsEvidence?.libraryUi?.viewVisible === true &&
+          goalsEvidence?.libraryUi?.documentsActive === "page" &&
+          goalsEvidence?.libraryUi?.spacesActive === "page" &&
+          goalsEvidence?.libraryUi?.headingChanged === true &&
+          goalsEvidence?.cleanup?.deleteStatus === 204 &&
+          goalsEvidence?.cleanup?.progressAfterDeleteStatus === 404 &&
+          goalsEvidence?.cleanup?.listAfterStatus === 200 &&
+          goalsEvidence?.cleanup?.remaining === false &&
+          pageErrors.length === 0 &&
+          consoleErrors.length === 0,
+        JSON.stringify(evidence.goalsSubgoalsAndLibraryFilter),
+      );
+    }
+
     record(
       "runtime.no_page_errors",
       pageErrors.length === 0 && consoleErrors.length === 0,
