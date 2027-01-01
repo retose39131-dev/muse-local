@@ -1,6 +1,6 @@
 # Muse Local Bootstrap v30: 8-Module Deep Decomposition (Space DB Worker/Pool, Proxy Approval, Deep Research, Usage Window, Library Toolbar, Setting Row & Command Palette), 71-Check Live Proof & `[web-ui-primitives-no-business-coupling]` AST Guardrail
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Branch:** `feat/bootstrap-v30` (branched from merged `main` at `c524c64`)
 **Skills:** .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/to-spec/SKILL.md, .agents/skills/to-tickets/SKILL.md, .agents/skills/software-factory/SKILL.md, .agents/skills/implement-spec/SKILL.md, .agents/skills/codebase-design/SKILL.md, .agents/skills/improve-codebase-architecture/SKILL.md, .agents/skills/poteto-tdd/SKILL.md, .agents/skills/shadcn/SKILL.md, .agents/skills/code-review/SKILL.md, .agents/skills/verify-muse/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/retro/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/principle-prove-it-works/SKILL.md
 

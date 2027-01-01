@@ -1,6 +1,6 @@
 # Ticket #04: v30 Retrospective, `[web-ui-primitives-no-business-coupling]` AST Guardrail, Strict Ratchet Lock-In (214 Controlled Files) & v31 Target Onboarding
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Blocked by:** 03
 **Spec:** `.scratch/muse-bootstrap-v30/spec.md`
 **Skills:** .agents/skills/retro/SKILL.md, .agents/skills/maintain-verification-skill/SKILL.md, .agents/skills/principle-encode-lessons-in-structure/SKILL.md, .agents/skills/show-me-your-work/SKILL.md, .agents/skills/writing-for-agents/SKILL.md, .agents/skills/muse-bootstrap-loop/SKILL.md, .agents/skills/code-review/SKILL.md
@@ -25,7 +25,10 @@
 
 ## Acceptance Criteria
 
-- [ ] `.scratch/muse-bootstrap-v30/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
-- [ ] `[web-ui-primitives-no-business-coupling]` AST guardrail with >= 10 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
-- [ ] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **214** controlled files (206 existing + 8 v31 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
-- [ ] Fresh 71/71 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+- [x] `.scratch/muse-bootstrap-v30/retro.md` captures severity-ordered findings, encoded lessons, and portable repo-relative paths.
+- [x] `[web-ui-primitives-no-business-coupling]` AST guardrail with >= 10 self-test fixtures is encoded in `scripts/loop/check-guardrails.mjs` and documented in `.agents/skills/muse-bootstrap-loop/SKILL.md`.
+- [x] `scripts/loop/ratchet-limits.json` locks exact ceilings across all **214** controlled files (206 existing + 8 v31 targets) and `node scripts/loop/check-guardrails.mjs --strict-ratchet` exits 0 with 0 violations and 0 notices.
+- [x] Fresh 71/71 `verify:muse` passes with `pageErrors = 0`, `consoleErrors = 0`, and full `check:traceability` passes.
+
+## Resolution
+- [2027-01-01T03:08:41.294Z] Integrated at 8ac411a via opencode-go/deepseek-v4.1-flash (xhigh); Brake 1 gates & Brake 2 dual-axis review passed.
